@@ -357,6 +357,9 @@ public sealed class TaskbarSettings : SettingsBase
     /// <summary>Pinned apps, in order: a shortcut, a program or shell:AppsFolder\&lt;AppUserModelID&gt;. Null until first
     /// filled from Windows' own taskbar pins.</summary>
     public List<string>? Pins { get; set; }
+    /// <summary>Window buttons' order by app (AppUserModelID, else program path), as last dragged: new windows of an app
+    /// take its place, so the order survives restarts.</summary>
+    public List<string> TaskOrder { get; set; } = new();
     public bool ShowSeconds { get => _showSeconds; set => Set(ref _showSeconds, value); }
     public bool ShowDate { get => _showDate; set => Set(ref _showDate, value); }
     public bool ShowDayOfWeek { get => _showDayOfWeek; set => Set(ref _showDayOfWeek, value); }

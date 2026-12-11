@@ -2,6 +2,22 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.90
+
+### Added
+- **Drop images and files from a browser into a folder.** Dragging a picture (or a mail attachment, or a file out of a
+  zip) onto a FileHub folder no longer shows the "not allowed" cursor: it's saved into that folder (or into the folder
+  you drop it on), named as the source names it, with " (2)" added if that name is taken. A dropped plain link is
+  downloaded.
+- **Icon views are centred.** The room left over at the end of each row is split between the left and the right, so
+  the grid sits in the middle with empty space to right-click on both sides.
+
+### Fixed (taskbar)
+- **Window buttons keep their order after a restart.** The order you drag them into is remembered per app (in
+  settings.json, next to the window sizes); a new window of an app goes where that app was.
+- **The ^ pop-up and the bar stay open while you use a tray icon's menu**, so you can work through several icons in a
+  row; they close when something else comes to the front.
+
 ## 0.3.89
 
 ### Added (taskbar)

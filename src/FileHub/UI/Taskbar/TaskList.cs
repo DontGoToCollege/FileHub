@@ -145,7 +145,7 @@ public static class TaskList
             if (t == null)
             {
                 t = new TaskItem { Hwnd = h, Title = TitleOf(h), IsActive = h == Active, IsMinimized = IsIconic(h), Monitor = mon };
-                Items.Add(t);
+                Insert(t);
                 LoadIconAsync(t);
                 changed = true;
             }
@@ -156,6 +156,28 @@ public static class TaskList
             }
         }
         if (changed) Changed?.Invoke();
+    }
+
+    private static string Key(TaskItem t) => t.AppId.Length > 0 ? t.AppId : t.Exe;
+    private static int Rank(TaskItem t) => FileHub.Core.Settings.AppSettings.Current.Taskbar.TaskOrder.FindIndex(k => string.Equals(k, Key(t), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A new window goes where its app was last put (after that app's other windows); apps never ordered go last.</summary>
+    private static void Insert(TaskItem t)
+    {
+        int rank = Rank(t), at = Items.Count;
+        if (rank >= 0)
+            for (int i = 0; i < Items.Count; i++) { int r = Rank(Items[i]); if (r < 0 || r > rank) { at = i; break; } }
+        Items.Insert(at, t);
+    }
+
+    /// <summary>Remembers the current order by app (after a drag), keeping the places of apps not open now.</summary>
+    public static void SaveOrder()
+    {
+        var s = FileHub.Core.Settings.AppSettings.Current;
+        var keys = Items.Select(Key).Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        keys.AddRange(s.Taskbar.TaskOrder.Where(k => !keys.Contains(k, StringComparer.OrdinalIgnoreCase)));
+        s.Taskbar.TaskOrder = keys;
+        s.Save();
     }
 
     /// <summary>Windows' own rules: visible, not cloaked (another virtual desktop), and either WS_EX_APPWINDOW or an

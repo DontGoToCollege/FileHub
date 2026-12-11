@@ -132,7 +132,7 @@ internal static class TaskbarManager
     }
 
     /// <summary>An auto-hidden bar stays up while its flyout is open or the Start menu is.</summary>
-    internal static bool KeepsShown(TaskbarWindow bar) => Flyout.OpenOn(bar) || App.IsStartMenuOpen || ThumbnailPreview.IsOpen;
+    internal static bool KeepsShown(TaskbarWindow bar) => Flyout.OpenOn(bar) || App.IsStartMenuOpen || ThumbnailPreview.IsOpen || TrayView.TrayPopupInFront();
 
     // ------------------------------------------------------------------ full-screen windows
 

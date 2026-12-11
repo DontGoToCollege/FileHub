@@ -17,6 +17,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         new FrameworkPropertyMetadata(110.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     public double ItemWidth { get => (double)GetValue(ItemWidthProperty); set => SetValue(ItemWidthProperty, value); }
+    /// <summary>Empty space left of the first column (the grid is centred).</summary>
+    public double LeftMargin { get; private set; }
     public double ItemHeight { get => (double)GetValue(ItemHeightProperty); set => SetValue(ItemHeightProperty, value); }
 
     private Size _extent, _viewport;
@@ -102,12 +104,14 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         var generator = ItemContainerGenerator;
         double iw = Math.Max(1, ItemWidth), ih = Math.Max(1, ItemHeight);
         int perRow = Math.Max(1, (int)(finalSize.Width / iw));
+        // the room a row doesn't use is split left and right, so the grid sits in the middle (owner's call, 0.3.90)
+        LeftMargin = Math.Floor(Math.Max(0, finalSize.Width - perRow * iw) / 2);
         for (int i = 0; i < InternalChildren.Count; i++)
         {
             int idx = generator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0));
             if (idx < 0) continue;
             int row = idx / perRow, col = idx % perRow;
-            InternalChildren[i].Arrange(new Rect(col * iw, row * ih - _offset.Y, iw, ih));
+            InternalChildren[i].Arrange(new Rect(LeftMargin + col * iw, row * ih - _offset.Y, iw, ih));
         }
         return finalSize;
     }

@@ -30,7 +30,7 @@ public abstract class Flyout : Window
         FontSize = 13; UseLayoutRounding = true;
         BorderThickness = new Thickness(1);
         SetResourceReference(BorderBrushProperty, "BorderBrush");
-        Deactivated += (_, _) => { if (!App.TestMode && IsVisible) Hide(); };
+        Deactivated += (_, _) => { if (!App.TestMode && IsVisible && !KeepOpen()) Hide(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         Closed += (_, _) => _open.Remove(this);
         SourceInitialized += (_, _) => { int round = 2; Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
@@ -71,6 +71,9 @@ public abstract class Flyout : Window
 
     /// <summary>Brings the content up to date just before it shows.</summary>
     protected virtual void Opening() { }
+
+    /// <summary>Whether losing the foreground still leaves it open.</summary>
+    protected virtual bool KeepOpen() => false;
 
     private void ShowBeside(FrameworkElement anchor)
     {
@@ -218,7 +221,13 @@ public sealed class TrayOverflowFlyout : Flyout
         Content = _panel;
         TrayView.AcceptDrops(_panel, onBar: false);
         Rebuild();
+        // stays open while a tray icon's menu (or other pop-up) is in front, so several icons can be used in a row; anything
+        // else coming to the front closes it
+        TaskList.ActiveChanged += () => { if (IsVisible && !App.TestMode && !TrayView.TrayPopupInFront()) Hide(); };
     }
+
+    // nothing in front for a moment while the program's menu takes over: keep it (the next foreground change decides)
+    protected override bool KeepOpen() => Native.GetForegroundWindow() == IntPtr.Zero || TrayView.TrayPopupInFront();
 
     protected override void Opening() => Rebuild();
 
@@ -235,6 +244,18 @@ public sealed class TrayOverflowFlyout : Flyout
 public static class TrayView
 {
     public const string DragFormat = "FileHub.TrayIcon";
+
+    /// <summary>The program whose tray icon was clicked last.</summary>
+    public static uint LastClickPid { get; private set; }
+
+    /// <summary>That program's menu or other pop-up is in front (not one of its taskbar windows): the tray and an
+    /// auto-hidden bar stay up meanwhile.</summary>
+    public static bool TrayPopupInFront()
+    {
+        if (LastClickPid == 0) return false;
+        IntPtr fg = Native.GetForegroundWindow();
+        return fg != IntPtr.Zero && Native.GetWindowThreadProcessId(fg, out uint pid) != 0 && pid == LastClickPid && TaskList.Find(fg) == null;
+    }
 
     /// <summary>Makes <paramref name="panel"/> take dropped tray icons: on the bar in the order dropped (onBar), or into ^.</summary>
     /// <summary>The program whose icon is being dragged (drawn faded wherever it is), or null.</summary>
@@ -353,6 +374,7 @@ public static class TrayView
     private static void Click(FrameworkElement b, bool right, bool dbl)
     {
         if (((TrayItem)b.Tag).HWnd == IntPtr.Zero) { if (!dbl) TaskbarManager.Chord(0x5B, 0x41); return; }   // FileHub's own system icons: Windows' Quick Settings (Win+A)
+        LastClickPid = ((TrayItem)b.Tag).Pid;
         var p = System.Windows.Forms.Cursor.Position;
         ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);
     }

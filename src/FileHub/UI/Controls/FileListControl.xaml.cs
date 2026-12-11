@@ -437,7 +437,8 @@ public partial class FileListControl : UserControl
         {
             int cols = Math.Max(1, (int)(panel.ActualWidth / wp.ItemWidth));
             int r0 = Math.Max(0, (int)Math.Floor(r.Top / wp.ItemHeight)), r1 = (int)Math.Floor(r.Bottom / wp.ItemHeight);
-            int c0 = Math.Max(0, (int)Math.Floor(r.Left / wp.ItemWidth)), c1 = Math.Min(cols - 1, (int)Math.Floor(r.Right / wp.ItemWidth));
+            int c0 = Math.Max(0, (int)Math.Floor((r.Left - wp.LeftMargin) / wp.ItemWidth)), c1 = Math.Min(cols - 1, (int)Math.Floor((r.Right - wp.LeftMargin) / wp.ItemWidth));
+            if (r.Right < wp.LeftMargin) c1 = -1;   // the band is all in the empty strip on the left
             for (int row = r0; row <= r1; row++)
                 for (int col = c0; col <= c1; col++)
                 {
@@ -643,6 +644,11 @@ public partial class FileListControl : UserControl
 
     private void List_DragOver(object sender, DragEventArgs e)
     {
+        // an image or file from a browser (or a mail, or inside a zip) has no file on disk: it's written into the folder
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) && VirtualDrop.Has(e.Data) && CurrentFolder != null && !CurrentFolder.StartsWith("::"))
+        {
+            e.Effects = DragDropEffects.Copy; e.Handled = true; return;
+        }
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || CurrentFolder == null || CurrentFolder.StartsWith("::"))
         {
             e.Effects = DragDropEffects.None; e.Handled = true; return;
@@ -666,6 +672,12 @@ public partial class FileListControl : UserControl
 
     private void List_Drop(object sender, DragEventArgs e)
     {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) && VirtualDrop.Has(e.Data) && CurrentFolder != null && !CurrentFolder.StartsWith("::"))
+        {
+            VirtualDrop.Save(e.Data, DropTarget(e));
+            e.Handled = true;
+            return;
+        }
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || CurrentFolder == null) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         string target = DropTarget(e);
