@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.79
+
+### Added
+- **Set sort for this folder and subfolders.** Below "Set view for this folder and subfolders" in a folder's right-click
+  menu: pick a sort field, or Ascending/Descending for the current field, and it's copied into the folder's and every
+  subfolder's own saved sort (a one-time copy, like the view one).
+
 ## 0.3.78
 
 ### Added

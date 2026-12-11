@@ -88,6 +88,24 @@ public static class ContextMenuBuilder
             return m;
         }
 
+        // the same for the sort: a field (in this folder's current order) or an order (for its current field)
+        MenuItem SortTreeMenu()
+        {
+            var m = new MenuItem { Header = "Set sort for this folder and subfolders" };
+            foreach (var (label, key) in ShownSortKeys(sortChoices ?? AppSettings.Current.Explorer.SortChoices))
+            {
+                var mi = new MenuItem { Header = label, IsChecked = string.Equals(key, sortBy, StringComparison.OrdinalIgnoreCase) };
+                var k = key; mi.Click += (_, _) => command("sorttree:" + k); m.Items.Add(mi);
+            }
+            m.Items.Add(new Separator());
+            foreach (var (l, dir, desc) in new[] { ("Ascending", "asc", false), ("Descending", "desc", true) })
+            {
+                var mi = new MenuItem { Header = l, IsChecked = sortBy != null && sortDesc == desc };
+                mi.Click += (_, _) => command("sorttreedir:" + dir); m.Items.Add(mi);
+            }
+            return m;
+        }
+
         MenuItem Add(string header, string cmd, string? gesture = null, bool bold = false, bool enabled = true)
         {
             var mi = new MenuItem { Header = header, InputGestureText = gesture, IsEnabled = enabled };
@@ -104,7 +122,7 @@ public static class ContextMenuBuilder
             foreach (var (label, mode, gesture) in ViewModes)
             { var mi = new MenuItem { Header = label, InputGestureText = gesture }; mi.Click += (_, _) => command("view:" + mode); view.Items.Add(mi); }
             menu.Items.Add(view);
-            if (realFolder != null) menu.Items.Add(ViewTreeMenu());
+            if (realFolder != null) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
             var sort = new MenuItem { Header = "Sort by" };
             FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, sortBy, sortDesc);
             menu.Items.Add(sort);
@@ -128,7 +146,7 @@ public static class ContextMenuBuilder
             {
                 Add("Open", "open", "Enter", bold: true);
                 if (!anyVirtual) Add("Open in new tab", "newtab");
-                if (!anyVirtual && realFolder != null) menu.Items.Add(ViewTreeMenu());
+                if (!anyVirtual && realFolder != null) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
             }
             else if (single)
             {

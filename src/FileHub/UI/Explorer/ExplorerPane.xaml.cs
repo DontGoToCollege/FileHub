@@ -656,14 +656,24 @@ public partial class ExplorerPane : UserControl
     /// view, a one-time copy. Nothing is inherited afterwards, so changing a subfolder later only changes that folder,
     /// and folders created later start with the default view.
     /// </summary>
-    private void SetViewForTree(string? root, ViewMode mode)
+    private void SetViewForTree(string? root, ViewMode mode) =>
+        SetForTree(root, fv => fv.View = mode, () => Tab.SetView(mode), ContextMenuBuilder.ViewModes.FirstOrDefault(v => v.Mode == mode).Label ?? mode.ToString());
+
+    /// <summary>"Set sort for this folder and subfolders": the same one-time copy as the view, for the sort field and order.</summary>
+    private void SetSortForTree(string? root, string key, bool desc)
+    {
+        string label = $"Sort by {Core.Search.SortFields.Label(key)} ({(desc ? "descending" : "ascending")})";
+        string note = AppSettings.Current.Explorer.SortAllFolders ? " (one sort for all folders is on: it shows once that's off)" : "";
+        SetForTree(root, fv => { fv.SortBy = key; fv.SortDescending = desc; }, () => Tab.SetSort(key, desc), label, note);
+    }
+
+    private void SetForTree(string? root, Action<FolderView> set, Action showHere, string label, string note = "")
     {
         if (root == null) return;
         string prefix = root.TrimEnd('\\') + "\\";
         if (!Tab.IsVirtual && (string.Equals(Tab.Path.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || Tab.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
-            Tab.SetView(mode);   // this tab is in the tree: show it now
+            showHere();   // this tab is in the tree: show it now
         var ex = AppSettings.Current.Explorer;
-        string label = ContextMenuBuilder.ViewModes.FirstOrDefault(v => v.Mode == mode).Label ?? mode.ToString();
         Task.Run(() =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -676,11 +686,11 @@ public partial class ExplorerPane : UserControl
                 {
                     var fv = (json != null ? System.Text.Json.JsonSerializer.Deserialize<FolderView>(json) : null)
                              ?? new FolderView { SortBy = ex.DefaultSortBy, SortDescending = ex.DefaultSortDescending };   // its sort and columns stay as they were
-                    fv.View = mode;
+                    set(fv);
                     return System.Text.Json.JsonSerializer.Serialize(fv);
                 });
-                Platform.Log.Info($"View {mode} set for {folders.Count:N0} folders under {root} in {sw.ElapsedMilliseconds} ms");
-                Dispatcher.BeginInvoke(() => StatusText.Text = $"{label} set for {folders.Count:N0} folder{(folders.Count == 1 ? "" : "s")}");
+                Platform.Log.Info($"{label} set for {folders.Count:N0} folders under {root} in {sw.ElapsedMilliseconds} ms");
+                Dispatcher.BeginInvoke(() => StatusText.Text = $"{label} set for {folders.Count:N0} folder{(folders.Count == 1 ? "" : "s")}{note}");
             }
             catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root} failed: {e.Message}"); }
         });
@@ -753,6 +763,10 @@ public partial class ExplorerPane : UserControl
                 if (cmd.StartsWith("view:") && Enum.TryParse<ViewMode>(cmd[5..], out var vm)) Tab.SetView(vm);
                 else if (cmd.StartsWith("viewtree:") && Enum.TryParse<ViewMode>(cmd[9..], out var tv))
                     SetViewForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, tv);
+                else if (cmd.StartsWith("sorttree:"))
+                    SetSortForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, cmd[9..], Tab.SortDescending);
+                else if (cmd.StartsWith("sorttreedir:"))
+                    SetSortForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, Tab.SortBy, cmd == "sorttreedir:desc");
                 else if (cmd.StartsWith("sort:")) PickSort(cmd[5..]);
                 else if (cmd == "sortdir:asc") Tab.SetSort(Tab.SortBy, false);
                 else if (cmd == "sortdir:desc") Tab.SetSort(Tab.SortBy, true);
