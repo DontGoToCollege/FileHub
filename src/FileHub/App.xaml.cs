@@ -270,7 +270,11 @@ public partial class App : Application
 
     // ------------------------------------------------------------------ start menu pins (shared by every context menu)
 
-    public static bool IsPinnedToStart(string path) => Settings.StartMenu.Pinned.Any(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The Terminal pin ("wt.exe") shows as PowerShell where Windows Terminal is missing, so it matches either.</summary>
+    private static bool PinIs(PinnedItem p, string path) =>
+        string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase) || string.Equals(ShellUtil.TerminalTarget(p.Path), path, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsPinnedToStart(string path) => Settings.StartMenu.Pinned.Any(p => PinIs(p, path));
 
     public static void PinToStart(string path, string? label = null)
     {
@@ -283,7 +287,7 @@ public partial class App : Application
 
     public static void UnpinFromStart(string path)
     {
-        if (Settings.StartMenu.Pinned.RemoveAll(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)) == 0) return;
+        if (Settings.StartMenu.Pinned.RemoveAll(p => PinIs(p, path)) == 0) return;
         Settings.Save();
         Instance._start?.BuildPinned();
     }

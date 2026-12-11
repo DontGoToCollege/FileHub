@@ -5,7 +5,7 @@ namespace FileHub.Platform;
 
 /// <summary>
 /// From Springboard: a low-level mouse hook on its own thread (so a busy UI never makes Windows drop it) that swallows
-/// left clicks on the taskbar's Start button and raises <see cref="StartRequested"/>. Right-click (Win+X menu) is left alone.
+/// left clicks on any taskbar's Start button (every monitor's) and raises <see cref="StartRequested"/>. Right-click (Win+X menu) is left alone.
 /// FileHub's own <see cref="KeyboardHook"/> handles the Win key.
 /// </summary>
 internal sealed class StartButtonHook : IDisposable
@@ -27,21 +27,22 @@ internal sealed class StartButtonHook : IDisposable
     private IntPtr _hook;
     private uint _threadId;
     private bool _swallowUp;
-    private volatile Located _where = new(default, default);
+    private volatile Located[] _where = [];
     private long _lastRefresh;
     private int _refreshing;
-    private AutomationElement? _startElement;
+    private readonly Dictionary<IntPtr, AutomationElement> _startElements = new();   // pool thread only
 
     private sealed record Located(Native.RECT Taskbar, Native.RECT Start, IntPtr Tray = default);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? name);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
 
     /// <summary>An auto-hidden taskbar is only cloaked (invisible, still in place), so its Start corner must not catch
     /// clicks meant for whatever is under it, such as a full-screen app's close button.</summary>
     private static bool Shown(IntPtr tray) => tray == IntPtr.Zero || DwmGetWindowAttribute(tray, 14, out int cloaked, 4) != 0 || cloaked == 0;   // DWMWA_CLOAKED
 
-    /// <summary>Where the taskbar and its Start button are now, in physical pixels (empty when not found).</summary>
-    public (Native.RECT Taskbar, Native.RECT Start) Current => (_where.Taskbar, _where.Start);
+    /// <summary>Where this taskbar's Start button is now, in physical pixels (empty when not found).</summary>
+    public Native.RECT StartOf(IntPtr tray) => Array.Find(_where, l => l.Tray == tray)?.Start ?? default;
     public bool IsInstalled => _threadId != 0;
 
     public void Install()
@@ -81,42 +82,56 @@ internal sealed class StartButtonHook : IDisposable
         {
             var m = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
             int msg = (int)wParam;
-            var w = _where;
-            if (msg == WM_MOUSEMOVE && Inside(w.Taskbar, m.pt)) RefreshSoon();   // centred taskbars move Start as apps open and close
-            else if (msg == WM_LBUTTONDOWN && Inside(w.Start, m.pt) && Shown(w.Tray)) { _swallowUp = true; StartRequested?.Invoke(); return 1; }
-            else if (msg == WM_LBUTTONUP && _swallowUp) { _swallowUp = false; return 1; }
+            if (msg == WM_LBUTTONUP && _swallowUp) { _swallowUp = false; return 1; }
+            // centred taskbars move Start as apps open and close (400 ms); an Explorer restart, a new monitor or a moved
+            // taskbar leaves every remembered spot stale, so any mouse move re-reads them too (2 s)
+            if (msg == WM_MOUSEMOVE) RefreshSoon(interval: Array.Exists(_where, w => Inside(w.Taskbar, m.pt)) ? 400 : 2000);
+            else if (msg == WM_LBUTTONDOWN)
+                foreach (var w in _where)
+                    if (Inside(w.Start, m.pt) && Shown(w.Tray)) { _swallowUp = true; StartRequested?.Invoke(); return 1; }
         }
         return CallNextHookEx(_hook, code, wParam, lParam);
     }
 
-    /// <summary>Re-reads where the taskbar and its Start button are, on a pool thread, at most every 400 ms.</summary>
-    public void RefreshSoon(bool force = false)
+    /// <summary>Re-reads where the taskbars and their Start buttons are, on a pool thread, at most every <paramref name="interval"/> ms.</summary>
+    public void RefreshSoon(bool force = false, int interval = 400)
     {
         long now = Environment.TickCount64;
-        if (!force && now - Interlocked.Read(ref _lastRefresh) < 400) return;
+        if (!force && now - Interlocked.Read(ref _lastRefresh) < interval) return;
         if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
         Interlocked.Exchange(ref _lastRefresh, now);
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try { _where = Locate(); }
-            catch (Exception e) { Log.Warn("Locate Start button: " + e.Message); _startElement = null; }
+            catch (Exception e) { Log.Warn("Locate Start button: " + e.Message); _startElements.Clear(); }
             finally { Interlocked.Exchange(ref _refreshing, 0); }
         });
     }
 
-    private Located Locate()
+    /// <summary>The main taskbar and every other monitor's.</summary>
+    private Located[] Locate()
     {
-        IntPtr tray = Native.FindWindowW("Shell_TrayWnd", null);
-        if (tray == IntPtr.Zero) { _startElement = null; return new(default, default); }
+        var found = new List<Located>();
+        IntPtr main = Native.FindWindowW("Shell_TrayWnd", null);
+        if (main != IntPtr.Zero) found.Add(LocateOne(main));
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;) found.Add(LocateOne(h));
+        foreach (var gone in _startElements.Keys.Where(k => !found.Exists(l => l.Tray == k)).ToList()) _startElements.Remove(gone);
+        return found.ToArray();
+    }
+
+    private Located LocateOne(IntPtr tray)
+    {
         Native.GetWindowRect(tray, out var taskbar);
         System.Windows.Rect r = System.Windows.Rect.Empty;
-        try { if (_startElement != null) r = _startElement.Current.BoundingRectangle; }
-        catch (ElementNotAvailableException) { _startElement = null; }
-        if (_startElement == null || r.IsEmpty)
+        _startElements.TryGetValue(tray, out var el);
+        try { if (el != null) r = el.Current.BoundingRectangle; }
+        catch (ElementNotAvailableException) { el = null; }
+        if (el == null || r.IsEmpty)
         {
-            _startElement = AutomationElement.FromHandle(tray).FindFirst(TreeScope.Descendants,
+            el = AutomationElement.FromHandle(tray).FindFirst(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.AutomationIdProperty, "StartButton"));
-            r = _startElement?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
+            if (el != null) _startElements[tray] = el; else _startElements.Remove(tray);
+            r = el?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
         }
         var start = r.IsEmpty ? StartCorner(taskbar) : new Native.RECT { Left = (int)r.Left, Top = (int)r.Top, Right = (int)r.Right, Bottom = (int)r.Bottom };
         return new(taskbar, start, tray);

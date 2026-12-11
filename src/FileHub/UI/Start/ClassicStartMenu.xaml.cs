@@ -244,8 +244,8 @@ public partial class ClassicStartMenu : Window
         int cx = (taskbar.Left + taskbar.Right) / 2, cy = (taskbar.Top + taskbar.Bottom) / 2;
         if (vertical) { if (cx - screen.Left < screen.Right - cx) { taskbar.Left = screen.Left; taskbar.Right = screen.Left + thick; } else { taskbar.Right = screen.Right; taskbar.Left = screen.Right - thick; } }
         else { if (cy - screen.Top < screen.Bottom - cy) { taskbar.Top = screen.Top; taskbar.Bottom = screen.Top + thick; } else { taskbar.Bottom = screen.Bottom; taskbar.Top = screen.Bottom - thick; } }
-        // the Start button hook only knows the main taskbar's Start; elsewhere Start is the taskbar's first square
-        var start = tray == Native.FindWindowW("Shell_TrayWnd", null) && App.StartButton?.Current.Start is { } st && st.Right > st.Left ? st : taskbar;
+        // without the Start button hook, Start is taken to be the taskbar's first square
+        var start = App.StartButton?.StartOf(tray) is { } st && st.Right > st.Left ? st : taskbar;
         if (vertical)
         {
             x = taskbar.Left - screen.Left < screen.Right - taskbar.Right ? taskbar.Right : taskbar.Left - w;
@@ -503,9 +503,12 @@ public partial class ClassicStartMenu : Window
         _menuTarget = menu.PlacementTarget switch { ListBox l => l.SelectedItem as AppEntry, TreeView t => t.SelectedItem as AppEntry, _ => null };
         if (_menuTarget == null || _menuTarget.Target.StartsWith("::")) { menu.IsOpen = false; return; }
         _ignoreDeactivate = true;
-        ((MenuItem)menu.Items[0]).Header = App.IsPinnedToStart(_menuTarget.Target) ? "Unpin from Start" : "Pin to Start";
-        ((MenuItem)menu.Items[1]).IsEnabled = !_menuTarget.IsStoreApp;
+        bool pinned = App.IsPinnedToStart(_menuTarget.Target);
+        ((MenuItem)menu.Items[0]).Header = pinned ? "Unpin from Start" : "Pin to Start";
+        // programs that joined the list by being opened (not pins) can be taken off it
+        ((MenuItem)menu.Items[1]).Visibility = !pinned && menu.PlacementTarget == PinnedList && IsRecent(_menuTarget.Target) ? Visibility.Visible : Visibility.Collapsed;
         ((MenuItem)menu.Items[2]).IsEnabled = !_menuTarget.IsStoreApp;
+        ((MenuItem)menu.Items[3]).IsEnabled = !_menuTarget.IsStoreApp;
     }
 
     private void AppMenu_Closed(object sender, RoutedEventArgs e) { _ignoreDeactivate = false; if (IsVisible && !App.TestMode) Activate(); }
@@ -514,6 +517,16 @@ public partial class ClassicStartMenu : Window
     {
         if (_menuTarget == null) return;
         if (App.IsPinnedToStart(_menuTarget.Target)) App.UnpinFromStart(_menuTarget.Target); else App.PinToStart(_menuTarget.Target, _menuTarget.Name);
+        RefreshPinned();
+    }
+
+    private static bool IsRecent(string path) => AppSettings.Current.StartMenu.RecentApps.Exists(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase));
+
+    private void RemoveRecent_Click(object sender, RoutedEventArgs e)
+    {
+        if (_menuTarget == null) return;
+        AppSettings.Current.StartMenu.RecentApps.RemoveAll(r => string.Equals(r.Path, _menuTarget.Target, StringComparison.OrdinalIgnoreCase));
+        AppSettings.Current.Save();
         RefreshPinned();
     }
 

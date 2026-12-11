@@ -2,6 +2,22 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.66
+
+### Fixed
+- **Clicking the taskbar's Start button opens FileHub's menu again after the taskbar restarts.** FileHub remembered
+  where Start was when it started, so after Explorer restarted (or a taskbar program was uninstalled, moving Start)
+  clicks opened Windows' own menu. It now re-reads where every taskbar is while the mouse moves.
+
+### Changed
+- **The Start button on every monitor's taskbar opens FileHub's menu**, not just the main one, and the Classic menu
+  lines up with the Start button of the taskbar it opens beside.
+- **Programs that joined the Classic menu's list by being opened can be removed**: right-click → Remove from this list.
+
+### Fixed (also)
+- **The Terminal pin can be unpinned.** Without Windows Terminal it shows as PowerShell, and the right-click menu
+  didn't recognise it as a pin.
+
 ## 0.3.65
 
 ### Fixed

@@ -81,6 +81,7 @@
 
         <ContextMenu x:Key="AppMenu" x:Shared="False" Opened="AppMenu_Opened" Closed="AppMenu_Closed">
             <MenuItem Header="Pin to Start" Click="Pin_Click"/>
+            <MenuItem Header="Remove from this list" Click="RemoveRecent_Click"/>
             <MenuItem Header="Run as administrator" Click="RunAdmin_Click"/>
             <MenuItem Header="Open file location" Click="OpenLocation_Click"/>
         </ContextMenu>
