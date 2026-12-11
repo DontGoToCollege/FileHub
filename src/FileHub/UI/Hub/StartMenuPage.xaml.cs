@@ -156,4 +156,5 @@ public partial class StartMenuPage : UserControl, ISavablePage
     private void Remove_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p) _pins.Remove(p); }
     private void Up_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p && _pins.IndexOf(p) is int i && i > 0) { _pins.Move(i, i - 1); Grid.SelectedItem = p; } }
     private void Down_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p && _pins.IndexOf(p) is int i && i >= 0 && i < _pins.Count - 1) { _pins.Move(i, i + 1); Grid.SelectedItem = p; } }
+    private void TaskbarSettings_Click(object sender, RoutedEventArgs e) => FileHub.UI.Taskbar.TaskbarSettingsWindow.Open();
 }

@@ -194,7 +194,8 @@ internal static class Native
         var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y));
         IntPtr mon = MonitorFromPoint(p, 2);   // MONITOR_DEFAULTTONEAREST
         double scale = GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1;
-        IntPtr tb = FindWindowW("Shell_TrayWnd", null);
+        if (FileHub.UI.Taskbar.TaskbarManager.BarOn(mon) is { } bar) return (screen, scale, bar);
+        IntPtr tb = ExplorerTray();
         // nearest monitor, not the rect's centre: an auto-hidden taskbar sits mostly off its screen
         if (tb == IntPtr.Zero || MonitorFromWindow(tb, 2) != mon)
         {
@@ -203,6 +204,25 @@ internal static class Native
                 if (MonitorFromWindow(h, 2) == mon) { tb = h; break; }
         }
         return (screen, scale, tb);
+    }
+
+    /// <summary>Explorer's main taskbar. Not FindWindow("Shell_TrayWnd"): while FileHub's taskbar runs, FileHub owns a
+    /// window of that class too (it's how tray icons reach it), and it sits first.</summary>
+    public static IntPtr ExplorerTray()
+    {
+        uint me = (uint)Environment.ProcessId;
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowExW(IntPtr.Zero, h, "Shell_TrayWnd", null)) != IntPtr.Zero;)
+            if (GetWindowThreadProcessId(h, out uint pid) != 0 && pid != me) return h;
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Explorer's taskbars: the main one and every other monitor's.</summary>
+    public static List<IntPtr> ExplorerTrays()
+    {
+        var all = new List<IntPtr>();
+        if (ExplorerTray() is var main && main != IntPtr.Zero) all.Add(main);
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowExW(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;) all.Add(h);
+        return all;
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }

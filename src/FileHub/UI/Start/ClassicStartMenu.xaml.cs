@@ -130,7 +130,7 @@ public partial class ClassicStartMenu : Window
         _prevFg = Native.GetForegroundWindow();
         Position();
         IntPtr me = new WindowInteropHelper(this).EnsureHandle();
-        _passive = _tray != IntPtr.Zero && Native.TaskbarAutoHides();
+        _passive = _tray != IntPtr.Zero && !FileHub.UI.Taskbar.TaskbarManager.IsBar(_tray) && Native.TaskbarAutoHides();   // FileHub's own bar stays up by itself
         SetNoActivate(me, _passive);
         ShowActivated = !_passive;
         if (_passive)
@@ -245,7 +245,7 @@ public partial class ClassicStartMenu : Window
         if (vertical) { if (cx - screen.Left < screen.Right - cx) { taskbar.Left = screen.Left; taskbar.Right = screen.Left + thick; } else { taskbar.Right = screen.Right; taskbar.Left = screen.Right - thick; } }
         else { if (cy - screen.Top < screen.Bottom - cy) { taskbar.Top = screen.Top; taskbar.Bottom = screen.Top + thick; } else { taskbar.Bottom = screen.Bottom; taskbar.Top = screen.Bottom - thick; } }
         // without the Start button hook, Start is taken to be the taskbar's first square
-        var start = App.StartButton?.StartOf(tray) is { } st && st.Right > st.Left ? st : taskbar;
+        var start = FileHub.UI.Taskbar.TaskbarManager.StartRect(tray) is { } fs ? fs : App.StartButton?.StartOf(tray) is { } st && st.Right > st.Left ? st : taskbar;
         if (vertical)
         {
             x = taskbar.Left - screen.Left < screen.Right - taskbar.Right ? taskbar.Right : taskbar.Left - w;

@@ -25,6 +25,7 @@
     <SolidColorBrush x:Key="ChipSelectedBrush" Color="#60CDFF"/>
     <SolidColorBrush x:Key="ChipSelectedTextBrush" Color="#000000"/>
     <SolidColorBrush x:Key="ShadowBrush" Color="#66000000"/>
+    <SolidColorBrush x:Key="TaskbarBackgroundBrush" Color="#1C1C1C"/>
     <SolidColorBrush x:Key="StartMenuBackgroundBrush" Color="#F2242424"/>
     <SolidColorBrush x:Key="WarningBrush" Color="#FCE100"/>
     <SolidColorBrush x:Key="SuccessBrush" Color="#6CCB5F"/>

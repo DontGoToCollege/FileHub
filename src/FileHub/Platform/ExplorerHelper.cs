@@ -95,7 +95,7 @@ public sealed class ExplorerHelper : IDisposable
 
     private static int ShellPid()
     {
-        IntPtr tray = Native.FindWindowW("Shell_TrayWnd", null);
+        IntPtr tray = Native.ExplorerTray();
         if (tray == IntPtr.Zero) return 0;
         Native.GetWindowThreadProcessId(tray, out uint pid);
         return (int)pid;

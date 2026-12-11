@@ -1,0 +1,252 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FileHub.Core.Settings;
+using FileHub.Platform;
+
+namespace FileHub.UI.Taskbar;
+
+/// <summary>
+/// A pop-up beside the taskbar (calendar, hidden tray icons): opens next to the button it belongs to, takes the
+/// foreground, and closes when anything else does. Windows 11's rounded corners and shadow come from DWM.
+/// </summary>
+public abstract class Flyout : Window
+{
+    private static readonly List<Flyout> _open = new();
+    public TaskbarWindow? Bar { get; private set; }
+
+    protected Flyout()
+    {
+        WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = !App.TestMode;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        SetResourceReference(BackgroundProperty, "MenuBackgroundBrush");
+        SetResourceReference(ForegroundProperty, "TextBrush");
+        SetResourceReference(FontFamilyProperty, "UIFont");
+        FontSize = 13; UseLayoutRounding = true;
+        BorderThickness = new Thickness(1);
+        SetResourceReference(BorderBrushProperty, "BorderBrush");
+        Deactivated += (_, _) => { if (!App.TestMode && IsVisible) Close(); };
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        Closed += (_, _) => _open.Remove(this);
+        SourceInitialized += (_, _) => { int round = 2; Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
+    }
+
+    public static bool OpenOn(TaskbarWindow bar) => _open.Exists(f => f.Bar == bar);
+    public static T? Current<T>() where T : Flyout => _open.OfType<T>().FirstOrDefault();
+    public static void CloseAll() { foreach (var f in _open.ToList()) f.Close(); }
+
+    /// <summary>Opens a T beside <paramref name="anchor"/> on <paramref name="bar"/>, or closes it if it's already open there.</summary>
+    public static void Toggle<T>(TaskbarWindow bar, FrameworkElement anchor) where T : Flyout, new()
+    {
+        var open = Current<T>();
+        if (open != null) { bool same = open.Bar == bar; open.Close(); if (same) return; }
+        var f = new T { Bar = bar };
+        _open.Add(f);
+        f.ShowBeside(anchor);
+    }
+
+    private void ShowBeside(FrameworkElement anchor)
+    {
+        var bar = Bar!;
+        var tl = anchor.PointToScreen(new Point(0, 0));
+        var br = anchor.PointToScreen(new Point(anchor.ActualWidth, anchor.ActualHeight));
+        Left = -20000; Top = 0;
+        if (App.TestMode) { ShowActivated = false; App.MakeNoActivate(this); Show(); return; }
+        Show();
+        UpdateLayout();
+        IntPtr h = new WindowInteropHelper(this).Handle;
+        Native.GetWindowRect(h, out var me);
+        Native.GetWindowRect(new WindowInteropHelper(bar).Handle, out var b);
+        var scr = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(bar).Handle).WorkingArea;
+        var bounds = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(bar).Handle).Bounds;
+        int w = me.Right - me.Left, ht = me.Bottom - me.Top, gap = 8;
+        double x, y;
+        switch (bar.Edge)
+        {
+            case TaskbarEdge.Top: x = br.X - w; y = b.Bottom + gap; break;
+            case TaskbarEdge.Left: x = b.Right + gap; y = br.Y - ht; break;
+            case TaskbarEdge.Right: x = b.Left - gap - w; y = br.Y - ht; break;
+            default: x = br.X - w; y = b.Top - gap - ht; break;
+        }
+        x = Math.Clamp(x, bounds.Left + gap, bounds.Right - w - gap);
+        y = Math.Clamp(y, bounds.Top + gap, bounds.Bottom - ht - gap);
+        Native.MoveWindowTo(h, x, y);
+        Native.ForceForeground(h);
+        Activate();
+    }
+}
+
+/// <summary>Clock flyout, like Windows 11's: the date and time, a month you can page through (wheel or arrows), today
+/// marked, optional week numbers, and links to Windows' notifications and date settings.</summary>
+public sealed class CalendarFlyout : Flyout
+{
+    private readonly TextBlock _time = new() { FontSize = 30, FontWeight = FontWeights.Light };
+    private readonly TextBlock _date = new() { FontSize = 13, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly TextBlock _month = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+    private readonly Grid _days = new();
+    private DateTime _shown = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private readonly DispatcherTimer _tick;
+
+    public CalendarFlyout()
+    {
+        Title = "Calendar";
+        _date.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        _date.MouseLeftButtonUp += (_, _) => { _shown = new(DateTime.Today.Year, DateTime.Today.Month, 1); Fill(); };
+        _month.MouseLeftButtonUp += (_, _) => { _shown = new(DateTime.Today.Year, DateTime.Today.Month, 1); Fill(); };
+        var up = Arrow("", -1); var down = Arrow("", 1);
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
+        DockPanel.SetDock(down, Dock.Right); DockPanel.SetDock(up, Dock.Right);
+        head.Children.Add(down); head.Children.Add(up); head.Children.Add(_month);
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+        links.Children.Add(Link("Notifications", () => { Close(); TaskbarManager.Chord(0x5B, 0x4E); }));   // Win+N
+        links.Children.Add(Link("Date and time settings", () => { Close(); TaskbarManager.Run("ms-settings:dateandtime"); }));
+        links.Children.Add(Link("Taskbar settings", () => { Close(); TaskbarSettingsWindow.Open(); }));
+        var panel = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+        foreach (var e in new UIElement[] { _time, _date, head, _days, links }) panel.Children.Add(e);
+        Content = panel;
+        MouseWheel += (_, e) => { _shown = _shown.AddMonths(e.Delta > 0 ? -1 : 1); Fill(); };
+        _tick = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => UpdateTime(), Dispatcher);
+        Closed += (_, _) => _tick.Stop();
+        UpdateTime();
+        Fill();
+    }
+
+    private void UpdateTime()
+    {
+        var now = DateTime.Now;
+        // with seconds even when Windows' long time leaves them out; the date written out, as Windows 11's flyout does
+        string t = CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern;
+        if (!t.Contains('s')) t = t.Replace("mm", "mm:ss");
+        _time.Text = now.ToString(t);
+        _date.Text = now.ToString("dddd, MMMM d, yyyy");
+    }
+
+    private Button Arrow(string glyph, int months)
+    {
+        var b = new Button { Content = glyph, Width = 32, Height = 28, Margin = new Thickness(2, 0, 0, 0), Focusable = false, ToolTip = months < 0 ? "Previous month" : "Next month" };
+        b.SetResourceReference(StyleProperty, "IconButton");
+        b.Click += (_, _) => { _shown = _shown.AddMonths(months); Fill(); };
+        return b;
+    }
+
+    private static TextBlock Link(string text, Action click)
+    {
+        var t = new TextBlock { Text = text, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 16, 0), FontSize = 12 };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        t.MouseLeftButtonUp += (_, _) => click();
+        return t;
+    }
+
+    private void Fill()
+    {
+        var s = AppSettings.Current.Taskbar;
+        var culture = CultureInfo.CurrentCulture;
+        var first = s.FirstDayOfWeek >= 0 ? (DayOfWeek)s.FirstDayOfWeek : culture.DateTimeFormat.FirstDayOfWeek;
+        _month.Text = _shown.ToString("MMMM yyyy", culture);
+        _days.Children.Clear(); _days.ColumnDefinitions.Clear(); _days.RowDefinitions.Clear();
+        int col0 = s.WeekNumbers ? 1 : 0;
+        for (int c = 0; c < 7 + col0; c++) _days.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(c < col0 ? 30 : 40) });
+        for (int r = 0; r < 7; r++) _days.RowDefinitions.Add(new RowDefinition { Height = new GridLength(r == 0 ? 28 : 40) });
+        for (int c = 0; c < 7; c++)
+            Put(new TextBlock { Text = culture.DateTimeFormat.ShortestDayNames[((int)first + c) % 7], HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 }, 0, c + col0);
+        var start = _shown.AddDays(-(((int)_shown.DayOfWeek - (int)first + 7) % 7));
+        for (int r = 0; r < 6; r++)
+        {
+            if (s.WeekNumbers)
+            {
+                var wd = start.AddDays(r * 7);
+                int wk = first == DayOfWeek.Monday ? ISOWeek.GetWeekOfYear(wd) : culture.Calendar.GetWeekOfYear(wd, culture.DateTimeFormat.CalendarWeekRule, first);
+                var w = new TextBlock { Text = wk.ToString(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
+                w.SetResourceReference(TextBlock.ForegroundProperty, "TextDisabledBrush");
+                Put(w, r + 1, 0);
+            }
+            for (int c = 0; c < 7; c++)
+            {
+                var d = start.AddDays(r * 7 + c);
+                bool today = d == DateTime.Today, inMonth = d.Month == _shown.Month;
+                var t = new TextBlock { Text = d.Day.ToString(), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                if (today) t.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
+                else if (!inMonth) t.SetResourceReference(TextBlock.ForegroundProperty, "TextDisabledBrush");
+                var cell = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = t, ToolTip = d.ToString("D", culture) };
+                if (today) cell.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                Put(cell, r + 1, c + col0);
+            }
+        }
+    }
+
+    private void Put(UIElement e, int row, int col) { Grid.SetRow(e, row); Grid.SetColumn(e, col); _days.Children.Add(e); }
+}
+
+/// <summary>The ^ pop-up: tray icons not shown on the bar.</summary>
+public sealed class TrayOverflowFlyout : Flyout
+{
+    private readonly WrapPanel _panel = new() { MaxWidth = 5 * 36, Margin = new Thickness(6) };
+
+    public TrayOverflowFlyout()
+    {
+        Title = "Hidden icons";
+        Content = _panel;
+        Rebuild();
+    }
+
+    public void Rebuild()
+    {
+        _panel.Children.Clear();
+        foreach (var i in TaskbarManager.TrayItems().Where(i => !TaskbarManager.OnBar(i))) _panel.Children.Add(TrayView.Make(i, 36));
+        if (_panel.Children.Count == 0) _panel.Children.Add(new TextBlock { Text = "No hidden icons", Margin = new Thickness(10) });
+    }
+}
+
+/// <summary>A tray icon's button, on the bar or in the ^ pop-up: clicks, hovers and wheel go to its program the way
+/// Explorer sends them.</summary>
+public static class TrayView
+{
+    public static FrameworkElement Make(TrayItem item, double size)
+    {
+        var img = new Image { Width = 16, Height = 16, Source = item.Image };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        var b = new Border { Child = img, Width = size * 0.85, Height = size, CornerRadius = new CornerRadius(4), Background = Brushes.Transparent, Tag = item };
+        Update(b, item);
+        b.MouseEnter += (_, _) =>
+        {
+            b.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+            var i = (TrayItem)b.Tag;
+            if (!i.ShowTip) Send(i, 0x406);   // NIN_POPUPOPEN: the program draws its own tooltip
+        };
+        b.MouseLeave += (_, _) => { b.Background = Brushes.Transparent; var i = (TrayItem)b.Tag; if (!i.ShowTip) Send(i, 0x407); };   // NIN_POPUPCLOSE
+        long lastMove = 0;
+        b.MouseMove += (_, _) =>
+        {
+            if (Environment.TickCount64 - lastMove < 100) return;
+            lastMove = Environment.TickCount64;
+            Send((TrayItem)b.Tag, 0x200);   // WM_MOUSEMOVE: some programs refresh their tooltip on it
+        };
+        b.MouseDown += (_, e) => { if (e.ClickCount == 2 && e.ChangedButton is MouseButton.Left or MouseButton.Right) Click(b, e.ChangedButton == MouseButton.Right, true); e.Handled = true; };
+        b.MouseUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (e.ChangedButton == MouseButton.Middle) { Send((TrayItem)b.Tag, 0x207); Send((TrayItem)b.Tag, 0x208); return; }
+            Click(b, e.ChangedButton == MouseButton.Right, false);
+        };
+        return b;
+    }
+
+    public static void Update(FrameworkElement v, TrayItem item)
+    {
+        v.Tag = item;
+        if (v is Border { Child: Image img } && img.Source != item.Image) img.Source = item.Image;
+        v.ToolTip = item.ShowTip && item.Tip.Length > 0 ? item.Tip : null;
+    }
+
+    private static void Send(TrayItem i, uint msg) { var p = System.Windows.Forms.Cursor.Position; ShellTray.Send(i, msg, p.X, p.Y); }
+
+    private static void Click(FrameworkElement b, bool right, bool dbl)
+    {
+        var p = System.Windows.Forms.Cursor.Position;
+        ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);
+    }
+}

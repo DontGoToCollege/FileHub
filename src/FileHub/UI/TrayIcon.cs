@@ -19,6 +19,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add("Open Explorer", null, (_, _) => App.ShowExplorer());
         menu.Items.Add("Open File Hub", null, (_, _) => App.ShowHub());
         menu.Items.Add("Start menu", null, (_, _) => App.ToggleStartMenu());
+        menu.Items.Add("Taskbar settings", null, (_, _) => FileHub.UI.Taskbar.TaskbarSettingsWindow.Open());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Rebuild index", null, (_, _) => _ = App.Index.RebuildAsync());
         menu.Items.Add("Settings", null, (_, _) => App.ShowHub(null, "general"));

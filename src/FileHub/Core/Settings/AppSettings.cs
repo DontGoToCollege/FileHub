@@ -317,6 +317,65 @@ public sealed class StartMenuSettings : SettingsBase
     };
 }
 
+public enum TaskbarEdge { Bottom, Top, Left, Right }
+public enum TaskButtonStyle { IconAndTitle, IconOnly }
+public enum TaskbarWindowsShown { ThisMonitor, AllMonitors }
+
+/// <summary>FileHub's own taskbar (0.4.0). Shared settings here; edge and size are per monitor, as Windows does it.</summary>
+public sealed class TaskbarSettings : SettingsBase
+{
+    private bool _enabled, _autoHide, _locked = true, _showSeconds, _showDate = true, _showDayOfWeek, _weekNumbers;
+    private bool _trayOnAllMonitors, _showVolume = true, _showNetwork = true, _showBattery = true, _showDesktopButton = true;
+    private TaskButtonStyle _buttonStyle = TaskButtonStyle.IconAndTitle;
+    private TaskbarWindowsShown _windowsShown = TaskbarWindowsShown.ThisMonitor;
+    private int _buttonMaxWidth = 200, _firstDayOfWeek = -1;
+    private string _timeFormat = "", _dateFormat = "";
+
+    /// <summary>On: FileHub's bars replace Windows' taskbars (which are hidden and given back when it's off or FileHub exits).</summary>
+    public bool Enabled { get => _enabled; set => Set(ref _enabled, value); }
+    public bool AutoHide { get => _autoHide; set => Set(ref _autoHide, value); }
+    public bool Locked { get => _locked; set => Set(ref _locked, value); }
+    public TaskButtonStyle ButtonStyle { get => _buttonStyle; set => Set(ref _buttonStyle, value); }
+    public int ButtonMaxWidth { get => _buttonMaxWidth; set => Set(ref _buttonMaxWidth, Math.Clamp(value, 60, 600)); }
+    public TaskbarWindowsShown WindowsShown { get => _windowsShown; set => Set(ref _windowsShown, value); }
+    public bool TrayOnAllMonitors { get => _trayOnAllMonitors; set => Set(ref _trayOnAllMonitors, value); }
+    public bool ShowVolume { get => _showVolume; set => Set(ref _showVolume, value); }
+    public bool ShowNetwork { get => _showNetwork; set => Set(ref _showNetwork, value); }
+    public bool ShowBattery { get => _showBattery; set => Set(ref _showBattery, value); }
+    public bool ShowDesktopButton { get => _showDesktopButton; set => Set(ref _showDesktopButton, value); }
+    /// <summary>Tray icons by owner program (file name, lower case): true = always on the taskbar, false = always in the ^ overflow.
+    /// Programs not listed follow Windows' own "Other system tray icons" switches.</summary>
+    public Dictionary<string, bool> TrayIcons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public bool ShowSeconds { get => _showSeconds; set => Set(ref _showSeconds, value); }
+    public bool ShowDate { get => _showDate; set => Set(ref _showDate, value); }
+    public bool ShowDayOfWeek { get => _showDayOfWeek; set => Set(ref _showDayOfWeek, value); }
+    /// <summary>.NET format strings; empty = Windows' short time / short date.</summary>
+    public string TimeFormat { get => _timeFormat; set => Set(ref _timeFormat, value ?? ""); }
+    public string DateFormat { get => _dateFormat; set => Set(ref _dateFormat, value ?? ""); }
+    public bool WeekNumbers { get => _weekNumbers; set => Set(ref _weekNumbers, value); }
+    /// <summary>0 = Sunday … 6 = Saturday; -1 = Windows' choice.</summary>
+    public int FirstDayOfWeek { get => _firstDayOfWeek; set => Set(ref _firstDayOfWeek, Math.Clamp(value, -1, 6)); }
+    /// <summary>Per monitor, keyed by its device name (\\.\DISPLAY1).</summary>
+    public Dictionary<string, TaskbarMonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether Windows' taskbar auto-hid before FileHub's took over, so turning it off gives that back.</summary>
+    public bool? ExplorerAutoHideBefore { get; set; }
+
+    public TaskbarMonitorSettings For(string device)
+    {
+        if (!Monitors.TryGetValue(device, out var m)) Monitors[device] = m = new TaskbarMonitorSettings();
+        return m;
+    }
+}
+
+public sealed class TaskbarMonitorSettings
+{
+    public bool Show { get; set; } = true;
+    public TaskbarEdge Edge { get; set; } = TaskbarEdge.Bottom;
+    /// <summary>Thickness in DIPs for a bottom/top bar and for a left/right one (they're remembered apart, like Windows 10).</summary>
+    public int Height { get; set; } = 40;
+    public int Width { get; set; } = 200;
+}
+
 public sealed class AppSettings : SettingsBase
 {
     public GeneralSettings General { get; set; } = new();
@@ -325,6 +384,7 @@ public sealed class AppSettings : SettingsBase
     public ExplorerSettings Explorer { get; set; } = new();
     public ContextMenuSettings ContextMenu { get; set; } = new();
     public StartMenuSettings StartMenu { get; set; } = new();
+    public TaskbarSettings Taskbar { get; set; } = new();
     /// <summary>Settings format: Load raises older files one step at a time (1 = Start menu content search on). Files from
     /// before it have none, so it starts at 0.</summary>
     public int Version { get; set; }

@@ -2,6 +2,21 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.81
+
+### Added
+- **FileHub's own taskbar (first version, off until you turn it on).** Replaces Windows' taskbar on every monitor:
+  Start button (FileHub's Start menu; right-click for Windows' Win+X menu), a button with icon and title per window
+  (only that monitor's windows, or all), the tray with apps' icons (on the bar or under ^, following Windows' own
+  "Other system tray icons" switches unless you choose per program), volume (scroll to change, middle-click to mute),
+  network and battery icons (click for Windows' Quick Settings), a clock with a calendar flyout, and a show-desktop
+  button. Right-click the bar for quick settings: auto-hide, lock, edge for this monitor, button style, seconds, date.
+  Unlocked, drag it to another edge or drag its inner edge to resize. The full settings are in their own window
+  (tray menu → Taskbar settings, Hub → Start menu, or the bar's menu): General, Window buttons, Tray, Clock and date,
+  Calendar, Monitors (edge and size per monitor). Windows' taskbars are hidden while it's on and come back when you
+  turn it off or FileHub exits (or at the next start if FileHub ever crashes).
+- `FileHub.exe --taskbar-settings` opens the taskbar settings.
+
 ## 0.3.80
 
 ### Fixed

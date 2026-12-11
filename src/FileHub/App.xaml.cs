@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using FileHub.Core.Database;
@@ -52,6 +52,7 @@ public partial class App : Application
         Core.Search.Calc.SelfCheck();   // debug builds only
         var args = e.Args;
         TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase);
+        FileHub.UI.Taskbar.TaskbarManager.TestTray = TestMode && args.Contains("--test-tray", StringComparer.OrdinalIgnoreCase);
 
         _single = new SingleInstance();
         // --restart: the old instance is still shutting down (saving the index), so wait for it instead of forwarding
@@ -70,7 +71,7 @@ public partial class App : Application
             ex.Handled = true;
             try { MessageBox.Show(ex.Exception.Message, "FileHub - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log.Error("Unhandled exception", ex.ExceptionObject as Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); };
         TaskScheduler.UnobservedTaskException += (_, ex) => { Log.Error("Unobserved task exception", ex.Exception); ex.SetObserved(); };
 
         Log.Info($"FileHub {Version} starting ({string.Join(" ", args)})");
@@ -125,6 +126,7 @@ public partial class App : Application
                 case "--show": ShowExplorer(); any = true; break;
                 case "--rebuild": _ = Index.RebuildAsync(); any = true; break;
                 case "--exit": ExitApp(); return;
+                case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
                 case "--snap" when TestMode && i + 2 < args.Length:
                     // PrintWindow comes back blank while the session isn't composing (locked, screen off); WPF can always render itself
@@ -152,7 +154,7 @@ public partial class App : Application
                     }
                     if (target.Length == 0) { ShowExplorer(); break; }
                     if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath, nw); break; }
-                    if (RecycleBin.IsBinName(target)) { ShowExplorer(RecycleBin.Path, nw); break; }   // shell:RecycleBinFolder, ::{645FF040-…}
+                    if (RecycleBin.IsBinName(target)) { ShowExplorer(RecycleBin.Path, nw); break; }   // shell:RecycleBinFolder, ::{645FF040-â€¦}
                     if (ShellPaths.Resolve(target) is { } path)
                     {
                         if (Directory.Exists(path) && !select) ShowExplorer(path, nw);
@@ -301,6 +303,8 @@ public partial class App : Application
     /// <summary>Shows a theme on the Classic menu (live preview from the theme editor).</summary>
     public static void ApplyClassicTheme(StartTheme t) => Instance._classic?.ApplyTheme(t);
 
+    public static bool IsStartMenuOpen => Instance._classic?.IsVisible == true || Instance._start?.IsVisible == true;
+
     public static void ToggleStartMenu()
     {
         var app = Instance;
@@ -361,10 +365,11 @@ public partial class App : Application
         // the Classic style (from Springboard): theme, the other style's window closed, Start button clicks, Explorer helper
         if (s.StartMenu.Style == StartMenuStyle.Classic) app._start?.HideMenu(); else app._classic?.HideMenu();
         app._classic?.ApplyTheme(StartTheme.Find(s.StartMenu.ClassicTheme));
+        FileHub.UI.Taskbar.TaskbarManager.Apply();
         if (StartButton != null)
         {
-            // never in test mode: the hook would swallow the owner's real clicks on Start
-            if (s.StartMenu.ReplaceStartButton && !TestMode) StartButton.Install(); else StartButton.Uninstall();
+            // never in test mode: the hook would swallow the owner's real clicks on Start; not needed while FileHub's taskbar replaces Windows'
+            if (s.StartMenu.ReplaceStartButton && !TestMode && !FileHub.UI.Taskbar.TaskbarManager.Running) StartButton.Install(); else StartButton.Uninstall();
         }
         if (s.StartMenu.ExplorerHelper && !TestMode) { if (app._explorerHelper == null) { app._explorerHelper = new ExplorerHelper(); app._explorerHelper.Start(); } }
         else if (app._explorerHelper != null) { var h = app._explorerHelper; app._explorerHelper = null; Task.Run(h.Dispose); }
@@ -437,6 +442,7 @@ public partial class App : Application
             Index?.SaveIfChanged();
             _hook?.Dispose();
             StartButton?.Dispose();
+            FileHub.UI.Taskbar.TaskbarManager.Stop();   // Windows' taskbars back
             _explorerHelper?.Dispose();   // takes the helper back out of Explorer
             _hotkeys?.Dispose();
             _tray?.Dispose();

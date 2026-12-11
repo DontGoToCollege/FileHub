@@ -1,0 +1,274 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using FileHub.Core.Settings;
+using FileHub.Platform;
+using Screen = System.Windows.Forms.Screen;
+
+namespace FileHub.UI.Taskbar;
+
+/// <summary>
+/// FileHub's taskbar as a whole: a <see cref="TaskbarWindow"/> per monitor, the window list, the tray, and Windows'
+/// own taskbars hidden while it runs (given back, with their auto-hide setting, when it's turned off or FileHub exits).
+/// In --test the bars sit off-screen and Windows' taskbars, the work area and the tray are left alone
+/// (--test-tray captures the tray anyway).
+/// </summary>
+internal static class TaskbarManager
+{
+    private static readonly List<TaskbarWindow> _bars = new();
+    private static ShellTray? _tray;
+    private static bool _running;
+    private static DispatcherTimer? _guard;
+    private static IntPtr _showHook;
+    private static Native.WinEventProc? _showProc;
+    private static uint _showHookPid;
+    public static bool TestTray { get; set; }
+
+    internal static ShellTray? Tray => _tray;
+    public static bool Running => _running;
+    public static IReadOnlyList<TaskbarWindow> Bars => _bars;
+
+    /// <summary>Starts, stops or updates the taskbar to match the settings (called from App.ApplySettings).</summary>
+    public static void Apply()
+    {
+        var s = AppSettings.Current.Taskbar;
+        if (s.Enabled && !_running) Start();
+        else if (!s.Enabled && _running) Stop();
+        else if (!s.Enabled && !App.TestMode) GiveBackIfHidden();
+        if (_running) SyncBars();
+        if (_running && TaskbarSettingsWindow.Current is { } w) w.Refresh();
+    }
+
+    private static void Start()
+    {
+        _running = true;
+        Log.Info("Taskbar: starting");
+        TaskList.Start();
+        SystemStatus.Start();
+        TaskList.Changed += SyncTasks;
+        TaskList.ActiveChanged += CheckFullscreen;
+        if (!App.TestMode || TestTray)
+        {
+            _tray = new ShellTray();
+            _tray.Changed += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(TrayChanged);
+            _tray.Start();
+        }
+        _guard = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => Guard(), System.Windows.Application.Current.Dispatcher);
+        _guard.Stop();
+        if (!App.TestMode) HideExplorer();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+    }
+
+    public static void Stop()
+    {
+        if (!_running) return;
+        _running = false;
+        Log.Info("Taskbar: stopping");
+        _guard?.Stop();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        TaskList.Changed -= SyncTasks;
+        TaskList.ActiveChanged -= CheckFullscreen;
+        foreach (var b in _bars.ToList()) { try { b.Close(); } catch { } }
+        _bars.Clear();
+        Flyout.CloseAll();
+        _tray?.Dispose();
+        _tray = null;
+        TaskList.Stop();
+        if (!App.TestMode) ShowExplorer();
+    }
+
+    private static void OnDisplayChanged(object? sender, EventArgs e) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { if (_running) SyncBars(); });
+
+    /// <summary>A bar for every monitor that should have one, each re-reading its settings.</summary>
+    private static void SyncBars()
+    {
+        var screens = Screen.AllScreens;
+        var s = AppSettings.Current.Taskbar;
+        foreach (var b in _bars.Where(b => !screens.Any(sc => sc.DeviceName == b.Device && s.For(sc.DeviceName).Show)).ToList()) { b.Close(); _bars.Remove(b); }
+        foreach (var sc in screens)
+        {
+            if (!s.For(sc.DeviceName).Show) continue;
+            var bar = _bars.Find(b => b.Device == sc.DeviceName);
+            if (bar == null)
+            {
+                bar = new TaskbarWindow(sc.DeviceName);
+                _bars.Add(bar);
+                if (App.TestMode) bar.Topmost = false;
+                bar.Show();
+            }
+            bar.ApplySettings(sc, sc.Primary);
+        }
+        SyncTasks();
+    }
+
+    private static void SyncTasks() { foreach (var b in _bars) b.SyncTasks(TaskList.Items); }
+
+    public static IntPtr BarOn(IntPtr monitor)
+    {
+        foreach (var b in _bars)
+            if (b.Monitor == monitor && b.IsVisible) { b.Reveal(); return new WindowInteropHelper(b).Handle; }
+        return IntPtr.Zero;
+    }
+
+    public static bool IsBar(IntPtr hwnd) => _bars.Exists(b => new WindowInteropHelper(b).Handle == hwnd);
+
+    /// <summary>Where a bar's Start button is, in physical pixels (for lining the Start menu up with it).</summary>
+    public static Native.RECT? StartRect(IntPtr hwnd)
+    {
+        var b = _bars.Find(x => new WindowInteropHelper(x).Handle == hwnd);
+        if (b == null || !b.StartButton.IsVisible) return null;
+        var tl = b.StartButton.PointToScreen(new System.Windows.Point(0, 0));
+        var br = b.StartButton.PointToScreen(new System.Windows.Point(b.StartButton.ActualWidth, b.StartButton.ActualHeight));
+        return new Native.RECT { Left = (int)tl.X, Top = (int)tl.Y, Right = (int)br.X, Bottom = (int)br.Y };
+    }
+
+    /// <summary>An auto-hidden bar stays up while its flyout is open or the Start menu is.</summary>
+    internal static bool KeepsShown(TaskbarWindow bar) => Flyout.OpenOn(bar) || App.IsStartMenuOpen;
+
+    // ------------------------------------------------------------------ full-screen windows
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+
+    private static void CheckFullscreen()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        var cls = new System.Text.StringBuilder(64);
+        GetClassNameW(fg, cls, 64);
+        bool desktop = cls.ToString() is "Progman" or "WorkerW" || IsBar(fg);
+        Native.GetWindowRect(fg, out var r);
+        foreach (var b in _bars)
+        {
+            var scr = Array.Find(Screen.AllScreens, s => s.DeviceName == b.Device);
+            // full screen = covers the monitor without being a maximized captioned window (those reach past it too)
+            bool covers = !desktop && fg != IntPtr.Zero && scr != null && r.Left <= scr.Bounds.Left && r.Top <= scr.Bounds.Top && r.Right >= scr.Bounds.Right && r.Bottom >= scr.Bounds.Bottom
+                && !IsZoomed(fg) && (Native.GetWindowLongPtr(fg, -16).ToInt64() & 0xC00000) != 0xC00000;   // GWL_STYLE, WS_CAPTION
+            b.SetFullscreenCovered(covers);
+        }
+    }
+
+    // ------------------------------------------------------------------ tray
+
+    internal static TrayItem[] TrayItems() => _tray?.Items.Where(i => !i.Hidden && i.Image != null).ToArray() ?? [];
+
+    /// <summary>On the bar, or under ^: FileHub's own choice for that program if any, else Windows' switch for it.</summary>
+    internal static bool OnBar(TrayItem i)
+    {
+        string name = Path.GetFileName(i.Exe);
+        return AppSettings.Current.Taskbar.TrayIcons.TryGetValue(name, out bool show) ? show : i.Promoted;
+    }
+
+    private static void TrayChanged()
+    {
+        foreach (var b in _bars) b.RefreshTray();
+        Flyout.Current<TrayOverflowFlyout>()?.Rebuild();
+        TaskbarSettingsWindow.Current?.RefreshTrayList();
+    }
+
+    // ------------------------------------------------------------------ Windows' taskbars
+
+    /// <summary>Hides Explorer's taskbars and has the main one auto-hide (so it reserves no space even if it shows).</summary>
+    private static void HideExplorer()
+    {
+        var s = AppSettings.Current.Taskbar;
+        IntPtr main = Native.ExplorerTray();
+        if (main == IntPtr.Zero) { Log.Warn("Taskbar: Explorer's taskbar not found"); return; }
+        if (s.ExplorerAutoHideBefore == null) { s.ExplorerAutoHideBefore = Native.TaskbarAutoHides(); AppSettings.Current.Save(); }
+        SetExplorerAutoHide(main, true);
+        foreach (var h in Native.ExplorerTrays()) ShowWindow(h, 0);   // SW_HIDE
+        HookExplorerShow();
+        _guard?.Start();
+    }
+
+    private static void ShowExplorer()
+    {
+        if (_showHook != IntPtr.Zero) { Native.UnhookWinEvent(_showHook); _showHook = IntPtr.Zero; }
+        var s = AppSettings.Current.Taskbar;
+        foreach (var h in Native.ExplorerTrays()) ShowWindow(h, 8);   // SW_SHOWNA
+        if (s.ExplorerAutoHideBefore == false && Native.ExplorerTray() is var main && main != IntPtr.Zero) SetExplorerAutoHide(main, false);
+        s.ExplorerAutoHideBefore = null;
+        AppSettings.Current.Save();
+    }
+
+    /// <summary>FileHub's taskbar is off, but Windows' is hidden (FileHub crashed or was killed while it ran): show it.</summary>
+    private static void GiveBackIfHidden()
+    {
+        var trays = Native.ExplorerTrays();
+        if (trays.Count == 0 || trays.All(IsWindowVisible)) { if (AppSettings.Current.Taskbar.ExplorerAutoHideBefore != null) ShowExplorer(); return; }
+        Log.Info("Taskbar: Windows' taskbar was left hidden; showing it again");
+        ShowExplorer();
+    }
+
+    /// <summary>Last chance when FileHub is going down: Windows' taskbars back, from any thread.</summary>
+    public static void EmergencyRestore()
+    {
+        if (!_running || App.TestMode) return;
+        foreach (var h in Native.ExplorerTrays()) ShowWindow(h, 8);
+    }
+
+    private static void SetExplorerAutoHide(IntPtr main, bool on)
+    {
+        var d = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), hWnd = main, lParam = (IntPtr)(on ? 3 : 2) };   // ABS_AUTOHIDE | ABS_ALWAYSONTOP
+        SHAppBarMessage(10, ref d);   // ABM_SETSTATE
+    }
+
+    /// <summary>Explorer shows its taskbar again now and then (display changes, settings): hide it the moment it does.</summary>
+    private static void HookExplorerShow()
+    {
+        IntPtr main = Native.ExplorerTray();
+        if (main == IntPtr.Zero) return;
+        Native.GetWindowThreadProcessId(main, out uint pid);
+        if (pid == _showHookPid && _showHook != IntPtr.Zero) return;
+        if (_showHook != IntPtr.Zero) Native.UnhookWinEvent(_showHook);
+        _showProc ??= (_, _, hwnd, idObject, _, _, _) =>
+        {
+            if (idObject == 0 && _running && Native.ExplorerTrays().Contains(hwnd)) { ShowWindow(hwnd, 0); Log.Info("Taskbar: Explorer showed its taskbar; hidden again"); }
+        };
+        _showHook = Native.SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, _showProc, pid, 0, 0);   // EVENT_OBJECT_SHOW, Explorer only
+        _showHookPid = pid;
+    }
+
+    /// <summary>Every few seconds: Explorer restarted (new process, new taskbars) or showed one without an event.</summary>
+    private static void Guard()
+    {
+        if (!_running || App.TestMode) return;
+        var trays = Native.ExplorerTrays();
+        if (trays.Any(IsWindowVisible))
+        {
+            Log.Info("Taskbar: hiding Windows' taskbar again");
+            if (Native.ExplorerTray() is var main && main != IntPtr.Zero) SetExplorerAutoHide(main, true);
+            foreach (var h in trays) ShowWindow(h, 0);
+        }
+        HookExplorerShow();
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    public static void Run(string file, string? args = null)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); }
+        catch (Exception e) { Log.Warn($"Taskbar: couldn't start {file}: {e.Message}"); }
+    }
+
+    public static void ShowDesktop() => Chord(0x5B, 0x44);   // Win+D
+
+    /// <summary>Presses the keys down in order and lets go in reverse (Win+A, Win+X …). FileHub's own keyboard hook lets
+    /// injected keys through, so Windows gets them.</summary>
+    public static void Chord(params ushort[] vks)
+    {
+        var inputs = new Native.INPUT[vks.Length * 2];
+        for (int i = 0; i < vks.Length; i++)
+        {
+            inputs[i].type = Native.INPUT_KEYBOARD; inputs[i].u.ki.wVk = vks[i];
+            var up = vks.Length * 2 - 1 - i;
+            inputs[up].type = Native.INPUT_KEYBOARD; inputs[up].u.ki.wVk = vks[i]; inputs[up].u.ki.dwFlags = Native.KEYEVENTF_KEYUP;
+        }
+        Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Native.INPUT>());
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public Native.RECT rc; public IntPtr lParam; }
+    [DllImport("shell32.dll")] private static extern uint SHAppBarMessage(uint msg, ref APPBARDATA data);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr h);
+}

@@ -62,15 +62,15 @@ public static class Tweaks
     /// FileHub's don't). Blocks for a few seconds: call off the UI thread.</summary>
     public static void RestartExplorer()
     {
-        IntPtr tray = Native.FindWindowW("Shell_TrayWnd", null);
+        IntPtr tray = Native.ExplorerTray();
         if (tray != IntPtr.Zero) PostMessage(tray, 0x5B4, IntPtr.Zero, IntPtr.Zero);   // Explorer's own "exit" message: a clean shutdown
         var sw = Stopwatch.StartNew();
-        while (Native.FindWindowW("Shell_TrayWnd", null) != IntPtr.Zero && sw.ElapsedMilliseconds < 5000) Thread.Sleep(100);
-        if (Native.FindWindowW("Shell_TrayWnd", null) != IntPtr.Zero)
+        while (Native.ExplorerTray() != IntPtr.Zero && sw.ElapsedMilliseconds < 5000) Thread.Sleep(100);
+        if (Native.ExplorerTray() != IntPtr.Zero)
             foreach (var p in Process.GetProcessesByName("explorer")) { try { p.Kill(); } catch { } }
         Thread.Sleep(500);
         // a clean exit isn't restarted by Windows, so start the shell again
-        if (Native.FindWindowW("Shell_TrayWnd", null) == IntPtr.Zero)
+        if (Native.ExplorerTray() == IntPtr.Zero)
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = true });
     }
 }

@@ -86,6 +86,13 @@
             </Border>
             <Border Style="{StaticResource Card}">
                 <StackPanel>
+                    <TextBlock Text="Taskbar" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8" Text="FileHub's own taskbar replaces Windows' on every monitor: Start, window buttons, tray, clock and calendar. Turn it on and set it up in Taskbar settings (or right-click the taskbar once it's on)."/>
+                    <Button Content="Taskbar settings…" Click="TaskbarSettings_Click" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
                     <TextBlock Text="Windows folders to show" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <WrapPanel x:Name="FolderChecks"/>
                 </StackPanel>

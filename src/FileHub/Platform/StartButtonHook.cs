@@ -112,7 +112,7 @@ internal sealed class StartButtonHook : IDisposable
     private Located[] Locate()
     {
         var found = new List<Located>();
-        IntPtr main = Native.FindWindowW("Shell_TrayWnd", null);
+        IntPtr main = Native.ExplorerTray();
         if (main != IntPtr.Zero) found.Add(LocateOne(main));
         for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;) found.Add(LocateOne(h));
         foreach (var gone in _startElements.Keys.Where(k => !found.Exists(l => l.Tray == k)).ToList()) _startElements.Remove(gone);
