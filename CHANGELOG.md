@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.101
+
+### Added
+- **Hub → Default apps.** What Windows opens videos, music, photos, web links, email, PDFs and text with, at a glance,
+  including the types of each kind still opening with nothing or something else (those are what bring up "use legacy
+  Windows Media Player?"). Change opens Windows' own "Select an app" box (the only way Windows lets a default be
+  changed) for the main type and then for each other type that doesn't match, so one pass sets a whole kind; "Match the
+  other N" just brings the stragglers in line. Cancel stops.
+
 ## 0.3.100
 
 ### Fixed

@@ -42,6 +42,7 @@ public partial class HubWindow : Window
                 "index" => new IndexPage(),
                 "contextmenu" => new ContextMenuPage(),
                 "filetypes" => new FileTypesPage(),
+                "defaultapps" => new DefaultAppsPage(),
                 "folders" => new FolderDefaultsPage(),
                 "startmenu" => new StartMenuPage(),
                 "general" => new GeneralPage(),
