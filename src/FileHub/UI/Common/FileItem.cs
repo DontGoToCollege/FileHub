@@ -62,6 +62,7 @@ public sealed class FileItem : ObservableObject
                 _icon = App.Images.Request(FullPath, IsDirectory, px, thumb, ModifiedUtc.Ticks, img =>
                 {
                     if (_iconPx != px || _thumb != thumb) return; // stale
+                    if (img == null) { _requested = false; return; }   // not loaded (or dropped from the queue): ask again next time it's shown
                     _icon = img;
                     OnPropertyChanged(nameof(Icon));
                 });

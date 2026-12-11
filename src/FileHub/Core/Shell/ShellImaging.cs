@@ -357,13 +357,19 @@ public sealed class ImageLoader : IDisposable
 {
     private readonly ShellImaging _imaging;
     private readonly Stack<LoadRequest> _stack = new();
-    private readonly HashSet<string> _pending = new(StringComparer.OrdinalIgnoreCase);
+    // one load per image; a second request while it waits joins it (it used to be dropped, and that item never got its
+    // picture: a folder's thumbnails stayed missing until a new window asked again)
+    private readonly Dictionary<string, LoadRequest> _pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private readonly SemaphoreSlim _signal = new(0);
     private readonly CancellationTokenSource _cts = new();
     private readonly List<Thread> _threads = new();
 
-    private sealed record LoadRequest(string Key, string Path, bool IsDirectory, int Size, bool Thumbnail, long Modified, Action<BitmapSource?> Callback);
+    private sealed record LoadRequest(string Key, string Path, bool IsDirectory, int Size, bool Thumbnail, long Modified)
+    {
+        public Action<BitmapSource?>? Callback;
+        public string Id => Key + "|" + Path;
+    }
 
     public ImageLoader(ShellImaging imaging, int workers = 0)
     {
@@ -386,19 +392,20 @@ public sealed class ImageLoader : IDisposable
         if (cached != null) return cached;
         lock (_lock)
         {
-            if (_pending.Add(key + "|" + path))
+            if (_pending.TryGetValue(key + "|" + path, out var req)) req.Callback += callback;   // joins the waiting load, which moves up (it's in view again)
+            else _pending[key + "|" + path] = req = new LoadRequest(key, path, isDirectory, size, thumbnail, modified) { Callback = callback };
+            _stack.Push(req);
+            if (_stack.Count > 2000)
             {
-                _stack.Push(new LoadRequest(key, path, isDirectory, size, thumbnail, modified, callback));
-                if (_stack.Count > 2000)
-                {
-                    // drop oldest requests (they scrolled out of view long ago)
-                    var keep = _stack.Take(1000).ToArray();
-                    _stack.Clear();
-                    _pending.Clear();
-                    foreach (var r in Enumerable.Reverse(keep)) { _stack.Push(r); _pending.Add(r.Key + "|" + r.Path); }
-                }
-                _signal.Release();
+                // drop the oldest requests (scrolled out of view long ago); they're told so (null), so they ask again when seen
+                var keep = _stack.Take(1000).ToArray();
+                var kept = new HashSet<LoadRequest>(keep, ReferenceEqualityComparer.Instance);
+                foreach (var r in _stack.Skip(1000))
+                    if (!kept.Contains(r) && _pending.Remove(r.Id)) Deliver(r.Callback, null);
+                _stack.Clear();
+                foreach (var r in Enumerable.Reverse(keep)) _stack.Push(r);
             }
+            _signal.Release();
         }
         return null;
     }
@@ -412,15 +419,21 @@ public sealed class ImageLoader : IDisposable
             LoadRequest? req = null;
             lock (_lock)
             {
-                if (_stack.Count > 0) { req = _stack.Pop(); _pending.Remove(req.Key + "|" + req.Path); }
+                // the same request can be on the stack twice (asked again): only its first pop loads it
+                if (_stack.Count > 0) { req = _stack.Pop(); if (!(_pending.TryGetValue(req.Id, out var cur) && cur == req && _pending.Remove(req.Id))) req = null; }
             }
             if (req == null) continue;
             BitmapSource? img = null;
             try { img = _imaging.GetImage(req.Path, req.IsDirectory, req.Size, req.Thumbnail, req.Modified); }
             catch (Exception ex) { Log.Warn("Image load failed: " + ex.Message); }
-            var cb = req.Callback;
-            try { Application.Current?.Dispatcher.BeginInvoke(() => cb(img), System.Windows.Threading.DispatcherPriority.Background); } catch { }
+            Deliver(req.Callback, img);
         }
+    }
+
+    private static void Deliver(Action<BitmapSource?>? cb, BitmapSource? img)
+    {
+        if (cb == null) return;
+        try { Application.Current?.Dispatcher.BeginInvoke(() => cb(img), System.Windows.Threading.DispatcherPriority.Background); } catch { }
     }
 
     public void Dispose() => _cts.Cancel();

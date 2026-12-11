@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.100
+
+### Fixed
+- **Thumbnails and icons no longer go missing in a window.** When a picture was asked for again while its first request
+  was still waiting (a folder's list rebuilt, or the same folder open twice), the second request was dropped and those
+  items never got their picture; Refresh kept them, so only a new window helped. Repeat requests now wait for the same
+  load, and an item whose picture didn't load asks again the next time it's shown.
+
 ## 0.3.99
 
 ### Changed
