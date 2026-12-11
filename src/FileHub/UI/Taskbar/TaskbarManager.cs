@@ -175,7 +175,7 @@ internal static class TaskbarManager
         if (main == IntPtr.Zero) { Log.Warn("Taskbar: Explorer's taskbar not found"); return; }
         if (s.ExplorerAutoHideBefore == null) { s.ExplorerAutoHideBefore = Native.TaskbarAutoHides(); AppSettings.Current.Save(); }
         SetExplorerAutoHide(main, true);
-        foreach (var h in Native.ExplorerTrays()) ShowWindow(h, 0);   // SW_HIDE
+        foreach (var h in Native.ExplorerTrays()) Suppress(h);
         HookExplorerShow();
         _guard?.Start();
     }
@@ -184,7 +184,7 @@ internal static class TaskbarManager
     {
         if (_showHook != IntPtr.Zero) { Native.UnhookWinEvent(_showHook); _showHook = IntPtr.Zero; }
         var s = AppSettings.Current.Taskbar;
-        foreach (var h in Native.ExplorerTrays()) ShowWindow(h, 8);   // SW_SHOWNA
+        foreach (var h in Native.ExplorerTrays()) Unsuppress(h);
         if (s.ExplorerAutoHideBefore == false && Native.ExplorerTray() is var main && main != IntPtr.Zero) SetExplorerAutoHide(main, false);
         s.ExplorerAutoHideBefore = null;
         AppSettings.Current.Save();
@@ -194,7 +194,7 @@ internal static class TaskbarManager
     private static void GiveBackIfHidden()
     {
         var trays = Native.ExplorerTrays();
-        if (trays.Count == 0 || trays.All(IsWindowVisible)) { if (AppSettings.Current.Taskbar.ExplorerAutoHideBefore != null) ShowExplorer(); return; }
+        if (trays.Count == 0 || trays.All(h => IsWindowVisible(h) && !Suppressed(h))) { if (AppSettings.Current.Taskbar.ExplorerAutoHideBefore != null) ShowExplorer(); return; }
         Log.Info("Taskbar: Windows' taskbar was left hidden; showing it again");
         ShowExplorer();
     }
@@ -203,7 +203,29 @@ internal static class TaskbarManager
     public static void EmergencyRestore()
     {
         if (!_running || App.TestMode) return;
-        foreach (var h in Native.ExplorerTrays()) ShowWindow(h, 8);
+        foreach (var h in Native.ExplorerTrays()) Unsuppress(h);
+    }
+
+    /// <summary>Hidden, and an empty window region on top: Explorer shows its taskbar again whenever it likes (its own
+    /// auto-hide reveals it when the pointer reaches the edge), but with no region it can't be seen or clicked.</summary>
+    private static void Suppress(IntPtr h)
+    {
+        if (!Suppressed(h)) SetWindowRgn(h, CreateRectRgn(0, 0, 0, 0), true);   // the system owns the region from here
+        if (IsWindowVisible(h)) ShowWindow(h, 0);   // SW_HIDE
+    }
+
+    private static void Unsuppress(IntPtr h)
+    {
+        if (Suppressed(h)) SetWindowRgn(h, IntPtr.Zero, true);
+        ShowWindow(h, 8);   // SW_SHOWNA
+    }
+
+    /// <summary>Has FileHub's empty region (Explorer sets none of its own on its taskbars).</summary>
+    private static bool Suppressed(IntPtr h)
+    {
+        IntPtr r = CreateRectRgn(0, 0, 0, 0);
+        try { return GetWindowRgn(h, r) == 1; }   // NULLREGION
+        finally { DeleteObject(r); }
     }
 
     private static void SetExplorerAutoHide(IntPtr main, bool on)
@@ -222,7 +244,9 @@ internal static class TaskbarManager
         if (_showHook != IntPtr.Zero) Native.UnhookWinEvent(_showHook);
         _showProc ??= (_, _, hwnd, idObject, _, _, _) =>
         {
-            if (idObject == 0 && _running && Native.ExplorerTrays().Contains(hwnd)) { ShowWindow(hwnd, 0); Log.Info("Taskbar: Explorer showed its taskbar; hidden again"); }
+            if (idObject != 0 || !_running || !Native.ExplorerTrays().Contains(hwnd)) return;
+            Suppress(hwnd);
+            _tray?.TakeTopSoon();   // showing it also put Explorer's taskbar back in front of FileHub's tray window
         };
         _showHook = Native.SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, _showProc, pid, 0, 0);   // EVENT_OBJECT_SHOW, Explorer only
         _showHookPid = pid;
@@ -233,12 +257,12 @@ internal static class TaskbarManager
     {
         if (!_running || App.TestMode) return;
         var trays = Native.ExplorerTrays();
-        if (trays.Any(IsWindowVisible))
+        if (trays.Any(h => !Suppressed(h)))
         {
-            Log.Info("Taskbar: hiding Windows' taskbar again");
+            Log.Info("Taskbar: hiding Windows' taskbar again (Explorer restarted or a new monitor)");
             if (Native.ExplorerTray() is var main && main != IntPtr.Zero) SetExplorerAutoHide(main, true);
-            foreach (var h in trays) ShowWindow(h, 0);
         }
+        foreach (var h in trays) Suppress(h);
         HookExplorerShow();
     }
 
@@ -271,4 +295,8 @@ internal static class TaskbarManager
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+    [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr h, IntPtr rgn);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
 }

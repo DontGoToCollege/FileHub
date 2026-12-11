@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.82
+
+### Added
+- **Taskbar in the Hub's list.** Hub → Taskbar opens the taskbar settings window (where FileHub's taskbar is turned on).
+
+### Fixed
+- **Windows' taskbar no longer fights back.** Explorer kept showing its hidden taskbar (its auto-hide reveals it when the
+  pointer reaches the edge), and FileHub hid it again each time, in bursts. Explorer's taskbars now also get an empty
+  window region while FileHub's runs, so they can't be seen or clicked even when Explorer shows them; it's removed again
+  when FileHub's taskbar is turned off or FileHub exits.
+- **The tray no longer asks every program to re-add its icons every few seconds.** When Explorer's taskbar came back in
+  front of FileHub's tray window, FileHub took the top again and announced it; now it just takes the top again.
+
 ## 0.3.81
 
 ### Added

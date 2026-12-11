@@ -79,6 +79,8 @@ public partial class HubWindow : Window
 
     private void OpenExplorer_Click(object sender, RoutedEventArgs e) => App.ShowExplorer();
 
+    private void Taskbar_Click(object sender, RoutedEventArgs e) { ((ToggleButton)sender).IsChecked = false; FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); }
+
     private void SyncIndexToggles()
     {
         PauseToggle.IsChecked = App.IndexingPaused;

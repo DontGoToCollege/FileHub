@@ -46,6 +46,9 @@ internal sealed class ShellTray : IDisposable
         ready.Wait(3000);
     }
 
+    /// <summary>Puts the tray window back above Explorer's (thread-safe; done on the tray thread).</summary>
+    public void TakeTopSoon() { if (_hwnd != IntPtr.Zero) PostMessageW(_hwnd, WM_TAKETOP, IntPtr.Zero, IntPtr.Zero); }
+
     public void Dispose()
     {
         if (_hwnd != IntPtr.Zero) PostMessageW(_hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
@@ -93,8 +96,11 @@ internal sealed class ShellTray : IDisposable
                     if (cds.dwData == 1) { bool ok = OnNotify(cds); Forward(msg, wParam, lParam); return ok ? 1 : 0; }
                     if (cds.dwData == 3) return IconRect(cds);
                     return Forward(msg, wParam, lParam);   // 0 = SHAppBarMessage: Explorer keeps the appbar list and work areas
+                case WM_TAKETOP: if (Native.FindWindowW("Shell_TrayWnd", null) != _hwnd) BeFirst(announce: false); return IntPtr.Zero;
                 case WM_TIMER:
-                    if (Native.FindWindowW("Shell_TrayWnd", null) != _hwnd) { if (!_warned) Log.Info("Tray: Explorer's taskbar came in front of FileHub's; taking the top again"); BeFirst(announce: true); }
+                    // Explorer puts its taskbar back in front now and then: take the top again quietly (programs already
+                    // know their icons; announcing TaskbarCreated each time would have them all re-add every few seconds)
+                    if (Native.FindWindowW("Shell_TrayWnd", null) != _hwnd) BeFirst(announce: false);
                     if (_items.RemoveAll(i => !IsWindow(i.HWnd)) > 0) Publish();
                     return IntPtr.Zero;
                 case WM_CLOSE: DestroyWindow(hwnd); return IntPtr.Zero;
@@ -301,6 +307,7 @@ internal sealed class ShellTray : IDisposable
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct TRAYDATA { public uint dwSignature, dwMessage; public NOTIFYICONDATA32 nid; }
     [StructLayout(LayoutKind.Sequential)] private struct ICONIDENTIFIER { public int dwMagic, dwMessage, cbSize, dwPadding; public uint hWnd, uID; public Guid guidItem; }
 
+    private const uint WM_TAKETOP = 0x8001;   // WM_APP + 1
     private const uint WM_DESTROY = 2, WM_CLOSE = 0x10, WM_COPYDATA = 0x4A, WM_COMMAND = 0x111, WM_TIMER = 0x113, WM_USER = 0x400;
     private const uint WS_POPUP = 0x80000000, WS_EX_TOPMOST = 8, WS_EX_TOOLWINDOW = 0x80;
     private const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SMTO_ABORTIFHUNG = 2;
