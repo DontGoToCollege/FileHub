@@ -2,9 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
-## Unreleased
+## 0.3.92
 
 ### Fixed
+- **Taskbar ^ opens every time.** A foreground change arriving just after the hidden-icons pop-up opened (seen after
+  using a window button's right-click menu) hid it at once, so ^ seemed dead however often it was clicked. The pop-up
+  now ignores that and keeps the front for its first half second; the log names what tried to take it.
+- **Taskbar icons spaced like Windows 11's.** Icons-only buttons are 52 px wide (were 48), and a running app shows a
+  short dash under its icon (longer and coloured when it's in front) instead of a line across the whole button, which
+  made the icons look crammed since 0.3.89.
+- **Start lines up with the app icons.** The Start button is one icon-button wide and its logo follows the icon size,
+  so it stays aligned when the bar is made thicker or thinner.
 - **Unquoted paths with spaces open as one place.** `FileHub.exe shell:My Music` (no quotes, as scripts often write it)
   arrives as two pieces; FileHub now joins them back into the path, as Windows' Explorer reads its whole command line,
   instead of opening one and handing the other to Explorer (which opened Documents).

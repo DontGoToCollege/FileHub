@@ -130,7 +130,9 @@ public partial class TaskbarWindow : Window
         Grip.Width = v ? 6 : double.NaN; Grip.Height = v ? double.NaN : 6;
         Grip.Cursor = v ? Cursors.SizeWE : Cursors.SizeNS;
         Grip.Visibility = s.Locked ? Visibility.Collapsed : Visibility.Visible;
-        StartButton.Width = v ? double.NaN : 44; StartButton.Height = v ? 40 : double.NaN;
+        // Start is one button wide and its logo follows the icon size, so it lines up with the window buttons at any bar size
+        StartButton.Width = v ? double.NaN : s.ButtonStyle == TaskButtonStyle.IconOnly ? TaskPanel.IconButtonWidth : 44; StartButton.Height = v ? 40 : double.NaN;
+        StartGlyph.Width = StartGlyph.Height = IconSize - 4;
         DesktopButton.Width = v ? double.NaN : 8; DesktopButton.Height = v ? 8 : double.NaN;
         DesktopButton.BorderThickness = v ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         DesktopButton.Visibility = s.ShowDesktopButton ? Visibility.Visible : Visibility.Collapsed;
@@ -626,6 +628,9 @@ public partial class TaskbarWindow : Window
 /// left/right bar they stack, one row each.</summary>
 public sealed class TaskPanel : Panel
 {
+    /// <summary>An icons-only window button's width (Start's too): Windows 11's spacing.</summary>
+    public const double IconButtonWidth = 52;
+
     private TaskbarWindow? Bar => Window.GetWindow(this) as TaskbarWindow;
 
     protected override Size MeasureOverride(Size avail)
@@ -656,7 +661,7 @@ public sealed class TaskPanel : Panel
 
     private static double ItemWidth(TaskbarWindow bar, double avail, int n)
     {
-        double max = AppSettings.Current.Taskbar.ButtonStyle == TaskButtonStyle.IconOnly ? 48 : AppSettings.Current.Taskbar.ButtonMaxWidth;
+        double max = AppSettings.Current.Taskbar.ButtonStyle == TaskButtonStyle.IconOnly ? IconButtonWidth : AppSettings.Current.Taskbar.ButtonMaxWidth;
         if (double.IsInfinity(avail)) return max;
         return Math.Max(Math.Min(max, Math.Floor(avail / n)), 36);
     }

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -30,7 +32,7 @@ public abstract class Flyout : Window
         FontSize = 13; UseLayoutRounding = true;
         BorderThickness = new Thickness(1);
         SetResourceReference(BorderBrushProperty, "BorderBrush");
-        Deactivated += (_, _) => { if (!App.TestMode && IsVisible && !KeepOpen()) Hide(); };
+        Deactivated += (_, _) => LostFront();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         Closed += (_, _) => _open.Remove(this);
         SourceInitialized += (_, _) => { int round = 2; Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
@@ -69,6 +71,29 @@ public abstract class Flyout : Window
         f.ShowBeside(anchor);
     }
 
+    private DateTime _shownAt;
+
+    /// <summary>Something else came to the front: hide, unless KeepOpen. In the first moments after opening, a late
+    /// foreground change (seen after using a window button's right-click menu) took it away before it could be seen
+    /// and the ^ seemed dead: then it takes the front back instead.</summary>
+    protected void LostFront()
+    {
+        if (App.TestMode || !IsVisible || KeepOpen()) return;
+        IntPtr h = new WindowInteropHelper(this).Handle, fg = Native.GetForegroundWindow();
+        if (fg == h) return;
+        if (DateTime.UtcNow - _shownAt < TimeSpan.FromMilliseconds(500))
+        {
+            Log.Info($"{Title} lost the front to {ClassOf(fg)} right after opening; took it back");
+            Native.ForceForeground(h);
+            Activate();
+            return;
+        }
+        Hide();
+    }
+
+    private static string ClassOf(IntPtr h) { var s = new StringBuilder(128); GetClassNameW(h, s, 128); return s.ToString(); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+
     /// <summary>Brings the content up to date just before it shows.</summary>
     protected virtual void Opening() { }
 
@@ -101,6 +126,7 @@ public abstract class Flyout : Window
         x = Math.Clamp(x, bounds.Left + gap, bounds.Right - w - gap);
         y = Math.Clamp(y, bounds.Top + gap, bounds.Bottom - ht - gap);
         Native.MoveWindowTo(h, x, y);
+        _shownAt = DateTime.UtcNow;
         Native.ForceForeground(h);
         Activate();
     }
@@ -223,7 +249,7 @@ public sealed class TrayOverflowFlyout : Flyout
         Rebuild();
         // stays open while a tray icon's menu (or other pop-up) is in front, so several icons can be used in a row; anything
         // else coming to the front closes it
-        TaskList.ActiveChanged += () => { if (IsVisible && !App.TestMode && !TrayView.TrayPopupInFront()) Hide(); };
+        TaskList.ActiveChanged += LostFront;
     }
 
     // nothing in front for a moment while the program's menu takes over: keep it (the next foreground change decides)
