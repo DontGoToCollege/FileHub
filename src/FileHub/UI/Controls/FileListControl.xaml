@@ -22,7 +22,7 @@
         <DataTemplate x:Key="TextCell"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DataTemplate>
 
         <DataTemplate x:Key="TileTemplate" DataType="{x:Type common:FileItem}">
-            <StackPanel Width="{Binding TileWidth, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}">
+            <StackPanel>
                 <Grid Width="{Binding IconPx}" Height="{Binding IconPx}" Margin="0,6,0,4" HorizontalAlignment="Center">
                     <!-- inner grid hugs the picture, so the badge sits on the thumbnail's own corner, not the square's -->
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">

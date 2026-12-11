@@ -194,7 +194,7 @@ public partial class FileListControl : UserControl
             ViewMode.SmallIcons => (32, 96.0, 84.0),
             ViewMode.MediumIcons => (64, 116.0, 116.0),
             ViewMode.LargeIcons => (128, 170.0, 182.0),
-            ViewMode.ExtraLargeIcons => (256, 300.0, 316.0),
+            ViewMode.ExtraLargeIcons => (256, 272.0, 316.0),   // 256 icon + the tile's 12 px margin and padding, about Windows' spacing
             _ => (20, 110.0, 110.0),
         };
         if (details)

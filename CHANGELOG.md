@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.58
+
+### Fixed
+- **Extra large icons fit six across a full-width window, like Windows' own Explorer.** Each slot was 300 pixels
+  wide; it is now 272 (the 256-pixel picture plus its margin), so a 1920-pixel window with the navigation pane
+  shows six instead of five.
+- **Tiles no longer overlap their neighbours.** In every icon view each tile was 12 pixels wider than its slot, so
+  neighbouring tiles (and their highlight) ran into each other.
+
 ## 0.3.57
 
 ### Fixed
