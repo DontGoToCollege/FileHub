@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using FileHub.Core.Settings;
+using FileHub.Core.Shell;
 
 namespace FileHub.UI.Hub;
 
@@ -14,7 +15,15 @@ public partial class StartMenuPage : UserControl, ISavablePage
     {
         InitializeComponent();
         var s = AppSettings.Current.StartMenu;
-        ReplaceWin.IsChecked = s.ReplaceWinKey; ReplaceWinE.IsChecked = s.ReplaceWinE;
+        ReplaceWin.IsChecked = s.ReplaceWinKey; ReplaceWinE.IsChecked = s.ReplaceWinE; ReplaceStartButton.IsChecked = s.ReplaceStartButton;
+        ExplorerHelperCheck.IsChecked = s.ExplorerHelper;
+        LoadThemes(s.ClassicTheme);
+        try
+        {
+            CombineCombo.SelectedIndex = (int)Tweaks.CombineButtons; SmallButtonsCombo.SelectedIndex = (int)Tweaks.SmallTaskbarButtons;
+            AlignLeftCheck.IsChecked = Tweaks.AlignLeft; ClassicMenuCheck.IsChecked = Tweaks.ClassicContextMenu;
+        }
+        catch (Exception ex) { TweaksStatus.Text = "Couldn't read Windows' settings: " + ex.Message; }
         foreach (ComboBoxItem ci in PositionCombo.Items) if ((string)ci.Tag == s.Position.ToString()) PositionCombo.SelectedItem = ci;
         MaxResultsBox.Text = s.MaxSearchResults.ToString(); WebSearchBox.Text = s.WebSearchUrl;
         SearchContent.IsChecked = s.SearchContent; PowerButtons.IsChecked = s.ShowPowerButtons; UserName.IsChecked = s.ShowUserName;
@@ -34,13 +43,15 @@ public partial class StartMenuPage : UserControl, ISavablePage
     private static void Select(ComboBox combo, string tag) { foreach (ComboBoxItem ci in combo.Items) if ((string)ci.Tag == tag) combo.SelectedItem = ci; }
     private static string? TagOf(ComboBox combo) => (combo.SelectedItem as ComboBoxItem)?.Tag as string;
 
-    private void ResetLayout_Click(object sender, RoutedEventArgs e) => LoadLayout("Tiles", "Medium", false, 640, 700, true);
+    private void ResetLayout_Click(object sender, RoutedEventArgs e) => LoadLayout("Classic", "Medium", false, 640, 700, true);
 
     public void SavePage()
     {
         Grid.CommitEdit(DataGridEditingUnit.Row, true);
         var s = AppSettings.Current.StartMenu;
-        s.ReplaceWinKey = ReplaceWin.IsChecked == true; s.ReplaceWinE = ReplaceWinE.IsChecked == true;
+        s.ReplaceWinKey = ReplaceWin.IsChecked == true; s.ReplaceWinE = ReplaceWinE.IsChecked == true; s.ReplaceStartButton = ReplaceStartButton.IsChecked == true;
+        s.ExplorerHelper = ExplorerHelperCheck.IsChecked == true;
+        if (ThemeCombo.SelectedItem is StartTheme th) s.ClassicTheme = th.Name;
         if (PositionCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<StartMenuPosition>((string)ci.Tag, out var p)) s.Position = p;
         if (int.TryParse(MaxResultsBox.Text, out int n)) s.MaxSearchResults = Math.Clamp(n, 3, 30);
         s.WebSearchUrl = WebSearchBox.Text.Trim();
@@ -55,6 +66,40 @@ public partial class StartMenuPage : UserControl, ISavablePage
         s.ShowFolders = ShowFoldersCheck.IsChecked == true;
         AppSettings.Current.Save();
         App.ApplySettings();
+    }
+
+    private void LoadThemes(string select)
+    {
+        var all = StartTheme.All();
+        ThemeCombo.ItemsSource = all;
+        ThemeCombo.SelectedItem = all.FirstOrDefault(t => t.Name == select) ?? all[0];
+    }
+
+    private void EditThemes_Click(object sender, RoutedEventArgs e)
+    {
+        SavePage();
+        new FileHub.UI.Start.StartThemeWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+        LoadThemes(AppSettings.Current.StartMenu.ClassicTheme);   // the editor saves the theme it ends on
+    }
+
+    /// <summary>Writes Windows' taskbar/Explorer values that changed and restarts Explorer so they take effect.</summary>
+    private async void ApplyTweaks_Click(object sender, RoutedEventArgs e)
+    {
+        bool restart = false;
+        try
+        {
+            if (CombineCombo.SelectedIndex >= 0 && (Tweaks.Combine)CombineCombo.SelectedIndex != Tweaks.CombineButtons) { Tweaks.CombineButtons = (Tweaks.Combine)CombineCombo.SelectedIndex; restart = true; }
+            if (SmallButtonsCombo.SelectedIndex >= 0 && (Tweaks.SmallButtons)SmallButtonsCombo.SelectedIndex != Tweaks.SmallTaskbarButtons) { Tweaks.SmallTaskbarButtons = (Tweaks.SmallButtons)SmallButtonsCombo.SelectedIndex; restart = true; }
+            if (AlignLeftCheck.IsChecked != Tweaks.AlignLeft) { Tweaks.AlignLeft = AlignLeftCheck.IsChecked == true; restart = true; }
+            if (ClassicMenuCheck.IsChecked != Tweaks.ClassicContextMenu) { Tweaks.ClassicContextMenu = ClassicMenuCheck.IsChecked == true; restart = true; }
+        }
+        catch (Exception ex) { TweaksStatus.Text = "Couldn't save a setting: " + ex.Message; return; }
+        if (!restart) { TweaksStatus.Text = "Nothing changed."; return; }
+        ApplyTweaksBtn.IsEnabled = false;
+        TweaksStatus.Text = "Restarting Explorer…";
+        await Task.Run(Tweaks.RestartExplorer);
+        ApplyTweaksBtn.IsEnabled = true;
+        TweaksStatus.Text = "Saved, and Explorer restarted.";
     }
 
     private void Preview_Click(object sender, RoutedEventArgs e) { SavePage(); App.ToggleStartMenu(); }

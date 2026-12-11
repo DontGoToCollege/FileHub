@@ -29,7 +29,8 @@ or `dotnet build src\FileHub\FileHub.csproj` for a debug build.
 | **Shell integration** (`Core/Shell`) | Real Windows context menu (`IContextMenu`) rendered inside WPF menus, icons/thumbnails via `IShellItemImageFactory`, copy/move/delete/rename through `SHFileOperation` (progress UI, undo, recycle bin), clipboard cut/copy/paste compatible with Explorer, Open-with / Properties dialogs, Windows property store reader. |
 | **Explorer window** (`UI/Explorer`) | Tabs, back/forward/up, breadcrumb + editable address bar, navigation pane (Home, user folders, quick access, This PC with lazy tree), Details / List / Small / Medium / Large / Extra-large views with a virtualizing tile panel, columns & sort saved per folder, in-folder search using the index, inline rename, type-ahead, drag & drop, preview pane, command bar, keyboard shortcuts. |
 | **File Hub window** (`UI/Hub`) | Big search: filter chips, regex/case/word/path toggles, sort, thumbnail grids, preview pane, syntax help. Settings pages: Index & database, Context menu (custom items + shell-menu mode), File types & open-with overrides, Folder views & Explorer defaults, Start menu, General. |
-| **Start menu** (`UI/Start`) | Win-key tap opens FileHub's start menu (low-level keyboard hook; Win+shortcuts keep working), Win+E opens FileHub Explorer. Search box with ranked quick results (apps first) and "See more results in File Hub"; pinned shortcuts and Windows folders are user-configurable; power buttons. |
+| **Start menu** (`UI/Start`) | Win-key tap opens FileHub's start menu (low-level keyboard hook; Win+shortcuts keep working), Win+E opens FileHub Explorer. Search box with ranked quick results (apps first) and "See more results in File Hub"; pinned shortcuts and Windows folders are user-configurable; power buttons. Styles: Classic (default; the Windows 7 style menu from [Springboard](https://github.com/DontGoToCollege/Springboard), with themes and All Programs incl. Store apps), Tiles and List. A click on the taskbar's Start button opens it too. Settings also hold Windows' own taskbar tweaks (combine buttons, small buttons, Start on the left, classic right-click menus). |
+| **Explorer helper** (`src/FileHubHook`, `Platform/ExplorerHelper.cs`) | Optional (off by default), from Springboard: a small C++ DLL loaded into Explorer and unloaded when FileHub exits; groundwork for taskbar features, nothing visible yet. Building it needs the Visual Studio Build Tools with the C++ workload. |
 | **Background** | Tray icon, single instance (second launch forwards its arguments), global hotkey for the Hub (default `Ctrl+Alt+Space`), optional start with Windows, light/dark theme following Windows. |
 
 ## Command line
@@ -62,3 +63,5 @@ Download `FileHub.exe` from the [latest release](https://github.com/DontGoToColl
 ## License
 
 MIT: free for anyone to use, change and share. See [LICENSE](LICENSE).
+
+Includes [Microsoft Detours](https://github.com/microsoft/Detours) (MIT), see [its licence](src/FileHubHook/detours/LICENSE.md).

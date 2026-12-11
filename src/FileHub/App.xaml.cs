@@ -40,6 +40,10 @@ public partial class App : Application
     private readonly List<ExplorerWindow> _explorers = new();
     private HubWindow? _hub;
     private StartMenuWindow? _start;
+    private ClassicStartMenu? _classic;
+    private ExplorerHelper? _explorerHelper;
+    /// <summary>Catches clicks on the taskbar's Start button (from Springboard); installed when the setting is on.</summary>
+    internal static StartButtonHook? StartButton { get; private set; }
     private bool _exiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -91,6 +95,8 @@ public partial class App : Application
         _hook.StartMenuRequested += ToggleStartMenu;
         _hook.ExplorerRequested += () => ShowExplorer();
         _hook.HubRequested += () => ShowHub();
+        StartButton = new StartButtonHook();
+        StartButton.StartRequested += () => Dispatcher.BeginInvoke(ToggleStartMenu);
         _hotkeys = new HotkeyManager();
         _tray = new TrayIcon();
         ApplySettings();
@@ -248,10 +254,10 @@ public partial class App : Application
 
     public static bool IsPinnedToStart(string path) => Settings.StartMenu.Pinned.Any(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase));
 
-    public static void PinToStart(string path)
+    public static void PinToStart(string path, string? label = null)
     {
         if (IsPinnedToStart(path)) return;
-        string label = Directory.Exists(path) ? Path.GetFileName(path.TrimEnd('\\')) : Path.GetFileNameWithoutExtension(path);
+        label ??= Directory.Exists(path) ? Path.GetFileName(path.TrimEnd('\\')) : Path.GetFileNameWithoutExtension(path);
         Settings.StartMenu.Pinned.Add(new PinnedItem { Label = label.Length > 0 ? label : path, Path = path });
         Settings.Save();
         Instance._start?.BuildPinned();
@@ -264,11 +270,22 @@ public partial class App : Application
         Instance._start?.BuildPinned();
     }
 
+    /// <summary>Shows a theme on the Classic menu (live preview from the theme editor).</summary>
+    public static void ApplyClassicTheme(StartTheme t) => Instance._classic?.ApplyTheme(t);
+
     public static void ToggleStartMenu()
     {
         var app = Instance;
-        app._start ??= new StartMenuWindow();
-        app._start.Toggle();
+        if (Settings.StartMenu.Style == StartMenuStyle.Classic)
+        {
+            app._classic ??= new ClassicStartMenu();
+            app._classic.Toggle();
+        }
+        else
+        {
+            app._start ??= new StartMenuWindow();
+            app._start.Toggle();
+        }
     }
 
     private void MaybeExit()
@@ -312,6 +329,16 @@ public partial class App : Application
         ShellUtil.SetStartWithWindows(s.General.StartWithWindows);
         Imaging.DiskCacheEnabled = s.Index.ThumbnailCaching;
         app._start?.BuildPinned();
+        // the Classic style (from Springboard): theme, the other style's window closed, Start button clicks, Explorer helper
+        if (s.StartMenu.Style == StartMenuStyle.Classic) app._start?.HideMenu(); else app._classic?.HideMenu();
+        app._classic?.ApplyTheme(StartTheme.Find(s.StartMenu.ClassicTheme));
+        if (StartButton != null)
+        {
+            // never in test mode: the hook would swallow the owner's real clicks on Start
+            if (s.StartMenu.ReplaceStartButton && !TestMode) StartButton.Install(); else StartButton.Uninstall();
+        }
+        if (s.StartMenu.ExplorerHelper && !TestMode) { if (app._explorerHelper == null) { app._explorerHelper = new ExplorerHelper(); app._explorerHelper.Start(); } }
+        else if (app._explorerHelper != null) { var h = app._explorerHelper; app._explorerHelper = null; Task.Run(h.Dispose); }
     }
 
     // ------------------------------------------------------------------ indexing controls (shared by Explorer and Hub toggles)
@@ -364,6 +391,7 @@ public partial class App : Application
         new Thread(() => { Thread.Sleep(15000); Log.Warn("Exit took over 15 s; ending the process"); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
         try { Settings.Save(); } catch { }
         try { app._start?.Close(); } catch { }
+        try { app._classic?.Close(); } catch { }
         foreach (var w in app._explorers.ToList()) { try { w.Close(); } catch { } }
         try { app._hub?.Close(); } catch { }
         app.Shutdown();
@@ -375,6 +403,8 @@ public partial class App : Application
         {
             Index?.SaveIfChanged();
             _hook?.Dispose();
+            StartButton?.Dispose();
+            _explorerHelper?.Dispose();   // takes the helper back out of Explorer
             _hotkeys?.Dispose();
             _tray?.Dispose();
             Content?.Dispose();

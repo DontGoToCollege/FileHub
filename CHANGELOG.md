@@ -2,6 +2,25 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.51
+
+### Added
+- **Springboard's Start menu is now in FileHub.** A new Classic style (Windows 7 style, from the Springboard project)
+  is the default: pinned programs with your recent apps under them, All Programs as a folder tree (Store apps
+  included), places (Documents, Pictures, Music, Downloads, This PC, File Hub, Control Panel, Settings, Run) and
+  shut down with restart, sleep, sign out and lock. Its search lists programs first, then files and folders from
+  FileHub's index, the calculator and the web row. Pins are shared with the Tiles and List styles, which are still
+  in Settings → Start menu → Layout.
+- **Classic themes.** Dark, Light, Glass and Midnight, plus your own: Settings → Start menu → Edit themes… changes
+  colours, transparency, blur and corner roundness with a live preview. Your themes are saved in
+  `FileHub-Data\Themes` (Springboard's theme files can be copied in as they are).
+- **The taskbar's Start button opens FileHub's menu** (left click; right-click still opens Windows' quick menu). The
+  Classic menu opens beside the Start button, on whichever edge the taskbar is.
+- **Taskbar and Windows Explorer settings** (from Springboard): combine taskbar buttons, smaller buttons, Start on
+  the left, and classic right-click menus in Windows' File Explorer. "Apply" restarts Explorer.
+- **Explorer helper** (from Springboard, off by default): a small DLL FileHub can load into Explorer as groundwork for
+  future taskbar features. It does nothing visible yet and leaves Explorer when FileHub exits.
+
 ## 0.3.50
 
 ### Added

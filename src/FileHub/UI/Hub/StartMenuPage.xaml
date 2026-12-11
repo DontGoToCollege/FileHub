@@ -9,6 +9,7 @@
                 <StackPanel>
                     <TextBlock Text="Windows integration" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ReplaceWin" Content="Open FileHub's start menu when the Windows key is tapped (replaces the Windows Start menu)"/>
+                    <CheckBox x:Name="ReplaceStartButton" Content="Open FileHub's start menu when the taskbar's Start button is clicked (right-click still opens Windows' quick menu)"/>
                     <CheckBox x:Name="ReplaceWinE" Content="Open FileHub Explorer with Win+E (instead of Windows File Explorer)"/>
                     <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="24,2,0,8" Text="Win+other key shortcuts keep working. Ctrl+Esc still opens the Windows Start menu. Changes apply when you leave this page."/>
                     <StackPanel Orientation="Horizontal">
@@ -35,7 +36,7 @@
                     <TextBlock Text="Layout" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Style" VerticalAlignment="Center" Width="90"/>
-                        <ComboBox x:Name="StyleCombo" Width="260"><ComboBoxItem Content="Tiles (icon grid + folder chips)" Tag="Tiles"/><ComboBoxItem Content="List (two columns, classic)" Tag="List"/></ComboBox>
+                        <ComboBox x:Name="StyleCombo" Width="260"><ComboBoxItem Content="Tiles (icon grid + folder chips)" Tag="Tiles"/><ComboBoxItem Content="List (two columns, classic)" Tag="List"/><ComboBoxItem Content="Classic (Windows 7 style, from Springboard)" Tag="Classic"/></ComboBox>
                         <TextBlock Text="Tile size" VerticalAlignment="Center" Margin="24,0,8,0"/>
                         <ComboBox x:Name="TileSizeCombo" Width="110"><ComboBoxItem Content="Small" Tag="Small"/><ComboBoxItem Content="Medium" Tag="Medium"/><ComboBoxItem Content="Large" Tag="Large"/></ComboBox>
                     </StackPanel>
@@ -50,9 +51,37 @@
                         <TextBox x:Name="MenuHeightBox" Width="60" MinHeight="26" Padding="4,2"/>
                         <TextBlock Style="{StaticResource Caption}" Text="width × height (default 640 × 700)" VerticalAlignment="Center" Margin="10,0,0,0"/>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Classic theme" VerticalAlignment="Center" Width="90"/>
+                        <ComboBox x:Name="ThemeCombo" Width="260" DisplayMemberPath="Name"/>
+                        <Button Content="Edit themes…" Click="EditThemes_Click" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="90,2,0,0" Text="The Classic style opens beside the taskbar's Start button and uses its own themes; tile size, search box and size don't apply to it."/>
                     <CheckBox x:Name="ShowFoldersCheck" Content="Show the Windows folders section" Margin="0,10,0,0"/>
                     <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Pin anything from its right-click menu (Pin to Start) in Explorer, the Hub or Start search results. In the start menu, right-click a tile to unpin or move it, or drag tiles to reorder them."/>
                     <Button Content="Reset layout to defaults" Click="ResetLayout_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Taskbar and Windows Explorer (from Springboard)" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Combine taskbar buttons" VerticalAlignment="Center" Width="200"/>
+                        <ComboBox x:Name="CombineCombo" Width="220"><ComboBoxItem Content="Always"/><ComboBoxItem Content="When the taskbar is full"/><ComboBoxItem Content="Never (show labels)"/></ComboBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="Smaller taskbar buttons" VerticalAlignment="Center" Width="200"/>
+                        <ComboBox x:Name="SmallButtonsCombo" Width="220"><ComboBoxItem Content="Always"/><ComboBoxItem Content="Never"/><ComboBoxItem Content="When the taskbar is full"/></ComboBox>
+                    </StackPanel>
+                    <CheckBox x:Name="AlignLeftCheck" Content="Put Start and the taskbar buttons on the left" Margin="0,8,0,0"/>
+                    <CheckBox x:Name="ClassicMenuCheck" Content="Classic right-click menus in Windows' File Explorer (no &quot;Show more options&quot;)"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button x:Name="ApplyTweaksBtn" Content="Apply (restarts Explorer)" Click="ApplyTweaks_Click"/>
+                        <TextBlock x:Name="TweaksStatus" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" Text="These are Windows' own settings. Applying restarts Explorer: the taskbar blinks and Windows' File Explorer windows close (FileHub's stay open). Another taskbar program (StartAllBack, StartIsBack) may draw the taskbar its own way."/>
+                    <CheckBox x:Name="ExplorerHelperCheck" Content="Load FileHub's helper into Explorer (groundwork for future taskbar features; does nothing visible yet)" Margin="0,12,0,0"/>
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="24,2,0,0" Text="A small DLL FileHub loads into Explorer and takes back out when it exits. If Springboard also runs, turn off its Start menu (or FileHub's) so they don't both answer the Win key and Start button."/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}">

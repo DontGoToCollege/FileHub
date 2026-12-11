@@ -13,7 +13,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
-    <Version>0.3.50</Version>
+    <Version>0.3.51</Version>
     <Authors>FileHub</Authors>
     <Product>FileHub</Product>
     <Description>Fast, indexed Windows file explorer replacement</Description>
@@ -48,5 +48,14 @@
   <ItemGroup>
     <Resource Include="Assets\FileHub.ico" />
   </ItemGroup>
+  <!-- From Springboard: the C++ helper that runs inside Explorer (src\FileHubHook), built first with the MSVC x64 Build
+       Tools whenever its source changes, then embedded (Platform\ExplorerHelper saves it next to the data at startup). -->
+  <ItemGroup>
+    <HookSource Include="..\FileHubHook\**\*.cpp;..\FileHubHook\**\*.h;..\FileHubHook\build.ps1" />
+    <EmbeddedResource Include="..\FileHubHook\bin\FileHubHook.dll" LogicalName="FileHubHook.dll" />
+  </ItemGroup>
+  <Target Name="BuildHook" BeforeTargets="PrepareForBuild" Inputs="@(HookSource);$(MSBuildProjectFile)" Outputs="..\FileHubHook\bin\FileHubHook.dll">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;..\FileHubHook\build.ps1&quot; -Version $(Version)" />
+  </Target>
 
 </Project>

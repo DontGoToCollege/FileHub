@@ -22,7 +22,7 @@ public enum ThemeMode { System, Light, Dark }
 public enum ViewMode { Details, List, SmallIcons, MediumIcons, LargeIcons, ExtraLargeIcons }
 public enum ShellMenuMode { Inline, Submenu, Hidden }
 public enum StartMenuPosition { Left, Center }
-public enum StartMenuStyle { Tiles, List }
+public enum StartMenuStyle { Tiles, List, Classic }
 public enum StartTileSize { Small, Medium, Large }
 
 public sealed class GeneralSettings : SettingsBase
@@ -252,11 +252,20 @@ public sealed class StartMenuSettings : SettingsBase
     private string _webSearchUrl = "https://www.google.com/search?q=%s";
     /// <summary>The Start menu's "Search the web" row; %s is replaced with the search text.</summary>
     public string WebSearchUrl { get => _webSearchUrl; set => Set(ref _webSearchUrl, value); }
+    private bool _replaceStartButton = true;
+    private bool _explorerHelper;
+    private string _classicTheme = "Dark";
+    /// <summary>A left click on the taskbar's Start button opens FileHub's menu (from Springboard).</summary>
+    public bool ReplaceStartButton { get => _replaceStartButton; set => Set(ref _replaceStartButton, value); }
+    /// <summary>Load FileHub's helper DLL into Explorer (from Springboard; groundwork for taskbar features, does nothing visible yet).</summary>
+    public bool ExplorerHelper { get => _explorerHelper; set => Set(ref _explorerHelper, value); }
+    /// <summary>Theme of the Classic style (StartTheme name).</summary>
+    public string ClassicTheme { get => _classicTheme; set => Set(ref _classicTheme, value); }
     /// <summary>Apps opened from the Start menu (search or All apps), newest first.</summary>
     public List<PinnedItem> RecentApps { get; set; } = new();
 
     // layout (defaults = the original look)
-    private StartMenuStyle _style = StartMenuStyle.Tiles;
+    private StartMenuStyle _style = StartMenuStyle.Classic;
     private StartTileSize _tileSize = StartTileSize.Medium;
     private bool _searchAtBottom, _showFolders = true;
     private int _menuWidth = 640, _menuHeight = 700;
@@ -321,6 +330,13 @@ public sealed class AppSettings : SettingsBase
                         // 0.3.22: Start menu content search became the default; it was off, and every PC had to tick it by hand
                         s.StartMenu.SearchContent = true;
                         s.Version = 1;
+                        s.Save();
+                    }
+                    if (s.Version < 2)
+                    {
+                        // 0.3.51: Springboard's Classic menu became the default style (the owner's choice); Tiles and List stay in Settings
+                        s.StartMenu.Style = StartMenuStyle.Classic;
+                        s.Version = 2;
                         s.Save();
                     }
                     return s;

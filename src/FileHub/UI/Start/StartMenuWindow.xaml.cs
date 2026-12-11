@@ -176,7 +176,7 @@ public partial class StartMenuWindow : Window
         });
     }
 
-    private void RememberApp(string path, string label)
+    public static void RememberApp(string path, string label)
     {
         var r = AppSettings.Current.StartMenu.RecentApps;
         r.RemoveAll(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
@@ -534,6 +534,7 @@ public partial class StartMenuWindow : Window
             case "::ThisPC": App.ShowExplorer("::ThisPC"); return;
             case "::Home": App.ShowExplorer("::Home"); return;
         }
+        if (AppEntry.IsStoreId(path)) { try { System.Diagnostics.Process.Start("explorer.exe", @"shell:AppsFolder\" + path); } catch (Exception ex) { Log.Warn("Launch failed for " + path + ": " + ex.Message); } return; }   // a Store app pinned from the Classic style
         // off the UI thread: on a sleeping hard drive the check and the launch wait for it to spin up
         var ui = Application.Current.Dispatcher;
         Task.Run(() =>
