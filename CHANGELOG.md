@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.57
+
+### Fixed
+- **The Classic Start menu's search box shows where you're typing while the taskbar is shown.** A window without
+  focus shows no blinking cursor, so with an auto-hide taskbar there was no way to see the typing position (for
+  example after the arrow keys). The menu now draws its own blinking cursor, solid right after each key.
+
 ## 0.3.56
 
 ### Fixed

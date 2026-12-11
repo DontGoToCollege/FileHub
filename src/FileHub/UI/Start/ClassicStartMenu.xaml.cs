@@ -33,6 +33,44 @@ public partial class ClassicStartMenu : Window
     // ("passive"), leaves the foreground to the taskbar and reads typing through the keyboard hook
     private IntPtr _tray, _prevFg;
     private bool _passive;
+    private CaretAdorner? _caret;   // a window that isn't active shows no caret, so a passive menu draws its own
+    private readonly DispatcherTimer _caretBlink = new() { Interval = TimeSpan.FromMilliseconds(530) };
+
+    private sealed class CaretAdorner : System.Windows.Documents.Adorner
+    {
+        public bool On = true;
+        public CaretAdorner(TextBox box) : base(box) => IsHitTestVisible = false;
+        protected override void OnRender(DrawingContext dc)
+        {
+            var b = (TextBox)AdornedElement;
+            var r = b.GetRectFromCharacterIndex(b.CaretIndex);
+            if (On && !r.IsEmpty) dc.DrawRectangle(b.CaretBrush ?? b.Foreground, null, new Rect(r.Left, r.Top, 1.5, r.Height));
+        }
+    }
+
+    private void ShowCaret(bool show)
+    {
+        if (show && _caret == null && System.Windows.Documents.AdornerLayer.GetAdornerLayer(SearchBox) is { } layer)
+        {
+            _caret = new CaretAdorner(SearchBox);
+            layer.Add(_caret);
+            _caretBlink.Tick += (_, _) => { _caret.On = !_caret.On; _caret.InvalidateVisual(); };
+            // after layout, so the caret lands on the new text
+            SearchBox.SelectionChanged += (_, _) => { if (_passive) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, BumpCaret); };
+        }
+        if (_caret == null) return;
+        _caret.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show) BumpCaret(); else _caretBlink.Stop();
+    }
+
+    /// <summary>Solid right after a key, then blinking, like a real caret.</summary>
+    private void BumpCaret()
+    {
+        if (_caret == null || !_passive) return;
+        _caret.On = true;
+        _caret.InvalidateVisual();
+        _caretBlink.Stop(); _caretBlink.Start();
+    }
 
     private const string CalcPrefix = "::calc:", WebPrefix = "::web:", HubPrefix = "::hub:";
 
@@ -102,6 +140,7 @@ public partial class ClassicStartMenu : Window
             Position();
             FocusManager.SetFocusedElement(this, SearchBox);
             App.SetStartKeyCapture(OnCapturedKey);
+            ShowCaret(true);
         }
         else
         {
@@ -131,6 +170,7 @@ public partial class ClassicStartMenu : Window
         bool wasPassive = _passive;
         _passive = false;
         App.SetStartKeyCapture(null);
+        ShowCaret(false);
         Hide();
         if (restoreFocus && wasPassive && _prevFg != IntPtr.Zero && _prevFg != _tray && Native.GetForegroundWindow() == _tray) Native.ForceForeground(_prevFg);
     }
@@ -151,6 +191,7 @@ public partial class ClassicStartMenu : Window
         if (!_passive) return;
         _passive = false;
         App.SetStartKeyCapture(null);
+        ShowCaret(false);
         IntPtr me = new WindowInteropHelper(this).Handle;
         SetNoActivate(me, false);
         if (!Native.ForceForeground(me)) Log.Warn("Classic start menu could not take the foreground");
@@ -180,6 +221,7 @@ public partial class ClassicStartMenu : Window
         else if (key == Key.End) b.CaretIndex = t.Length;
         else return;
         FocusManager.SetFocusedElement(this, b);
+        BumpCaret();
     }
 
     /// <summary>Opens on the monitor under the mouse, beside whichever edge its taskbar is on, lined up with Start.</summary>
