@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.63
+
+### Added
+- **Hub → Start menu → Import from StartIsBack.** Adds the programs pinned in StartIsBack's Start menu to FileHub's
+  pinned list, in StartIsBack's order. The shortcuts are copied into `FileHub-Data\Pins`, so unpinning them in
+  StartIsBack later doesn't break FileHub's pins. Pins already there aren't added twice.
+
 ## 0.3.62
 
 ### Added

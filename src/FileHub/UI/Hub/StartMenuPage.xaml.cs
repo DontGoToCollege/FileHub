@@ -111,6 +111,48 @@ public partial class StartMenuPage : UserControl, ISavablePage
         if (Grid.SelectedItem is PinnedItem sel) { sel.Path = dlg.FileName; if (string.IsNullOrWhiteSpace(sel.Label) || sel.Label == "New shortcut") sel.Label = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName); }
         else _pins.Add(new PinnedItem { Label = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName), Path = dlg.FileName });
     }
+    /// <summary>StartIsBack, like Windows 7's Start menu, keeps its pins as shortcuts in one folder, in the order kept
+    /// in Explorer's StartPage2\Favorites (a binary list that holds the shortcuts' names).</summary>
+    private static List<string> StartIsBackPins()
+    {
+        string dir = Environment.ExpandEnvironmentVariables(@"%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu");
+        if (!System.IO.Directory.Exists(dir)) return new();
+        string even = "", odd = "";
+        try
+        {
+            if (Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartPage2")?.GetValue("Favorites") is byte[] b && b.Length > 1)
+            { even = System.Text.Encoding.Unicode.GetString(b); odd = System.Text.Encoding.Unicode.GetString(b, 1, b.Length - 1); }
+        }
+        catch { }
+        int Rank(string f)
+        {
+            string n = System.IO.Path.GetFileName(f);
+            int a = even.IndexOf(n, StringComparison.OrdinalIgnoreCase), c = odd.IndexOf(n, StringComparison.OrdinalIgnoreCase);
+            return a < 0 && c < 0 ? int.MaxValue : a < 0 ? c : c < 0 ? a : Math.Min(a, c);
+        }
+        return System.IO.Directory.GetFiles(dir, "*.lnk").OrderBy(Rank).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private void ImportStartIsBack_Click(object sender, RoutedEventArgs e)
+    {
+        var found = StartIsBackPins();
+        if (found.Count == 0) { MessageBox.Show(Window.GetWindow(this), "No StartIsBack pins were found.", "Import from StartIsBack"); return; }
+        // copies, so unpinning in StartIsBack (which deletes its shortcut) doesn't break FileHub's pin
+        string to = System.IO.Path.Combine(Platform.Paths.DataDir, "Pins");
+        System.IO.Directory.CreateDirectory(to);
+        int added = 0;
+        foreach (var lnk in found)
+        {
+            string copy = System.IO.Path.Combine(to, System.IO.Path.GetFileName(lnk));
+            if (_pins.Any(p => string.Equals(p.Path, copy, StringComparison.OrdinalIgnoreCase))) continue;
+            try { System.IO.File.Copy(lnk, copy, overwrite: true); } catch (Exception ex) { Platform.Log.Warn($"Import pin {lnk}: {ex.Message}"); continue; }
+            _pins.Add(new PinnedItem { Label = System.IO.Path.GetFileNameWithoutExtension(lnk), Path = copy });
+            added++;
+        }
+        SavePage();
+        MessageBox.Show(Window.GetWindow(this), added == 0 ? "All of StartIsBack's pins are already here." : $"Added {added} of StartIsBack's {found.Count} pins at the end of the list.", "Import from StartIsBack");
+    }
+
     private void Remove_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p) _pins.Remove(p); }
     private void Up_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p && _pins.IndexOf(p) is int i && i > 0) { _pins.Move(i, i - 1); Grid.SelectedItem = p; } }
     private void Down_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p && _pins.IndexOf(p) is int i && i >= 0 && i < _pins.Count - 1) { _pins.Move(i, i + 1); Grid.SelectedItem = p; } }
