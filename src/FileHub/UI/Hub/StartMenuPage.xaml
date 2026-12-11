@@ -109,7 +109,7 @@
                         <Button Content="Move up" Click="Up_Click" Margin="8,0,0,0"/>
                         <Button Content="Move down" Click="Down_Click" Margin="8,0,0,0"/>
                         <Button Content="Import from StartIsBack" Click="ImportStartIsBack_Click" Margin="8,0,0,0"
-                                ToolTip="Adds the programs pinned in StartIsBack's Start menu, in their order, after the ones here"/>
+                                ToolTip="Adds the shortcuts pinned in StartIsBack's Start menu, in their order, after the ones here. Programs pinned there directly (not through a shortcut) aren't found: add those with Browse."/>
                     </StackPanel>
                 </StackPanel>
             </Border>

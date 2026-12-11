@@ -63,6 +63,10 @@ public static class ShellUtil
         return ok;
     }
 
+    /// <summary>A "wt.exe" pin while Windows Terminal isn't installed opens (and shows the icon of) Windows PowerShell.</summary>
+    public static string TerminalTarget(string path) =>
+        path.Equals("wt.exe", StringComparison.OrdinalIgnoreCase) && !File.Exists(Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe")) ? "powershell.exe" : path;
+
     public static void OpenTerminal(string folder)
     {
         string cmd = AppSettings.Current.Explorer.TerminalCommand;

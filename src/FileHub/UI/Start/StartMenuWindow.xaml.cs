@@ -520,6 +520,7 @@ public partial class StartMenuWindow : Window
 
     public static void Launch(string path, string args)
     {
+        path = ShellUtil.TerminalTarget(path);
         switch (path)
         {
             case "::Hub": App.ShowHub(); return;

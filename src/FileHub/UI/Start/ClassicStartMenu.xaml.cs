@@ -342,7 +342,7 @@ public partial class ClassicStartMenu : Window
             all.FirstOrDefault(a => a.Target.Equals(path, StringComparison.OrdinalIgnoreCase))
             ?? new AppEntry { Name = label.Length > 0 ? label : Path.GetFileNameWithoutExtension(path), Target = path, IconSource = IconSourceFor(path) };
         // every pin shows (like the other styles); recent apps only while they still exist
-        var list = s.Pinned.Select(p => Entry(p.Path, p.Label)).ToList();
+        var list = s.Pinned.Select(p => Entry(ShellUtil.TerminalTarget(p.Path), p.Label)).ToList();
         foreach (var r in s.RecentApps)
             if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && (File.Exists(r.Path) || AppEntry.IsStoreId(r.Path))) list.Add(Entry(r.Path, r.Label));
         PinnedList.ItemsSource = list;
@@ -538,10 +538,12 @@ public partial class ClassicStartMenu : Window
             ("Downloads", KnownFolders.Downloads ?? ""),
             ("", ""),
             ("This PC", "::ThisPC"),
-            ("File Hub", "::Hub"),
             ("Control Panel", "shell:ControlPanelFolder"),
             ("Settings", "ms-settings:"),
             ("Run...", "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}"),
+            ("", ""),
+            ("File Hub", "::Hub"),
+            ("Explorer", "::Explorer"),
         };
         foreach (var (name, target) in places)
         {

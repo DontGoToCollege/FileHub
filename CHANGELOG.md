@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.64
+
+### Fixed
+- **The Terminal pin works without Windows Terminal.** It ran `wt.exe`, which isn't there unless Windows Terminal is
+  installed; it now opens Windows PowerShell in that case, and shows its icon.
+
+### Changed
+- **File Hub and Explorer sit at the bottom of the Classic Start menu's right column**, under their own separator
+  (File Hub used to be in the middle).
+- **Import from StartIsBack says what it can't bring over:** programs pinned there directly rather than through a
+  shortcut aren't found, so add those with Browse.
+
 ## 0.3.63
 
 ### Added
