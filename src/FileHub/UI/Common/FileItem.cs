@@ -76,6 +76,7 @@ public sealed class FileItem : ObservableObject
     {
         get
         {
+            if (!AppSettings.Current.Explorer.ShowTypeBadges) return null;
             if (_badgeRequested || !_thumb || _iconPx < 48 || IsDirectory || IsVirtual || !FileTypes.HasThumbnail(Extension) || !ShellImaging.ShowsTypeOverlay(Extension)) return _badge;
             _badgeRequested = true;
             int px = _iconPx;

@@ -125,6 +125,7 @@ public sealed class ExplorerSettings : SettingsBase
     private bool _showHidden;
     private bool _showSystem;
     private bool _showExtensions = true;
+    private bool _showTypeBadges = true;
     private bool _foldersFirst = true;
     private string _startLocation = "::Home";
     private bool _showNavigationPane = true;
@@ -148,6 +149,8 @@ public sealed class ExplorerSettings : SettingsBase
     public bool ShowHidden { get => _showHidden; set => Set(ref _showHidden, value); }
     public bool ShowSystem { get => _showSystem; set => Set(ref _showSystem, value); }
     public bool ShowExtensions { get => _showExtensions; set => Set(ref _showExtensions, value); }
+    /// <summary>The default program's small icon in the corner of thumbnails.</summary>
+    public bool ShowTypeBadges { get => _showTypeBadges; set => Set(ref _showTypeBadges, value); }
     public bool FoldersFirst { get => _foldersFirst; set => Set(ref _foldersFirst, value); }
     public string StartLocation { get => _startLocation; set => Set(ref _startLocation, value); }
     public bool ShowNavigationPane { get => _showNavigationPane; set => Set(ref _showNavigationPane, value); }

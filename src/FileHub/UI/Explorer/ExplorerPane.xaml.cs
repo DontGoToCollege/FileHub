@@ -350,6 +350,9 @@ public partial class ExplorerPane : UserControl
         var ext = new MenuItem { Header = "Show file extensions", IsCheckable = true, IsChecked = AppSettings.Current.Explorer.ShowExtensions };
         ext.Click += (_, _) => { AppSettings.Current.Explorer.ShowExtensions = ext.IsChecked; AppSettings.Current.Save(); Refresh(); };
         menu.Items.Add(ext);
+        var badges = new MenuItem { Header = "Show file type icons on thumbnails", IsCheckable = true, IsChecked = AppSettings.Current.Explorer.ShowTypeBadges };
+        badges.Click += (_, _) => { AppSettings.Current.Explorer.ShowTypeBadges = badges.IsChecked; AppSettings.Current.Save(); Refresh(); };
+        menu.Items.Add(badges);
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 

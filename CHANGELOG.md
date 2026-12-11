@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.60
+
+### Added
+- **View → Show file type icons on thumbnails.** Turns off (or back on) the small program icon in the bottom-right
+  corner of picture and video thumbnails. On by default; the Hub's results follow the same setting.
+
 ## 0.3.59
 
 ### Fixed
