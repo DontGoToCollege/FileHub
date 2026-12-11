@@ -346,6 +346,9 @@ public sealed class TaskbarSettings : SettingsBase
     public bool ShowNetwork { get => _showNetwork; set => Set(ref _showNetwork, value); }
     public bool ShowBattery { get => _showBattery; set => Set(ref _showBattery, value); }
     public bool ShowDesktopButton { get => _showDesktopButton; set => Set(ref _showDesktopButton, value); }
+    private bool _matchSizes = true;
+    /// <summary>Every monitor's bar the same height (top/bottom) and width (left/right): resizing one resizes them all.</summary>
+    public bool MatchSizes { get => _matchSizes; set => Set(ref _matchSizes, value); }
     /// <summary>Tray icons by owner program (file name, lower case): true = always on the taskbar, false = always in the ^ overflow.
     /// Programs not listed follow Windows' own "Other system tray icons" switches.</summary>
     public Dictionary<string, bool> TrayIcons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -378,7 +381,7 @@ public sealed class TaskbarMonitorSettings
     public TaskbarEdge Edge { get; set; } = TaskbarEdge.Bottom;
     /// <summary>Thickness in DIPs for a bottom/top bar and for a left/right one (they're remembered apart, like Windows 10).</summary>
     public int Height { get; set; } = 40;
-    public int Width { get; set; } = 200;
+    public int Width { get; set; } = 80;
 }
 
 public sealed class AppSettings : SettingsBase

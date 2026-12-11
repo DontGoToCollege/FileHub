@@ -76,7 +76,6 @@ public partial class TaskbarWindow : Window
         Root.PreviewMouseLeftButtonDown += Root_MouseDown;
         Root.PreviewMouseMove += Root_MouseMove;
         Root.PreviewMouseLeftButtonUp += Root_MouseUp;
-        SystemStatus.Changed += UpdateSystemIcons;
         TrayView.AcceptDrops(TrayPanel, onBar: true);
         TrayChevron.AllowDrop = true;
         TrayChevron.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(TrayView.DragFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
@@ -94,7 +93,7 @@ public partial class TaskbarWindow : Window
         Tasks.AllowDrop = true;
         Tasks.Background = Brushes.Transparent;
         Tasks.DragOver += Tasks_DragOver;
-        Closed += (_, _) => { SystemStatus.Changed -= UpdateSystemIcons; AppBar(false); _clock.Stop(); _hideTimer.Stop(); };
+        Closed += (_, _) => { AppBar(false); _clock.Stop(); _hideTimer.Stop(); };
     }
 
     // ------------------------------------------------------------------ settings and layout
@@ -113,7 +112,7 @@ public partial class TaskbarWindow : Window
         var near = v ? Dock.Top : Dock.Left;
         var far = v ? Dock.Bottom : Dock.Right;
         DockPanel.SetDock(StartButton, near);
-        foreach (UIElement e in new UIElement[] { DesktopButton, ClockButton, SysIcons, TrayPanel, TrayChevron }) DockPanel.SetDock(e, far);
+        foreach (UIElement e in new UIElement[] { DesktopButton, ClockButton, TrayPanel, TrayChevron }) DockPanel.SetDock(e, far);
         DockPanel.SetDock(Grip, Edge switch { TaskbarEdge.Bottom => Dock.Top, TaskbarEdge.Top => Dock.Bottom, TaskbarEdge.Left => Dock.Right, _ => Dock.Left });
         Grip.Width = v ? 6 : double.NaN; Grip.Height = v ? double.NaN : 6;
         Grip.Cursor = v ? Cursors.SizeWE : Cursors.SizeNS;
@@ -122,14 +121,10 @@ public partial class TaskbarWindow : Window
         DesktopButton.Width = v ? double.NaN : 8; DesktopButton.Height = v ? 8 : double.NaN;
         DesktopButton.BorderThickness = v ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         DesktopButton.Visibility = s.ShowDesktopButton ? Visibility.Visible : Visibility.Collapsed;
-        SysIcons.Orientation = v && Mon.Width < 110 ? Orientation.Vertical : Orientation.Horizontal;
-        SysIcons.HorizontalAlignment = HorizontalAlignment.Center;
         TrayPanel.MaxWidth = v ? Math.Max(24, Mon.Width - 8) : double.PositiveInfinity;
         ChevronGlyph.Text = Edge switch { TaskbarEdge.Top => "", TaskbarEdge.Left => "", TaskbarEdge.Right => "", _ => "" };
         bool tray = primary || s.TrayOnAllMonitors;
         TrayPanel.Visibility = TrayChevron.Visibility = tray ? Visibility.Visible : Visibility.Collapsed;
-        SysIcons.Visibility = tray ? Visibility.Visible : Visibility.Collapsed;
-        UpdateSystemIcons();
         RefreshTray();
         StartClock();
         (VisualTreeHelper.GetChildrenCount(Tasks) > 0 ? FindPanel(Tasks) : null)?.InvalidateMeasure();
@@ -409,6 +404,7 @@ public partial class TaskbarWindow : Window
         var m = new ContextMenu();
         Add(m, "Auto-hide the taskbar", () => Change(() => s.AutoHide = !s.AutoHide), s.AutoHide);
         Add(m, "Lock the taskbar", () => Change(() => s.Locked = !s.Locked), s.Locked);
+        Add(m, "Match taskbar sizes across monitors", () => Change(() => { s.MatchSizes = !s.MatchSizes; if (s.MatchSizes) TaskbarManager.MatchSizesTo(Mon); }), s.MatchSizes);
         var pos = new MenuItem { Header = "Position on this monitor" };
         foreach (var edge in Enum.GetValues<TaskbarEdge>()) Add(pos, edge.ToString(), () => Change(() => Mon.Edge = edge), Mon.Edge == edge);
         m.Items.Add(pos);
@@ -445,23 +441,6 @@ public partial class TaskbarWindow : Window
     private void Start_RightClick(object sender, MouseButtonEventArgs e) { e.Handled = true; TaskbarManager.Chord(0x5B, 0x58); }
 
     private void Desktop_Click(object sender, MouseButtonEventArgs e) => TaskbarManager.ShowDesktop();
-
-    private void QuickSettings_Click(object sender, RoutedEventArgs e) => TaskbarManager.Chord(0x5B, 0x41);   // Win+A: Windows' Quick Settings
-
-    private void Volume_Wheel(object sender, MouseWheelEventArgs e) { SystemStatus.NudgeVolume(Math.Sign(e.Delta)); e.Handled = true; }
-
-    private void Volume_MiddleClick(object sender, MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Middle) SystemStatus.ToggleMute(); }
-
-    private void UpdateSystemIcons()
-    {
-        var s = S;
-        NetworkGlyph.Text = SystemStatus.NetworkGlyph; NetworkButton.ToolTip = SystemStatus.NetworkText;
-        VolumeGlyph.Text = SystemStatus.VolumeGlyph; VolumeButton.ToolTip = SystemStatus.VolumeText + "\nScroll to change, middle-click to mute";
-        BatteryGlyph.Text = SystemStatus.BatteryGlyph; BatteryButton.ToolTip = SystemStatus.BatteryText;
-        NetworkButton.Visibility = s.ShowNetwork ? Visibility.Visible : Visibility.Collapsed;
-        VolumeButton.Visibility = s.ShowVolume ? Visibility.Visible : Visibility.Collapsed;
-        BatteryButton.Visibility = s.ShowBattery && SystemStatus.HasBattery ? Visibility.Visible : Visibility.Collapsed;
-    }
 
     // ------------------------------------------------------------------ clock
 
@@ -564,7 +543,8 @@ public partial class TaskbarWindow : Window
             int px = Edge switch { TaskbarEdge.Bottom => b.Bottom - p.Y, TaskbarEdge.Top => p.Y - b.Top, TaskbarEdge.Left => p.X - b.Left, _ => b.Right - p.X };
             int dip = (int)Math.Round(px / scale);
             if (Vertical) Mon.Width = Math.Clamp(dip, MinBarWidth, 600); else Mon.Height = Math.Clamp(dip, MinBarHeight, 200);
-            ApplySettings(scr, IsPrimary);
+            if (S.MatchSizes) { TaskbarManager.MatchSizesTo(Mon); TaskbarManager.Apply(); }
+            else ApplySettings(scr, IsPrimary);
             return;
         }
         if (!_maybeMove || (e.GetPosition(this) - _downAt).Length < 8) return;

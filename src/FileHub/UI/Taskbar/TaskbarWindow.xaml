@@ -92,11 +92,6 @@
                 <TextBlock x:Name="DateText" HorizontalAlignment="Center" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
             </StackPanel>
         </Button>
-        <StackPanel x:Name="SysIcons" DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button x:Name="NetworkButton" Style="{StaticResource BarButton}" Click="QuickSettings_Click"><TextBlock x:Name="NetworkGlyph" Style="{StaticResource Glyph}"/></Button>
-            <Button x:Name="VolumeButton" Style="{StaticResource BarButton}" Click="QuickSettings_Click" MouseWheel="Volume_Wheel" MouseUp="Volume_MiddleClick"><TextBlock x:Name="VolumeGlyph" Style="{StaticResource Glyph}"/></Button>
-            <Button x:Name="BatteryButton" Style="{StaticResource BarButton}" Click="QuickSettings_Click"><TextBlock x:Name="BatteryGlyph" Style="{StaticResource Glyph}"/></Button>
-        </StackPanel>
         <WrapPanel x:Name="TrayPanel" DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         <Button x:Name="TrayChevron" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Click="Chevron_Click" ToolTip="Show hidden icons" AutomationProperties.Name="Show hidden icons">
             <TextBlock x:Name="ChevronGlyph" Style="{StaticResource Glyph}" FontSize="11" Text="&#xE70E;"/>

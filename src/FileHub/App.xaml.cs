@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using FileHub.Core.Database;
@@ -130,6 +130,10 @@ public partial class App : Application
                     foreach (var t in FileHub.UI.Taskbar.TaskList.Items)
                         foreach (var (cat, items) in FileHub.UI.Taskbar.JumpList.For(t.Hwnd))
                             Log.Info($"Jump list '{t.Title}' {cat}: {string.Join(" | ", items.Select(j => j.Separator ? "---" : j.Title + (j.Icon == null ? "" : "*")))}");
+                    any = true; break;
+                case "--tray-dump" when TestMode:   // logs every tray icon: key (GUID or window:id), owner, tooltip
+                    foreach (var ti in FileHub.UI.Taskbar.TaskbarManager.Tray?.Items ?? [])
+                        Log.Info($"Tray icon {ti.Key} {ti.Exe} hidden={ti.Hidden} promoted={ti.Promoted} v{ti.Version} '{ti.Tip.Replace('\n', ' ')}'");
                     any = true; break;
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;

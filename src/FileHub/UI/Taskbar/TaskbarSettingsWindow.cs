@@ -75,6 +75,7 @@ public sealed class TaskbarSettingsWindow : Window
         p.Children.Add(Check("Auto-hide the taskbar (shows when the pointer reaches the screen edge)", S.AutoHide, v => S.AutoHide = v));
         p.Children.Add(Check("Lock the taskbar (unlocked: drag it to another edge, or drag its inner edge to resize)", S.Locked, v => S.Locked = v));
         p.Children.Add(Check("Show the desktop button at the far end", S.ShowDesktopButton, v => S.ShowDesktopButton = v));
+        p.Children.Add(Check("Match taskbar sizes across monitors (resizing one resizes them all)", S.MatchSizes, v => S.MatchSizes = v));
         p.Children.Add(Note("Right-click the taskbar for the everyday settings. Edge and size are set for each monitor under Monitors; everything else applies to all of them."));
         return p;
     }
@@ -166,8 +167,8 @@ public sealed class TaskbarSettingsWindow : Window
             p.Children.Add(new TextBlock { Text = $"Display {n++}{(sc.Primary ? " (main)" : "")}: {sc.Bounds.Width} x {sc.Bounds.Height} at {sc.Bounds.Left},{sc.Bounds.Top}", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
             p.Children.Add(Check("Show a taskbar on this monitor", m.Show, v => m.Show = v));
             p.Children.Add(Combo("Edge", Enum.GetNames<TaskbarEdge>(), (int)m.Edge, i => m.Edge = (TaskbarEdge)i));
-            p.Children.Add(Number("Height at the bottom or top (pixels)", m.Height, TaskbarWindow.MinBarHeight, 200, v => m.Height = v));
-            p.Children.Add(Number("Width at the left or right (pixels)", m.Width, TaskbarWindow.MinBarWidth, 600, v => m.Width = v));
+            p.Children.Add(Number("Height at the bottom or top (pixels)", m.Height, TaskbarWindow.MinBarHeight, 200, v => { m.Height = v; if (S.MatchSizes) TaskbarManager.MatchSizesTo(m); }));
+            p.Children.Add(Number("Width at the left or right (pixels)", m.Width, TaskbarWindow.MinBarWidth, 600, v => { m.Width = v; if (S.MatchSizes) TaskbarManager.MatchSizesTo(m); }));
             all.Children.Add(p);
         }
         return all;

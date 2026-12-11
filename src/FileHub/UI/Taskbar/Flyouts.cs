@@ -264,8 +264,7 @@ public static class TrayView
     private static void DropAt(Panel panel, DragEventArgs e, string exe, bool onBar)
     {
         string? before = null;
-        if (onBar)
-            foreach (FrameworkElement c in panel.Children)
+        foreach (FrameworkElement c in panel.Children)
             {
                 if (c.Tag is not TrayItem i) continue;
                 // the first icon in the pointer's row whose middle is right of the pointer
@@ -328,9 +327,16 @@ public static class TrayView
         b.MouseUp += (_, e) =>
         {
             e.Handled = true;
-            if (e.ChangedButton == MouseButton.Middle) { Send((TrayItem)b.Tag, 0x207); Send((TrayItem)b.Tag, 0x208); return; }
+            var i = (TrayItem)b.Tag;
+            if (e.ChangedButton == MouseButton.Middle)
+            {
+                if (i.Key == TaskbarManager.VolumeIcon) SystemStatus.ToggleMute();
+                else { Send(i, 0x207); Send(i, 0x208); }
+                return;
+            }
             Click(b, e.ChangedButton == MouseButton.Right, false);
         };
+        b.MouseWheel += (_, e) => { if (((TrayItem)b.Tag).Key == TaskbarManager.VolumeIcon) { SystemStatus.NudgeVolume(Math.Sign(e.Delta)); e.Handled = true; } };
         return b;
     }
 
@@ -342,10 +348,11 @@ public static class TrayView
         v.Opacity = string.Equals(TaskbarManager.ExeName(item), DraggingExe, StringComparison.OrdinalIgnoreCase) ? 0.35 : 1;
     }
 
-    private static void Send(TrayItem i, uint msg) { var p = System.Windows.Forms.Cursor.Position; ShellTray.Send(i, msg, p.X, p.Y); }
+    private static void Send(TrayItem i, uint msg) { if (i.HWnd == IntPtr.Zero) return; var p = System.Windows.Forms.Cursor.Position; ShellTray.Send(i, msg, p.X, p.Y); }
 
     private static void Click(FrameworkElement b, bool right, bool dbl)
     {
+        if (((TrayItem)b.Tag).HWnd == IntPtr.Zero) { if (!dbl) TaskbarManager.Chord(0x5B, 0x41); return; }   // FileHub's own system icons: Windows' Quick Settings (Win+A)
         var p = System.Windows.Forms.Cursor.Position;
         ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);
     }

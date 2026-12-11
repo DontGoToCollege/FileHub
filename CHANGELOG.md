@@ -2,12 +2,37 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.87
+
+### Added (taskbar)
+- **Match taskbar sizes across monitors** (on by default; in the bar's right-click menu and Taskbar settings → General):
+  every monitor's bar gets the same height and side width, and resizing one resizes them all.
+- **Network, volume and battery are tray icons now**: drag them into ^ to hide them, or anywhere along the tray to
+  reorder them, like any other icon (scrolling and middle-click on volume still work).
+
+### Fixed (taskbar)
+- **No more second speaker icon.** Windows' own volume (and network and power) tray icons are hidden, as FileHub draws its own.
+- **Icons can be reordered inside the ^ pop-up too** (only the bar's order could be changed).
+- **Bars moved to the side start slim** (80 pixels, the clock's width) instead of 200.
+
 ## 0.3.86
 
 ### Fixed
 - **Deleting, copying, moving, pasting and dropping files no longer freeze the window.** Windows' file operation now runs on its own thread while FileHub keeps responding (a 2.3 s freeze on Delete was logged). Its progress and confirm dialogs still appear as before.
 - **Open in Terminal opens PowerShell when Windows Terminal isn't installed** (it opened Command Prompt), like the Start menu's Terminal pin.
 - **The first window and folder after FileHub starts open faster.** FileHub's own code now ships precompiled (ReadyToRun) instead of compiling itself on first use, which caused most of the 0.4-1.9 s "slow folder load" and "UI thread busy" lines in the log.
+
+## 0.3.85
+
+### Fixed (taskbar)
+- **Icons-only buttons show their icon in the middle** (it sat at the left edge).
+- **The ^ pop-up and the calendar open at once.** They're built while FileHub is idle and kept (hidden, not closed)
+  after use, instead of being built on every click.
+- **Tray icons come back out of ^.** Drag one from the pop-up anywhere onto the bar and it goes on the bar, even when
+  the bar's tray is empty.
+- **You can see what you're dragging.** A dragged window button or tray icon is drawn faded, and a tray icon moves
+  into place live as you drag it.
+- **Unlocked, the bar can be dragged to another edge** from any empty spot on it.
 
 ## 0.3.84
 

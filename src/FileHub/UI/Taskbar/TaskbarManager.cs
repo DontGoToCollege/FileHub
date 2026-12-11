@@ -1,6 +1,8 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Core.Settings;
 using FileHub.Platform;
@@ -48,6 +50,7 @@ internal static class TaskbarManager
         SystemStatus.Start();
         TaskList.Changed += SyncTasks;
         TaskList.ActiveChanged += CheckFullscreen;
+        SystemStatus.Changed += TrayChanged;
         if (!App.TestMode || TestTray)
         {
             _tray = new ShellTray();
@@ -70,6 +73,7 @@ internal static class TaskbarManager
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         TaskList.Changed -= SyncTasks;
         TaskList.ActiveChanged -= CheckFullscreen;
+        SystemStatus.Changed -= TrayChanged;
         foreach (var b in _bars.ToList()) { try { b.Close(); } catch { } }
         _bars.Clear();
         Flyout.CloseAll();
@@ -86,6 +90,7 @@ internal static class TaskbarManager
     {
         var screens = Screen.AllScreens;
         var s = AppSettings.Current.Taskbar;
+        if (s.MatchSizes && Array.Find(screens, x => x.Primary) is { } main) MatchSizesTo(s.For(main.DeviceName));
         foreach (var b in _bars.Where(b => !screens.Any(sc => sc.DeviceName == b.Device && s.For(sc.DeviceName).Show)).ToList()) { b.Close(); _bars.Remove(b); }
         foreach (var sc in screens)
         {
@@ -155,12 +160,52 @@ internal static class TaskbarManager
 
     // ------------------------------------------------------------------ tray
 
+    /// <summary>Explorer's own volume, network and power tray icons (it registers them as ordinary tray icons):
+    /// FileHub draws its own, so these would show twice.</summary>
+    private static readonly HashSet<string> ExplorerSystemIcons = new(StringComparer.OrdinalIgnoreCase)
+        { "7820ae73-23e3-4229-82c1-e41cb67d5b9c", "7820ae74-23e3-4229-82c1-e41cb67d5b9c", "7820ae75-23e3-4229-82c1-e41cb67d5b9c" };
+
     internal static TrayItem[] TrayItems()
     {
+        if (_tray == null) return [];
         var order = AppSettings.Current.Taskbar.TrayOrder;
-        return _tray?.Items.Where(i => !i.Hidden && i.Image != null)
+        return _tray.Items.Where(i => !i.Hidden && i.Image != null && !ExplorerSystemIcons.Contains(i.Key))
+            .Concat(SystemIcons())
             .OrderBy(i => order.FindIndex(o => string.Equals(o, ExeName(i), StringComparison.OrdinalIgnoreCase)) is int k && k >= 0 ? k : int.MaxValue)
-            .ToArray() ?? [];
+            .ToArray();
+    }
+
+    /// <summary>FileHub's network, volume and battery icons as tray icons of their own (no window: FileHub answers their
+    /// clicks), so they can be moved into ^ and reordered like any other.</summary>
+    private static IEnumerable<TrayItem> SystemIcons()
+    {
+        var s = AppSettings.Current.Taskbar;
+        if (s.ShowNetwork) yield return Sys(NetworkIcon, SystemStatus.NetworkGlyph, SystemStatus.NetworkText);
+        if (s.ShowVolume) yield return Sys(VolumeIcon, SystemStatus.VolumeGlyph, SystemStatus.VolumeText + "\nScroll to change, middle-click to mute");
+        if (s.ShowBattery && SystemStatus.HasBattery) yield return Sys(BatteryIcon, SystemStatus.BatteryGlyph, SystemStatus.BatteryText);
+    }
+
+    internal const string NetworkIcon = "FileHub-Network", VolumeIcon = "FileHub-Volume", BatteryIcon = "FileHub-Battery";
+
+    private static TrayItem Sys(string name, string glyph, string tip) =>
+        new(name, IntPtr.Zero, 0, 0, 0, tip, GlyphImage(glyph), false, true, name, 0, true);
+
+    private static readonly Dictionary<string, ImageSource> _glyphs = new();
+
+    /// <summary>A Segoe Fluent Icons glyph as a 16 px image in the theme's text colour.</summary>
+    private static ImageSource GlyphImage(string glyph)
+    {
+        var brush = System.Windows.Application.Current.TryFindResource("TextBrush") as Brush ?? Brushes.White;
+        string key = glyph + brush;
+        if (_glyphs.TryGetValue(key, out var img)) return img;
+        var text = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), 16, brush, 1.0);
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new System.Windows.Rect(0, 0, 16, 16))));
+        group.Children.Add(new GeometryDrawing(brush, null, text.BuildGeometry(new System.Windows.Point(0, 0))));
+        img = new DrawingImage(group);
+        img.Freeze();
+        return _glyphs[key] = img;
     }
 
     internal static string ExeName(TrayItem i) => Path.GetFileName(i.Exe);
@@ -177,13 +222,19 @@ internal static class TaskbarManager
         var item = TrayItems().FirstOrDefault(i => string.Equals(ExeName(i), exe, StringComparison.OrdinalIgnoreCase));
         bool place = item != null && OnBar(item) != onBar;
         // dragging calls this on every mouse move: only redraw when the order or place really changes
-        if (!place && (!onBar || names.SequenceEqual(s.TrayOrder, StringComparer.OrdinalIgnoreCase))) return;
-        if (onBar) s.TrayOrder = names;
+        if (!place && names.SequenceEqual(s.TrayOrder, StringComparer.OrdinalIgnoreCase)) return;
+        s.TrayOrder = names;
         if (place) s.TrayIcons[exe] = onBar;
         TrayChanged();
     }
 
     internal static void SyncTasksNow() => SyncTasks();
+
+    /// <summary>"Match taskbar sizes across monitors": every monitor takes this one's height and width.</summary>
+    internal static void MatchSizesTo(TaskbarMonitorSettings from)
+    {
+        foreach (var sc in Screen.AllScreens) { var m = AppSettings.Current.Taskbar.For(sc.DeviceName); m.Height = from.Height; m.Width = from.Width; }
+    }
 
     /// <summary>On the bar, or under ^: FileHub's own choice for that program if any, else Windows' switch for it.</summary>
     internal static bool OnBar(TrayItem i)
