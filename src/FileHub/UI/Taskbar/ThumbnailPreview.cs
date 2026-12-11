@@ -138,9 +138,13 @@ public sealed class ThumbnailPreview : Window
         var head = new DockPanel { Height = TitleH, LastChildFill = true };
         DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(icon, Dock.Left);
         head.Children.Add(close); head.Children.Add(icon); head.Children.Add(title);
-        var tile = new DockPanel { Margin = new Thickness(Pad, 2, Pad, Pad), Width = size.Width };
+        var panel = new DockPanel { Margin = new Thickness(Pad - 4, 0, Pad - 4, Pad - 4), Width = size.Width };
         DockPanel.SetDock(head, Dock.Top);
-        tile.Children.Add(head); tile.Children.Add(area);
+        panel.Children.Add(head); panel.Children.Add(area);
+        // the window under the pointer is lit up, as on Windows 11, so it's clear which one a click goes to
+        var tile = new Border { Child = panel, Margin = new Thickness(4, 2, 4, 4), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent };
+        tile.MouseEnter += (_, _) => tile.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        tile.MouseLeave += (_, _) => tile.Background = Brushes.Transparent;
         return tile;
     }
 

@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.98
+
+### Added
+- **The window under the pointer lights up in a taskbar preview**, as on Windows 11, so it's clear which of a group's
+  windows a click goes to.
+
 ## 0.3.97
 
 ### Changed
