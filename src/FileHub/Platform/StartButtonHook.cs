@@ -32,7 +32,13 @@ internal sealed class StartButtonHook : IDisposable
     private int _refreshing;
     private AutomationElement? _startElement;
 
-    private sealed record Located(Native.RECT Taskbar, Native.RECT Start);
+    private sealed record Located(Native.RECT Taskbar, Native.RECT Start, IntPtr Tray = default);
+
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
+    /// <summary>An auto-hidden taskbar is only cloaked (invisible, still in place), so its Start corner must not catch
+    /// clicks meant for whatever is under it, such as a full-screen app's close button.</summary>
+    private static bool Shown(IntPtr tray) => tray == IntPtr.Zero || DwmGetWindowAttribute(tray, 14, out int cloaked, 4) != 0 || cloaked == 0;   // DWMWA_CLOAKED
 
     /// <summary>Where the taskbar and its Start button are now, in physical pixels (empty when not found).</summary>
     public (Native.RECT Taskbar, Native.RECT Start) Current => (_where.Taskbar, _where.Start);
@@ -77,7 +83,7 @@ internal sealed class StartButtonHook : IDisposable
             int msg = (int)wParam;
             var w = _where;
             if (msg == WM_MOUSEMOVE && Inside(w.Taskbar, m.pt)) RefreshSoon();   // centred taskbars move Start as apps open and close
-            else if (msg == WM_LBUTTONDOWN && Inside(w.Start, m.pt)) { _swallowUp = true; StartRequested?.Invoke(); return 1; }
+            else if (msg == WM_LBUTTONDOWN && Inside(w.Start, m.pt) && Shown(w.Tray)) { _swallowUp = true; StartRequested?.Invoke(); return 1; }
             else if (msg == WM_LBUTTONUP && _swallowUp) { _swallowUp = false; return 1; }
         }
         return CallNextHookEx(_hook, code, wParam, lParam);
@@ -113,7 +119,7 @@ internal sealed class StartButtonHook : IDisposable
             r = _startElement?.Current.BoundingRectangle ?? System.Windows.Rect.Empty;
         }
         var start = r.IsEmpty ? StartCorner(taskbar) : new Native.RECT { Left = (int)r.Left, Top = (int)r.Top, Right = (int)r.Right, Bottom = (int)r.Bottom };
-        return new(taskbar, start);
+        return new(taskbar, start, tray);
     }
 
     /// <summary>Classic taskbars (StartAllBack, StartIsBack, ExplorerPatcher) draw their own Start orb that UI Automation can't

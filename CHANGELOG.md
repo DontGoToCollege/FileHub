@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.65
+
+### Fixed
+- **Clicking a full-screen app's close button no longer opens the Start menu.** With an auto-hide taskbar on the
+  right or top edge, Explorer hides the taskbar by making it invisible without moving it, so its Start corner still
+  sat over the app's X and FileHub took the click as Start. Start clicks now count only while the taskbar shows.
+
 ## 0.3.64
 
 ### Fixed
