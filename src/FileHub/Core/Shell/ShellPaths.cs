@@ -111,6 +111,25 @@ public static class ShellPaths
         catch (Exception e) { Platform.Log.Warn("User PATH: " + e.Message); }
     }
 
+    /// <summary>Re-reads the environment from the registry, as Explorer does when Windows announces a change, so programs
+    /// FileHub starts see a PATH (or other variable) changed since FileHub started. Machine values first, the user's over them.</summary>
+    // shortcut: variables deleted from the registry stay set until FileHub restarts; clear them too if that ever matters
+    public static void RefreshEnvironment()
+    {
+        try
+        {
+            using var machine = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment");
+            using var user = Registry.CurrentUser.OpenSubKey("Environment");
+            foreach (var key in new[] { machine, user })
+                foreach (var name in key?.GetValueNames() ?? Array.Empty<string>())
+                    if (name is not ("Path" or "PATH" or "USERNAME") && key!.GetValue(name) is string v)   // machine USERNAME is "SYSTEM"
+                        Environment.SetEnvironmentVariable(name, v);   // GetValue expands %VARS%
+            var paths = new[] { machine, user }.Select(k => k?.GetValue("Path") as string ?? "").Where(p => p.Length > 0);
+            Environment.SetEnvironmentVariable("PATH", string.Join(";", paths));
+        }
+        catch (Exception e) { Platform.Log.Warn("Environment refresh: " + e.Message); }
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
 }

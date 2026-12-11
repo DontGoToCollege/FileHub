@@ -98,6 +98,7 @@ public partial class App : Application
         StartButton = new StartButtonHook();
         StartButton.StartRequested += () => Dispatcher.BeginInvoke(ToggleStartMenu);
         _hotkeys = new HotkeyManager();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) ShellPaths.RefreshEnvironment(); };   // WM_SETTINGCHANGE "Environment"
         _tray = new TrayIcon();
         ApplySettings();
 

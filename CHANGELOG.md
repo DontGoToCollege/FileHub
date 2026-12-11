@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.75
+
+### Fixed
+- **Programs started from FileHub see PATH changes.** Like Explorer, FileHub now re-reads the environment when Windows
+  announces a change (an installer adding to PATH, or FileHub putting itself on PATH), so a program opened from a FileHub
+  window gets the current PATH instead of the one FileHub started with. Before, AutoHotkey opened from FileHub couldn't
+  find `FileHub.exe` by name.
+
 ## 0.3.74
 
 ### Added
