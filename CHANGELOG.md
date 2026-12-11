@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.55
+
+### Fixed
+- **The Win key opens the Classic Start menu again.** 0.3.54's way of keeping an auto-hide taskbar up tied the
+  menu to Explorer's taskbar, and the menu then closed as soon as it opened. That part is taken out, so an
+  auto-hide taskbar stays hidden while the menu is open, as it did before 0.3.54. Opening on the monitor under the
+  mouse stays.
+
 ## 0.3.54
 
 ### Fixed

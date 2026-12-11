@@ -99,7 +99,6 @@ public partial class ClassicStartMenu : Window
         _fileTimer.Stop();
         if (_fgHook != IntPtr.Zero) { Native.UnhookWinEvent(_fgHook); _fgHook = IntPtr.Zero; }
         Hide();
-        Native.SetWindowLongPtr(new WindowInteropHelper(this).Handle, Native.GWLP_HWNDPARENT, IntPtr.Zero);   // don't stay tied to Explorer while hidden
     }
 
     /// <summary>Opens on the monitor under the mouse, beside whichever edge its taskbar is on, lined up with Start.</summary>
@@ -115,7 +114,7 @@ public partial class ClassicStartMenu : Window
             Native.MoveWindowTo(hwnd, wa.Left, wa.Bottom - h);
             return;
         }
-        // where the taskbar is when shown: an auto-hidden one sits mostly off-screen, and the menu keeps it up
+        // where the taskbar is when shown (an auto-hidden one may sit mostly off-screen)
         bool vertical = taskbar.Bottom - taskbar.Top > taskbar.Right - taskbar.Left;
         int thick = Math.Min(taskbar.Right - taskbar.Left, taskbar.Bottom - taskbar.Top);
         int cx = (taskbar.Left + taskbar.Right) / 2, cy = (taskbar.Top + taskbar.Bottom) / 2;
@@ -136,8 +135,6 @@ public partial class ClassicStartMenu : Window
         x = Math.Clamp(x, screen.Left, Math.Max(screen.Left, screen.Right - w));
         y = Math.Clamp(y, screen.Top, Math.Max(screen.Top, screen.Bottom - h));
         Native.MoveWindowTo(hwnd, x, y);
-        // an auto-hide taskbar stays up while the window in front is one it owns (as Windows' own Start menu was)
-        Native.SetWindowLongPtr(hwnd, Native.GWLP_HWNDPARENT, Native.TaskbarAutoHides() ? tray : IntPtr.Zero);
     }
 
     public void Rescan()

@@ -186,10 +186,6 @@ internal static class Native
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? name);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
-    [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
-    [DllImport("shell32.dll")] private static extern uint SHAppBarMessage(uint msg, ref APPBARDATA data);
-    public const int GWLP_HWNDPARENT = -8;
-
     /// <summary>The monitor under the mouse (where Windows' own Start opens), its DPI scale, and the taskbar on it
     /// (Shell_TrayWnd or a Shell_SecondaryTrayWnd; zero when that monitor has none).</summary>
     public static (System.Windows.Forms.Screen Screen, double Scale, IntPtr Taskbar) StartMenuTarget()
@@ -207,12 +203,6 @@ internal static class Native
                 if (MonitorFromWindow(h, 2) == mon) { tb = h; break; }
         }
         return (screen, scale, tb);
-    }
-
-    public static bool TaskbarAutoHides()
-    {
-        var d = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
-        return (SHAppBarMessage(4, ref d) & 1) != 0;   // ABM_GETSTATE & ABS_AUTOHIDE
     }
 
     /// <summary>Moves a window to physical-pixel (x, y) without sizing or activating it; landing on another monitor
