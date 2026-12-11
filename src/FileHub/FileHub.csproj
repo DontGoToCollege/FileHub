@@ -14,7 +14,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <StartupObject>FileHub.Program</StartupObject>
-    <Version>0.3.92</Version>
+    <Version>0.3.93</Version>
     <Authors>FileHub</Authors>
     <Product>FileHub</Product>
     <Description>Fast, indexed Windows file explorer replacement</Description>

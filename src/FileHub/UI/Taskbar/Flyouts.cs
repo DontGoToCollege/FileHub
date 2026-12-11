@@ -35,6 +35,8 @@ public abstract class Flyout : Window
         Deactivated += (_, _) => LostFront();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         Closed += (_, _) => _open.Remove(this);
+        // grown while open (an icon dragged into ^): placed again, or it would reach down under the bar
+        SizeChanged += (_, _) => { if (IsVisible && _anchor != null && !App.TestMode && Left > -10000) Position(); };
         SourceInitialized += (_, _) => { int round = 2; Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
     }
 
@@ -100,15 +102,28 @@ public abstract class Flyout : Window
     /// <summary>Whether losing the foreground still leaves it open.</summary>
     protected virtual bool KeepOpen() => false;
 
+    private FrameworkElement? _anchor;
+
     private void ShowBeside(FrameworkElement anchor)
     {
-        var bar = Bar!;
-        var tl = anchor.PointToScreen(new Point(0, 0));
-        var br = anchor.PointToScreen(new Point(anchor.ActualWidth, anchor.ActualHeight));
+        _anchor = anchor;
         Left = -20000; Top = 0;
         if (App.TestMode) { ShowActivated = false; App.MakeNoActivate(this); Show(); return; }
         Show();
         UpdateLayout();
+        Position();
+        IntPtr h = new WindowInteropHelper(this).Handle;
+        _shownAt = DateTime.UtcNow;
+        Native.ForceForeground(h);
+        Activate();
+    }
+
+    /// <summary>Beside its button, clear of the bar, inside the monitor.</summary>
+    private void Position()
+    {
+        var bar = Bar!;
+        var anchor = _anchor!;
+        var br = anchor.PointToScreen(new Point(anchor.ActualWidth, anchor.ActualHeight));
         IntPtr h = new WindowInteropHelper(this).Handle;
         Native.GetWindowRect(h, out var me);
         Native.GetWindowRect(new WindowInteropHelper(bar).Handle, out var b);
@@ -126,9 +141,6 @@ public abstract class Flyout : Window
         x = Math.Clamp(x, bounds.Left + gap, bounds.Right - w - gap);
         y = Math.Clamp(y, bounds.Top + gap, bounds.Bottom - ht - gap);
         Native.MoveWindowTo(h, x, y);
-        _shownAt = DateTime.UtcNow;
-        Native.ForceForeground(h);
-        Activate();
     }
 }
 

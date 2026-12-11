@@ -83,12 +83,15 @@
         <Border x:Name="Grip" DockPanel.Dock="Top" Height="4" Background="Transparent" Visibility="Collapsed"/>
         <Button x:Name="StartButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Width="44" Click="Start_Click"
                 PreviewMouseRightButtonUp="Start_RightClick" ToolTip="Start" AutomationProperties.Name="Start">
-            <Viewbox x:Name="StartGlyph" Width="20" Height="20"><Canvas Width="16" Height="16">
-                <Rectangle Canvas.Left="0" Canvas.Top="0" Width="7.5" Height="7.5" RadiusX="1" RadiusY="1" Fill="{DynamicResource AccentBrush}"/>
-                <Rectangle Canvas.Left="8.5" Canvas.Top="0" Width="7.5" Height="7.5" RadiusX="1" RadiusY="1" Fill="{DynamicResource AccentBrush}"/>
-                <Rectangle Canvas.Left="0" Canvas.Top="8.5" Width="7.5" Height="7.5" RadiusX="1" RadiusY="1" Fill="{DynamicResource AccentBrush}"/>
-                <Rectangle Canvas.Left="8.5" Canvas.Top="8.5" Width="7.5" Height="7.5" RadiusX="1" RadiusY="1" Fill="{DynamicResource AccentBrush}"/>
-            </Canvas></Viewbox>
+            <!-- Windows 11's logo: its blue gradient over four squares, clipped at whole pixels in DrawStartLogo -->
+            <Rectangle x:Name="StartGlyph" Width="20" Height="20">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF4CC2FF" Offset="0"/>
+                        <GradientStop Color="#FF0078D4" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
         </Button>
         <Border x:Name="DesktopButton" DockPanel.Dock="Right" Width="8" Background="Transparent" BorderThickness="1,0,0,0"
                 BorderBrush="{DynamicResource DividerBrush}" ToolTip="Show the desktop" MouseLeftButtonUp="Desktop_Click"/>

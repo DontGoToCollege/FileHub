@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.93
+
+### Changed
+- **Start shows Windows 11's logo.** Its blue gradient over four squares, drawn at whole pixels with a clear gap
+  (scaled up, the squares' edges blurred together and looked squished).
+- **Drag a tray icon onto ^ to hide it.** Holding it over ^ opens the hidden icons, so it can be dropped among them, as on
+  Windows 11.
+
+### Fixed
+- **The ^ pop-up no longer slips under the bar.** It's placed again whenever it grows (an icon moved into it), instead of
+  growing down behind the taskbar.
+
 ## 0.3.92
 
 ### Fixed

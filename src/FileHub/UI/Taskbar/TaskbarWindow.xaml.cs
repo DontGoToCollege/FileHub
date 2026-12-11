@@ -89,6 +89,8 @@ public partial class TaskbarWindow : Window
         Root.PreviewMouseLeftButtonUp += Root_MouseUp;
         TrayView.AcceptDrops(TrayPanel, onBar: true);
         TrayChevron.AllowDrop = true;
+        // a tray icon held over ^ opens it, to be dropped among the hidden ones (as on Windows 11)
+        TrayChevron.DragEnter += (_, e) => { if (e.Data.GetDataPresent(TrayView.DragFormat) && Flyout.Current<TrayOverflowFlyout>() == null) Flyout.Toggle<TrayOverflowFlyout>(this, TrayChevron); };
         TrayChevron.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(TrayView.DragFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
         TrayChevron.Drop += (_, e) => { if (e.Data.GetData(TrayView.DragFormat) is string exe) { TaskbarManager.MoveTrayIcon(exe, null, false); AppSettings.Current.Save(); } };
         // a tray icon let go anywhere else on the bar goes on the bar (its tray may be empty, with nothing to aim at)
@@ -132,7 +134,7 @@ public partial class TaskbarWindow : Window
         Grip.Visibility = s.Locked ? Visibility.Collapsed : Visibility.Visible;
         // Start is one button wide and its logo follows the icon size, so it lines up with the window buttons at any bar size
         StartButton.Width = v ? double.NaN : s.ButtonStyle == TaskButtonStyle.IconOnly ? TaskPanel.IconButtonWidth : 44; StartButton.Height = v ? 40 : double.NaN;
-        StartGlyph.Width = StartGlyph.Height = IconSize - 4;
+        DrawStartLogo(IconSize - 4);
         DesktopButton.Width = v ? double.NaN : 8; DesktopButton.Height = v ? 8 : double.NaN;
         DesktopButton.BorderThickness = v ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         DesktopButton.Visibility = s.ShowDesktopButton ? Visibility.Visible : Visibility.Collapsed;
@@ -148,6 +150,16 @@ public partial class TaskbarWindow : Window
         if (s.AutoHide) { if (!_hidden) { _awayTicks = 0; _hideTimer.Start(); } }
         else { _hidden = false; Root.Visibility = Visibility.Visible; _hideTimer.Stop(); }
         Place();
+    }
+
+    /// <summary>Four squares with a 2-pixel gap, sized in whole pixels: scaled, their edges fell between pixels and the gaps blurred shut.</summary>
+    private void DrawStartLogo(double size)
+    {
+        double q = Math.Floor((size - 2) / 2), s = q * 2 + 2;
+        StartGlyph.Width = StartGlyph.Height = s;
+        var g = new GeometryGroup();
+        foreach (var (x, y) in new[] { (0.0, 0.0), (q + 2, 0.0), (0.0, q + 2), (q + 2, q + 2) }) g.Children.Add(new RectangleGeometry(new Rect(x, y, q, q)));
+        StartGlyph.Clip = g;
     }
 
     private static TaskPanel? FindPanel(DependencyObject d)
