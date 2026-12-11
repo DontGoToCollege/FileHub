@@ -104,6 +104,7 @@ public partial class TaskbarWindow : Window
         Tasks.AllowDrop = true;
         Tasks.Background = Brushes.Transparent;
         Tasks.DragOver += Tasks_DragOver;
+        Tasks.Drop += Tasks_Drop;
         Closed += (_, _) => { AppBar(false); _clock.Stop(); _hideTimer.Stop(); };
     }
 
@@ -289,7 +290,15 @@ public partial class TaskbarWindow : Window
     public void SyncTasks(IReadOnlyList<TaskItem> all)
     {
         bool every = S.WindowsShown == TaskbarWindowsShown.AllMonitors;
-        var want = all.Where(t => every || t.Monitor == Monitor).ToList();
+        var windows = all.Where(t => every || t.Monitor == Monitor).ToList();
+        // each pin in its place, replaced by its windows while it has any here; then the other windows
+        var want = new List<TaskItem>();
+        foreach (var pin in Pins.All)
+        {
+            var mine = windows.Where(w => Pins.PinFor(w) == pin).ToList();
+            if (mine.Count == 0) want.Add(pin); else want.AddRange(mine);
+        }
+        want.AddRange(windows.Where(w => !want.Contains(w)));
         for (int i = MyTasks.Count - 1; i >= 0; i--) if (!want.Contains(MyTasks[i])) MyTasks.RemoveAt(i);
         for (int i = 0; i < want.Count; i++)
         {
@@ -301,8 +310,17 @@ public partial class TaskbarWindow : Window
 
     private void Task_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).Tag is TaskItem t) TaskList.Click(t);
+        ThumbnailPreview.Dismiss();
+        if (((FrameworkElement)sender).Tag is not TaskItem t) return;
+        if (t.IsPin) TaskbarManager.Run(t.PinPath); else TaskList.Click(t);
     }
+
+    private void Task_MouseEnter(object sender, MouseEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is TaskItem { IsPin: false } t && !Dragging && !MenuOpen) ThumbnailPreview.HoverStart(this, (FrameworkElement)sender, t);
+    }
+
+    private void Task_MouseLeave(object sender, MouseEventArgs e) => ThumbnailPreview.HoverEnd();
 
     // drag a window button along the bar to reorder (the order is shared by every bar)
     private Point? _taskDownAt;
@@ -313,6 +331,7 @@ public partial class TaskbarWindow : Window
         if (_taskDownAt is not { } d || e.LeftButton != MouseButtonState.Pressed) { _taskDownAt = null; return; }
         if ((e.GetPosition(this) - d).Length < 8 || ((FrameworkElement)sender).Tag is not TaskItem t) return;
         _taskDownAt = null;
+        ThumbnailPreview.Dismiss();
         Dragging = true;
         var b = (UIElement)sender;
         b.Opacity = 0.35;   // faded while it moves, so it's clear what's being dragged
@@ -322,6 +341,7 @@ public partial class TaskbarWindow : Window
 
     private void Tasks_DragOver(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Link; e.Handled = true; return; }   // a program or shortcut to pin
         if (e.Data.GetData(typeof(TaskItem)) is not TaskItem dragged) return;
         e.Effects = DragDropEffects.Move;
         e.Handled = true;
@@ -332,10 +352,21 @@ public partial class TaskbarWindow : Window
             if (p.X < 0 || p.Y < 0 || p.X >= c.ActualWidth || p.Y >= c.ActualHeight) continue;
             var target = MyTasks[i];
             if (target == dragged) return;
-            int from = TaskList.Items.IndexOf(dragged), to = TaskList.Items.IndexOf(target);
-            if (from >= 0 && to >= 0) { TaskList.Items.Move(from, to); TaskbarManager.SyncTasksNow(); }
+            // pinned apps reorder the pins; other windows reorder among themselves
+            if (Pins.PinFor(dragged) is { } pin) { if (Pins.PinFor(target) is { } to && to != pin) Pins.Move(pin, to); return; }
+            if (Pins.PinFor(target) != null) return;
+            int from = TaskList.Items.IndexOf(dragged), at = TaskList.Items.IndexOf(target);
+            if (from >= 0 && at >= 0) { TaskList.Items.Move(from, at); TaskbarManager.SyncTasksNow(); }
             return;
         }
+    }
+
+    /// <summary>Programs and shortcuts dropped on the window buttons are pinned.</summary>
+    private void Tasks_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        e.Handled = true;
+        foreach (var f in files.Where(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))) Pins.Add(f);
     }
 
     /// <summary>Right-click: the app's jump list (its own tasks, recent items) and the app itself, as on Windows' taskbar;
@@ -345,7 +376,7 @@ public partial class TaskbarWindow : Window
         e.Handled = true;
         if (((FrameworkElement)sender).Tag is not TaskItem t) return;
         var m = new ContextMenu();
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) && !t.IsPin)
         {
             Add(m, "Restore", () => TaskList.Command(t.Hwnd, 0xF120));
             Add(m, "Minimize", () => TaskList.Command(t.Hwnd, 0xF020));
@@ -355,7 +386,9 @@ public partial class TaskbarWindow : Window
             OpenMenu(m, (FrameworkElement)sender);
             return;
         }
-        foreach (var (category, items) in JumpList.For(t.Hwnd))
+        ThumbnailPreview.Dismiss();
+        var pin = Pins.PinFor(t);
+        foreach (var (category, items) in t.IsPin ? JumpList.For(t) : JumpList.For(t.Hwnd))
         {
             m.Items.Add(new MenuItem { Header = category, IsEnabled = false, FontWeight = FontWeights.SemiBold });
             foreach (var j in items)
@@ -366,27 +399,22 @@ public partial class TaskbarWindow : Window
             }
             m.Items.Add(new Separator());
         }
-        // the app itself: another window of it
-        string exe = TaskList.ExeOf(t.Hwnd), aumid = TaskList.AppIdOf(t.Hwnd) ?? "";
-        string target = aumid.Contains('!') ? @"shell:AppsFolder\" + aumid : exe;
+        // the app itself (another window of it), pin or unpin, close
+        string target = t.IsPin ? t.PinPath : Pins.PathFor(t);
         if (target.Length > 0)
         {
-            string name = AppName(exe);
-            var app = Add(m, name, () => TaskbarManager.Run(target));
+            var app = Add(m, pin?.Title ?? Pins.AppName(t.Exe), () => TaskbarManager.Run(target));
             if (t.Icon != null) app.Icon = new Image { Source = t.Icon, Width = 16, Height = 16 };
         }
-        int windows = TaskList.Items.Count(w => string.Equals(TaskList.ExeOf(w.Hwnd), exe, StringComparison.OrdinalIgnoreCase));
-        if (windows > 1)
-            Add(m, "Close all windows", () => { foreach (var w in TaskList.Items.Where(w => string.Equals(TaskList.ExeOf(w.Hwnd), exe, StringComparison.OrdinalIgnoreCase)).ToList()) TaskList.Command(w.Hwnd, 0xF060); });
-        else Add(m, "Close window", () => TaskList.Command(t.Hwnd, 0xF060));
+        if (pin != null) Add(m, "Unpin from taskbar", () => Pins.Remove(pin));
+        else if (target.Length > 0) Add(m, "Pin to taskbar", () => Pins.Add(target, Pins.All.Count));
+        if (!t.IsPin)
+        {
+            var same = TaskList.Items.Where(w => string.Equals(w.Exe, t.Exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (same.Count > 1) Add(m, "Close all windows", () => { foreach (var w in same) TaskList.Command(w.Hwnd, 0xF060); });
+            else Add(m, "Close window", () => TaskList.Command(t.Hwnd, 0xF060));
+        }
         OpenMenu(m, (FrameworkElement)sender);
-    }
-
-    /// <summary>The program's own name (its file description, e.g. "Claude"), else its file name.</summary>
-    private static string AppName(string exe)
-    {
-        try { if (System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileDescription is { Length: > 0 } d) return d; } catch { }
-        return Path.GetFileNameWithoutExtension(exe);
     }
 
     // ------------------------------------------------------------------ menus

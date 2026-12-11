@@ -47,6 +47,7 @@ internal static class TaskbarManager
         _running = true;
         Log.Info("Taskbar: starting");
         TaskList.Start();
+        Pins.Load();
         SystemStatus.Start();
         TaskList.Changed += SyncTasks;
         TaskList.ActiveChanged += CheckFullscreen;
@@ -77,6 +78,7 @@ internal static class TaskbarManager
         foreach (var b in _bars.ToList()) { try { b.Close(); } catch { } }
         _bars.Clear();
         Flyout.CloseAll();
+        ThumbnailPreview.Dismiss();
         _tray?.Dispose();
         _tray = null;
         TaskList.Stop();
@@ -130,7 +132,7 @@ internal static class TaskbarManager
     }
 
     /// <summary>An auto-hidden bar stays up while its flyout is open or the Start menu is.</summary>
-    internal static bool KeepsShown(TaskbarWindow bar) => Flyout.OpenOn(bar) || App.IsStartMenuOpen;
+    internal static bool KeepsShown(TaskbarWindow bar) => Flyout.OpenOn(bar) || App.IsStartMenuOpen || ThumbnailPreview.IsOpen;
 
     // ------------------------------------------------------------------ full-screen windows
 

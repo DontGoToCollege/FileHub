@@ -26,6 +26,18 @@ public sealed class TaskItem : ObservableObject
     public bool IsMinimized { get => _minimized; set => Set(ref _minimized, value); }
     /// <summary>The monitor it's on (its restored position when minimized).</summary>
     public IntPtr Monitor { get; set; }
+
+    /// <summary>A pinned app with no window open (Hwnd is zero): <see cref="PinPath"/> starts it.</summary>
+    public bool IsPin { get; init; }
+    public string PinPath { get; init; } = "";
+    /// <summary>Tooltip: a pin's name (a window's title shows in its thumbnail instead).</summary>
+    public string? Tip => IsPin ? Title : null;
+
+    private string? _exe, _appId;
+    /// <summary>The program file (a window's process, a pin's target), read once.</summary>
+    public string Exe { get => _exe ??= Hwnd != IntPtr.Zero ? TaskList.ExeOf(Hwnd) : ""; init => _exe = value; }
+    /// <summary>Its AppUserModelID (the window's own or its Store app's; a pin's shortcut's), "" if none.</summary>
+    public string AppId { get => _appId ??= Hwnd != IntPtr.Zero ? TaskList.AppIdOf(Hwnd) ?? JumpList.PackagedAppId(Hwnd) ?? "" : ""; init => _appId = value; }
 }
 
 /// <summary>

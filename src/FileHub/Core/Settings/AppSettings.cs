@@ -354,6 +354,9 @@ public sealed class TaskbarSettings : SettingsBase
     public Dictionary<string, bool> TrayIcons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Tray icon order by owner program (file name), as dragged; programs not listed follow in the order they appeared.</summary>
     public List<string> TrayOrder { get; set; } = new();
+    /// <summary>Pinned apps, in order: a shortcut, a program or shell:AppsFolder\&lt;AppUserModelID&gt;. Null until first
+    /// filled from Windows' own taskbar pins.</summary>
+    public List<string>? Pins { get; set; }
     public bool ShowSeconds { get => _showSeconds; set => Set(ref _showSeconds, value); }
     public bool ShowDate { get => _showDate; set => Set(ref _showDate, value); }
     public bool ShowDayOfWeek { get => _showDayOfWeek; set => Set(ref _showDayOfWeek, value); }

@@ -33,7 +33,8 @@
         </Style>
 
         <DataTemplate DataType="{x:Type local:TaskItem}">
-            <Button x:Name="btn" Tag="{Binding}" Focusable="False" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" Click="Task_Click"
+            <Button x:Name="btn" Tag="{Binding}" Focusable="False" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Title}"
+                    MouseEnter="Task_MouseEnter" MouseLeave="Task_MouseLeave" Click="Task_Click"
                     PreviewMouseRightButtonUp="Task_RightClick"
                     PreviewMouseLeftButtonDown="Task_MouseDown" PreviewMouseMove="Task_MouseMove">
                 <Button.Template>
@@ -57,9 +58,14 @@
                                 <Setter TargetName="content" Property="Margin" Value="0"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsMinimized}" Value="True"><Setter TargetName="label" Property="Opacity" Value="0.7"/></DataTrigger>
+                            <DataTrigger Binding="{Binding IsPin}" Value="False">
+                                <Setter TargetName="line" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="line" Property="Background" Value="{DynamicResource TextDisabledBrush}"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsActive}" Value="True">
                                 <Setter TargetName="bg" Property="Background" Value="{DynamicResource SelectedBrush}"/>
                                 <Setter TargetName="line" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="line" Property="Background" Value="{DynamicResource AccentBrush}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsFlashing}" Value="True"><Setter TargetName="bg" Property="Background" Value="#C8D27A00"/></DataTrigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource PressedBrush}"/></Trigger>

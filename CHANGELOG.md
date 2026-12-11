@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.89
+
+### Added (taskbar)
+- **Pinned apps.** Each pin keeps its place on the bar: a button that starts the app, which turns into the app's windows
+  while it has any open on that monitor. The first time, your pins are copied from Windows' own taskbar (the ones it
+  actually shows, in its order). Right-click a window or pin for Pin to taskbar / Unpin from taskbar (a pin's
+  right-click also shows its jump list); drag a program or shortcut onto the bar to pin it; drag pins to reorder them.
+  Running windows get a faint line under them, the active one the accent line, pins none.
+- **Window previews on hover.** Rest the pointer on a window button for a moment to see the window live (Windows draws
+  it), with its title and a close button; click the preview to bring the window up. A minimized window shows its icon.
+  Window buttons no longer have a tooltip (the preview shows the title).
+
 ## 0.3.88
 
 ### Fixed (taskbar)

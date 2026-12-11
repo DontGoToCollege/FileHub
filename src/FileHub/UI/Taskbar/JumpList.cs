@@ -50,13 +50,19 @@ public static class JumpList
 {
     private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Recent");
 
-    public static List<(string Category, List<JumpEntry> Items)> For(IntPtr hwnd)
+    public static List<(string Category, List<JumpEntry> Items)> For(IntPtr hwnd) => For(AppIdCandidates(hwnd));
+
+    /// <summary>A pinned app's list: its shortcut's AppUserModelID, else the default for its program.</summary>
+    public static List<(string Category, List<JumpEntry> Items)> For(TaskItem pin) =>
+        For((pin.AppId.Length > 0 ? new[] { pin.AppId } : []).Concat(pin.Exe.Length > 0 ? ExeIds(pin.Exe) : []));
+
+    private static List<(string Category, List<JumpEntry> Items)> For(IEnumerable<string> ids)
     {
         var result = new List<(string, List<JumpEntry>)>();
         try
         {
             string? appId = null, file = null;
-            foreach (var id in AppIdCandidates(hwnd))
+            foreach (var id in ids)
             {
                 string f = Path.Combine(Dir, "CustomDestinations", Hash(id) + ".customDestinations-ms");
                 if (File.Exists(f)) { appId = id; file = f; break; }
@@ -75,17 +81,27 @@ public static class JumpList
     private static IEnumerable<string> AppIdCandidates(IntPtr hwnd)
     {
         if (TaskList.AppIdOf(hwnd) is { } own) yield return own;
-        Native.GetWindowThreadProcessId(hwnd, out uint pid);
-        IntPtr h = OpenProcess(0x1000, false, pid);
-        if (h != IntPtr.Zero)
-        {
-            var sb = new StringBuilder(260); uint len = 260;
-            bool ok = GetApplicationUserModelId(h, ref len, sb) == 0;
-            CloseHandle(h);
-            if (ok && sb.Length > 0) yield return sb.ToString();
-        }
+        if (PackagedAppId(hwnd) is { } packaged) yield return packaged;
         string exe = TaskList.ExeOf(hwnd);
         if (exe.Length == 0) yield break;
+        foreach (var id in ExeIds(exe)) yield return id;
+    }
+
+    /// <summary>A Store app's AppUserModelID, from its process (its windows don't carry one), or null.</summary>
+    public static string? PackagedAppId(IntPtr hwnd)
+    {
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        IntPtr h = OpenProcess(0x1000, false, pid);
+        if (h == IntPtr.Zero) return null;
+        var sb = new StringBuilder(260); uint len = 260;
+        bool ok = GetApplicationUserModelId(h, ref len, sb) == 0;
+        CloseHandle(h);
+        return ok && sb.Length > 0 ? sb.ToString() : null;
+    }
+
+    /// <summary>The AppUserModelID Windows gives an unpackaged program: its path with the known folder as its GUID.</summary>
+    private static IEnumerable<string> ExeIds(string exe)
+    {
         foreach (var g in new[] { "6D809377-6AF0-444B-8957-A3773F02200E", "7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E", "1AC14E77-02E7-4E5D-B744-2EB1AE5198B7",
                                   "F38BF404-1D43-42F2-9305-67DE0B28FC23", "F1B32785-6FBA-4FCF-9D55-7B8E7F157091", "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D" })
             if (Native.GetKnownFolder(new Guid(g)) is { } dir && exe.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase))
