@@ -64,11 +64,27 @@ public static class FileOperations
             hwnd = hwnd, wFunc = Native.FO_RENAME, pFrom = path + "\0\0", pTo = dest + "\0\0", fFlags = Native.FOF_ALLOWUNDO,
         };
         int r = Native.SHFileOperationW(ref op);
-        return r == 0 && !op.fAnyOperationsAborted;
+        bool ok = r == 0 && !op.fAnyOperationsAborted;
+        if (ok) _lastRenames = new() { (path, dest) };
+        return ok;
     }
 
-    /// <summary>Many renames as one shell operation (one progress window, one Undo).</summary>
-    public static bool RenameMany(IntPtr hwnd, IReadOnlyList<(string From, string To)> renames)
+    // Windows keeps Undo only for operations done in its own File Explorer, so FileHub remembers its last rename itself
+    private static List<(string From, string To)>? _lastRenames;
+    public static bool CanUndoRename => _lastRenames != null;
+
+    /// <summary>Puts back the names changed by the last rename or batch rename (Ctrl+Z in Explorer).</summary>
+    public static bool UndoLastRename(IntPtr hwnd)
+    {
+        var last = _lastRenames;
+        if (last == null) return false;
+        _lastRenames = null;
+        var back = last.Where(r => File.Exists(r.To) || Directory.Exists(r.To)).Select(r => (r.To, r.From)).ToList();
+        return back.Count > 0 && RenameMany(hwnd, back, remember: false);
+    }
+
+    /// <summary>Many renames as one shell operation (one progress window; Ctrl+Z undoes them together).</summary>
+    public static bool RenameMany(IntPtr hwnd, IReadOnlyList<(string From, string To)> renames, bool remember = true)
     {
         if (renames.Count == 0) return true;
         var op = new Native.SHFILEOPSTRUCT
@@ -77,7 +93,9 @@ public static class FileOperations
             fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_MULTIDESTFILES),
         };
         int r = Native.SHFileOperationW(ref op);
-        return r == 0 && !op.fAnyOperationsAborted;
+        bool ok = r == 0 && !op.fAnyOperationsAborted;
+        if (ok && remember) _lastRenames = renames.ToList();
+        return ok;
     }
 
     public static string? NewFolder(string parent, string baseName = "New folder")

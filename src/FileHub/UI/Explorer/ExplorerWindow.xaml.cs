@@ -207,6 +207,8 @@ public partial class ExplorerWindow : Window
         }
         // Explorer's view keys: Ctrl+Shift+1 extra large icons … Ctrl+Shift+6 details (before Ctrl+1…9, which switches tabs)
         else if (ctrl && shift && key >= Key.D1 && key <= Key.D6) { pane?.Execute("view:" + ContextMenuBuilder.ViewModes[key - Key.D1].Mode); e.Handled = true; }
+        // undo the last rename wherever the keyboard is, except in a text box (where Ctrl+Z undoes typing)
+        else if (ctrl && !shift && key == Key.Z && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase) { pane?.Execute("undo"); e.Handled = true; }
         else if (ctrl && shift && key == Key.D) { ToggleDual(); e.Handled = true; }
         else if (ctrl && shift && key == Key.N) { pane?.Execute("newfolder"); e.Handled = true; }   // before Ctrl+N (new window)
         else if (ctrl && key >= Key.D1 && key <= Key.D9)

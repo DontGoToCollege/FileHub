@@ -380,7 +380,7 @@ public partial class SearchPage : UserControl
                     Results.Items = items;
                     Busy.Visibility = Visibility.Collapsed;
                     StatusText.Text = dupes.Count == 0 ? "No duplicates found."
-                        : $"{dupes.Count:N0} groups of duplicates, {files:N0} files, {SizeRange.Format(wasted)} could be freed"
+                        : $"{dupes.Count:N0} {(dupes.Count == 1 ? "group" : "groups")} of duplicates, {files:N0} files, {SizeRange.Format(wasted)} could be freed"
                           + (items.Count < files ? $" (showing the first {items.Count:N0} files)" : "") + $" · {sw.Elapsed.TotalSeconds:F1} s";
                 });
             }

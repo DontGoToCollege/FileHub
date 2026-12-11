@@ -419,7 +419,13 @@ public partial class ExplorerPane : UserControl
     private void NavTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_suppressNav || e.NewValue is not NavNode n || n.IsHeader || n.Path.Length == 0) return;
-        if (n.Path.StartsWith(SavedSearchPrefix)) { App.ShowHub(n.Path[SavedSearchPrefix.Length..]); Dispatcher.BeginInvoke(UpdateNavSelection); return; }
+        if (n.Path.StartsWith(SavedSearchPrefix))
+        {
+            // after the click has finished: shown during it, the Hub went behind this window again
+            string q = n.Path[SavedSearchPrefix.Length..];
+            Dispatcher.BeginInvoke(() => { UpdateNavSelection(); App.ShowHub(q); }, DispatcherPriority.ApplicationIdle);
+            return;
+        }
         if (!string.Equals(n.Path, Tab.Path, StringComparison.OrdinalIgnoreCase)) Tab.Navigate(n.Path);
     }
 
@@ -581,9 +587,11 @@ public partial class ExplorerPane : UserControl
                 {
                     var br = new BatchRenameWindow(paths) { Owner = Window.GetWindow(this) };
                     if (br.ShowDialog() == true && FileOperations.RenameMany(Hwnd, br.Plan)) Tab.Refresh();
+                    FocusList();   // the dialog leaves the keyboard on the window: Ctrl+Z, arrows and Delete need the list
                 }
                 else FileList.BeginRename(sel.Count == 1 ? sel[0] : null);
                 break;
+            case "undo": if (FileOperations.UndoLastRename(Hwnd)) Tab.Refresh(); FocusList(); break;
             case "properties":
                 if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);
                 else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);

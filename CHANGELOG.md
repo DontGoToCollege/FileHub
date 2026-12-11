@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.52
+
+### Fixed
+- **F2 with several items selected opens Rename all.** It started renaming just one of them; only the right-click
+  menu opened the batch window.
+- **Ctrl+Z undoes a rename in Explorer.** 0.3.50 said a batch rename could be undone with Ctrl+Z, but Windows keeps
+  Undo only for its own File Explorer, so nothing happened. FileHub now remembers its last rename (one item or a
+  batch) and Ctrl+Z puts the old names back.
+- **A saved search clicked in Explorer's navigation pane brings the Hub to the front** (it opened behind Explorer).
+- Classic theme lists read out the theme names to screen readers; "1 group of duplicates", not "1 groups".
+
 ## 0.3.51
 
 ### Added
@@ -30,7 +41,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
   instant. Sorting by size sorts folders too.
 - **Explorer: rename many at once.** Select several items and press F2 (or right-click → Rename all…): find and
   replace (optionally a regular expression), a new-name pattern with a counter (`Holiday {n}`), change case or
-  extension, with a live preview. It runs as one operation, so Ctrl+Z undoes it all.
+  extension, with a live preview. It runs as one operation.
 - **Explorer: dual pane.** The button at the right of the tab strip (or Ctrl+Shift+D) shows two tabs side by side;
   clicking a tab puts it in the pane you last used. Drag or cut/paste between them.
 - **Hub: recent and saved searches.** The clock button (or Alt+Down in the search box) lists recent searches and

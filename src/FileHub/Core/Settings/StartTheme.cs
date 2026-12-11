@@ -61,6 +61,8 @@ public sealed class StartTheme
 
     public void Delete() { if (File.Exists(FileFor(Name))) File.Delete(FileFor(Name)); }
 
+    public override string ToString() => Name;   // what screen readers (and UI Automation) announce in theme lists
+
     public StartTheme Copy(string name) => new() { Name = name, Background = Background, Panel = Panel, Foreground = Foreground, Accent = Accent, Hover = Hover, Blur = Blur, CornerRadius = CornerRadius };
 
     /// <summary>A frozen brush from a colour string; null if it isn't one.</summary>

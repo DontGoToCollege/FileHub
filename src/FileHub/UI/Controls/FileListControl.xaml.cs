@@ -534,7 +534,7 @@ public partial class FileListControl : UserControl
         if (cmd == null) return;
         e.Handled = true;
         if (cmd == "open") { if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); return; }
-        if (cmd == "rename") { BeginRename(SelectedItem); return; }
+        if (cmd == "rename" && List.SelectedItems.Count <= 1) { BeginRename(SelectedItem); return; }   // several: the page's batch rename
         if (cmd == "selectall") { SelectAll(); return; }
         CommandRequested?.Invoke(cmd);
     }
