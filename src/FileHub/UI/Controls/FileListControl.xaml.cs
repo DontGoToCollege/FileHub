@@ -180,6 +180,21 @@ public partial class FileListControl : UserControl
         set { _showLocation = value; BuildColumns(); }
     }
 
+    /// <summary>Recycle Bin: always shows the original location, and the date column is the deletion time (kept out of saved columns).</summary>
+    public bool RecycleBinView
+    {
+        get => _binView;
+        set { if (_binView == value) return; _binView = value; BuildColumns(); }
+    }
+    private bool _binView;
+
+    private string HeaderFor(string key) => (_binView, key) switch
+    {
+        (true, "Modified") => "Date deleted",
+        (true, "Location") => "Original location",
+        _ => AllColumns.First(c => c.Key == key).Header,
+    };
+
     public void SetSort(string sortBy, bool descending)
     {
         _sortBy = sortBy; _sortDesc = descending;
@@ -237,12 +252,12 @@ public partial class FileListControl : UserControl
         var specs = _columns.Count > 0 ? _columns : AllColumns.Take(4).Select(c => new ColumnSpec { Key = c.Key, Width = c.Width }).ToList();
         if (_viewMode == ViewMode.List) specs = new List<ColumnSpec> { new() { Key = "Name", Width = 600 } };
         var list = specs.ToList();
-        if (_showLocation && !list.Any(c => c.Key == "Location")) list.Insert(1, new ColumnSpec { Key = "Location", Width = 320 });
+        if ((_showLocation || _binView) && !list.Any(c => c.Key == "Location")) list.Insert(1, new ColumnSpec { Key = "Location", Width = 320 });
         foreach (var spec in list)
         {
             var def = AllColumns.FirstOrDefault(c => c.Key == spec.Key);
             if (def.Key == null) continue;
-            var header = new GridViewColumnHeader { Content = def.Header, Tag = spec.Key };
+            var header = new GridViewColumnHeader { Content = HeaderFor(spec.Key), Tag = spec.Key };
             header.Click += Header_Click;
             var col = new GridViewColumn { Header = header, Width = spec.Width > 20 ? spec.Width : def.Width };
             switch (spec.Key)
@@ -269,7 +284,7 @@ public partial class FileListControl : UserControl
         {
             if (col.Header is not GridViewColumnHeader h) continue;
             string key = (string)h.Tag;
-            string text = AllColumns.First(c => c.Key == key).Header;
+            string text = HeaderFor(key);
             h.Content = key.Equals(_sortBy, StringComparison.OrdinalIgnoreCase) ? text + (_sortDesc ? "  ˅" : "  ˄") : text;
         }
     }

@@ -91,6 +91,7 @@ public partial class ExplorerPane : UserControl
                 if (Tab.IsInPlaceUpdate) FileList.ReplaceItems(Tab.Items); else FileList.Items = Tab.Items;
                 FileList.CurrentFolder = Tab.IsVirtual ? null : Tab.Path;
                 FileList.ShowLocationColumn = Tab.IsSearch;
+                FileList.RecycleBinView = InBin;
                 UpdateSelectionStatus();
                 if (_pendingSelect != null) { FileList.SelectPath(_pendingSelect); _pendingSelect = null; }
                 break;
