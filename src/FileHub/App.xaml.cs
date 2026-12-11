@@ -18,8 +18,8 @@ namespace FileHub;
 public partial class App : Application
 {
     public static readonly string Version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?";
-    /// <summary>End of every window title: "Home - FileHub - ver. 0.3.33".</summary>
-    public static readonly string TitleSuffix = " - FileHub - ver. " + Version;
+    /// <summary>Start of every Explorer window title: "FileHub - ver. 0.3.67 - Downloads".</summary>
+    public static readonly string TitlePrefix = "FileHub - ver. " + Version + " - ";
     public static AppSettings Settings { get; private set; } = null!;
     public static IndexService Index { get; private set; } = null!;
     public static MetaDb Db { get; private set; } = null!;
@@ -135,7 +135,8 @@ public partial class App : Application
                 default:
                     if (a.StartsWith("--")) break;
                     any = true;
-                    if (a.StartsWith("::") && !a.StartsWith("::{")) { ShowExplorer(a); break; }   // FileHub's own places (::Home)
+                    bool nw = Settings.Explorer.OpenFoldersInNewWindow;   // folders other programs open: a window each, like Explorer
+                    if (a.StartsWith("::") && !a.StartsWith("::{")) { ShowExplorer(a, nw); break; }   // FileHub's own places (::Home)
                     // Explorer's switches, so scripts written for explorer.exe work: /select,<path>  /e,<path>  /root,<path>  /n
                     bool select = false; string target = a;
                     while (target.StartsWith('/'))
@@ -146,11 +147,11 @@ public partial class App : Application
                         if (target.Length == 0 && i + 1 < args.Length) target = args[++i];
                     }
                     if (target.Length == 0) { ShowExplorer(); break; }
-                    if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath); break; }
+                    if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath, nw); break; }
                     if (ShellPaths.Resolve(target) is { } path)
                     {
-                        if (Directory.Exists(path) && !select) ShowExplorer(path);
-                        else ShowExplorer(Path.GetDirectoryName(path) ?? path, selectPath: path);
+                        if (Directory.Exists(path) && !select) ShowExplorer(path, nw);
+                        else ShowExplorer(Path.GetDirectoryName(path) ?? path, nw, selectPath: path);
                     }
                     else if (ShellPaths.IsShellName(target)) StartMenuWindow.Launch("explorer.exe", "\"" + target + "\"");   // Control Panel and other places with nothing on disk
                     else { ShowHub(string.Join(" ", args[i..])); i = args.Length; }   // anything else is a search query

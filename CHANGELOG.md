@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.67
+
+### Changed
+- **Shorter window titles**: "FileHub - ver. 0.3.67 - Downloads" instead of the folder's full path followed by
+  "- FileHub - ver. 0.3.66". The full path is off by default (View → Show full path in the title bar brings it back).
+- **Folders opened by other programs get their own window** (scripts, shortcuts, folders opened in Windows), like
+  Explorer, instead of piling up as tabs. New **Settings** button beside View: turn this off, switch "Open folders in
+  FileHub instead of Windows Explorer", or open all settings.
+- **Sharp folder previews.** Windows draws a folder's preview at 256 px at most with a small, soft picture inside;
+  FileHub now draws the folder itself with its first picture or video at full sharpness (Windows' preview stays for
+  folders without one).
+
 ## 0.3.66
 
 ### Fixed

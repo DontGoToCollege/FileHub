@@ -321,6 +321,24 @@ public partial class ExplorerPane : UserControl
         AppSettings.Current.Save();
     }
 
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var x = AppSettings.Current.Explorer;
+        var menu = new ContextMenu();
+        var nw = new MenuItem { Header = "Open folders from other programs in a new window", IsCheckable = true, IsChecked = x.OpenFoldersInNewWindow,
+                                ToolTip = "Scripts, shortcuts and folders opened in Windows each get their own window. Off: they open as a tab in the last window." };
+        nw.Click += (_, _) => { x.OpenFoldersInNewWindow = nw.IsChecked; AppSettings.Current.Save(); };
+        menu.Items.Add(nw);
+        var fh = new MenuItem { Header = "Open folders in FileHub instead of Windows Explorer", IsCheckable = true, IsChecked = x.OpenFoldersInFileHub };
+        fh.Click += (_, _) => { x.OpenFoldersInFileHub = fh.IsChecked; AppSettings.Current.Save(); App.ApplySettings(); };
+        menu.Items.Add(fh);
+        menu.Items.Add(new Separator());
+        var all = new MenuItem { Header = "All settings…" };
+        all.Click += (_, _) => App.ShowHub(null, "general");
+        menu.Items.Add(all);
+        OpenFlyout(menu, (FrameworkElement)sender);
+    }
+
     private void View_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();

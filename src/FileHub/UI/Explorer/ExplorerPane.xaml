@@ -69,6 +69,7 @@
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource CommandButton}" Click="Sort_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8CB;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Sort"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Button Style="{StaticResource CommandButton}" Click="View_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A9;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="View"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button Style="{StaticResource CommandButton}" Click="Settings_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Settings"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="openterminal" ToolTip="Open in Terminal"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Terminal"/></StackPanel></Button>
                 </StackPanel>

@@ -126,7 +126,8 @@ public sealed class ExplorerSettings : SettingsBase
     private bool _showSystem;
     private bool _showExtensions = true;
     private bool _showTypeBadges = true;
-    private bool _fullPathInTitle = true;
+    private bool _fullPathInTitle;
+    private bool _openFoldersInNewWindow = true;
     private bool _openFoldersInFileHub;
     private bool _foldersFirst = true;
     private string _startLocation = "::Home";
@@ -154,6 +155,8 @@ public sealed class ExplorerSettings : SettingsBase
     /// <summary>The default program's small icon in the corner of thumbnails.</summary>
     public bool ShowTypeBadges { get => _showTypeBadges; set => Set(ref _showTypeBadges, value); }
     public bool FullPathInTitle { get => _fullPathInTitle; set => Set(ref _fullPathInTitle, value); }
+    /// <summary>A folder opened by another program (a script, a shortcut, a double-click in Windows) gets its own window, not a tab.</summary>
+    public bool OpenFoldersInNewWindow { get => _openFoldersInNewWindow; set => Set(ref _openFoldersInNewWindow, value); }
     /// <summary>Windows opens folders and drives (double-clicks, scripts, shortcuts) in FileHub instead of Explorer.</summary>
     public bool OpenFoldersInFileHub { get => _openFoldersInFileHub; set => Set(ref _openFoldersInFileHub, value); }
     public bool FoldersFirst { get => _foldersFirst; set => Set(ref _foldersFirst, value); }

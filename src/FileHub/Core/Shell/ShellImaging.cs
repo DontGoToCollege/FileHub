@@ -61,6 +61,8 @@ public sealed class ShellImaging
     public BitmapSource? GetImage(string path, bool isDirectory, int size, bool thumbnail, long modifiedTicks)
     {
         string key = KeyFor(path, isDirectory, size, thumbnail);
+        // folders are stamped apart since 0.3.67 drew their previews itself: Windows' older, soft ones no longer match and are redrawn
+        if (isDirectory) modifiedTicks ^= 1;
         var cached = TryGetCached(key);
         if (cached != null) return cached;
 
@@ -101,10 +103,59 @@ public sealed class ShellImaging
     /// </summary>
     public static BitmapSource? MakeThumb(string path, bool isDirectory)
     {
-        BitmapSource? b = null;
+        BitmapSource? b = isDirectory ? FolderPreview(path) : null;
+        if (b != null) return b;
         if (!isDirectory && WicExts.Contains(FileTypes.ExtensionOf(path))) b = FromWic(path, ThumbDb.Size);
         b ??= FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
         return b == null ? null : Fit(b, ThumbDb.Size);
+    }
+
+    // Windows 11's folder, measured off its own 256 px previews: the back, the picture's window, the front flap
+    private static readonly Geometry FolderBack = Frozen(Geometry.Parse("M17,44 Q17,34 27,34 L88,34 Q94,34 98,39 L110,56 Q114,62 122,62 L232,62 Q240,62 240,70 L240,201 Q240,209 232,209 L25,209 Q17,209 17,201 Z"));
+    private static readonly Geometry FolderFront = Frozen(Geometry.Parse("M17,152 Q17,142 27,142 L94,142 Q102,142 108,137 L116,131 Q120,128 128,128 L232,128 Q240,128 240,136 L240,197 Q240,205 232,205 L25,205 Q17,205 17,197 Z"));
+    private static readonly Rect FolderWindow = new(22, 64, 214, 141);
+    private static readonly Brush BackBrush = Frozen(new LinearGradientBrush(new GradientStopCollection
+        { new(Color.FromRgb(0xFD, 0xBE, 0x18), 0), new(Color.FromRgb(0xF1, 0xB2, 0x20), 0.6), new(Color.FromRgb(0xE6, 0xA9, 0x28), 1) }, 90));
+    private static readonly Brush FrontBrush = Frozen(new LinearGradientBrush(new GradientStopCollection
+        { new(Color.FromRgb(0xFF, 0xE9, 0xA4), 0), new(Color.FromRgb(0xFF, 0xD6, 0x66), 0.6), new(Color.FromRgb(0xFF, 0xC9, 0x3F), 1) }, new Point(0, 0), new Point(0.4, 1)));
+    private static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
+
+    /// <summary>
+    /// Windows makes a folder's preview at 256 px at most, with a small, soft picture inside; this draws its folder with
+    /// the folder's first picture or video decoded at full sharpness. Null when it has none: Windows' own preview then.
+    /// </summary>
+    private static BitmapSource? FolderPreview(string folder)
+    {
+        string? child = null;
+        try
+        {
+            foreach (var f in new DirectoryInfo(folder).EnumerateFiles().Take(500))   // NTFS lists by name
+                if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 && FileTypes.HasThumbnail(FileTypes.ExtensionOf(f.Name))) { child = f.FullName; break; }
+        }
+        catch { return null; }
+        if (child == null) return null;
+        var pic = (WicExts.Contains(FileTypes.ExtensionOf(child)) ? FromWic(child, 512) : null)
+                  ?? FromShell(child, 512, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
+        if (pic == null || pic.PixelWidth == 0 || pic.PixelHeight == 0) return null;
+        int s = ThumbDb.Size;
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(s / 256.0, s / 256.0));
+            dc.DrawGeometry(BackBrush, null, FolderBack);
+            var win = FolderWindow;
+            dc.PushClip(new RectangleGeometry(win, 4, 4));
+            double k = Math.Max(win.Width / pic.PixelWidth, win.Height / pic.PixelHeight), w = pic.PixelWidth * k, h = pic.PixelHeight * k;
+            // the flap hides the lower half, so a tall picture shows from near its top (where faces usually are)
+            dc.DrawImage(pic, new Rect(win.X + (win.Width - w) / 2, win.Y + (win.Height - h) * 0.2, w, h));
+            dc.Pop();
+            dc.DrawGeometry(FrontBrush, null, FolderFront);
+            dc.Pop();
+        }
+        var rtb = new RenderTargetBitmap(s, s, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        rtb.Freeze();
+        return rtb;
     }
 
     /// <summary>Scaled down to fit a <paramref name="size"/> square (never up).</summary>
