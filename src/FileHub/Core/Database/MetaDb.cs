@@ -385,6 +385,43 @@ public sealed class MetaDb : IDisposable
         }
     }
 
+    /// <summary>Deletes every content and metadata row under a path prefix (a drive's "F:\" or parked "::key\"), 500 rows a
+    /// step so the content pass's writes never wait long.</summary>
+    public long RemovePrefix(string prefix)
+    {
+        string dir = prefix.TrimEnd('\\');
+        long removed = 0;
+        foreach (var (table, fts) in new[] { ("content_meta", "content_fts"), ("props", "props_fts") })
+            while (true)
+                lock (_writeLock)
+                {
+                    using var c = Open(); using var cmd = c.CreateCommand();
+                    cmd.CommandText = $"SELECT rowid FROM {table} WHERE path >= $lo AND path < $hi LIMIT 500";   // "\\" < "]": exactly the prefix
+                    cmd.Parameters.AddWithValue("$lo", dir + "\\"); cmd.Parameters.AddWithValue("$hi", dir + "]");
+                    var ids = new List<long>();
+                    using (var r = cmd.ExecuteReader()) while (r.Read()) ids.Add(r.GetInt64(0));
+                    if (ids.Count == 0) break;
+                    string list = string.Join(",", ids);
+                    Exec(c, $"DELETE FROM {fts} WHERE rowid IN ({list}); DELETE FROM {table} WHERE rowid IN ({list})");
+                    removed += ids.Count;
+                }
+        return removed;
+    }
+
+    /// <summary>Content and metadata rows per drive: "F:" for a drive's letter, "::key\" for a parked drive.</summary>
+    public Dictionary<string, long> RowsByDrive()
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = $"SELECT k, count(*) FROM (SELECT {DriveKeySql} k FROM content_meta UNION ALL SELECT {DriveKeySql} FROM props) GROUP BY k";
+        var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) if (!r.IsDBNull(0)) d[r.GetString(0)] = r.GetInt64(1);
+        return d;
+    }
+
+    /// <summary>A row's drive from its path, in SQL: "F:" or a parked "::key\".</summary>
+    internal const string DriveKeySql = "CASE WHEN path LIKE '::%' THEN substr(path, 1, instr(path, '\\')) ELSE upper(substr(path, 1, 2)) END";
+
     public string? GetPropsJson(string path)
     {
         using var c = Open();

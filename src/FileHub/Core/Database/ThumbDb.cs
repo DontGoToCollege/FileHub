@@ -159,6 +159,36 @@ public sealed class ThumbDb : IDisposable
     public long MovePrefix(string from, string to, Action<long>? progress = null) =>
         Guard(() => MetaDb.MoveRows(Open, _writeLock, ["thumbs"], from, to, progress), 0L);
 
+    /// <summary>Once: an index holding each thumbnail's size beside its path, so sizes per drive are read from it in well
+    /// under a second instead of reading every image (~45 s). Building it reads the whole table, so it runs on the pass's thread.</summary>
+    public void EnsureSizeIndex() => Guard(() =>
+    {
+        lock (_writeLock)
+        {
+            using var c = Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='thumbs_bytes'";
+            if (Convert.ToInt64(cmd.ExecuteScalar()) > 0) return true;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            cmd.CommandText = "CREATE INDEX thumbs_bytes ON thumbs(path, length(img))"; cmd.ExecuteNonQuery();
+            Log.Info($"thumbs.db: size index built in {sw.Elapsed.TotalSeconds:F0} s");
+        }
+        return true;
+    }, false);
+
+    /// <summary>Bytes of stored thumbnails per drive ("F:" or a parked "::key\"); null until <see cref="EnsureSizeIndex"/> has run.</summary>
+    public Dictionary<string, long>? BytesByDrive() => Guard(() =>
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='thumbs_bytes'";
+        if (Convert.ToInt64(cmd.ExecuteScalar()) == 0) return null;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        cmd.CommandText = $"SELECT {MetaDb.DriveKeySql} k, sum(length(img)) FROM thumbs INDEXED BY thumbs_bytes GROUP BY k";
+        var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        using (var r = cmd.ExecuteReader()) while (r.Read()) if (!r.IsDBNull(0)) d[r.GetString(0)] = r.GetInt64(1);
+        Log.Info($"thumbs.db: sizes by drive in {sw.ElapsedMilliseconds} ms");
+        return d;
+    }, null);
+
     public long Count() => Guard(() =>
     {
         using var c = Open(); using var cmd = c.CreateCommand();

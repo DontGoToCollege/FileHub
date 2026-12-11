@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.78
+
+### Added
+- **Per-drive control in Hub → Index & database.** The drive list has:
+  - an **Include** box per drive: untick it and the drive is handled like an unplugged one (its files leave the index and
+    searches; its saved contents and thumbnails are kept, so ticking it again brings it back quickly);
+  - a **Size** column with what each drive takes in the database; hover it for the split between contents & metadata
+    and thumbnails, in size and percent (contents & metadata is estimated from the drive's share of rows: the full-text
+    index can't be split by drive);
+  - buttons for the selected drive: **Rebuild contents & metadata**, **Rebuild thumbnails**, **Rebuild both**, and
+    **Delete…**, which wipes everything FileHub keeps for that drive (a connected drive is also switched off; an
+    unplugged one is forgotten).
+- thumbs.db gets a small index of thumbnail sizes (built once, about 50 MB), so the sizes show in a fraction of a second.
+
 ## 0.3.77
 
 ### Changed

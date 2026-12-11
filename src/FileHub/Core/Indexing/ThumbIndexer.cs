@@ -48,6 +48,9 @@ public sealed class ThumbIndexer : IDisposable
 
     public bool Paused { get => _paused; set { _paused = value; Status(value ? "Thumbnails paused" : IsRunning ? "Thumbnails resuming…" : "Thumbnails idle"); if (!value) _fullPassRequested = true; } }
 
+    /// <summary>Looks for missing thumbnails again (after a drive's were deleted to be rebuilt).</summary>
+    public void RequestFullPass() => _fullPassRequested = true;
+
     public void Start()
     {
         if (_thread != null) return;
@@ -109,6 +112,7 @@ public sealed class ThumbIndexer : IDisposable
         // roots listed as the scan starts: thumbnails of a drive that's unplugged (or comes back mid-pass) are never pruned
         var roots = index.Roots.Select(r => index.PathOf(r).TrimEnd('\\') + "\\").ToArray();
         _db.RetryOldVideoFailures();
+        _db.EnsureSizeIndex();
         var have = _db.LoadStamps();
         var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // every picture/video/PDF still there, for pruning
         var todo = new List<(int id, long modified, int drive)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass

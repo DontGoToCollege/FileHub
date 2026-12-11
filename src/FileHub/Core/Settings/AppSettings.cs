@@ -56,6 +56,8 @@ public sealed class IndexSettings : SettingsBase
     public bool RealTimeIndexing { get => _realTimeIndexing; set => Set(ref _realTimeIndexing, value); }
     public bool IndexAllFixedDrives { get => _indexAllFixedDrives; set => Set(ref _indexAllFixedDrives, value); }
     public bool IndexRemovableDrives { get => _indexRemovableDrives; set => Set(ref _indexRemovableDrives, value); }
+    /// <summary>Drives switched off in Index &amp; database (DriveRecord keys): handled like unplugged ones, their data kept.</summary>
+    public List<string> ExcludedDrives { get; set; } = new();
     /// <summary>Explicit roots (used when IndexAllFixedDrives is false, or in addition to drives).</summary>
     public List<string> Roots { get; set; } = new();
     /// <summary>Folder names (e.g. "node_modules") or full paths to skip.</summary>

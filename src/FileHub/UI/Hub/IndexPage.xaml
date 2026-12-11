@@ -12,16 +12,39 @@
                     <TextBlock x:Name="StatsText" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <TextBlock x:Name="ContentStatusText" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     <DataGrid x:Name="DrivesGrid" Margin="0,12,0,0" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column"
-                              CanUserAddRows="False" CanUserSortColumns="False" SelectionMode="Single" GridLinesVisibility="None">
+                              CanUserAddRows="False" CanUserSortColumns="False" SelectionMode="Single" GridLinesVisibility="None"
+                              SelectionChanged="Drives_SelectionChanged">
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Include" Width="56">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding Include, Mode=OneWay}" IsEnabled="{Binding CanToggle}" HorizontalAlignment="Center"
+                                                  Click="Include_Click" ToolTip="Include this drive in the index (off keeps its saved data, like an unplugged drive)"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Drive" Binding="{Binding Drive}" Width="50"/>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="150"/>
                             <DataGridTextColumn Header="Kind" Binding="{Binding Kind}" Width="85"/>
                             <DataGridTextColumn Header="Names" Binding="{Binding Names}" Width="70"/>
                             <DataGridTextColumn Header="Contents &amp; metadata" Binding="{Binding Contents}" Width="*"/>
                             <DataGridTextColumn Header="Thumbnails" Binding="{Binding Thumbnails}" Width="*"/>
+                            <DataGridTemplateColumn Header="Size" Width="80">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Size}" ToolTip="{Binding SizeTip}" Background="Transparent"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock x:Name="SelectedText" Text="Selected drive:" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button x:Name="RebuildContentBtn" Content="Rebuild contents &amp; metadata" Click="RebuildDrive_Click" Tag="content" IsEnabled="False"/>
+                        <Button x:Name="RebuildThumbsBtn" Content="Rebuild thumbnails" Click="RebuildDrive_Click" Tag="thumbs" IsEnabled="False" Margin="8,0,0,0"/>
+                        <Button x:Name="RebuildBothBtn" Content="Rebuild both" Click="RebuildDrive_Click" Tag="both" IsEnabled="False" Margin="8,0,0,0"/>
+                        <Button x:Name="DeleteDriveBtn" Content="Delete…" Click="DeleteDrive_Click" IsEnabled="False" Margin="8,0,0,0"/>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <Button Content="Rebuild index now" Style="{StaticResource AccentButton}" Click="Rebuild_Click"/>
                         <Button Content="Save snapshot" Click="Save_Click" Margin="8,0,0,0"/>

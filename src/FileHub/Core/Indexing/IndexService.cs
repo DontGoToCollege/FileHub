@@ -57,9 +57,16 @@ public sealed class IndexService : IDisposable
         StatusChanged?.Invoke();
     }
 
-    public IReadOnlyList<string> GetRoots()
+    /// <summary>The roots to index. Drives switched off are left out by their last-known letter (SyncDrives, which passes
+    /// <paramref name="withExcluded"/>, checks each drive's partition instead).</summary>
+    // shortcut: an explicit folder root on a switched-off drive is still indexed; filter Roots too if that ever matters
+    public IReadOnlyList<string> GetRoots(bool withExcluded = false)
     {
         var roots = new List<string>();
+        var off = _settings.Index.ExcludedDrives;
+        var offLetters = withExcluded || off.Count == 0 ? new HashSet<string>() :
+            Drives.Drives.Where(d => off.Contains(d.Key)).Select(d => d.Letter)
+                .Except(Drives.Drives.Where(d => d.Online && !off.Contains(d.Key)).Select(d => d.Letter)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (_settings.Index.IndexAllFixedDrives)
         {
             foreach (var d in DriveInfo.GetDrives())
@@ -67,7 +74,8 @@ public sealed class IndexService : IDisposable
                 try
                 {
                     if (!d.IsReady) continue;
-                    if (d.DriveType == DriveType.Fixed || (d.DriveType == DriveType.Removable && _settings.Index.IndexRemovableDrives))
+                    if ((d.DriveType == DriveType.Fixed || (d.DriveType == DriveType.Removable && _settings.Index.IndexRemovableDrives))
+                        && !offLetters.Contains(d.Name[..1]))
                         roots.Add(d.RootDirectory.FullName);
                 }
                 catch { }
@@ -139,6 +147,24 @@ public sealed class IndexService : IDisposable
         _ = Task.Run(() => SyncDrivesAsync(crawl: true));
     }
 
+    /// <summary>Re-checks which drives are plugged in and switched on (after Include changes in Index &amp; database).</summary>
+    public Task ResyncDrivesAsync() => SyncDrivesAsync(crawl: true);
+
+    /// <summary>Drops a drive's set-aside file list and, unless <paramref name="keepRecord"/>, FileHub's record of it
+    /// (Delete in Index &amp; database; its meta.db / thumbs.db rows are the caller's to delete).</summary>
+    public async Task ForgetDriveAsync(string key, bool keepRecord)
+    {
+        await _buildGate.WaitAsync(_lifetime.Token);
+        try
+        {
+            if (Drives.Find(key) is not { } d) return;
+            try { File.Delete(DriveRegistry.SetAsideFile(d)); } catch { }
+            if (!keepRecord) Drives.Drives.Remove(d);
+            Drives.Save();
+        }
+        finally { _buildGate.Release(); }
+    }
+
     private async Task SyncDrivesAsync(bool crawl)
     {
         try { await _buildGate.WaitAsync(_lifetime.Token); } catch (OperationCanceledException) { return; }
@@ -164,12 +190,19 @@ public sealed class IndexService : IDisposable
     private void SyncDrives(bool crawl)
     {
         ContentIndexer.ForgetDrives();
-        var roots = GetRoots();
+        var roots = GetRoots(withExcluded: true).ToList();
         var index = Index;
         var present = new Dictionary<char, (string key, string label, string kind)>();
         // a clone shares its original's ID: the letter the drive was last seen under keeps it, the other counts as new
         var found = roots.Where(r => r.Length == 3 && r[1] == ':').Select(r => (letter: char.ToUpperInvariant(r[0]), id: DriveRegistry.Identify(r[0])))
             .Where(x => x.id != null).OrderBy(x => Drives.Find(x.id!.Value.key)?.Letter == x.letter.ToString() ? 0 : 1).ToList();
+        // a drive switched off is handled as if unplugged: its file list is set aside and its contents and thumbnails kept
+        foreach (var (letter, id) in found.Where(x => _settings.Index.ExcludedDrives.Contains(x.id!.Value.key)).ToList())
+        {
+            found.RemoveAll(x => x.letter == letter);
+            roots.RemoveAll(r => r.Length == 3 && char.ToUpperInvariant(r[0]) == letter);
+            if (Drives.Find(id!.Value.key) is { } off) { off.Letter = letter.ToString(); off.Label = id.Value.label; off.Kind = id.Value.kind; }
+        }
         foreach (var (letter, id) in found)
         {
             var p = id!.Value;
