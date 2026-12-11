@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.94
+
+### Fixed
+- **The ^ pop-up really stays above the bar when it gains a row.** 0.3.93's re-placing never ran: it read WPF's idea of
+  the pop-up's position, which still said "parked off-screen" after FileHub moved it natively. It now reads the window's
+  real position and waits for the new size before placing it.
+
 ## 0.3.93
 
 ### Changed

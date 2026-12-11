@@ -36,7 +36,11 @@ public abstract class Flyout : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         Closed += (_, _) => _open.Remove(this);
         // grown while open (an icon dragged into ^): placed again, or it would reach down under the bar
-        SizeChanged += (_, _) => { if (IsVisible && _anchor != null && !App.TestMode && Left > -10000) Position(); };
+        // (after the window itself has its new size; its real position, as WPF's Left isn't kept up when it's moved natively)
+        SizeChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (IsVisible && _anchor != null && !App.TestMode && Native.GetWindowRect(new WindowInteropHelper(this).Handle, out var r) && r.Left > -10000) Position();
+        }, DispatcherPriority.Background);
         SourceInitialized += (_, _) => { int round = 2; Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
     }
 
