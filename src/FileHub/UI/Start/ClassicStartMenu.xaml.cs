@@ -29,6 +29,10 @@ public partial class ClassicStartMenu : Window
     private readonly DispatcherTimer _fileTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
     private Native.WinEventProc? _fgProc;   // kept alive while hooked
     private IntPtr _fgHook;
+    // auto-hide taskbar: Explorer shows it only while it is the active window, so the menu opens without activating
+    // ("passive"), leaves the foreground to the taskbar and reads typing through the keyboard hook
+    private IntPtr _tray, _prevFg;
+    private bool _passive;
 
     private const string CalcPrefix = "::calc:", WebPrefix = "::web:", HubPrefix = "::hub:";
 
@@ -43,7 +47,7 @@ public partial class ClassicStartMenu : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape) return;
-            if (SearchBox.Text.Length > 0) { SearchBox.Text = ""; SearchBox.Focus(); } else HideMenu();
+            if (SearchBox.Text.Length > 0) { SearchBox.Text = ""; SearchBox.Focus(); } else HideMenu(restoreFocus: true);
             e.Handled = true;
         };
         PreviewTextInput += (_, e) =>
@@ -54,6 +58,9 @@ public partial class ClassicStartMenu : Window
             SearchBox.CaretIndex = SearchBox.Text.Length;
             e.Handled = true;
         };
+        // what a passive menu can't do without the foreground: right-click menus and editing in the search box itself
+        PreviewMouseRightButtonDown += (_, _) => GoActive();
+        SearchBox.PreviewMouseDown += (_, _) => GoActive();
         AllTree.PreviewMouseRightButtonDown += (_, e) => { if (Ancestor<TreeViewItem>(e.OriginalSource) is { } item) item.IsSelected = true; };
         Deactivated += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
@@ -64,7 +71,7 @@ public partial class ClassicStartMenu : Window
 
     // ------------------------------------------------------------------ showing
 
-    public void Toggle() { if (IsVisible) HideMenu(); else ShowMenu(); }
+    public void Toggle() { if (IsVisible) HideMenu(restoreFocus: true); else ShowMenu(); }
 
     public void ShowMenu()
     {
@@ -82,29 +89,104 @@ public partial class ClassicStartMenu : Window
             Left = -20000; Top = 0;
             return;
         }
+        _prevFg = Native.GetForegroundWindow();
         Position();
-        Show();
-        Position();   // again now the window exists and has its DPI
-        if (!Native.ForceForeground(new WindowInteropHelper(this).Handle)) Log.Warn("Classic start menu could not take the foreground");
-        Activate();
-        SearchBox.Focus();
+        IntPtr me = new WindowInteropHelper(this).EnsureHandle();
+        _passive = _tray != IntPtr.Zero && Native.TaskbarAutoHides();
+        SetNoActivate(me, _passive);
+        ShowActivated = !_passive;
+        if (_passive)
+        {
+            if (!Native.ForceForeground(_tray)) Log.Warn("Classic start menu could not give the taskbar the foreground");
+            Show();
+            Position();
+            FocusManager.SetFocusedElement(this, SearchBox);
+            App.SetStartKeyCapture(OnCapturedKey);
+        }
+        else
+        {
+            Show();
+            Position();   // again now the window exists and has its DPI
+            if (!Native.ForceForeground(me)) Log.Warn("Classic start menu could not take the foreground");
+            Activate();
+            SearchBox.Focus();
+        }
         // click-away: watch which window Windows puts in front (WPF's Deactivated isn't reliable after a forced foreground)
-        _fgProc ??= (_, _, hwnd, _, _, _, _) => { if (!_ignoreDeactivate && IsVisible && hwnd != new WindowInteropHelper(this).Handle) HideMenu(); };
+        _fgProc ??= (_, _, hwnd, _, _, _, _) =>
+        {
+            if (_ignoreDeactivate || !IsVisible || hwnd == new WindowInteropHelper(this).Handle || (_passive && hwnd == _tray)) return;
+            Log.Info($"Classic start menu closed: {WindowClass(hwnd)} came to the front{(_passive ? " (taskbar had it)" : "")}");
+            HideMenu();
+        };
         if (_fgHook == IntPtr.Zero) _fgHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _fgProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT);
     }
 
-    public void HideMenu()
+    /// <param name="restoreFocus">Esc or Win again: give the foreground back to the window that had it, if the
+    /// taskbar still holds it for a passive menu (an active menu's window going away does that by itself).</param>
+    public void HideMenu(bool restoreFocus = false)
     {
         _cts?.Cancel();
         _fileTimer.Stop();
         if (_fgHook != IntPtr.Zero) { Native.UnhookWinEvent(_fgHook); _fgHook = IntPtr.Zero; }
+        bool wasPassive = _passive;
+        _passive = false;
+        App.SetStartKeyCapture(null);
         Hide();
+        if (restoreFocus && wasPassive && _prevFg != IntPtr.Zero && _prevFg != _tray && Native.GetForegroundWindow() == _tray) Native.ForceForeground(_prevFg);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+    private static string WindowClass(IntPtr h) { var s = new System.Text.StringBuilder(128); GetClassNameW(h, s, 128); return s.ToString(); }
+
+    private static void SetNoActivate(IntPtr h, bool on)
+    {
+        long ex = Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE).ToInt64();
+        long want = on ? ex | Native.WS_EX_NOACTIVATE : ex & ~Native.WS_EX_NOACTIVATE;
+        if (want != ex) Native.SetWindowLongPtr(h, Native.GWL_EXSTYLE, new IntPtr(want));
+    }
+
+    /// <summary>A passive menu takes the foreground (the auto-hide taskbar then hides as usual).</summary>
+    private void GoActive()
+    {
+        if (!_passive) return;
+        _passive = false;
+        App.SetStartKeyCapture(null);
+        IntPtr me = new WindowInteropHelper(this).Handle;
+        SetNoActivate(me, false);
+        if (!Native.ForceForeground(me)) Log.Warn("Classic start menu could not take the foreground");
+        Activate();
+    }
+
+    /// <summary>A key the hook read for a passive menu: run it through the menu's own key handling, then edit the
+    /// search box as it would if it had the keyboard (a window that isn't active gets no key or text input).</summary>
+    private void OnCapturedKey(uint vk, string text)
+    {
+        if (!_passive || !IsVisible || PresentationSource.FromVisual(this) is not { } src) return;
+        var key = KeyInterop.KeyFromVirtualKey((int)vk);
+        var target = FocusManager.GetFocusedElement(this) as UIElement ?? SearchBox;
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, src, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        target.RaiseEvent(args);
+        if (!args.Handled) { args = new KeyEventArgs(Keyboard.PrimaryDevice, src, Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent }; target.RaiseEvent(args); }
+        if (args.Handled || !IsVisible) return;
+        var b = SearchBox;
+        int at = b.SelectionStart, len = b.SelectionLength;
+        string t = b.Text;
+        if (text.Length > 0 && !char.IsControl(text[0])) { b.Text = t.Remove(at, len).Insert(at, text); b.CaretIndex = at + text.Length; }
+        else if (key == Key.Back && (len > 0 || at > 0)) { int from = len > 0 ? at : at - 1; b.Text = t.Remove(from, Math.Max(len, 1)); b.CaretIndex = from; }
+        else if (key == Key.Delete && (len > 0 || at < t.Length)) { b.Text = t.Remove(at, Math.Max(len, 1)); b.CaretIndex = at; }
+        else if (key == Key.Left) b.CaretIndex = Math.Max(0, at - 1);
+        else if (key == Key.Right) b.CaretIndex = Math.Min(t.Length, at + len + 1);
+        else if (key == Key.Home) b.CaretIndex = 0;
+        else if (key == Key.End) b.CaretIndex = t.Length;
+        else return;
+        FocusManager.SetFocusedElement(this, b);
     }
 
     /// <summary>Opens on the monitor under the mouse, beside whichever edge its taskbar is on, lined up with Start.</summary>
     private void Position()
     {
         var (scr, scale, tray) = Native.StartMenuTarget();
+        _tray = tray;
         var screen = scr.Bounds;
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
         double w = Width * scale, h = Height * scale, x, y;
@@ -446,6 +528,7 @@ public partial class ClassicStartMenu : Window
     private void PowerMore_Click(object sender, RoutedEventArgs e)
     {
         var menu = PowerMore.ContextMenu!;
+        GoActive();
         _ignoreDeactivate = true;
         menu.PlacementTarget = PowerMore;
         menu.IsOpen = true;

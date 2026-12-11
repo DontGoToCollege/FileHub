@@ -44,6 +44,11 @@ public sealed class KeyboardHook : IDisposable
 
     public bool ReplaceStartMenu { get => _replaceStart; set => _replaceStart = value; }
     public bool ReplaceWinE { get => _replaceWinE; set => _replaceWinE = value; }
+
+    private volatile Action<uint, string>? _keyCapture;
+    /// <summary>While set, plain keys (no Ctrl, Alt or Win held) are swallowed and handed to it on the UI thread with
+    /// the text they type: the Classic Start menu reads the keyboard this way while the taskbar keeps the foreground.</summary>
+    public Action<uint, string>? KeyCapture { get => _keyCapture; set => _keyCapture = value; }
     public event Action? StartMenuRequested;
     public event Action? ExplorerRequested;
     public event Action? HubRequested;
@@ -106,6 +111,25 @@ public sealed class KeyboardHook : IDisposable
         if (old != IntPtr.Zero) Native.UnhookWindowsHookEx(old);
     }
 
+    private static bool IsModifier(uint vk) => vk is 0x10 or 0x11 or 0x12 or (>= 0xA0 and <= 0xA5) or 0x5B or 0x5C or 0x14 or 0x90 or 0x91;
+
+    [DllImport("user32.dll")] private static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, [Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder buf, int n, uint flags, IntPtr hkl);
+    [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll")] private static extern short GetKeyState(int vk);
+
+    /// <summary>The text a key types with Shift and Caps Lock as they are now, in the foreground window's layout.
+    /// shortcut: no dead keys or IME (flag 4 leaves the dead-key state alone); upgrade if someone types accents here.</summary>
+    private static string KeyText(uint vk, uint scan)
+    {
+        var state = new byte[256];
+        if (Native.IsKeyDown(0x10)) state[0x10] = 0x80;
+        if ((GetKeyState(0x14) & 1) != 0) state[0x14] = 1;
+        var sb = new System.Text.StringBuilder(8);
+        uint thread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _);
+        int n = ToUnicodeEx(vk, scan, state, sb, sb.Capacity, 4, GetKeyboardLayout(thread));
+        return n > 0 ? sb.ToString(0, n) : "";
+    }
+
     private void Raise(Action? handler)
     {
         if (handler != null) _dispatcher.BeginInvoke(handler);
@@ -153,6 +177,14 @@ public sealed class KeyboardHook : IDisposable
                     }
                 }
                 return Native.CallNextHookEx(_hook, nCode, wParam, lParam);
+            }
+
+            // ---------------------------------------------------------- keys the Start menu reads while it isn't active
+            var capture = _keyCapture;
+            if (capture != null && !_winDown && !IsModifier(vk) && !Native.IsKeyDown(0x11) && !Native.IsKeyDown(0x12))   // Ctrl, Alt
+            {
+                if (down) { string text = KeyText(vk, info.scanCode); _dispatcher.BeginInvoke(() => capture(vk, text)); }
+                return (IntPtr)1;
             }
 
             // ---------------------------------------------------------- key-up of a key we consumed

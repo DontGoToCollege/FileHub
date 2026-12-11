@@ -205,6 +205,15 @@ internal static class Native
         return (screen, scale, tb);
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
+    [DllImport("shell32.dll")] private static extern uint SHAppBarMessage(uint msg, ref APPBARDATA data);
+
+    public static bool TaskbarAutoHides()
+    {
+        var d = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
+        return (SHAppBarMessage(4, ref d) & 1) != 0;   // ABM_GETSTATE & ABS_AUTOHIDE
+    }
+
     /// <summary>Moves a window to physical-pixel (x, y) without sizing or activating it; landing on another monitor
     /// lets WPF switch the window to that monitor's DPI.</summary>
     public static void MoveWindowTo(IntPtr hwnd, double x, double y) =>

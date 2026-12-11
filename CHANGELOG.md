@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.56
+
+### Fixed
+- **An auto-hide taskbar shows alongside the Classic Start menu.** Explorer shows an auto-hidden taskbar only while
+  the taskbar itself is the active window, so the menu now opens without taking focus and gives it to the taskbar
+  on its monitor. FileHub reads your typing for the menu meanwhile (Enter, the arrow keys, Esc and Backspace work as
+  before). A right-click, a click in the search box or the power menu's arrow hands focus to the menu, and the
+  taskbar then hides as usual. Esc or Win gives focus back to the window you were in. Taskbars that are always shown
+  work as before.
+
 ## 0.3.55
 
 ### Fixed

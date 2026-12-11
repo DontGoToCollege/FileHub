@@ -204,6 +204,9 @@ public partial class App : Application
     }
 
     /// <summary>--test: the window can never become active, so FileHub's own focus calls can't pull it in front of the owner's work.</summary>
+    /// <summary>Hands plain key presses to the Classic Start menu while it is open but not active (null stops it).</summary>
+    public static void SetStartKeyCapture(Action<uint, string>? capture) { if (Instance._hook != null) Instance._hook.KeyCapture = capture; }
+
     public static void MakeNoActivate(Window w)
     {
         var h = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
