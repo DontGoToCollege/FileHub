@@ -126,6 +126,8 @@ public sealed class ExplorerSettings : SettingsBase
     private bool _showSystem;
     private bool _showExtensions = true;
     private bool _showTypeBadges = true;
+    private bool _fullPathInTitle = true;
+    private bool _openFoldersInFileHub;
     private bool _foldersFirst = true;
     private string _startLocation = "::Home";
     private bool _showNavigationPane = true;
@@ -151,6 +153,9 @@ public sealed class ExplorerSettings : SettingsBase
     public bool ShowExtensions { get => _showExtensions; set => Set(ref _showExtensions, value); }
     /// <summary>The default program's small icon in the corner of thumbnails.</summary>
     public bool ShowTypeBadges { get => _showTypeBadges; set => Set(ref _showTypeBadges, value); }
+    public bool FullPathInTitle { get => _fullPathInTitle; set => Set(ref _fullPathInTitle, value); }
+    /// <summary>Windows opens folders and drives (double-clicks, scripts, shortcuts) in FileHub instead of Explorer.</summary>
+    public bool OpenFoldersInFileHub { get => _openFoldersInFileHub; set => Set(ref _openFoldersInFileHub, value); }
     public bool FoldersFirst { get => _foldersFirst; set => Set(ref _foldersFirst, value); }
     public string StartLocation { get => _startLocation; set => Set(ref _startLocation, value); }
     public bool ShowNavigationPane { get => _showNavigationPane; set => Set(ref _showNavigationPane, value); }

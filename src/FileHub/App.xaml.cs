@@ -135,10 +135,25 @@ public partial class App : Application
                 default:
                     if (a.StartsWith("--")) break;
                     any = true;
-                    if (Directory.Exists(a) || a.StartsWith("::")) ShowExplorer(a);
-                    else if (File.Exists(a)) ShowExplorer(Path.GetDirectoryName(a), selectPath: a);
-                    else ShowHub(string.Join(" ", args[i..]));   // anything else is a search query
-                    if (!Directory.Exists(a) && !File.Exists(a) && !a.StartsWith("::")) i = args.Length;
+                    if (a.StartsWith("::") && !a.StartsWith("::{")) { ShowExplorer(a); break; }   // FileHub's own places (::Home)
+                    // Explorer's switches, so scripts written for explorer.exe work: /select,<path>  /e,<path>  /root,<path>  /n
+                    bool select = false; string target = a;
+                    while (target.StartsWith('/'))
+                    {
+                        int comma = target.IndexOf(',');
+                        if ((comma < 0 ? target : target[..comma]).Equals("/select", StringComparison.OrdinalIgnoreCase)) select = true;
+                        target = comma < 0 ? "" : target[(comma + 1)..].TrimStart();
+                        if (target.Length == 0 && i + 1 < args.Length) target = args[++i];
+                    }
+                    if (target.Length == 0) { ShowExplorer(); break; }
+                    if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath); break; }
+                    if (ShellPaths.Resolve(target) is { } path)
+                    {
+                        if (Directory.Exists(path) && !select) ShowExplorer(path);
+                        else ShowExplorer(Path.GetDirectoryName(path) ?? path, selectPath: path);
+                    }
+                    else if (ShellPaths.IsShellName(target)) StartMenuWindow.Launch("explorer.exe", "\"" + target + "\"");   // Control Panel and other places with nothing on disk
+                    else { ShowHub(string.Join(" ", args[i..])); i = args.Length; }   // anything else is a search query
                     break;
             }
         }
@@ -304,6 +319,7 @@ public partial class App : Application
         var app = Instance;
         var s = Settings;
         ThemeManager.Apply(s.General.Theme);
+        if (!TestMode) ShellPaths.SetFolderHandler(s.Explorer.OpenFoldersInFileHub);   // also refreshes the exe path after a move
         // The Hub hotkey is captured by the low-level hook so it wins over apps that registered the
         // same combination (e.g. Claude desktop owns Ctrl+Alt+Space). RegisterHotKey is only a fallback.
         bool hubParsed = HotkeyManager.TryParse(s.General.HubHotkey, out uint hubMods, out uint hubVk);

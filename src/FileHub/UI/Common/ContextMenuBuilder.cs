@@ -16,7 +16,7 @@ namespace FileHub.UI.Common;
 public static class ContextMenuBuilder
 {
     private static readonly HashSet<string> DedupeVerbs = new(StringComparer.OrdinalIgnoreCase)
-    { "open", "explore", "cut", "copy", "paste", "pastelink", "delete", "rename", "properties", "opennewwindow", "opencontaining" };
+    { "open", "explore", "cut", "copy", "paste", "pastelink", "delete", "rename", "properties", "opennewwindow", "opencontaining", ShellPaths.Verb };
     private static readonly HashSet<string> DedupeLabels = new(StringComparer.OrdinalIgnoreCase)
     { "Open", "Cut", "Copy", "Paste", "Delete", "Rename", "Properties", "Refresh", "View", "Sort by", "Group by", "Paste shortcut", "Undo", "Open in new tab", "Open in new window", "Open in Terminal", "Copy as path" };
 

@@ -1,0 +1,81 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32;
+
+namespace FileHub.Core.Shell;
+
+/// <summary>
+/// Paths in every form Explorer takes ("shell:Downloads", "%USERPROFILE%\Music", "file:///C:/x", quoted), and
+/// FileHub as Windows' program for opening folders.
+/// </summary>
+public static class ShellPaths
+{
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHParseDisplayName(string name, IntPtr bc, out IntPtr pidl, uint sfgaoIn, out uint sfgaoOut);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern bool SHGetPathFromIDListEx(IntPtr pidl, StringBuilder path, int cch, int flags);
+    [DllImport("ole32.dll")] private static extern void CoTaskMemFree(IntPtr p);
+
+    private const string ThisPcClsid = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
+
+    /// <summary>True for the shell's own names: "shell:…" and "::{CLSID}".</summary>
+    public static bool IsShellName(string p) => p.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) || p.StartsWith("::{");
+
+    /// <summary>This PC under its shell names, which have no place on disk.</summary>
+    public static bool IsThisPc(string raw)
+    {
+        string p = raw.Trim().Trim('"');
+        return p.Equals(ThisPcClsid, StringComparison.OrdinalIgnoreCase) || p.Equals("shell:MyComputerFolder", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The folder or file on disk that <paramref name="raw"/> names, or null when it names nothing on disk
+    /// (Control Panel, Recycle Bin) or nothing at all.</summary>
+    public static string? Resolve(string raw)
+    {
+        string p = Environment.ExpandEnvironmentVariables(raw.Trim().Trim('"'));
+        if (p.Length == 0) return null;
+        if (p.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(p, UriKind.Absolute, out var u) && u.IsFile) p = u.LocalPath;
+        if (IsShellName(p))
+        {
+            if (SHParseDisplayName(p, IntPtr.Zero, out var pidl, 0, out _) != 0 || pidl == IntPtr.Zero) return null;
+            try { var sb = new StringBuilder(32768); return SHGetPathFromIDListEx(pidl, sb, sb.Capacity, 0) ? sb.ToString() : null; }
+            finally { CoTaskMemFree(pidl); }
+        }
+        if (p.Length == 2 && p[1] == ':') p += "\\";
+        try { p = Path.GetFullPath(p); } catch { return null; }
+        return Directory.Exists(p) || File.Exists(p) ? p : null;
+    }
+
+    // ------------------------------------------------------------------ FileHub opens folders for Windows
+
+    public const string Verb = "openinfilehub";
+    private static readonly string[] FolderClasses = { "Directory", "Drive" };   // not Folder: that includes Control Panel and other places FileHub can't show
+
+    /// <summary>Makes FileHub (at its current path) the default way to open folders and drives for this user, or gives
+    /// that back to Explorer. Per-user keys only (HKCU\Software\Classes), so it needs no admin rights and switching it
+    /// off leaves Windows as it was.</summary>
+    public static void SetFolderHandler(bool on)
+    {
+        string exe = Environment.ProcessPath ?? "";
+        foreach (var cls in FolderClasses)
+        {
+            try
+            {
+                if (on)
+                {
+                    using var shell = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{cls}\shell");
+                    using (var v = shell.CreateSubKey(Verb)) v.SetValue("", "Open in FileHub");
+                    using (var cmd = shell.CreateSubKey($@"{Verb}\command")) cmd.SetValue("", $"\"{exe}\" \"%1\"");
+                    shell.SetValue("", Verb);
+                }
+                else
+                {
+                    using var shell = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{cls}\shell", writable: true);
+                    if (shell == null) continue;
+                    if (shell.GetValue("") as string == Verb) shell.DeleteValue("");
+                    shell.DeleteSubKeyTree(Verb, throwOnMissingSubKey: false);
+                }
+            }
+            catch (Exception e) { Platform.Log.Warn($"Folder handler ({cls}): {e.Message}"); }
+        }
+    }
+}

@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.62
+
+### Added
+- **Hub → General → Open folders in FileHub instead of Windows Explorer.** Makes FileHub Windows' default for
+  opening folders and drives, for your account only: double-clicked folders and drives, shortcuts to folders, and
+  scripts that run a folder (AutoHotkey's `Run "D:\..."` or `Run "shell:Downloads"`) open in FileHub. Off by
+  default; switching it off gives folders back to Explorer.
+- **FileHub understands every path form Explorer does**, on its command line and in the address bar:
+  `shell:Downloads` and the other shell: names, `%USERPROFILE%`-style variables, `file:///` addresses, This PC's
+  `::{...}` name, and Explorer's `/select,`, `/e,`, `/root,` and `/n` switches. Places with nothing on disk
+  (Control Panel, Recycle Bin) still open in Explorer.
+- **The full folder path in the title bar** (View → Show full path in the title bar, on by default). Task Manager
+  lists each window by its title, so it shows the path too.
+
 ## 0.3.61
 
 ### Added

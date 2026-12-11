@@ -142,7 +142,7 @@ public partial class ExplorerPane : UserControl
         }
         Crumbs.ItemsSource = list;
         CrumbScroll.ScrollToRightEnd();
-        Window.GetWindow(this)?.SetValue(Window.TitleProperty, Tab.Title + App.TitleSuffix);
+        Window.GetWindow(this)?.SetValue(Window.TitleProperty, Tab.WindowTitle);
     }
 
     private void UpdateSelectionStatus()
@@ -353,6 +353,9 @@ public partial class ExplorerPane : UserControl
         var badges = new MenuItem { Header = "Show file type icons on thumbnails", IsCheckable = true, IsChecked = AppSettings.Current.Explorer.ShowTypeBadges };
         badges.Click += (_, _) => { AppSettings.Current.Explorer.ShowTypeBadges = badges.IsChecked; AppSettings.Current.Save(); Refresh(); };
         menu.Items.Add(badges);
+        var full = new MenuItem { Header = "Show full path in the title bar", IsCheckable = true, IsChecked = AppSettings.Current.Explorer.FullPathInTitle };
+        full.Click += (_, _) => { AppSettings.Current.Explorer.FullPathInTitle = full.IsChecked; AppSettings.Current.Save(); UpdateCrumbs(); };
+        menu.Items.Add(full);
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 

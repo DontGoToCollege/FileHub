@@ -86,7 +86,7 @@ public partial class ExplorerWindow : Window
         if (_active != null && _active != entry) _active.IsActive = false;
         _active = entry;
         entry.IsActive = true;
-        Title = entry.Tab.Title + App.TitleSuffix;
+        Title = entry.Tab.WindowTitle;
     }
 
     private void ShowPanes()

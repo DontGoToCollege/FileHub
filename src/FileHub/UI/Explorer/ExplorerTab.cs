@@ -45,6 +45,9 @@ public sealed class ExplorerTab : ObservableObject
     public bool IsSearch { get => _isSearch; private set => Set(ref _isSearch, value); }
     public string SearchText { get => _searchText; set => Set(ref _searchText, value); }
     public bool IsVirtual => _path.StartsWith("::");
+
+    /// <summary>The window's title: the full path when that option is on (Task Manager lists windows by title).</summary>
+    public string WindowTitle => (AppSettings.Current.Explorer.FullPathInTitle && !IsVirtual && !IsSearch ? _path : Title) + App.TitleSuffix;
     public bool CanGoBack => _back.Count > 0;
     public bool CanGoForward => _forward.Count > 0;
     public bool CanGoUp => !IsVirtual || _path == ThisPcPath;
@@ -111,6 +114,8 @@ public sealed class ExplorerTab : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(path)) return HomePath;
         path = path.Trim();
+        if (ShellPaths.IsThisPc(path)) return ThisPcPath;
+        if (ShellPaths.IsShellName(path) || path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) path = ShellPaths.Resolve(path) ?? path;   // shell:Downloads in the address bar
         if (path.StartsWith("::")) return path;
         if (path.Length == 2 && path[1] == ':') path += "\\";
         try { path = System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(path)); } catch { }
