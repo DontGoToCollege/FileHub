@@ -39,7 +39,18 @@ public partial class TaskbarWindow : Window
 
     private static TaskbarSettings S => AppSettings.Current.Taskbar;
     /// <summary>Thinner than this squashes the clock and icons.</summary>
-    public const int MinBarWidth = 80, MinBarHeight = 32;
+    public const int MinBarWidth = 32, MinBarHeight = 32;
+
+    /// <summary>How thick this bar is. Icons-only bars are as thick on the side as at the bottom (one size); with titles a
+    /// side bar keeps its own, wider width.</summary>
+    private int Thickness
+    {
+        get => Vertical && S.ButtonStyle != TaskButtonStyle.IconOnly ? Mon.Width : Mon.Height;
+        set { if (Vertical && S.ButtonStyle != TaskButtonStyle.IconOnly) Mon.Width = Math.Clamp(value, MinBarWidth, 600); else Mon.Height = Math.Clamp(value, MinBarHeight, 200); }
+    }
+
+    /// <summary>A side bar too narrow for "2:39 PM" over "12/11/2026" stacks a short clock instead.</summary>
+    private bool CompactClock => Vertical && Thickness < 76;
     private TaskbarMonitorSettings Mon => S.For(Device);
     private IntPtr _hwnd;
     private bool _hidden, _appbar, _coveredByFullscreen;
@@ -106,7 +117,8 @@ public partial class TaskbarWindow : Window
         var s = S;
         bool v = Vertical;
         Mon.Width = Math.Max(Mon.Width, MinBarWidth); Mon.Height = Math.Max(Mon.Height, MinBarHeight);
-        double thick = v ? Mon.Width : Mon.Height;
+        StartClock();   // compact or not depends on the size
+        double thick = Thickness;
         IconSize = (v ? 40 : thick) >= 34 ? 24 : 16;
         LabelVisibility = s.ButtonStyle == TaskButtonStyle.IconOnly ? Visibility.Collapsed : Visibility.Visible;
         var near = v ? Dock.Top : Dock.Left;
@@ -121,7 +133,9 @@ public partial class TaskbarWindow : Window
         DesktopButton.Width = v ? double.NaN : 8; DesktopButton.Height = v ? 8 : double.NaN;
         DesktopButton.BorderThickness = v ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         DesktopButton.Visibility = s.ShowDesktopButton ? Visibility.Visible : Visibility.Collapsed;
-        TrayPanel.MaxWidth = v ? Math.Max(24, Mon.Width - 8) : double.PositiveInfinity;
+        TrayPanel.MaxWidth = v ? Math.Max(24, Thickness - 8) : double.PositiveInfinity;
+        TrayChevron.Height = v ? 32 : double.NaN;   // a full-width row on a side bar, not a sliver
+        TrayChevron.MinWidth = v ? 0 : 28;
         ChevronGlyph.Text = Edge switch { TaskbarEdge.Top => "", TaskbarEdge.Left => "", TaskbarEdge.Right => "", _ => "" };
         bool tray = primary || s.TrayOnAllMonitors;
         TrayPanel.Visibility = TrayChevron.Visibility = tray ? Visibility.Visible : Visibility.Collapsed;
@@ -149,7 +163,7 @@ public partial class TaskbarWindow : Window
         var b = scr.Bounds;
         Monitor = MonitorFromPoint(new Native.POINT(b.Left + b.Width / 2, b.Top + b.Height / 2), 2);
         double scale = GetDpiForMonitor(Monitor, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1;
-        int thick = (int)Math.Round((Vertical ? Mon.Width : Mon.Height) * scale);
+        int thick = (int)Math.Round(Thickness * scale);
         if (_hidden) thick = 1;
         var r = Edge switch
         {
@@ -451,8 +465,15 @@ public partial class TaskbarWindow : Window
         var s = S;
         var now = DateTime.Now;
         var f = CultureInfo.CurrentCulture.DateTimeFormat;
-        string time = s.TimeFormat.Length > 0 ? Fmt(now, s.TimeFormat) : now.ToString(s.ShowSeconds ? f.LongTimePattern : f.ShortTimePattern);
-        string date = s.DateFormat.Length > 0 ? Fmt(now, s.DateFormat) : now.ToString(f.ShortDatePattern);
+        string timePattern = s.ShowSeconds ? f.LongTimePattern : f.ShortTimePattern, datePattern = f.ShortDatePattern;
+        if (CompactClock)
+        {
+            // "2:39" over "PM" over "12/11": the AM/PM and the year make the clock wider than a slim side bar
+            timePattern = timePattern.Contains("tt") ? timePattern.Replace("tt", "").Trim() + "'\n'tt" : timePattern;
+            datePattern = datePattern.Replace("yyyy", "").Replace("yy", "").Trim('/', '.', '-', ' ', ',');
+        }
+        string time = s.TimeFormat.Length > 0 ? Fmt(now, s.TimeFormat) : now.ToString(timePattern);
+        string date = s.DateFormat.Length > 0 ? Fmt(now, s.DateFormat) : now.ToString(datePattern);
         if (s.ShowDayOfWeek) date = now.ToString("ddd") + " " + date;
         TimeText.Text = time;
         DateText.Text = date;
@@ -542,7 +563,7 @@ public partial class TaskbarWindow : Window
             Dragging = true;
             int px = Edge switch { TaskbarEdge.Bottom => b.Bottom - p.Y, TaskbarEdge.Top => p.Y - b.Top, TaskbarEdge.Left => p.X - b.Left, _ => b.Right - p.X };
             int dip = (int)Math.Round(px / scale);
-            if (Vertical) Mon.Width = Math.Clamp(dip, MinBarWidth, 600); else Mon.Height = Math.Clamp(dip, MinBarHeight, 200);
+            Thickness = dip;
             if (S.MatchSizes) { TaskbarManager.MatchSizesTo(Mon); TaskbarManager.Apply(); }
             else ApplySettings(scr, IsPrimary);
             return;

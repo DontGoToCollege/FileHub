@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.88
+
+### Fixed (taskbar)
+- **A side bar is as slim as the bottom one.** With icons-only buttons the bar has one thickness wherever it sits (the
+  side width now follows the bottom height, 40 pixels by default); bars with titles keep their own side width. A slim
+  side bar stacks a short clock ("2:39" / "PM" / "12/11") so it fits, and the smallest side width is now 32.
+- **The ^ on a side bar is a full-width row** with a bigger arrow, not a thin sliver.
+
 ## 0.3.87
 
 ### Added (taskbar)

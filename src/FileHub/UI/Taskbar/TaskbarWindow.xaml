@@ -94,7 +94,7 @@
         </Button>
         <WrapPanel x:Name="TrayPanel" DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         <Button x:Name="TrayChevron" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Click="Chevron_Click" ToolTip="Show hidden icons" AutomationProperties.Name="Show hidden icons">
-            <TextBlock x:Name="ChevronGlyph" Style="{StaticResource Glyph}" FontSize="11" Text="&#xE70E;"/>
+            <TextBlock x:Name="ChevronGlyph" Style="{StaticResource Glyph}" FontSize="13" Text="&#xE70E;"/>
         </Button>
         <ItemsControl x:Name="Tasks" Focusable="False">
             <ItemsControl.ItemsPanel>
