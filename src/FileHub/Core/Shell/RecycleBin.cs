@@ -117,7 +117,7 @@ public static class RecycleBin
     {
         if (items.Count == 0) return false;
         var op = new Native.SHFILEOPSTRUCT { hwnd = hwnd, wFunc = Native.FO_DELETE, pFrom = string.Join("\0", items.Select(i => i.DataPath)) + "\0\0" };
-        if (Native.SHFileOperationW(ref op) != 0 || op.fAnyOperationsAborted) return false;
+        if (FileOperations.Run(ref op) != 0 || op.fAnyOperationsAborted) return false;
         foreach (var i in items) if (!File.Exists(i.DataPath) && !Directory.Exists(i.DataPath)) try { File.Delete(i.InfoPath); } catch { }
         return true;
     }

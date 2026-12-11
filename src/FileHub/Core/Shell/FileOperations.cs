@@ -21,6 +21,23 @@ public static class FileOperations
     private static string In(IReadOnlyList<string> paths) => CommonDir(paths) is { } d ? ActionHistory.Where(d) : "several folders";
     private static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
 
+    /// <summary>
+    /// Runs a shell file operation on its own thread while this window keeps pumping messages, so a long delete,
+    /// copy or move doesn't freeze it; callers still get the result back in order, on their own thread.
+    /// </summary>
+    internal static int Run(ref Native.SHFILEOPSTRUCT op)
+    {
+        if (System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread) == null) return Native.SHFileOperationW(ref op);
+        var copy = op; int r = 0;
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        var t = new Thread(() => { try { r = Native.SHFileOperationW(ref copy); } finally { frame.Continue = false; } }) { IsBackground = true, Name = "Shell file operation" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        op = copy;
+        return r;
+    }
+
     public static bool Delete(IntPtr hwnd, IReadOnlyList<string> paths, bool permanent = false)
     {
         if (paths.Count == 0) return false;
@@ -32,7 +49,7 @@ public static class FileOperations
             hwnd = hwnd, wFunc = Native.FO_DELETE, pFrom = Join(paths),
             fFlags = (ushort)(permanent ? 0 : Native.FOF_ALLOWUNDO),
         };
-        int r = Native.SHFileOperationW(ref op);
+        int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok)
             ActionHistory.Add(permanent ? $"Permanently deleted {what} in {where}: {names}" : $"Deleted {what} in {where}: {names}",
@@ -60,7 +77,7 @@ public static class FileOperations
         // copying into the same folder: let the shell auto-rename ("file - Copy")
         if (sources.All(s => string.Equals(Path.GetDirectoryName(s), destinationFolder, StringComparison.OrdinalIgnoreCase)))
             op.fFlags |= Native.FOF_RENAMEONCOLLISION;
-        int r = Native.SHFileOperationW(ref op);
+        int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok)
         {
@@ -84,7 +101,7 @@ public static class FileOperations
             hwnd = hwnd, wFunc = Native.FO_MOVE, pFrom = Join(sources), pTo = destinationFolder + "\0\0",
             fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_NOCONFIRMMKDIR),
         };
-        int r = Native.SHFileOperationW(ref op);
+        int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok) ActionHistory.Add($"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", PutBack(moved));
         return ok;
@@ -107,7 +124,7 @@ public static class FileOperations
         {
             hwnd = hwnd, wFunc = Native.FO_RENAME, pFrom = path + "\0\0", pTo = dest + "\0\0", fFlags = Native.FOF_ALLOWUNDO,
         };
-        int r = Native.SHFileOperationW(ref op);
+        int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok) ActionHistory.Add($"Renamed \"{ActionHistory.Names(new[] { path }, 60)}\" to \"{ActionHistory.Names(new[] { dest }, 60)}\" in {ActionHistory.Where(dir)}", PutBack(new() { (path, dest) }));
         return ok;
@@ -122,7 +139,7 @@ public static class FileOperations
             hwnd = hwnd, wFunc = Native.FO_MOVE, pFrom = Join(renames.Select(r => r.From)), pTo = Join(renames.Select(r => r.To)),
             fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_MULTIDESTFILES),
         };
-        int r = Native.SHFileOperationW(ref op);
+        int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok && remember)
             ActionHistory.Add($"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}", PutBack(renames.ToList()));

@@ -75,7 +75,7 @@ public static class ShellUtil
         try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = folder }); }
         catch
         {
-            try { Process.Start(new ProcessStartInfo("cmd.exe") { UseShellExecute = true, WorkingDirectory = folder }); }
+            try { Process.Start(new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder }); }   // no Windows Terminal: PowerShell, like the Terminal pin
             catch (Exception ex) { Log.Warn("OpenTerminal failed: " + ex.Message); }
         }
     }

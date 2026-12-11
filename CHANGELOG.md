@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.86
+
+### Fixed
+- **Deleting, copying, moving, pasting and dropping files no longer freeze the window.** Windows' file operation now runs on its own thread while FileHub keeps responding (a 2.3 s freeze on Delete was logged). Its progress and confirm dialogs still appear as before.
+- **Open in Terminal opens PowerShell when Windows Terminal isn't installed** (it opened Command Prompt), like the Start menu's Terminal pin.
+- **The first window and folder after FileHub starts open faster.** FileHub's own code now ships precompiled (ReadyToRun) instead of compiling itself on first use, which caused most of the 0.4-1.9 s "slow folder load" and "UI thread busy" lines in the log.
+
 ## 0.3.84
 
 ### Fixed
