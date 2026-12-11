@@ -58,6 +58,7 @@ internal static class TaskbarManager
         _guard.Stop();
         if (!App.TestMode) HideExplorer();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { if (_running) { Flyout.Warm<CalendarFlyout>(); Flyout.Warm<TrayOverflowFlyout>(); } }, DispatcherPriority.ApplicationIdle);
     }
 
     public static void Stop()
@@ -173,9 +174,12 @@ internal static class TaskbarManager
         names.RemoveAll(n => string.Equals(n, exe, StringComparison.OrdinalIgnoreCase));
         int at = before == null ? -1 : names.FindIndex(n => string.Equals(n, before, StringComparison.OrdinalIgnoreCase));
         names.Insert(at < 0 ? names.Count : at, exe);
-        s.TrayOrder = names;
         var item = TrayItems().FirstOrDefault(i => string.Equals(ExeName(i), exe, StringComparison.OrdinalIgnoreCase));
-        if (item != null && OnBar(item) != onBar) s.TrayIcons[exe] = onBar;
+        bool place = item != null && OnBar(item) != onBar;
+        // dragging calls this on every mouse move: only redraw when the order or place really changes
+        if (!place && (!onBar || names.SequenceEqual(s.TrayOrder, StringComparer.OrdinalIgnoreCase))) return;
+        if (onBar) s.TrayOrder = names;
+        if (place) s.TrayIcons[exe] = onBar;
         TrayChanged();
     }
 

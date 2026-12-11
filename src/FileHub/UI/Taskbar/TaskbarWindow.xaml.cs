@@ -81,6 +81,16 @@ public partial class TaskbarWindow : Window
         TrayChevron.AllowDrop = true;
         TrayChevron.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(TrayView.DragFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
         TrayChevron.Drop += (_, e) => { if (e.Data.GetData(TrayView.DragFormat) is string exe) { TaskbarManager.MoveTrayIcon(exe, null, false); AppSettings.Current.Save(); } };
+        // a tray icon let go anywhere else on the bar goes on the bar (its tray may be empty, with nothing to aim at)
+        Root.AllowDrop = true;
+        Root.DragOver += (_, e) =>
+        {
+            if (e.Handled || e.Data.GetData(TrayView.DragFormat) is not string exe) return;
+            e.Effects = DragDropEffects.Move; e.Handled = true;
+            if (!TaskbarManager.TrayItems().Any(i => TaskbarManager.OnBar(i) && string.Equals(TaskbarManager.ExeName(i), exe, StringComparison.OrdinalIgnoreCase)))
+                TaskbarManager.MoveTrayIcon(exe, null, true);
+        };
+        Root.Drop += (_, e) => { if (!e.Handled && e.Data.GetData(TrayView.DragFormat) is string exe) { e.Handled = true; TaskbarManager.MoveTrayIcon(exe, null, true); } };
         Tasks.AllowDrop = true;
         Tasks.Background = Brushes.Transparent;
         Tasks.DragOver += Tasks_DragOver;
@@ -295,8 +305,10 @@ public partial class TaskbarWindow : Window
         if ((e.GetPosition(this) - d).Length < 8 || ((FrameworkElement)sender).Tag is not TaskItem t) return;
         _taskDownAt = null;
         Dragging = true;
-        try { DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(typeof(TaskItem), t), DragDropEffects.Move); }
-        finally { Dragging = false; }
+        var b = (UIElement)sender;
+        b.Opacity = 0.35;   // faded while it moves, so it's clear what's being dragged
+        try { DragDrop.DoDragDrop(b, new DataObject(typeof(TaskItem), t), DragDropEffects.Move); }
+        finally { Dragging = false; b.Opacity = 1; }
     }
 
     private void Tasks_DragOver(object sender, DragEventArgs e)
@@ -524,11 +536,19 @@ public partial class TaskbarWindow : Window
         if (S.Locked) return;
         _resizing = e.OriginalSource == Grip;
         // a move starts on the bar itself, not on a button
-        _maybeMove = !_resizing && (e.OriginalSource == Root || e.OriginalSource is TaskPanel || e.OriginalSource == Tasks);
+        _maybeMove = !_resizing && !OnControl(e.OriginalSource as DependencyObject);
         if (!_resizing && !_maybeMove) return;
         _downAt = e.GetPosition(this);
         Root.CaptureMouse();
         e.Handled = true;
+    }
+
+    /// <summary>On a button or tray icon (those keep their own clicks and drags), rather than the bar itself.</summary>
+    private bool OnControl(DependencyObject? d)
+    {
+        for (; d != null && d != Root; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is System.Windows.Controls.Primitives.ButtonBase || d == DesktopButton || (d is FrameworkElement { Tag: TrayItem })) return true;
+        return false;
     }
 
     private void Root_MouseMove(object sender, MouseEventArgs e)

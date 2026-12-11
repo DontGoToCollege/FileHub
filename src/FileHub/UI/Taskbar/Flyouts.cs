@@ -16,6 +16,7 @@ namespace FileHub.UI.Taskbar;
 /// </summary>
 public abstract class Flyout : Window
 {
+    // one of each, kept after first use and hidden instead of closed: opening again is instant (no window to build or JIT)
     private static readonly List<Flyout> _open = new();
     public TaskbarWindow? Bar { get; private set; }
 
@@ -29,25 +30,47 @@ public abstract class Flyout : Window
         FontSize = 13; UseLayoutRounding = true;
         BorderThickness = new Thickness(1);
         SetResourceReference(BorderBrushProperty, "BorderBrush");
-        Deactivated += (_, _) => { if (!App.TestMode && IsVisible) Close(); };
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        Deactivated += (_, _) => { if (!App.TestMode && IsVisible) Hide(); };
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         Closed += (_, _) => _open.Remove(this);
         SourceInitialized += (_, _) => { int round = 2; Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4); };
     }
 
-    public static bool OpenOn(TaskbarWindow bar) => _open.Exists(f => f.Bar == bar);
-    public static T? Current<T>() where T : Flyout => _open.OfType<T>().FirstOrDefault();
+    public static bool OpenOn(TaskbarWindow bar) => _open.Exists(f => f.IsVisible && f.Bar == bar);
+    public static T? Current<T>() where T : Flyout => _open.OfType<T>().FirstOrDefault(f => f.IsVisible);
     public static void CloseAll() { foreach (var f in _open.ToList()) f.Close(); }
 
-    /// <summary>Opens a T beside <paramref name="anchor"/> on <paramref name="bar"/>, or closes it if it's already open there.</summary>
+    private static T Get<T>() where T : Flyout, new()
+    {
+        if (_open.OfType<T>().FirstOrDefault() is { } f) return f;
+        f = new T();
+        _open.Add(f);
+        return f;
+    }
+
+    /// <summary>Builds the flyouts while FileHub is idle (shown off-screen without activating, then hidden), so the
+    /// first click on the clock or ^ doesn't wait for them.</summary>
+    public static void Warm<T>() where T : Flyout, new()
+    {
+        var f = Get<T>();
+        if (f.IsLoaded) return;
+        f.ShowActivated = false; f.Left = -20000; f.Top = 0;
+        f.Show(); f.Hide();
+        f.ShowActivated = true;
+    }
+
+    /// <summary>Opens the T beside <paramref name="anchor"/> on <paramref name="bar"/>, or hides it if it's already open there.</summary>
     public static void Toggle<T>(TaskbarWindow bar, FrameworkElement anchor) where T : Flyout, new()
     {
-        var open = Current<T>();
-        if (open != null) { bool same = open.Bar == bar; open.Close(); if (same) return; }
-        var f = new T { Bar = bar };
-        _open.Add(f);
+        var f = Get<T>();
+        if (f.IsVisible) { f.Hide(); if (f.Bar == bar) return; }
+        f.Bar = bar;
+        f.Opening();
         f.ShowBeside(anchor);
     }
+
+    /// <summary>Brings the content up to date just before it shows.</summary>
+    protected virtual void Opening() { }
 
     private void ShowBeside(FrameworkElement anchor)
     {
@@ -110,10 +133,13 @@ public sealed class CalendarFlyout : Flyout
         Content = panel;
         MouseWheel += (_, e) => { _shown = _shown.AddMonths(e.Delta > 0 ? -1 : 1); Fill(); };
         _tick = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Normal, (_, _) => UpdateTime(), Dispatcher);
-        Closed += (_, _) => _tick.Stop();
+        _tick.Stop();
+        IsVisibleChanged += (_, _) => { if (IsVisible) _tick.Start(); else _tick.Stop(); };
         UpdateTime();
         Fill();
     }
+
+    protected override void Opening() { _shown = new(DateTime.Today.Year, DateTime.Today.Month, 1); UpdateTime(); Fill(); }
 
     private void UpdateTime()
     {
@@ -194,6 +220,8 @@ public sealed class TrayOverflowFlyout : Flyout
         Rebuild();
     }
 
+    protected override void Opening() => Rebuild();
+
     public void Rebuild()
     {
         _panel.Children.Clear();
@@ -209,16 +237,34 @@ public static class TrayView
     public const string DragFormat = "FileHub.TrayIcon";
 
     /// <summary>Makes <paramref name="panel"/> take dropped tray icons: on the bar in the order dropped (onBar), or into ^.</summary>
+    /// <summary>The program whose icon is being dragged (drawn faded wherever it is), or null.</summary>
+    public static string? DraggingExe { get; private set; }
+
+    /// <summary>Makes <paramref name="panel"/> take dragged tray icons: the bar's tray (onBar) or the ^ pop-up. The icon
+    /// moves live while it's dragged over, so where it lands is where it's shown.</summary>
     public static void AcceptDrops(Panel panel, bool onBar)
     {
         panel.AllowDrop = true;
         panel.Background ??= Brushes.Transparent;   // hit-testable between icons
-        panel.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DragFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
+        panel.DragOver += (_, e) =>
+        {
+            if (e.Data.GetData(DragFormat) is not string exe) { e.Effects = DragDropEffects.None; return; }
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+            DropAt(panel, e, exe, onBar);
+        };
         panel.Drop += (_, e) =>
         {
             if (e.Data.GetData(DragFormat) is not string exe) return;
             e.Handled = true;
-            string? before = null;
+            DropAt(panel, e, exe, onBar);
+        };
+    }
+
+    private static void DropAt(Panel panel, DragEventArgs e, string exe, bool onBar)
+    {
+        string? before = null;
+        if (onBar)
             foreach (FrameworkElement c in panel.Children)
             {
                 if (c.Tag is not TrayItem i) continue;
@@ -226,10 +272,22 @@ public static class TrayView
                 var p = e.GetPosition(c);
                 if (p.Y >= 0 && p.Y < c.ActualHeight && p.X < c.ActualWidth / 2) { before = TaskbarManager.ExeName(i); break; }
             }
-            if (string.Equals(before, exe, StringComparison.OrdinalIgnoreCase)) before = null;
-            TaskbarManager.MoveTrayIcon(exe, before, onBar);
+        if (string.Equals(before, exe, StringComparison.OrdinalIgnoreCase)) return;   // already right here
+        TaskbarManager.MoveTrayIcon(exe, before, onBar);
+    }
+
+    /// <summary>Drags a tray icon (faded while it moves); the order and place are saved when it's let go.</summary>
+    private static void StartDrag(FrameworkElement b)
+    {
+        DraggingExe = TaskbarManager.ExeName((TrayItem)b.Tag);
+        TaskbarManager.TrayChanged();
+        try { DragDrop.DoDragDrop(b, new DataObject(DragFormat, DraggingExe), DragDropEffects.Move); }
+        finally
+        {
+            DraggingExe = null;
+            TaskbarManager.TrayChanged();
             Core.Settings.AppSettings.Current.Save();
-        };
+        }
     }
 
     public static FrameworkElement Make(TrayItem item, double size)
@@ -265,7 +323,7 @@ public static class TrayView
             if (downAt is not { } d || e.LeftButton != MouseButtonState.Pressed) { downAt = null; return; }
             if ((e.GetPosition(b) - d).Length < 6) return;
             downAt = null;
-            DragDrop.DoDragDrop(b, new DataObject(DragFormat, TaskbarManager.ExeName((TrayItem)b.Tag)), DragDropEffects.Move);
+            StartDrag(b);
         };
         b.MouseUp += (_, e) =>
         {
@@ -281,6 +339,7 @@ public static class TrayView
         v.Tag = item;
         if (v is Border { Child: Image img } && img.Source != item.Image) img.Source = item.Image;
         v.ToolTip = item.ShowTip && item.Tip.Length > 0 ? item.Tip : null;
+        v.Opacity = string.Equals(TaskbarManager.ExeName(item), DraggingExe, StringComparison.OrdinalIgnoreCase) ? 0.35 : 1;
     }
 
     private static void Send(TrayItem i, uint msg) { var p = System.Windows.Forms.Cursor.Position; ShellTray.Send(i, msg, p.X, p.Y); }

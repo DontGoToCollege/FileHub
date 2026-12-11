@@ -41,7 +41,7 @@
                         <Grid x:Name="g" Background="Transparent" Margin="1,2">
                             <Border x:Name="bg" CornerRadius="4" Background="Transparent"/>
                             <Border x:Name="line" Height="2" Margin="6,0" VerticalAlignment="Bottom" CornerRadius="1" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
-                            <DockPanel Margin="8,0" VerticalAlignment="Center">
+                            <DockPanel x:Name="content" Margin="8,0" VerticalAlignment="Center">
                                 <Image Source="{Binding Icon}" Width="{Binding IconSize, RelativeSource={RelativeSource AncestorType=local:TaskbarWindow}}"
                                        Height="{Binding IconSize, RelativeSource={RelativeSource AncestorType=local:TaskbarWindow}}"
                                        RenderOptions.BitmapScalingMode="HighQuality" DockPanel.Dock="Left"/>
@@ -51,6 +51,11 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                            <!-- icons only: the icon in the middle of its button -->
+                            <DataTrigger Binding="{Binding LabelVisibility, RelativeSource={RelativeSource AncestorType=local:TaskbarWindow}}" Value="Collapsed">
+                                <Setter TargetName="content" Property="HorizontalAlignment" Value="Center"/>
+                                <Setter TargetName="content" Property="Margin" Value="0"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsMinimized}" Value="True"><Setter TargetName="label" Property="Opacity" Value="0.7"/></DataTrigger>
                             <DataTrigger Binding="{Binding IsActive}" Value="True">
                                 <Setter TargetName="bg" Property="Background" Value="{DynamicResource SelectedBrush}"/>
