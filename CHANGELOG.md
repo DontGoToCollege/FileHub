@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.69
+
+### Changed
+- **Explorer windows remember their size.** The last window you close saves its size, place and maximized state in
+  settings.json (`Explorer.LastWindow`), and every new window opens that way (each one already open moves the next
+  30 px down and right). If its monitor is gone, it opens centred at the saved size.
+
 ## 0.3.68
 
 ### Changed

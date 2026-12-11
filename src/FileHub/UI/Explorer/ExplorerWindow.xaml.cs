@@ -35,6 +35,7 @@ public partial class ExplorerWindow : Window
         DataContext = this;
         ThemeManager.ApplyToWindow(this);
         CaptionPrefix.Text = App.TitlePrefix;
+        RestorePlace(AppSettings.Current.Explorer.LastWindow);
         // a maximized window hangs its frame off the screen's edges: keep the content inside
         StateChanged += (_, _) =>
         {
@@ -55,8 +56,31 @@ public partial class ExplorerWindow : Window
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
             ex.LastTabs = Tabs.Select(t => t.Tab.Path).ToList();
             ex.LastActiveTab = _active == null ? 0 : Tabs.IndexOf(_active);
+            if (!App.TestMode)   // test windows sit off-screen
+            {
+                var b = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+                if (!b.IsEmpty && b.Width > 0) ex.LastWindow = new SavedWindow { Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height,
+                                                                                Maximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && ex.LastWindow?.Maximized == true) };
+            }
             AppSettings.Current.Save();
         };
+    }
+
+    /// <summary>Opens where the last window closed, at its size; each window already open moves this one 30 px down and right.</summary>
+    private void RestorePlace(SavedWindow? w)
+    {
+        if (w == null || w.Width < MinWidth || w.Height < MinHeight) return;
+        Width = w.Width; Height = w.Height;
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        int open = Application.Current.Windows.OfType<ExplorerWindow>().Count(x => x != this && x.IsLoaded);
+        var r = new Rect(w.Left + 30 * open, w.Top + 30 * open, w.Width, w.Height);
+        if (!screen.Contains(r.TopLeft) || r.Right > screen.Right || r.Bottom > screen.Bottom) r.Location = new Point(w.Left, w.Top);
+        if (screen.IntersectsWith(r))   // the monitor it was on may be gone: then centred on this one, at the saved size
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = r.Left; Top = r.Top;
+        }
+        if (w.Maximized && !App.TestMode) WindowState = WindowState.Maximized;   // a maximized test window would land on a real screen
     }
 
     public TabEntry OpenTab(string? path = null, bool activate = true)

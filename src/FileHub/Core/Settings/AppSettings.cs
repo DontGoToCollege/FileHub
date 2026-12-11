@@ -109,6 +109,16 @@ public sealed class ColumnSpec
     public double Width { get; set; } = 300;
 }
 
+/// <summary>An Explorer window's place and size in WPF units, kept in settings.json.</summary>
+public sealed class SavedWindow
+{
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool Maximized { get; set; }
+}
+
 public sealed class FolderView
 {
     public ViewMode View { get; set; } = ViewMode.Details;
@@ -171,6 +181,8 @@ public sealed class ExplorerSettings : SettingsBase
     public bool RestoreTabs { get => _restoreTabs; set => Set(ref _restoreTabs, value); }
     public List<string> LastTabs { get; set; } = new();
     public int LastActiveTab { get; set; }
+    /// <summary>Where and how big the last Explorer window was when it closed; new windows open the same way (null: the default).</summary>
+    public SavedWindow? LastWindow { get; set; }
     /// <summary>Per-folder saved views keyed by full path.</summary>
     public Dictionary<string, FolderView> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
