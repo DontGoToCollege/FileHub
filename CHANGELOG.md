@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.59
+
+### Fixed
+- **One New in the right-click menu of a folder's empty space.** FileHub's own New (Folder and Text Document) showed
+  next to Windows' New, which lists every file type. When Windows' New is in the menu, FileHub's is left out.
+
+### Changed
+- **Date sorts start newest first.** Date modified, Date created and date details such as Date taken now start
+  newest first like Date already did, from the Sort by menu, a column header or the Hub's sort list. Picking the
+  same sort again still flips the order, and going back to Name, Size or Type starts A→Z / smallest first.
+
 ## 0.3.58
 
 ### Fixed

@@ -304,14 +304,12 @@ public partial class ExplorerPane : UserControl
 
     /// <summary>
     /// Picking the current sort again flips its order (like clicking a column header); another sort keeps the order,
-    /// except Date, which starts newest first.
+    /// except dates, which start newest first.
     /// </summary>
     private void PickSort(string key)
     {
         bool desc = string.Equals(Tab.SortBy, key, StringComparison.OrdinalIgnoreCase) ? !Tab.SortDescending
-                  : key == "Date" ? true              // newest first
-                  : Tab.SortBy == "Date" ? false      // leaving Date: back to the usual A→Z / smallest first
-                  : Tab.SortDescending;
+                  : SortFields.StartDescending(Tab.SortBy, key) ?? Tab.SortDescending;
         Tab.SetSort(key, desc);
     }
 

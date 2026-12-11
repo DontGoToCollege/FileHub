@@ -97,6 +97,7 @@ public static class ContextMenuBuilder
             return mi;
         }
 
+        MenuItem? ownNew = null;   // FileHub's own New, dropped below when Windows' New is in the menu
         if (background)
         {
             var view = new MenuItem { Header = "View" };
@@ -109,7 +110,7 @@ public static class ContextMenuBuilder
             menu.Items.Add(sort);
             Add("Refresh", "refresh", "F5");
             menu.Items.Add(new Separator());
-            var nw = new MenuItem { Header = "New" };
+            var nw = ownNew = new MenuItem { Header = "New" };
             var nf = new MenuItem { Header = "Folder", InputGestureText = "Ctrl+Shift+N" }; nf.Click += (_, _) => command("newfolder"); nw.Items.Add(nf);
             var nt = new MenuItem { Header = "Text Document" }; nt.Click += (_, _) => command("newfile"); nw.Items.Add(nt);
             menu.Items.Add(nw);
@@ -213,6 +214,8 @@ public static class ContextMenuBuilder
                     }
                     else menu.Items.Add(new Separator());
                     foreach (var e in cleaned) target.Items.Add(ToMenuItem(shell, e));
+                    // Windows' own New lists every file type: FileHub's two-item New would only duplicate it
+                    if (target == menu && ownNew != null && cleaned.Any(e => !e.IsSeparator && e.Label.Replace("&", "") == "New")) menu.Items.Remove(ownNew);
                 }
                 menu.Closed += (_, _) =>
                 {

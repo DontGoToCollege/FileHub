@@ -86,7 +86,9 @@ public partial class SearchPage : UserControl
 
     private void Sort_Changed(object sender, RoutedEventArgs e)
     {
+        var old = _sort;
         if (SortCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<SortKey>((string)ci.Tag, out var k)) _sort = k;
+        if (sender == SortCombo && _sort != old && SortFields.StartDescending(old.ToString(), _sort.ToString()) is bool start) DescToggle.IsChecked = start;
         _desc = DescToggle.IsChecked == true;
         Results.SetSort(_sort.ToString(), _desc);
         RunSearch();
@@ -95,7 +97,9 @@ public partial class SearchPage : UserControl
     private void SetSort(string key)
     {
         if (!Enum.TryParse<SortKey>(key, out var k)) return;
-        if (k == _sort) { _desc = !_desc; DescToggle.IsChecked = _desc; }
+        if (k == _sort) _desc = !_desc;
+        else if (SortFields.StartDescending(_sort.ToString(), key) is bool start) _desc = start;
+        DescToggle.IsChecked = _desc;
         _sort = k;
         for (int i = 0; i < SortCombo.Items.Count; i++) if (((ComboBoxItem)SortCombo.Items[i]).Tag is string t && t == key) { SortCombo.SelectedIndex = i; break; }
         Results.SetSort(key, _desc);

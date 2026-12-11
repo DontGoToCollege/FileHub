@@ -21,6 +21,13 @@ public static class SortFields
             .Select(n => ("prop:" + n, Friendly(n)))).ToArray();
 
     public static string Label(string key) => All.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Label ?? key;
+    /// <summary>Date, Date modified, Date created and date details such as Date taken.</summary>
+    public static bool IsDate(string key) => key is "Date" or "Modified" or "Created" || (key.StartsWith("prop:") && key.Contains("Date", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The order a newly picked sort starts in: dates newest first, back to A→Z / smallest first when leaving a
+    /// date, otherwise null (keep the current order).</summary>
+    public static bool? StartDescending(string oldKey, string newKey) => IsDate(newKey) ? true : IsDate(oldKey) ? false : null;
+
     public static bool IsKnown(string key) => All.Any(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
 
     public static List<string> DefaultChoices() => new() { "Name", "Date", "Modified", "Type", "Size", "Created" };

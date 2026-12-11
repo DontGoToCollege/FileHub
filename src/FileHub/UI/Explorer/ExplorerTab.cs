@@ -335,7 +335,7 @@ public sealed class ExplorerTab : ObservableObject
 
     public void SetSort(string key, bool? descending = null)
     {
-        if (descending == null) _sortDesc = string.Equals(key, _sortBy, StringComparison.OrdinalIgnoreCase) ? !_sortDesc : false;
+        if (descending == null) _sortDesc = string.Equals(key, _sortBy, StringComparison.OrdinalIgnoreCase) ? !_sortDesc : SortFields.IsDate(key);   // a column header: dates newest first
         else _sortDesc = descending.Value;
         _sortBy = key;
         var ex = AppSettings.Current.Explorer;
