@@ -166,8 +166,8 @@ public sealed class TaskbarSettingsWindow : Window
             p.Children.Add(new TextBlock { Text = $"Display {n++}{(sc.Primary ? " (main)" : "")}: {sc.Bounds.Width} x {sc.Bounds.Height} at {sc.Bounds.Left},{sc.Bounds.Top}", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
             p.Children.Add(Check("Show a taskbar on this monitor", m.Show, v => m.Show = v));
             p.Children.Add(Combo("Edge", Enum.GetNames<TaskbarEdge>(), (int)m.Edge, i => m.Edge = (TaskbarEdge)i));
-            p.Children.Add(Number("Height at the bottom or top (pixels)", m.Height, 28, 200, v => m.Height = v));
-            p.Children.Add(Number("Width at the left or right (pixels)", m.Width, 40, 600, v => m.Width = v));
+            p.Children.Add(Number("Height at the bottom or top (pixels)", m.Height, TaskbarWindow.MinBarHeight, 200, v => m.Height = v));
+            p.Children.Add(Number("Width at the left or right (pixels)", m.Width, TaskbarWindow.MinBarWidth, 600, v => m.Width = v));
             all.Children.Add(p);
         }
         return all;

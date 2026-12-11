@@ -126,6 +126,11 @@ public partial class App : Application
                 case "--show": ShowExplorer(); any = true; break;
                 case "--rebuild": _ = Index.RebuildAsync(); any = true; break;
                 case "--exit": ExitApp(); return;
+                case "--jumplist" when TestMode:   // logs every window's jump list, for checking without a right-click
+                    foreach (var t in FileHub.UI.Taskbar.TaskList.Items)
+                        foreach (var (cat, items) in FileHub.UI.Taskbar.JumpList.For(t.Hwnd))
+                            Log.Info($"Jump list '{t.Title}' {cat}: {string.Join(" | ", items.Select(j => j.Separator ? "---" : j.Title + (j.Icon == null ? "" : "*")))}");
+                    any = true; break;
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
                 case "--snap" when TestMode && i + 2 < args.Length:

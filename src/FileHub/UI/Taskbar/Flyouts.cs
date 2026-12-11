@@ -190,6 +190,7 @@ public sealed class TrayOverflowFlyout : Flyout
     {
         Title = "Hidden icons";
         Content = _panel;
+        TrayView.AcceptDrops(_panel, onBar: false);
         Rebuild();
     }
 
@@ -205,6 +206,32 @@ public sealed class TrayOverflowFlyout : Flyout
 /// Explorer sends them.</summary>
 public static class TrayView
 {
+    public const string DragFormat = "FileHub.TrayIcon";
+
+    /// <summary>Makes <paramref name="panel"/> take dropped tray icons: on the bar in the order dropped (onBar), or into ^.</summary>
+    public static void AcceptDrops(Panel panel, bool onBar)
+    {
+        panel.AllowDrop = true;
+        panel.Background ??= Brushes.Transparent;   // hit-testable between icons
+        panel.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DragFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
+        panel.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(DragFormat) is not string exe) return;
+            e.Handled = true;
+            string? before = null;
+            foreach (FrameworkElement c in panel.Children)
+            {
+                if (c.Tag is not TrayItem i) continue;
+                // the first icon in the pointer's row whose middle is right of the pointer
+                var p = e.GetPosition(c);
+                if (p.Y >= 0 && p.Y < c.ActualHeight && p.X < c.ActualWidth / 2) { before = TaskbarManager.ExeName(i); break; }
+            }
+            if (string.Equals(before, exe, StringComparison.OrdinalIgnoreCase)) before = null;
+            TaskbarManager.MoveTrayIcon(exe, before, onBar);
+            Core.Settings.AppSettings.Current.Save();
+        };
+    }
+
     public static FrameworkElement Make(TrayItem item, double size)
     {
         var img = new Image { Width = 16, Height = 16, Source = item.Image };
@@ -225,7 +252,21 @@ public static class TrayView
             lastMove = Environment.TickCount64;
             Send((TrayItem)b.Tag, 0x200);   // WM_MOUSEMOVE: some programs refresh their tooltip on it
         };
-        b.MouseDown += (_, e) => { if (e.ClickCount == 2 && e.ChangedButton is MouseButton.Left or MouseButton.Right) Click(b, e.ChangedButton == MouseButton.Right, true); e.Handled = true; };
+        Point? downAt = null;
+        b.MouseDown += (_, e) =>
+        {
+            if (e.ChangedButton == MouseButton.Left) downAt = e.GetPosition(b);
+            if (e.ClickCount == 2 && e.ChangedButton is MouseButton.Left or MouseButton.Right) Click(b, e.ChangedButton == MouseButton.Right, true);
+            e.Handled = true;
+        };
+        // drag it to another place on the bar, onto ^ or into the ^ pop-up (OLE's drag loop eats the mouse-up, so no click follows)
+        b.PreviewMouseMove += (_, e) =>
+        {
+            if (downAt is not { } d || e.LeftButton != MouseButtonState.Pressed) { downAt = null; return; }
+            if ((e.GetPosition(b) - d).Length < 6) return;
+            downAt = null;
+            DragDrop.DoDragDrop(b, new DataObject(DragFormat, TaskbarManager.ExeName((TrayItem)b.Tag)), DragDropEffects.Move);
+        };
         b.MouseUp += (_, e) =>
         {
             e.Handled = true;

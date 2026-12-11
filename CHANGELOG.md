@@ -2,6 +2,25 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.83
+
+### Added
+- **Jump lists on the taskbar.** Right-clicking a window button now shows the app's own jump list, as on Windows'
+  taskbar: its tasks (Claude's New Chat, Steam's Library, Brave's New private window …), its recent or frequent items,
+  then the app itself (opens another window) and Close window (Close all windows when it has several).
+  Shift+right-click gives Restore, Minimize, Maximize and Close.
+- **Drag to rearrange.** Drag window buttons along the bar to reorder them, and tray icons to reorder them, onto ^ or
+  into the ^ pop-up to hide them, or out of it onto the bar to show them. The tray order is remembered.
+
+### Fixed
+- **The taskbar stays on top.** It goes back above every other always-on-top window whenever another window comes to
+  the front, and only drops below a window Windows itself counts as full screen (a game, a full-screen video, F11);
+  before, a borderless window filling the screen (such as Steam's) could push it underneath. The Win key or Start
+  brings it back over a full-screen window.
+- **No more squashed bars.** A left or right bar can't be made narrower than 80 pixels, nor a top or bottom one lower
+  than 32, so the clock and icons always fit; a thinner size saved earlier is raised to that. The resize edge is wider.
+- **The clock lines up with the tray icons** (it sat slightly off their centre).
+
 ## 0.3.82
 
 ### Added

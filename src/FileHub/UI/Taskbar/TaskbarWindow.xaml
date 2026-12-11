@@ -34,7 +34,8 @@
 
         <DataTemplate DataType="{x:Type local:TaskItem}">
             <Button x:Name="btn" Tag="{Binding}" Focusable="False" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" Click="Task_Click"
-                    PreviewMouseRightButtonUp="Task_RightClick">
+                    PreviewMouseRightButtonUp="Task_RightClick"
+                    PreviewMouseLeftButtonDown="Task_MouseDown" PreviewMouseMove="Task_MouseMove">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Grid x:Name="g" Background="Transparent" Margin="1,2">
@@ -79,9 +80,11 @@
         <Border x:Name="DesktopButton" DockPanel.Dock="Right" Width="8" Background="Transparent" BorderThickness="1,0,0,0"
                 BorderBrush="{DynamicResource DividerBrush}" ToolTip="Show the desktop" MouseLeftButtonUp="Desktop_Click"/>
         <Button x:Name="ClockButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Padding="8,0" Click="Clock_Click" AutomationProperties.Name="Clock">
+            <!-- fixed line heights, then nudged up: Segoe UI leaves more room under its text than above, so the centred clock looked low/high next to the icons -->
             <StackPanel>
-                <TextBlock x:Name="TimeText" HorizontalAlignment="Center"/>
-                <TextBlock x:Name="DateText" HorizontalAlignment="Center"/>
+                <StackPanel.RenderTransform><TranslateTransform Y="-2"/></StackPanel.RenderTransform>
+                <TextBlock x:Name="TimeText" HorizontalAlignment="Center" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
+                <TextBlock x:Name="DateText" HorizontalAlignment="Center" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
             </StackPanel>
         </Button>
         <StackPanel x:Name="SysIcons" DockPanel.Dock="Right" Orientation="Horizontal">

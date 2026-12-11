@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,6 +38,8 @@ public partial class TaskbarWindow : Window
     public Visibility LabelVisibility { get => (Visibility)GetValue(LabelVisibilityProperty); set => SetValue(LabelVisibilityProperty, value); }
 
     private static TaskbarSettings S => AppSettings.Current.Taskbar;
+    /// <summary>Thinner than this squashes the clock and icons.</summary>
+    public const int MinBarWidth = 80, MinBarHeight = 32;
     private TaskbarMonitorSettings Mon => S.For(Device);
     private IntPtr _hwnd;
     private bool _hidden, _appbar, _coveredByFullscreen;
@@ -74,6 +77,13 @@ public partial class TaskbarWindow : Window
         Root.PreviewMouseMove += Root_MouseMove;
         Root.PreviewMouseLeftButtonUp += Root_MouseUp;
         SystemStatus.Changed += UpdateSystemIcons;
+        TrayView.AcceptDrops(TrayPanel, onBar: true);
+        TrayChevron.AllowDrop = true;
+        TrayChevron.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(TrayView.DragFormat) ? DragDropEffects.Move : DragDropEffects.None; e.Handled = true; };
+        TrayChevron.Drop += (_, e) => { if (e.Data.GetData(TrayView.DragFormat) is string exe) { TaskbarManager.MoveTrayIcon(exe, null, false); AppSettings.Current.Save(); } };
+        Tasks.AllowDrop = true;
+        Tasks.Background = Brushes.Transparent;
+        Tasks.DragOver += Tasks_DragOver;
         Closed += (_, _) => { SystemStatus.Changed -= UpdateSystemIcons; AppBar(false); _clock.Stop(); _hideTimer.Stop(); };
     }
 
@@ -86,6 +96,7 @@ public partial class TaskbarWindow : Window
         IsPrimary = primary;
         var s = S;
         bool v = Vertical;
+        Mon.Width = Math.Max(Mon.Width, MinBarWidth); Mon.Height = Math.Max(Mon.Height, MinBarHeight);
         double thick = v ? Mon.Width : Mon.Height;
         IconSize = (v ? 40 : thick) >= 34 ? 24 : 16;
         LabelVisibility = s.ButtonStyle == TaskButtonStyle.IconOnly ? Visibility.Collapsed : Visibility.Visible;
@@ -94,7 +105,7 @@ public partial class TaskbarWindow : Window
         DockPanel.SetDock(StartButton, near);
         foreach (UIElement e in new UIElement[] { DesktopButton, ClockButton, SysIcons, TrayPanel, TrayChevron }) DockPanel.SetDock(e, far);
         DockPanel.SetDock(Grip, Edge switch { TaskbarEdge.Bottom => Dock.Top, TaskbarEdge.Top => Dock.Bottom, TaskbarEdge.Left => Dock.Right, _ => Dock.Left });
-        Grip.Width = v ? 4 : double.NaN; Grip.Height = v ? double.NaN : 4;
+        Grip.Width = v ? 6 : double.NaN; Grip.Height = v ? double.NaN : 6;
         Grip.Cursor = v ? Cursors.SizeWE : Cursors.SizeNS;
         Grip.Visibility = s.Locked ? Visibility.Collapsed : Visibility.Visible;
         StartButton.Width = v ? double.NaN : 44; StartButton.Height = v ? 40 : double.NaN;
@@ -167,6 +178,12 @@ public partial class TaskbarWindow : Window
         _coveredByFullscreen = covered;
         Topmost = !covered && !App.TestMode;
         Place();
+    }
+
+    /// <summary>Back to the top of the always-on-top band (another topmost window may have gone above it).</summary>
+    public void BeOnTop()
+    {
+        if (_hwnd != IntPtr.Zero && !App.TestMode && !_coveredByFullscreen) SetWindowPos(_hwnd, (IntPtr)(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);   // NOSIZE | NOMOVE | NOACTIVATE
     }
 
     // ------------------------------------------------------------------ auto-hide
@@ -268,24 +285,87 @@ public partial class TaskbarWindow : Window
         if (((FrameworkElement)sender).Tag is TaskItem t) TaskList.Click(t);
     }
 
+    // drag a window button along the bar to reorder (the order is shared by every bar)
+    private Point? _taskDownAt;
+    private void Task_MouseDown(object sender, MouseButtonEventArgs e) => _taskDownAt = e.GetPosition(this);
+
+    private void Task_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_taskDownAt is not { } d || e.LeftButton != MouseButtonState.Pressed) { _taskDownAt = null; return; }
+        if ((e.GetPosition(this) - d).Length < 8 || ((FrameworkElement)sender).Tag is not TaskItem t) return;
+        _taskDownAt = null;
+        Dragging = true;
+        try { DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(typeof(TaskItem), t), DragDropEffects.Move); }
+        finally { Dragging = false; }
+    }
+
+    private void Tasks_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(TaskItem)) is not TaskItem dragged) return;
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+        for (int i = 0; i < MyTasks.Count; i++)
+        {
+            if (Tasks.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c) continue;
+            var p = e.GetPosition(c);
+            if (p.X < 0 || p.Y < 0 || p.X >= c.ActualWidth || p.Y >= c.ActualHeight) continue;
+            var target = MyTasks[i];
+            if (target == dragged) return;
+            int from = TaskList.Items.IndexOf(dragged), to = TaskList.Items.IndexOf(target);
+            if (from >= 0 && to >= 0) { TaskList.Items.Move(from, to); TaskbarManager.SyncTasksNow(); }
+            return;
+        }
+    }
+
+    /// <summary>Right-click: the app's jump list (its own tasks, recent items) and the app itself, as on Windows' taskbar;
+    /// Shift+right-click: the window's Restore / Minimize / Maximize / Close.</summary>
     private void Task_RightClick(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
         if (((FrameworkElement)sender).Tag is not TaskItem t) return;
         var m = new ContextMenu();
-        string exe = TaskList.ExeOf(t.Hwnd), aumid = TaskList.AppIdOf(t.Hwnd) ?? "";
-        string target = aumid.Length > 0 && aumid.Contains('!') ? @"shell:AppsFolder\" + aumid : exe;
-        if (target.Length > 0)
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
-            Add(m, "New window", () => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ex) { Log.Warn("Taskbar new window: " + ex.Message); } });
+            Add(m, "Restore", () => TaskList.Command(t.Hwnd, 0xF120));
+            Add(m, "Minimize", () => TaskList.Command(t.Hwnd, 0xF020));
+            Add(m, "Maximize", () => TaskList.Command(t.Hwnd, 0xF030));
+            m.Items.Add(new Separator());
+            Add(m, "Close window", () => TaskList.Command(t.Hwnd, 0xF060));
+            OpenMenu(m, (FrameworkElement)sender);
+            return;
+        }
+        foreach (var (category, items) in JumpList.For(t.Hwnd))
+        {
+            m.Items.Add(new MenuItem { Header = category, IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            foreach (var j in items)
+            {
+                if (j.Separator) { m.Items.Add(new Separator()); continue; }
+                var mi = Add(m, j.Title, j.Launch);
+                if (j.Icon != null) mi.Icon = new Image { Source = j.Icon, Width = 16, Height = 16 };
+            }
             m.Items.Add(new Separator());
         }
-        Add(m, "Restore", () => TaskList.Command(t.Hwnd, 0xF120));
-        Add(m, "Minimize", () => TaskList.Command(t.Hwnd, 0xF020));
-        Add(m, "Maximize", () => TaskList.Command(t.Hwnd, 0xF030));
-        m.Items.Add(new Separator());
-        Add(m, "Close window", () => TaskList.Command(t.Hwnd, 0xF060));
+        // the app itself: another window of it
+        string exe = TaskList.ExeOf(t.Hwnd), aumid = TaskList.AppIdOf(t.Hwnd) ?? "";
+        string target = aumid.Contains('!') ? @"shell:AppsFolder\" + aumid : exe;
+        if (target.Length > 0)
+        {
+            string name = AppName(exe);
+            var app = Add(m, name, () => TaskbarManager.Run(target));
+            if (t.Icon != null) app.Icon = new Image { Source = t.Icon, Width = 16, Height = 16 };
+        }
+        int windows = TaskList.Items.Count(w => string.Equals(TaskList.ExeOf(w.Hwnd), exe, StringComparison.OrdinalIgnoreCase));
+        if (windows > 1)
+            Add(m, "Close all windows", () => { foreach (var w in TaskList.Items.Where(w => string.Equals(TaskList.ExeOf(w.Hwnd), exe, StringComparison.OrdinalIgnoreCase)).ToList()) TaskList.Command(w.Hwnd, 0xF060); });
+        else Add(m, "Close window", () => TaskList.Command(t.Hwnd, 0xF060));
         OpenMenu(m, (FrameworkElement)sender);
+    }
+
+    /// <summary>The program's own name (its file description, e.g. "Claude"), else its file name.</summary>
+    private static string AppName(string exe)
+    {
+        try { if (System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileDescription is { Length: > 0 } d) return d; } catch { }
+        return Path.GetFileNameWithoutExtension(exe);
     }
 
     // ------------------------------------------------------------------ menus
@@ -463,7 +543,7 @@ public partial class TaskbarWindow : Window
             Dragging = true;
             int px = Edge switch { TaskbarEdge.Bottom => b.Bottom - p.Y, TaskbarEdge.Top => p.Y - b.Top, TaskbarEdge.Left => p.X - b.Left, _ => b.Right - p.X };
             int dip = (int)Math.Round(px / scale);
-            if (Vertical) Mon.Width = Math.Clamp(dip, 40, 600); else Mon.Height = Math.Clamp(dip, 28, 200);
+            if (Vertical) Mon.Width = Math.Clamp(dip, MinBarWidth, 600); else Mon.Height = Math.Clamp(dip, MinBarHeight, 200);
             ApplySettings(scr, IsPrimary);
             return;
         }

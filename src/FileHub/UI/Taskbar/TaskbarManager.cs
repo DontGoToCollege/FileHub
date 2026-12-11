@@ -107,7 +107,7 @@ internal static class TaskbarManager
     public static IntPtr BarOn(IntPtr monitor)
     {
         foreach (var b in _bars)
-            if (b.Monitor == monitor && b.IsVisible) { b.Reveal(); return new WindowInteropHelper(b).Handle; }
+            if (b.Monitor == monitor && b.IsVisible) { b.SetFullscreenCovered(false); b.Reveal(); return new WindowInteropHelper(b).Handle; }
         return IntPtr.Zero;
     }
 
@@ -130,9 +130,13 @@ internal static class TaskbarManager
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
 
+    /// <summary>On every foreground change: a full-screen window (game, video, F11) puts the bar on its monitor below it;
+    /// otherwise every bar goes back to the top of the always-on-top windows, so nothing that isn't full screen covers it.</summary>
     private static void CheckFullscreen()
     {
         IntPtr fg = Native.GetForegroundWindow();
+        // Windows' own verdict (its "rude window" tracking): busy = a full-screen app, 3 = Direct3D full screen, 4 = presentation mode
+        bool shellSaysFull = SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;
         var cls = new System.Text.StringBuilder(64);
         GetClassNameW(fg, cls, 64);
         bool desktop = cls.ToString() is "Progman" or "WorkerW" || IsBar(fg);
@@ -141,24 +145,50 @@ internal static class TaskbarManager
         {
             var scr = Array.Find(Screen.AllScreens, s => s.DeviceName == b.Device);
             // full screen = covers the monitor without being a maximized captioned window (those reach past it too)
-            bool covers = !desktop && fg != IntPtr.Zero && scr != null && r.Left <= scr.Bounds.Left && r.Top <= scr.Bounds.Top && r.Right >= scr.Bounds.Right && r.Bottom >= scr.Bounds.Bottom
+            bool covers = shellSaysFull && !desktop && fg != IntPtr.Zero && scr != null && r.Left <= scr.Bounds.Left && r.Top <= scr.Bounds.Top && r.Right >= scr.Bounds.Right && r.Bottom >= scr.Bounds.Bottom
                 && !IsZoomed(fg) && (Native.GetWindowLongPtr(fg, -16).ToInt64() & 0xC00000) != 0xC00000;   // GWL_STYLE, WS_CAPTION
             b.SetFullscreenCovered(covers);
+            if (!covers) b.BeOnTop();
         }
     }
 
     // ------------------------------------------------------------------ tray
 
-    internal static TrayItem[] TrayItems() => _tray?.Items.Where(i => !i.Hidden && i.Image != null).ToArray() ?? [];
+    internal static TrayItem[] TrayItems()
+    {
+        var order = AppSettings.Current.Taskbar.TrayOrder;
+        return _tray?.Items.Where(i => !i.Hidden && i.Image != null)
+            .OrderBy(i => order.FindIndex(o => string.Equals(o, ExeName(i), StringComparison.OrdinalIgnoreCase)) is int k && k >= 0 ? k : int.MaxValue)
+            .ToArray() ?? [];
+    }
+
+    internal static string ExeName(TrayItem i) => Path.GetFileName(i.Exe);
+
+    /// <summary>A tray icon dragged onto the bar (before <paramref name="before"/>, or at the end) or into the ^ area.</summary>
+    internal static void MoveTrayIcon(string exe, string? before, bool onBar)
+    {
+        var s = AppSettings.Current.Taskbar;
+        var names = TrayItems().Select(ExeName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var o in s.TrayOrder) if (!names.Contains(o, StringComparer.OrdinalIgnoreCase)) names.Add(o);   // remembered programs not running now keep their place
+        names.RemoveAll(n => string.Equals(n, exe, StringComparison.OrdinalIgnoreCase));
+        int at = before == null ? -1 : names.FindIndex(n => string.Equals(n, before, StringComparison.OrdinalIgnoreCase));
+        names.Insert(at < 0 ? names.Count : at, exe);
+        s.TrayOrder = names;
+        var item = TrayItems().FirstOrDefault(i => string.Equals(ExeName(i), exe, StringComparison.OrdinalIgnoreCase));
+        if (item != null && OnBar(item) != onBar) s.TrayIcons[exe] = onBar;
+        TrayChanged();
+    }
+
+    internal static void SyncTasksNow() => SyncTasks();
 
     /// <summary>On the bar, or under ^: FileHub's own choice for that program if any, else Windows' switch for it.</summary>
     internal static bool OnBar(TrayItem i)
     {
-        string name = Path.GetFileName(i.Exe);
+        string name = ExeName(i);
         return AppSettings.Current.Taskbar.TrayIcons.TryGetValue(name, out bool show) ? show : i.Promoted;
     }
 
-    private static void TrayChanged()
+    internal static void TrayChanged()
     {
         foreach (var b in _bars) b.RefreshTray();
         Flyout.Current<TrayOverflowFlyout>()?.Rebuild();
@@ -295,6 +325,7 @@ internal static class TaskbarManager
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr h);
+    [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
     [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr h, IntPtr rgn);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
