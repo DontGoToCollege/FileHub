@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## Unreleased
+
+### Fixed
+- **Unquoted paths with spaces open as one place.** `FileHub.exe shell:My Music` (no quotes, as scripts often write it)
+  arrives as two pieces; FileHub now joins them back into the path, as Windows' Explorer reads its whole command line,
+  instead of opening one and handing the other to Explorer (which opened Documents).
+
 ## 0.3.91
 
 ### Fixed

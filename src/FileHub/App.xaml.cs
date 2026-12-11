@@ -162,6 +162,14 @@ public partial class App : Application
                         if (target.Length == 0 && i + 1 < args.Length) target = args[++i];
                     }
                     if (target.Length == 0) { ShowExplorer(); break; }
+                    // an unquoted path with spaces arrives in pieces (Run, filehub.exe shell:My Music): Explorer reads its
+                    // whole command line as one path, so the longest run of pieces that makes a place wins
+                    if (!Opens(target))
+                        for (int j = args.Length - 1; j > i; j--)
+                        {
+                            string joined = target + " " + string.Join(" ", args[(i + 1)..(j + 1)]);
+                            if (Opens(joined)) { target = joined; i = j; break; }
+                        }
                     if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath, nw); break; }
                     if (RecycleBin.IsBinName(target)) { ShowExplorer(RecycleBin.Path, nw); break; }   // shell:RecycleBinFolder, ::{645FF040-â€¦}
                     if (ShellPaths.Resolve(target) is { } path)
@@ -176,6 +184,9 @@ public partial class App : Application
         }
         if (!any) ShowExplorer();
     }
+
+    /// <summary>A command-line argument FileHub can open as a place (a folder, file, This PC, the Recycle Bin).</summary>
+    private static bool Opens(string target) => ShellPaths.IsThisPc(target) || RecycleBin.IsBinName(target) || ShellPaths.Resolve(target) != null;
 
     // ------------------------------------------------------------------ windows
 
