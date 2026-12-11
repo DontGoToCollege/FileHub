@@ -26,7 +26,7 @@
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Refresh (F5)" Click="Refresh_Click"/>
             </StackPanel>
 
-            <Border Grid.Column="1" x:Name="AddressBorder" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="32" Margin="0,0,8,0" MouseLeftButtonDown="Address_MouseDown" Cursor="IBeam">
+            <Border Grid.Column="1" x:Name="AddressBorder" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="32" Margin="0,0,8,0" MouseLeftButtonDown="Address_MouseDown" PreviewMouseLeftButtonDown="Address_PreviewMouseDown" Cursor="IBeam">
                 <Grid>
                     <ScrollViewer x:Name="CrumbScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Cursor="Arrow" VerticalAlignment="Center">
                         <ItemsControl x:Name="Crumbs" Margin="4,0">

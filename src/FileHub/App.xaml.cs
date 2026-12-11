@@ -102,6 +102,9 @@ public partial class App : Application
         ApplySettings();
 
         _single.ArgsReceived += a => Dispatcher.BeginInvoke(() => HandleArgs(a, false));
+        _single.QueryHandler = q => q == "selected"
+            ? Dispatcher.Invoke(() => ExplorerWindow.Front?.ActivePane is { } p ? string.Join("\r\n", p.SelectedPaths) : "\0")   // \0: no window
+            : "";
         _single.StartServer();
         HandleArgs(args, true);
     }

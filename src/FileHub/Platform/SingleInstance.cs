@@ -8,11 +8,14 @@ public sealed class SingleInstance : IDisposable
 {
     private const string MutexName = "Local\\FileHub.SingleInstance.v1";
     private const string PipeName = "FileHub.Pipe.v1";
+    private const string QueryPipeName = "FileHub.Query.v1";
     private Mutex? _mutex;
     private CancellationTokenSource? _cts;
 
     public bool IsFirstInstance { get; private set; }
     public event Action<string[]>? ArgsReceived;
+    /// <summary>Answers a second launch's question (e.g. "selected") with text it prints; called on a pool thread.</summary>
+    public Func<string, string>? QueryHandler;
 
     public bool TryAcquire(int waitMs = 0)
     {
@@ -47,6 +50,40 @@ public sealed class SingleInstance : IDisposable
                 catch (Exception ex) { Log.Error("Pipe server error", ex); await Task.Delay(500, CancellationToken.None); }
             }
         }, ct);
+        Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    using var server = new NamedPipeServerStream(QueryPipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    await server.WaitForConnectionAsync(ct);
+                    using var reader = new StreamReader(server, leaveOpen: true);
+                    string question = (await reader.ReadLineAsync(ct)) ?? "";
+                    using var w = new StreamWriter(server, new System.Text.UTF8Encoding(false));
+                    await w.WriteAsync(QueryHandler?.Invoke(question) ?? "");
+                    await w.FlushAsync(ct);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { Log.Error("Query pipe error", ex); await Task.Delay(500, CancellationToken.None); }
+            }
+        }, ct);
+    }
+
+    /// <summary>Asks the running instance; null when none answers.</summary>
+    public static string? Query(string question)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(MutexName, out var m)) return null;   // not running: no 2 s wait for a pipe
+            m.Dispose();
+            using var client = new NamedPipeClientStream(".", QueryPipeName, PipeDirection.InOut);
+            client.Connect(2000);
+            var w = new StreamWriter(client, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            w.WriteLine(question);
+            return new StreamReader(client, System.Text.Encoding.UTF8).ReadToEnd();
+        }
+        catch { return null; }
     }
 
     public static bool SendToRunningInstance(string[] args)

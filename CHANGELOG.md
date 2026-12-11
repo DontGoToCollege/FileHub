@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.70
+
+### Added
+- **Scripts can ask FileHub what's selected**: `FileHub.exe --selected` prints the selected paths of the FileHub window
+  in front (or the last one used), one per line as UTF-8; `FileHub.exe --selected <file>` writes them to a file
+  instead (UTF-8 with BOM, easy for AutoHotkey's FileRead). Exit code 2 when no FileHub window is open. Answers in
+  about 35 ms: the query is handled before the rest of FileHub loads.
+- **Double-click the address bar** (folder names too) to show the whole path, selected, ready to copy.
+
 ## 0.3.69
 
 ### Changed

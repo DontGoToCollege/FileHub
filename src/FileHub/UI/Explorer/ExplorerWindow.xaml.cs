@@ -27,6 +27,12 @@ public partial class ExplorerWindow : Window
 {
     public ObservableCollection<TabEntry> Tabs { get; } = new();
     private TabEntry? _active;
+    private static ExplorerWindow? _lastUsed;
+
+    /// <summary>The Explorer window in front, else the one used last, else the newest (for scripts asking what's selected).</summary>
+    public static ExplorerWindow? Front => Application.Current.Windows.OfType<ExplorerWindow>().FirstOrDefault(w => w.IsActive) ?? (_lastUsed?.IsLoaded == true ? _lastUsed : null)
+                                         ?? Application.Current.Windows.OfType<ExplorerWindow>().LastOrDefault(w => w.IsLoaded);
+    public ExplorerPane? ActivePane => _active?.Pane;
     private readonly Stack<string> _closed = new();   // Ctrl+Shift+T
 
     public ExplorerWindow(string? path = null, bool restoreTabs = false)
@@ -35,6 +41,7 @@ public partial class ExplorerWindow : Window
         DataContext = this;
         ThemeManager.ApplyToWindow(this);
         CaptionPrefix.Text = App.TitlePrefix;
+        Activated += (_, _) => _lastUsed = this;
         RestorePlace(AppSettings.Current.Explorer.LastWindow);
         // a maximized window hangs its frame off the screen's edges: keep the content inside
         StateChanged += (_, _) =>

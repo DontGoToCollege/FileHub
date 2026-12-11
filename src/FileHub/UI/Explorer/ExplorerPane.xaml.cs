@@ -184,6 +184,14 @@ public partial class ExplorerPane : UserControl
         BeginAddressEdit();
     }
 
+    /// <summary>A double-click anywhere on the address bar (folder names too) shows the whole path, selected, like Explorer.</summary>
+    private void Address_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount < 2) return;
+        BeginAddressEdit();
+        e.Handled = true;
+    }
+
     public void BeginAddressEdit()
     {
         CrumbScroll.Visibility = Visibility.Collapsed;
@@ -591,6 +599,7 @@ public partial class ExplorerPane : UserControl
     }
 
     public void Execute(string cmd) => ExecuteFor(cmd, FileList.SelectedItems);
+    public IEnumerable<string> SelectedPaths => FileList.SelectedItems.Select(i => i.FullPath);
 
     /// <summary>
     /// "Set view for this folder and subfolders": writes the view into the folder's and every subfolder's own saved

@@ -1,0 +1,28 @@
+using System.IO;
+using System.Text;
+using FileHub.Platform;
+
+namespace FileHub;
+
+/// <summary>Entry point: answers script queries before WPF loads (a query then takes a fraction of a second), else runs the app.</summary>
+public static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        // --selected [file]: for scripts (AutoHotkey). Prints the paths selected in the FileHub window in front (or the
+        // last one used), one per line, as UTF-8, or writes them to the file (UTF-8 with BOM). Exit code 2: no window open.
+        int sel = Array.FindIndex(args, a => a.Equals("--selected", StringComparison.OrdinalIgnoreCase));
+        if (sel >= 0)
+        {
+            string? answer = SingleInstance.Query("selected");
+            if (answer == null || answer.StartsWith('\0')) return 2;
+            if (sel + 1 < args.Length) File.WriteAllText(args[sel + 1], answer, new UTF8Encoding(true));
+            else { using var o = Console.OpenStandardOutput(); o.Write(Encoding.UTF8.GetBytes(answer)); }
+            return 0;
+        }
+        var app = new App();
+        app.InitializeComponent();
+        return app.Run();
+    }
+}
