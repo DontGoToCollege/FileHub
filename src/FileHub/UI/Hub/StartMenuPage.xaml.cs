@@ -16,7 +16,7 @@ public partial class StartMenuPage : UserControl, ISavablePage
         var s = AppSettings.Current.StartMenu;
         ReplaceWin.IsChecked = s.ReplaceWinKey; ReplaceWinE.IsChecked = s.ReplaceWinE;
         foreach (ComboBoxItem ci in PositionCombo.Items) if ((string)ci.Tag == s.Position.ToString()) PositionCombo.SelectedItem = ci;
-        MaxResultsBox.Text = s.MaxSearchResults.ToString();
+        MaxResultsBox.Text = s.MaxSearchResults.ToString(); WebSearchBox.Text = s.WebSearchUrl;
         SearchContent.IsChecked = s.SearchContent; PowerButtons.IsChecked = s.ShowPowerButtons; UserName.IsChecked = s.ShowUserName;
         foreach (var f in FolderNames) FolderChecks.Children.Add(new CheckBox { Content = f, IsChecked = s.WindowsFolders.Contains(f), Margin = new Thickness(0, 0, 16, 4) });
         _pins = new ObservableCollection<PinnedItem>(s.Pinned);
@@ -43,6 +43,7 @@ public partial class StartMenuPage : UserControl, ISavablePage
         s.ReplaceWinKey = ReplaceWin.IsChecked == true; s.ReplaceWinE = ReplaceWinE.IsChecked == true;
         if (PositionCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<StartMenuPosition>((string)ci.Tag, out var p)) s.Position = p;
         if (int.TryParse(MaxResultsBox.Text, out int n)) s.MaxSearchResults = Math.Clamp(n, 3, 30);
+        s.WebSearchUrl = WebSearchBox.Text.Trim();
         s.SearchContent = SearchContent.IsChecked == true; s.ShowPowerButtons = PowerButtons.IsChecked == true; s.ShowUserName = UserName.IsChecked == true;
         s.WindowsFolders = FolderChecks.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Content).ToList();
         s.Pinned = _pins.ToList();

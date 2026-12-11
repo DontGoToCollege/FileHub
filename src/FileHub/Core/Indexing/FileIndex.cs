@@ -84,10 +84,13 @@ public sealed class FileIndex
 
     private int AppendNoLock(string name, int parent, long size, long modified, long created, FileAttributes attrs)
     {
-        if (_count == _entries.Length) Array.Resize(ref _entries, _entries.Length * 2);
+        // a big index grows by an eighth: built or loaded at its exact size, doubling on the first few new files left
+        // half of a 2.5M-entry array (~100 MB) empty
+        if (_count == _entries.Length) Array.Resize(ref _entries, _entries.Length < 1 << 20 ? _entries.Length * 2 : _entries.Length + (_entries.Length >> 3));
         int id = _count;
         _entries[id] = new Entry { Name = name, Parent = parent, Size = size, Modified = modified, Created = created, Attributes = attrs };
         Volatile.Write(ref _count, id + 1);
+        _changes++;
         if (parent >= 0 && _childrenCache.Count > 0 && _childrenCache.TryGetValue(parent, out var siblings)) siblings.Add(id);
         return id;
     }
@@ -105,6 +108,7 @@ public sealed class FileIndex
     {
         ref var e = ref _entries[id];
         if (e.Name is null) return;
+        _changes++;
         if (_childrenCache.TryGetValue(e.Parent, out var siblings)) siblings.Remove(id);
         if (!e.IsDirectory) { e.Name = null; _deleted++; return; }
         // a folder: find its whole subtree in one forward pass (a child's id is always above its parent's, since entries
@@ -198,6 +202,34 @@ public sealed class FileIndex
             ref var e = ref _entries[id];
             if (e.Name is null) return;
             e.Size = size; e.Modified = modified; e.Attributes = attrs;
+            _changes++;
+        }
+    }
+
+    private long[]? _folderSizes;
+    private int _changes, _sizesStamp;
+    private long _sizesAt;
+
+    /// <summary>Total size of everything under a folder, from one reverse pass over the whole index (a child's id is
+    /// always above its parent's). Recomputed after changes, at most every 2 s, so a busy folder can't make every lookup pay.</summary>
+    public long FolderSize(int id)
+    {
+        lock (_lock)
+        {
+            if (id < 0 || id >= _count) return 0;
+            if (_folderSizes == null || _sizesStamp != _changes && Environment.TickCount64 - _sizesAt > 2000)
+            {
+                var t = new long[_count];
+                for (int i = _count - 1; i >= 0; i--)
+                {
+                    ref var e = ref _entries[i];
+                    if (e.Name is null) continue;
+                    if (!e.IsDirectory) t[i] = e.Size;
+                    if (e.Parent >= 0 && e.Parent < i) t[e.Parent] += t[i];
+                }
+                _folderSizes = t; _sizesStamp = _changes; _sizesAt = Environment.TickCount64;
+            }
+            return id < _folderSizes.Length ? _folderSizes[id] : 0;
         }
     }
 

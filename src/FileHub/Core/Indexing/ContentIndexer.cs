@@ -10,7 +10,7 @@ using FileHub.Core.Search;
 using FileHub.Core.Settings;
 using FileHub.Core.Shell;
 using FileHub.Platform;
-using ToRead = (int id, string path, string ext, long modified, long size, bool content, bool meta, int drive);
+using ToRead = (int id, string? path, string ext, long modified, long size, bool content, bool meta, int drive);
 using ContentRow = (string path, long modified, long size, string body);
 using PropsRow = (string path, long modified, string json, string text);
 
@@ -49,12 +49,12 @@ public sealed class ContentIndexer : IDisposable
     internal static string KindName(string path) => DriveOf(path).rank switch { 0 => "NVMe", 1 => "SSD", 2 => "removable", _ => "hard drive" };
 
     /// <summary>Per drive: files wanted, and the first and last place of its files in a pass's drive-sorted to-do list (-1: none left).</summary>
-    internal static (char drive, int total, int start, int end)[] DriveRanges(Dictionary<char, int> totals, int count, Func<int, string> pathAt)
+    internal static (char drive, int total, int start, int end)[] DriveRanges(Dictionary<char, int> totals, int count, Func<int, char> letterAt)
     {
         var r = totals.ToDictionary(kv => kv.Key, kv => (total: kv.Value, start: -1, end: -1));
         for (int k = 0; k < count; k++)
         {
-            char d = DriveLetter(pathAt(k));
+            char d = letterAt(k);
             if (r.TryGetValue(d, out var x)) r[d] = (x.total, x.start < 0 ? k : x.start, k);
         }
         // in the pass's order (drives with nothing left last), so the first one with files left is the one being worked on
@@ -213,17 +213,21 @@ public sealed class ContentIndexer : IDisposable
             wantMeta &= !haveProps.Contains(stamp);
             // drive order: NVMe, then other SSDs, removable drives, hard drives; same kind by letter
             int drive = DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31);
-            if (wantContent || wantMeta) todo.Add((i, path, ext, e.Modified, e.Size, wantContent, wantMeta, drive));
+            // no path or fresh ext string kept per file: millions of them held the whole pass took hundreds of MB (0.3.50);
+            // the path is looked up from the index when the file is read
+            ext = contentExts.TryGetValue(ext, out var ce) ? ce : metaExts.TryGetValue(ext, out var me) ? me : ext;
+            if (wantContent || wantMeta) todo.Add((i, null, ext, e.Modified, e.Size, wantContent, wantMeta, drive));
         }
         // on each drive: small files first, then under 1 MB, the largest last (storing costs about what the text weighs, so
-        // most files are searchable soonest), each group A to Z by path (folder by folder, so a hard drive reads neighbours).
+        // most files are searchable soonest), each group in index order (the crawl lists a folder's files together, so a hard
+        // drive reads neighbours).
         // A photo read only for its details costs the same at any size, so it counts as small.
         static int SizeGroup(long size, bool content) => !content || size < 64 * 1024 ? 0 : size < 1024 * 1024 ? 1 : 2;
         todo.Sort((a, b) => a.drive != b.drive ? a.drive.CompareTo(b.drive)
             : SizeGroup(a.size, a.content) != SizeGroup(b.size, b.content) ? SizeGroup(a.size, a.content).CompareTo(SizeGroup(b.size, b.content))
-            : string.Compare(a.path, b.path, StringComparison.OrdinalIgnoreCase));
+            : a.id.CompareTo(b.id));
         Processed = 0;
-        _driveRanges = DriveRanges(totals, todo.Count, k => todo[k].path);
+        _driveRanges = DriveRanges(totals, todo.Count, k => LetterOf(todo[k]));
         Candidates = todo.Count;
         Status($"Indexing content 0 / {Candidates:N0}");
 
@@ -245,7 +249,7 @@ public sealed class ContentIndexer : IDisposable
         }
         starts.Add(todo.Count);
         Task<(List<ContentRow> content, List<PropsRow> props)> Read(int i) =>
-            Task.Run(() => ReadFiles(todo, starts[i], starts[i + 1] - starts[i], maxBytes, ct), ct);
+            Task.Run(() => ReadFiles(todo, starts[i], starts[i + 1] - starts[i], maxBytes, ct, index), ct);
 
         // one "done" line per drive (last todo index, file count), so each drive's speed shows in the log
         var driveRuns = new List<(int key, int end, int files)>();
@@ -275,7 +279,7 @@ public sealed class ContentIndexer : IDisposable
             {
                 var (_, end, files) = driveRuns[nextDone];
                 double s = driveClock.Elapsed.TotalSeconds;
-                Log.Info($"Drive {todo[end].path[0]}: contents done, {files:N0} files in {(s < 120 ? $"{s:N1} s" : $"{s / 60:N0} min")} ({files / Math.Max(0.1, s):N0} files/s)");
+                Log.Info($"Drive {LetterOf(todo[end])}: contents done, {files:N0} files in {(s < 120 ? $"{s:N1} s" : $"{s / 60:N0} min")} ({files / Math.Max(0.1, s):N0} files/s)");
             }
             // files saved meanwhile go first, while the next chunk keeps reading; one batch per chunk, so a noisy disk can't stall the pass
             if (_changed.Reader.TryPeek(out _)) drained.UnionWith(DrainChanged(ct));
@@ -333,32 +337,42 @@ public sealed class ContentIndexer : IDisposable
     /// Reads files [from, from+count) of the list. SSD files on several threads; a hard drive's one at a time in list order,
     /// one reader per drive: parallel readers sent its head between folders and halved its speed (0.3.25).
     /// </summary>
-    private static (List<ContentRow> content, List<PropsRow> props) ReadFiles(List<ToRead> todo, int from, int count, long maxBytes, CancellationToken ct)
+    /// <summary>A to-do entry's drive letter: from its path, or (full pass, no path kept) from its drive sort key.</summary>
+    private static char LetterOf(in ToRead t) => t.path != null ? DriveLetter(t.path) : t.drive % 32 == 31 ? '\\' : (char)('A' + t.drive % 32);
+    private static (int rank, bool oneAtATime) DriveOfLetter(char c) => DriveOf(c == '\\' ? "\\\\" : c + ":");
+
+    private static (List<ContentRow> content, List<PropsRow> props) ReadFiles(List<ToRead> todo, int from, int count, long maxBytes, CancellationToken ct, FileIndex? index = null)
     {
         var content = new System.Collections.Concurrent.ConcurrentBag<ContentRow>();
         var props = new System.Collections.Concurrent.ConcurrentBag<PropsRow>();
         var range = Enumerable.Range(from, count).ToList();
-        var spinning = range.Where(k => DriveOf(todo[k].path).oneAtATime).GroupBy(k => char.ToUpperInvariant(todo[k].path[0]))
+        var spinning = range.Where(k => DriveOfLetter(LetterOf(todo[k])).oneAtATime).GroupBy(k => LetterOf(todo[k]))
             .Select(g => Task.Run(() => { foreach (int k in g) { ct.ThrowIfCancellationRequested(); ReadOne(k); } }, ct)).ToArray();
-        Parallel.ForEach(range.Where(k => !DriveOf(todo[k].path).oneAtATime), new ParallelOptions { MaxDegreeOfParallelism = Readers, CancellationToken = ct }, ReadOne);
+        Parallel.ForEach(range.Where(k => !DriveOfLetter(LetterOf(todo[k])).oneAtATime), new ParallelOptions { MaxDegreeOfParallelism = Readers, CancellationToken = ct }, ReadOne);
         Task.WaitAll(spinning, ct);
         return (content.ToList(), props.ToList());
 
         void ReadOne(int k)
         {
             var t = todo[k];
+            string? path = t.path;
             try
             {
-                if (t.content) content.Add((t.path, t.modified, t.size, ExtractText(t.path, t.ext, maxBytes)));
+                if (path == null)
+                {
+                    if (index == null || index[t.id].Name is null) return;   // deleted since the scan
+                    path = index.PathOf(t.id);
+                }
+                if (t.content) content.Add((path, t.modified, t.size, ExtractText(path, t.ext, maxBytes)));
                 if (t.meta)
                 {
-                    var p = PropertyReader.Read(t.path);
-                    if (p.Count == 0) { props.Add((t.path, t.modified, "{}", "")); return; }
+                    var p = PropertyReader.Read(path);
+                    if (p.Count == 0) { props.Add((path, t.modified, "{}", "")); return; }
                     string text = string.Join(" \n", p.Where(kv => kv.Key is not ("Width" or "Height" or "FrameWidth" or "FrameHeight" or "Bitrate")).Select(kv => kv.Value));
-                    props.Add((t.path, t.modified, JsonSerializer.Serialize(p), text));
+                    props.Add((path, t.modified, JsonSerializer.Serialize(p), text));
                 }
             }
-            catch (Exception ex) { Log.Warn("Index read failed for " + t.path + ": " + ex.Message); }
+            catch (Exception ex) { Log.Warn("Index read failed for " + (path ?? "#" + t.id) + ": " + ex.Message); }
         }
     }
 

@@ -252,9 +252,17 @@ public sealed class ExplorerTab : ObservableObject
         var list = new List<FileItem>();
         if (path == HomePath)
         {
-            foreach (var (name, p) in KnownFolders.UserFolders()) list.Add(FileItem.FromInfo(new DirectoryInfo(p)));
-            foreach (var p in AppSettings.Current.Explorer.QuickAccess)
-                if (Directory.Exists(p) && !list.Any(i => string.Equals(i.FullPath, p, StringComparison.OrdinalIgnoreCase))) list.Add(FileItem.FromInfo(new DirectoryInfo(p)));
+            // from the index when it has them, so a sleeping hard drive doesn't hold up Home
+            var index = App.Index.Index;
+            void AddFolder(string p)
+            {
+                if (list.Any(i => string.Equals(i.FullPath, p, StringComparison.OrdinalIgnoreCase))) return;
+                int id = index.FindDirectory(p);
+                if (id >= 0) list.Add(FileItem.FromEntry(index, id));
+                else if (Directory.Exists(p)) list.Add(FileItem.FromInfo(new DirectoryInfo(p)));
+            }
+            foreach (var (name, p) in KnownFolders.UserFolders()) AddFolder(p);
+            foreach (var p in AppSettings.Current.Explorer.QuickAccess) AddFolder(p);
             foreach (var d in DriveInfo.GetDrives())
             {
                 try { if (d.IsReady) list.Add(DriveItem(d)); } catch { }

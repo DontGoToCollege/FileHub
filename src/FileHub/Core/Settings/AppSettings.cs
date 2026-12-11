@@ -92,6 +92,15 @@ public sealed class SearchSettings : SettingsBase
     public bool MatchCase { get => _matchCase; set => Set(ref _matchCase, value); }
     public bool RegexMode { get => _regexMode; set => Set(ref _regexMode, value); }
     public bool WholeWord { get => _wholeWord; set => Set(ref _wholeWord, value); }
+    /// <summary>Recent queries, newest first.</summary>
+    public List<string> History { get; set; } = new();
+    public List<SavedSearch> Saved { get; set; } = new();
+}
+
+public sealed class SavedSearch
+{
+    public string Name { get; set; } = "";
+    public string Query { get; set; } = "";
 }
 
 public sealed class ColumnSpec
@@ -146,6 +155,11 @@ public sealed class ExplorerSettings : SettingsBase
     public bool UseIndexForSearch { get => _useIndexForSearch; set => Set(ref _useIndexForSearch, value); }
     public string TerminalCommand { get => _terminalCommand; set => Set(ref _terminalCommand, value); }
     public List<string> QuickAccess { get; set; } = new();
+    private bool _restoreTabs = true;
+    /// <summary>A new Explorer window (with no folder asked for) reopens the tabs the last one closed with.</summary>
+    public bool RestoreTabs { get => _restoreTabs; set => Set(ref _restoreTabs, value); }
+    public List<string> LastTabs { get; set; } = new();
+    public int LastActiveTab { get; set; }
     /// <summary>Per-folder saved views keyed by full path.</summary>
     public Dictionary<string, FolderView> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -235,6 +249,11 @@ public sealed class StartMenuSettings : SettingsBase
     public bool ShowPowerButtons { get => _showPowerButtons; set => Set(ref _showPowerButtons, value); }
     public bool ShowUserName { get => _showUserName; set => Set(ref _showUserName, value); }
     public bool SearchContent { get => _searchContent; set => Set(ref _searchContent, value); }
+    private string _webSearchUrl = "https://www.google.com/search?q=%s";
+    /// <summary>The Start menu's "Search the web" row; %s is replaced with the search text.</summary>
+    public string WebSearchUrl { get => _webSearchUrl; set => Set(ref _webSearchUrl, value); }
+    /// <summary>Apps opened from the Start menu (search or All apps), newest first.</summary>
+    public List<PinnedItem> RecentApps { get; set; } = new();
 
     // layout (defaults = the original look)
     private StartMenuStyle _style = StartMenuStyle.Tiles;

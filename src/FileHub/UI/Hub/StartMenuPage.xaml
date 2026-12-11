@@ -18,6 +18,10 @@
                         <TextBox x:Name="MaxResultsBox" Width="50" MinHeight="26" Padding="4,2"/>
                     </StackPanel>
                     <CheckBox x:Name="SearchContent" Content="Also search file contents in the start menu (slower)" Margin="0,8,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+                        <TextBlock Text="Web search address" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="WebSearchBox" Width="360" MinHeight="26" Padding="4,2" ToolTip="%s is replaced with the search text; leave out %s to hide the web row"/>
+                    </StackPanel>
                     <CheckBox x:Name="PowerButtons" Content="Show power buttons (lock, sleep, restart, shut down, sign out)"/>
                     <CheckBox x:Name="UserName" Content="Show user name"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

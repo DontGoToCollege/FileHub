@@ -27,14 +27,29 @@ public partial class ExplorerWindow : Window
 {
     public ObservableCollection<TabEntry> Tabs { get; } = new();
     private TabEntry? _active;
+    private readonly Stack<string> _closed = new();   // Ctrl+Shift+T
 
-    public ExplorerWindow(string? path = null)
+    public ExplorerWindow(string? path = null, bool restoreTabs = false)
     {
         InitializeComponent();
         DataContext = this;
         ThemeManager.ApplyToWindow(this);
-        OpenTab(path);
-        Closing += (_, _) => { foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); } AppSettings.Current.Save(); };
+        var ex = AppSettings.Current.Explorer;
+        var last = restoreTabs && path == null && ex.RestoreTabs
+            ? ex.LastTabs.Where(p => p.StartsWith("::") || System.IO.Directory.Exists(p)).ToList() : new List<string>();
+        if (last.Count == 0) OpenTab(path);
+        else
+        {
+            foreach (var p in last) OpenTab(p, activate: false);
+            Activate(Tabs[Math.Clamp(ex.LastActiveTab, 0, Tabs.Count - 1)]);
+        }
+        Closing += (_, _) =>
+        {
+            foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
+            ex.LastTabs = Tabs.Select(t => t.Tab.Path).ToList();
+            ex.LastActiveTab = _active == null ? 0 : Tabs.IndexOf(_active);
+            AppSettings.Current.Save();
+        };
     }
 
     public TabEntry OpenTab(string? path = null, bool activate = true)
@@ -51,14 +66,71 @@ public partial class ExplorerWindow : Window
         if (!App.TestMode) { Activate(); Focus(); }
     }
 
+    // dual pane: _left/_right are the tabs shown in each pane; _active is the one that has focus
+    private bool _dual, _rightFocused;
+    private TabEntry? _left, _right;
+
     private void Activate(TabEntry entry)
     {
         if (_active != null) { _active.IsActive = false; _active.Pane.PersistColumns(); }
+        if (!_dual) _left = entry;
+        else if (_rightFocused) { if (entry == _left) _left = _right; _right = entry; }   // a tab shown in the other pane swaps over
+        else { if (entry == _right) _right = _left; _left = entry; }
+        ShowPanes();
+        SetActive(entry);
+        Dispatcher.BeginInvoke(() => entry.Pane.FocusList(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void SetActive(TabEntry entry)
+    {
+        if (_active != null && _active != entry) _active.IsActive = false;
         _active = entry;
         entry.IsActive = true;
-        Host.Content = entry.Pane;
         Title = entry.Tab.Title + App.TitleSuffix;
-        Dispatcher.BeginInvoke(() => entry.Pane.FocusList(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void ShowPanes()
+    {
+        var right = _dual ? _right?.Pane : null;
+        // a pane can only have one parent: detach whatever moves before attaching it on the other side
+        if (Host.Content != _left?.Pane) Host.Content = null;
+        if (Host2.Content != right) Host2.Content = null;
+        Host.Content = _left?.Pane;
+        Host2.Content = right;
+    }
+
+    private void ToggleDual() => SetDual(!_dual);
+
+    private void SetDual(bool on)
+    {
+        if (_active == null || on == _dual) return;
+        _dual = on;
+        if (_dual)
+        {
+            if (Tabs.Count < 2) OpenTab(_active.Tab.Path, activate: false);
+            int i = Tabs.IndexOf(_active);
+            _left = _active; _right = Tabs[(i + 1) % Tabs.Count]; _rightFocused = false;
+        }
+        else { _left = _active; _right = null; _rightFocused = false; }
+        SplitCol.Width = _dual ? GridLength.Auto : new GridLength(0);
+        RightCol.Width = _dual ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Split.Visibility = _dual ? Visibility.Visible : Visibility.Collapsed;
+        DualToggle.IsChecked = _dual;
+        ShowPanes();
+    }
+
+    // Checked/Unchecked, not Click: the button can also be switched by keyboard or accessibility tools
+    private void DualToggle_Changed(object sender, RoutedEventArgs e) => SetDual(DualToggle.IsChecked == true);
+
+    private void Host_PreviewMouseDown(object sender, MouseButtonEventArgs e) => PaneFocused(sender == Host2);
+    private void Host_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => PaneFocused(sender == Host2);
+
+    /// <summary>Clicking or tabbing into a pane makes its tab the active one (tab strip highlight, title, shortcuts).</summary>
+    private void PaneFocused(bool right)
+    {
+        if (!_dual) return;
+        _rightFocused = right;
+        if ((right ? _right : _left) is { } t && t != _active) SetActive(t);
     }
 
     private void CloseTab(TabEntry entry)
@@ -67,8 +139,19 @@ public partial class ExplorerWindow : Window
         if (idx < 0) return;
         entry.Pane.PersistColumns();
         entry.Tab.CancelLoads();
+        _closed.Push(entry.Tab.Path);
         Tabs.Remove(entry);
         if (Tabs.Count == 0) { Close(); return; }
+        if (_dual && Tabs.Count < 2) SetDual(false);
+        if (_dual && (entry == _left || entry == _right))
+        {
+            var other = entry == _left ? _right : _left;
+            var next = Tabs.Where(t => t != other).ElementAtOrDefault(Math.Min(idx, Tabs.Count - 2)) ?? Tabs.First(t => t != other);
+            if (entry == _active) { Activate(next); return; }   // goes into the focused pane, the one that lost its tab
+            if (entry == _left) _left = next; else _right = next;
+            ShowPanes();
+            return;
+        }
         if (entry == _active) Activate(Tabs[Math.Min(idx, Tabs.Count - 1)]);
     }
 
@@ -110,6 +193,7 @@ public partial class ExplorerWindow : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
         var pane = _active?.Pane;
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
+        else if (ctrl && shift && key == Key.T) { if (_closed.Count > 0) OpenTab(_closed.Pop()); e.Handled = true; }   // reopen closed tab
         else if (ctrl && key == Key.T) { OpenTab(_active?.Tab.Path); e.Handled = true; }
         else if (ctrl && key == Key.W) { if (_active != null) CloseTab(_active); e.Handled = true; }
         else if (ctrl && key == Key.Tab)
@@ -123,6 +207,7 @@ public partial class ExplorerWindow : Window
         }
         // Explorer's view keys: Ctrl+Shift+1 extra large icons … Ctrl+Shift+6 details (before Ctrl+1…9, which switches tabs)
         else if (ctrl && shift && key >= Key.D1 && key <= Key.D6) { pane?.Execute("view:" + ContextMenuBuilder.ViewModes[key - Key.D1].Mode); e.Handled = true; }
+        else if (ctrl && shift && key == Key.D) { ToggleDual(); e.Handled = true; }
         else if (ctrl && shift && key == Key.N) { pane?.Execute("newfolder"); e.Handled = true; }   // before Ctrl+N (new window)
         else if (ctrl && key >= Key.D1 && key <= Key.D9)
         {

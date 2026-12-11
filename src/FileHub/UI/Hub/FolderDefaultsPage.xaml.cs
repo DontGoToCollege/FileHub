@@ -15,7 +15,7 @@ public partial class FolderDefaultsPage : UserControl, ISavablePage, IRefreshabl
         var cols = s.DefaultColumns.Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         ColModified.IsChecked = cols.Contains("Modified"); ColType.IsChecked = cols.Contains("Type"); ColSize.IsChecked = cols.Contains("Size");
         ColCreated.IsChecked = cols.Contains("Created"); ColExt.IsChecked = cols.Contains("Extension"); ColAttr.IsChecked = cols.Contains("Attributes");
-        StartBox.Text = s.StartLocation; FoldersFirst.IsChecked = s.FoldersFirst; ShowHidden.IsChecked = s.ShowHidden; ShowSystem.IsChecked = s.ShowSystem; ShowExt.IsChecked = s.ShowExtensions;
+        StartBox.Text = s.StartLocation; FoldersFirst.IsChecked = s.FoldersFirst; ShowHidden.IsChecked = s.ShowHidden; ShowSystem.IsChecked = s.ShowSystem; ShowExt.IsChecked = s.ShowExtensions; RestoreTabs.IsChecked = s.RestoreTabs;
         TerminalBox.Text = s.TerminalCommand; QuickBox.Text = string.Join(Environment.NewLine, s.QuickAccess);
     }
 
@@ -38,7 +38,7 @@ public partial class FolderDefaultsPage : UserControl, ISavablePage, IRefreshabl
         Add(ColModified, "Modified", 150); Add(ColType, "Type", 150); Add(ColSize, "Size", 90); Add(ColCreated, "Created", 150); Add(ColExt, "Extension", 80); Add(ColAttr, "Attributes", 80);
         s.DefaultColumns = cols;
         s.StartLocation = string.IsNullOrWhiteSpace(StartBox.Text) ? "::Home" : StartBox.Text.Trim();
-        s.FoldersFirst = FoldersFirst.IsChecked == true; s.ShowHidden = ShowHidden.IsChecked == true; s.ShowSystem = ShowSystem.IsChecked == true; s.ShowExtensions = ShowExt.IsChecked == true;
+        s.FoldersFirst = FoldersFirst.IsChecked == true; s.ShowHidden = ShowHidden.IsChecked == true; s.ShowSystem = ShowSystem.IsChecked == true; s.ShowExtensions = ShowExt.IsChecked == true; s.RestoreTabs = RestoreTabs.IsChecked == true;
         s.TerminalCommand = TerminalBox.Text.Trim();
         s.QuickAccess = QuickBox.Text.Split('\n').Select(x => x.Trim().TrimEnd('\r')).Where(x => x.Length > 0).ToList();
         AppSettings.Current.Save();

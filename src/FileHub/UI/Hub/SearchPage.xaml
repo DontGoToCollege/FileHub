@@ -27,6 +27,8 @@
                 <ToggleButton x:Name="CaseToggle" Content="Aa" ToolTip="Match case" Width="40" Margin="4,0,0,0" Click="Option_Click"/>
                 <ToggleButton x:Name="WordToggle" Content="W" ToolTip="Whole word" Width="40" Margin="4,0,0,0" Click="Option_Click"/>
                 <ToggleButton x:Name="PathToggle" Content="\" ToolTip="Match full path" Width="40" Margin="4,0,0,0" Click="Option_Click"/>
+                <Button x:Name="HistoryBtn" Style="{StaticResource IconButton}" Content="&#xE81C;" Width="40" Margin="10,0,0,0" ToolTip="Recent and saved searches (Alt+Down)" Click="History_Click"/>
+                <Button x:Name="ToolsBtn" Style="{StaticResource IconButton}" Content="&#xE712;" Width="40" Margin="4,0,0,0" ToolTip="Find duplicates, export results" Click="Tools_Click"/>
             </StackPanel>
         </Grid>
 

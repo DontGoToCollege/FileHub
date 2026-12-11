@@ -43,6 +43,7 @@
                     <CheckBox x:Name="ShowHidden" Content="Show hidden items"/>
                     <CheckBox x:Name="ShowSystem" Content="Show protected operating system files"/>
                     <CheckBox x:Name="ShowExt" Content="Show file name extensions"/>
+                    <CheckBox x:Name="RestoreTabs" Content="Reopen the last tabs when Explorer opens (Ctrl+Shift+T reopens a closed tab)"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <TextBlock Text="Terminal command" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="TerminalBox" Width="360" ToolTip="%1 is replaced with the folder"/>

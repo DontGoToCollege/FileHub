@@ -67,6 +67,19 @@ public static class FileOperations
         return r == 0 && !op.fAnyOperationsAborted;
     }
 
+    /// <summary>Many renames as one shell operation (one progress window, one Undo).</summary>
+    public static bool RenameMany(IntPtr hwnd, IReadOnlyList<(string From, string To)> renames)
+    {
+        if (renames.Count == 0) return true;
+        var op = new Native.SHFILEOPSTRUCT
+        {
+            hwnd = hwnd, wFunc = Native.FO_MOVE, pFrom = Join(renames.Select(r => r.From)), pTo = Join(renames.Select(r => r.To)),
+            fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_MULTIDESTFILES),
+        };
+        int r = Native.SHFileOperationW(ref op);
+        return r == 0 && !op.fAnyOperationsAborted;
+    }
+
     public static string? NewFolder(string parent, string baseName = "New folder")
     {
         string name = baseName; int n = 2;

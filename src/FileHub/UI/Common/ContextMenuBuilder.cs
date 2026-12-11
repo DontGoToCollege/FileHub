@@ -146,7 +146,7 @@ public static class ContextMenuBuilder
                     Add("Cut", "cut", "Ctrl+X");
                     Add("Copy", "copy", "Ctrl+C");
                     if (single && allDirs) Add("Paste into folder", "pasteinto", enabled: FileOperations.ClipboardHasFiles());
-                    Add("Rename", "rename", "F2", enabled: single);
+                    Add(single ? "Rename" : "Rename all…", "rename", "F2");
                     Add("Delete", "delete", "Del");
                 }
                 if (s.ShowCopyPath) Add("Copy as path", "copypath", "Ctrl+Shift+C");

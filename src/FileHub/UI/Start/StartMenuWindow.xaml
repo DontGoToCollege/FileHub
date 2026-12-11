@@ -18,6 +18,15 @@
                 </StackPanel>
             </Button>
         </DataTemplate>
+        <!-- a recent file/app or an All apps row: opens on click, no pin editing -->
+        <DataTemplate x:Key="RecentRow">
+            <Button Style="{StaticResource CommandButton}" Height="36" Padding="8,0" Margin="0,0,4,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="Pinned_Click" Tag="{Binding}" ToolTip="{Binding Path}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Image Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Button>
+        </DataTemplate>
     </Window.Resources>
     <Border Background="{DynamicResource StartMenuBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Margin="8">
         <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"/></Border.Effect>
@@ -41,7 +50,10 @@
                 <!-- Tiles style: pinned grid + folder chips -->
                 <ScrollViewer x:Name="PinnedView" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <TextBlock Text="Pinned" FontWeight="SemiBold" Margin="4,4,0,8"/>
+                        <DockPanel Margin="4,0,0,4">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource CommandButton}" Content="All apps  ›" Padding="10,4" Click="AllApps_Click"/>
+                            <TextBlock Text="Pinned" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
                         <ItemsControl x:Name="PinnedItems">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -58,6 +70,10 @@
                                     </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="RecentHeader" Text="Recent" FontWeight="SemiBold" Margin="4,16,0,8" Visibility="Collapsed"/>
+                        <ItemsControl x:Name="RecentItems" ItemTemplate="{StaticResource RecentRow}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         </ItemsControl>
                         <TextBlock x:Name="FoldersHeader" Text="Folders" FontWeight="SemiBold" Margin="4,16,0,8"/>
                         <ItemsControl x:Name="FolderItems">
@@ -82,8 +98,13 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="ListFoldersColumn" Width="210"/></Grid.ColumnDefinitions>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,12,0">
                         <StackPanel>
-                            <TextBlock Text="Pinned" FontWeight="SemiBold" Margin="8,4,0,8"/>
+                            <DockPanel Margin="8,0,0,4">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource CommandButton}" Content="All apps  ›" Padding="10,4" Click="AllApps_Click"/>
+                                <TextBlock Text="Pinned" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </DockPanel>
                             <ItemsControl x:Name="ListPinnedItems" ItemTemplate="{StaticResource ListRow}"/>
+                            <TextBlock x:Name="ListRecentHeader" Text="Recent" FontWeight="SemiBold" Margin="8,16,0,8" Visibility="Collapsed"/>
+                            <ItemsControl x:Name="ListRecentItems" ItemTemplate="{StaticResource RecentRow}"/>
                         </StackPanel>
                     </ScrollViewer>
                     <Border x:Name="ListFoldersPane" Grid.Column="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
@@ -107,6 +128,25 @@
                         </ScrollViewer>
                     </Border>
                 </Grid>
+
+                <!-- all apps, A-Z -->
+                <DockPanel x:Name="AllAppsView" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource CommandButton}" Content="‹  Back" Padding="10,4" Click="AllAppsBack_Click"/>
+                        <TextBlock x:Name="AllAppsHeader" Text="All apps" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ScrollViewer x:Name="AllAppsScroll" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="AllAppsItems" ItemTemplate="{StaticResource RecentRow}">
+                            <ItemsControl.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="8,10,0,4"/></DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ItemsControl.GroupStyle>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
 
                 <!-- results -->
                 <Grid x:Name="ResultsView" Visibility="Collapsed">
@@ -136,9 +176,10 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <Image Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="24" Width="32" Margin="0,0,12,0" TextAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" Visibility="{Binding Glyph, Converter={StaticResource NullToVis}}"/>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding DisplayName}" FontSize="14" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Location}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>

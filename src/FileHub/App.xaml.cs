@@ -45,6 +45,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Core.Search.Calc.SelfCheck();   // debug builds only
         var args = e.Args;
         TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase);
 
@@ -218,7 +219,7 @@ public partial class App : Application
         }
         else
         {
-            win = new ExplorerWindow(path);
+            win = new ExplorerWindow(path, restoreTabs: app._explorers.Count == 0 && !newWindow);
             tab = win.Tabs.FirstOrDefault()?.Tab;
             app._explorers.Add(win);
             win.Closed += (_, _) => { app._explorers.Remove(win); app.MaybeExit(); };

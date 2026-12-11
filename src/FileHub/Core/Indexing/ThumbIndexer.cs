@@ -110,7 +110,7 @@ public sealed class ThumbIndexer : IDisposable
         var roots = index.Roots.Select(r => index.PathOf(r).TrimEnd('\\') + "\\").ToArray();
         var have = _db.LoadStamps();
         var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // every picture/video/PDF still there, for pruning
-        var todo = new List<(string path, long modified, int drive)>();
+        var todo = new List<(int id, long modified, int drive)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass
         var totals = new Dictionary<char, int>();   // per drive: files to cover, done or not
         var entries = index.Entries; int count = index.Count;
         for (int i = 0; i < count; i++)
@@ -124,25 +124,28 @@ public sealed class ThumbIndexer : IDisposable
             char letter = ContentIndexer.DriveLetter(path);
             totals[letter] = totals.GetValueOrDefault(letter) + 1;
             if (have.Contains(path + "|" + e.Modified)) continue;
-            todo.Add((path, e.Modified, ContentIndexer.DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31)));
+            todo.Add((i, e.Modified, ContentIndexer.DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31)));
         }
         // folders keep their thumbnail while they exist; files only while they're in the index (or on a drive not listed now)
         int pruned = _db.Prune(p => exists.Contains(p) || index.FindDirectory(p) >= 0 || !roots.Any(r => p.StartsWith(r, StringComparison.OrdinalIgnoreCase)));
         if (pruned > 0) Log.Info($"Thumbnails: dropped {pruned:N0} of files that are gone");
-        todo.Sort((a, b) => a.drive != b.drive ? a.drive.CompareTo(b.drive) : string.Compare(a.path, b.path, StringComparison.OrdinalIgnoreCase));
+        exists.Clear(); exists.TrimExcess(); have = null;
+        todo.Sort((a, b) => a.drive != b.drive ? a.drive.CompareTo(b.drive) : a.id.CompareTo(b.id));   // index order keeps a folder's files together
         Processed = 0;
-        _driveRanges = ContentIndexer.DriveRanges(totals, todo.Count, k => todo[k].path);
+        _driveRanges = ContentIndexer.DriveRanges(totals, todo.Count, k => ContentIndexer.DriveLetter(RootOf(todo[k].drive)));
         Candidates = todo.Count;
         if (todo.Count > 0)
-            Log.Info($"Thumbnails: making {todo.Count:N0} ({string.Join(", ", todo.GroupBy(t => Where(t.path)).Select(g => $"{g.Key} {g.Count():N0}"))})");
-        string hardDrives = string.Join(", ", todo.Where(t => ContentIndexer.DriveOf(t.path).oneAtATime).Select(t => Letter(t.path)).Distinct());
+            Log.Info($"Thumbnails: making {todo.Count:N0} ({string.Join(", ", todo.GroupBy(t => Where(RootOf(t.drive))).Select(g => $"{g.Key} {g.Count():N0}"))})");
+        string hardDrives = string.Join(", ", todo.Select(t => RootOf(t.drive)).Distinct().Where(r => ContentIndexer.DriveOf(r).oneAtATime).Select(Letter));
         const int chunk = 200;
         for (int from = 0; from < todo.Count; from += chunk)
         {
             // runs alongside content indexing, except on a hard drive: two passes reading one at once would send its head
             // back and forth and slow both, so its thumbnails wait for the content pass. A pause or a new pass stops this
             // one (done thumbnails are kept)
-            var files = todo.GetRange(from, Math.Min(chunk, todo.Count - from));
+            var files = todo.GetRange(from, Math.Min(chunk, todo.Count - from)).Where(t => index[t.id].Name is not null)
+                .Select(t => (path: index.PathOf(t.id), t.modified)).ToList();
+            if (files.Count == 0) { Processed = Math.Min(todo.Count, from + chunk); continue; }
             while (_content.IsRunning && files.Any(f => ContentIndexer.DriveOf(f.path).oneAtATime) && !_paused && !_fullPassRequested && !ct.IsCancellationRequested)
             { WaitingForContent = true; Status($"Thumbnails {Processed:N0} / {Candidates:N0}: hard drives {hardDrives} wait for content indexing ({_content.Processed:N0} / {_content.Candidates:N0})"); Thread.Sleep(2000); }
             WaitingForContent = false;
@@ -150,12 +153,15 @@ public sealed class ThumbIndexer : IDisposable
             ct.ThrowIfCancellationRequested();
             DrainChanged(ct);
             Status($"Thumbnails {Processed:N0} / {Candidates:N0} ({Where(files[0].path)})");
-            _db.Put(Make(files.Select(t => (t.path, t.modified)).ToList(), ct));
+            _db.Put(Make(files, ct));
             Processed = Math.Min(todo.Count, from + chunk);
         }
         if (_fullPassRequested && !_paused) return;   // cut short for a new pass, which sets its own status: not up to date yet
         Status(_paused ? $"Thumbnails paused at {Processed:N0} / {Candidates:N0}" : $"Thumbnails up to date ({_db.Count():N0})");
     }
+
+    /// <summary>"C:" (or a network stand-in) from a to-do entry's drive sort key, for the drive helpers that read a path's start.</summary>
+    private static string RootOf(int drive) => drive % 32 == 31 ? "\\\\" : (char)('A' + drive % 32) + ":";
 
     private static string Letter(string path) => path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) + ":" : "network";
 

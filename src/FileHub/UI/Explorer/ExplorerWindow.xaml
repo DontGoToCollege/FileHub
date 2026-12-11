@@ -39,9 +39,19 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE710;" Width="30" Height="30" ToolTip="New tab (Ctrl+T)" Click="NewTab_Click" VerticalAlignment="Center"/>
+                <ToggleButton x:Name="DualToggle" DockPanel.Dock="Right" Style="{StaticResource IconToggle}" Content="&#xE90D;" Width="30" Height="30" Margin="0,0,0,4" ToolTip="Dual pane: two folders side by side (Ctrl+Shift+D)" Checked="DualToggle_Changed" Unchecked="DualToggle_Changed" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
 
-        <ContentControl x:Name="Host" Grid.Row="1" Focusable="False"/>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="SplitCol" Width="0"/>
+                <ColumnDefinition x:Name="RightCol" Width="0"/>
+            </Grid.ColumnDefinitions>
+            <ContentControl x:Name="Host" Focusable="False" PreviewMouseDown="Host_PreviewMouseDown" GotKeyboardFocus="Host_GotKeyboardFocus"/>
+            <GridSplitter x:Name="Split" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Visibility="Collapsed"/>
+            <ContentControl x:Name="Host2" Grid.Column="2" Focusable="False" PreviewMouseDown="Host_PreviewMouseDown" GotKeyboardFocus="Host_GotKeyboardFocus"/>
+        </Grid>
     </Grid>
 </Window>

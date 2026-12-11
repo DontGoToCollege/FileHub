@@ -2,6 +2,37 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.50
+
+### Added
+- **Explorer: reopen tabs.** A new Explorer window brings back the tabs the last one closed with (turn it off in
+  Settings → Folder views & Explorer defaults). Ctrl+Shift+T reopens the last tab you closed.
+- **Explorer: folder sizes.** Folders show their total size in the Size column, worked out from the index, so it's
+  instant. Sorting by size sorts folders too.
+- **Explorer: rename many at once.** Select several items and press F2 (or right-click → Rename all…): find and
+  replace (optionally a regular expression), a new-name pattern with a counter (`Holiday {n}`), change case or
+  extension, with a live preview. It runs as one operation, so Ctrl+Z undoes it all.
+- **Explorer: dual pane.** The button at the right of the tab strip (or Ctrl+Shift+D) shows two tabs side by side;
+  clicking a tab puts it in the pane you last used. Drag or cut/paste between them.
+- **Hub: recent and saved searches.** The clock button (or Alt+Down in the search box) lists recent searches and
+  saved ones; "Save this search…" names the current one. Saved searches also show in Explorer's navigation pane.
+- **Hub: find duplicates.** The ⋯ button finds files with the same name and size, or the same size and content
+  (slower), among the current matches (or everything), biggest waste first.
+- **Hub: export.** The ⋯ button copies the paths of all results or saves them as a CSV file.
+- **Start menu: Recent.** The apps you opened from the menu and your recent files (from Windows' Recent list).
+- **Start menu: calculator.** Type a sum like `12*7+3`; the answer is the first row, and Enter copies it.
+- **Start menu: All apps.** An A-Z list of the apps in the Start menu folders (Store apps aren't listed yet).
+- **Start menu: web search.** A "Search the web for …" row at the end of the results (the address can be changed in
+  Settings → Start menu).
+
+### Fixed
+- **Startup no longer freezes on a sleeping hard drive.** Opening Explorer checked each user folder on the window's
+  thread; one on a hard drive that was spinning up froze the window for 11 seconds. Home now lists those folders from
+  the index.
+- **Much less memory while indexing.** The content and thumbnail passes kept the full path of every file still to do
+  (millions on a big machine); they now look each path up when it's read. And the file index no longer doubles in
+  size after its first new files.
+
 ## 0.3.49
 
 ### Changed

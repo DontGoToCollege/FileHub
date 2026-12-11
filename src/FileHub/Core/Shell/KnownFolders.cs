@@ -28,7 +28,8 @@ public static class KnownFolders
     public static IReadOnlyList<(string Name, string Path)> UserFolders()
     {
         var list = new List<(string, string)>();
-        void Add(string n, string? p) { if (!string.IsNullOrEmpty(p) && System.IO.Directory.Exists(p)) list.Add((n, p)); }
+        // no Directory.Exists here: this runs on the UI thread, and a folder on a sleeping hard drive froze startup for 11 s
+        void Add(string n, string? p) { if (!string.IsNullOrEmpty(p)) list.Add((n, p)); }
         Add("Desktop", Desktop); Add("Documents", Documents); Add("Downloads", Downloads);
         Add("Pictures", Pictures); Add("Music", Music); Add("Videos", Videos);
         return list;

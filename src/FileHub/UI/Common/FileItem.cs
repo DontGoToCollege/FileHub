@@ -21,6 +21,10 @@ public sealed class FileItem : ObservableObject
     /// <summary>Virtual items (Home, This PC, drives) carry a special path starting with "::" or a drive root.</summary>
     public bool IsVirtual { get; init; }
     public string? Subtitle { get; init; }
+    /// <summary>An icon-font glyph shown instead of a shell icon (Start menu calculator and web rows).</summary>
+    public string? Glyph { get; init; }
+    /// <summary>Second line in the Start menu: the subtitle, else the folder.</summary>
+    public string Detail => Subtitle ?? Location;
     public int IndexId { get; init; } = -1;
 
     private string? _typeName;
@@ -36,7 +40,7 @@ public sealed class FileItem : ObservableObject
     /// <summary>A drive root shown with its volume label and free-space subtitle (real path, so it can be opened/dropped on).</summary>
     public static FileItem DriveVirtual(string label, string root, string subtitle)
         => new() { Name = label, FullPath = root, IsDirectory = true, Attributes = FileAttributes.Directory, Subtitle = subtitle };
-    public string SizeText => IsDirectory || IsVirtual ? "" : SizeRange.Format(Size);
+    public string SizeText => IsVirtual || IsDirectory && Size <= 0 ? "" : SizeRange.Format(Size);   // folders: total from the index
     public string ModifiedText => IsVirtual || ModifiedUtc == default ? "" : ModifiedUtc.ToLocalTime().ToString("g");
     public string CreatedText => IsVirtual || CreatedUtc == default ? "" : CreatedUtc.ToLocalTime().ToString("g");
     public string AttributesText => IsVirtual ? "" : AttrString(Attributes);
@@ -98,7 +102,7 @@ public sealed class FileItem : ObservableObject
         {
             Name = info.Name, FullPath = info.FullName, IsDirectory = dir,
             Extension = dir ? "" : FileTypes.ExtensionOf(info.Name),
-            Size = dir ? 0 : (info as FileInfo)?.Length ?? 0,
+            Size = dir ? IndexedFolderSize(info.FullName) : (info as FileInfo)?.Length ?? 0,
             ModifiedUtc = SafeUtc(() => info.LastWriteTimeUtc), CreatedUtc = SafeUtc(() => info.CreationTimeUtc),
             Attributes = info.Attributes,
         };
@@ -119,14 +123,14 @@ public sealed class FileItem : ObservableObject
         {
             Name = name, FullPath = index.PathOf(id), IsDirectory = e.IsDirectory,
             Extension = e.IsDirectory ? "" : FileTypes.ExtensionOf(name),
-            Size = e.Size, ModifiedUtc = new DateTime(Math.Max(0, e.Modified), DateTimeKind.Utc), CreatedUtc = new DateTime(Math.Max(0, e.Created), DateTimeKind.Utc),
+            Size = e.IsDirectory ? index.FolderSize(id) : e.Size, ModifiedUtc = new DateTime(Math.Max(0, e.Modified), DateTimeKind.Utc), CreatedUtc = new DateTime(Math.Max(0, e.Created), DateTimeKind.Utc),
             Attributes = e.Attributes, IndexId = id,
         };
     }
 
-    public static FileItem Virtual(string name, string path, string? subtitle = null, ImageSource? icon = null)
+    public static FileItem Virtual(string name, string path, string? subtitle = null, ImageSource? icon = null, string? glyph = null)
     {
-        var item = new FileItem { Name = name, FullPath = path, IsDirectory = true, IsVirtual = true, Subtitle = subtitle };
+        var item = new FileItem { Name = name, FullPath = path, IsDirectory = true, IsVirtual = true, Subtitle = subtitle, Glyph = glyph };
         if (icon != null) item.SetIcon(icon);
         return item;
     }
@@ -137,10 +141,15 @@ public sealed class FileItem : ObservableObject
         {
             FileSystemInfo info = IsDirectory ? new DirectoryInfo(FullPath) : new FileInfo(FullPath);
             if (!info.Exists) return;
-            Name = info.Name; Size = (info as FileInfo)?.Length ?? 0; ModifiedUtc = info.LastWriteTimeUtc; Attributes = info.Attributes;
+            Name = info.Name; if (!IsDirectory) Size = (info as FileInfo)?.Length ?? 0; ModifiedUtc = info.LastWriteTimeUtc; Attributes = info.Attributes;
             OnPropertyChanged(nameof(Name)); OnPropertyChanged(nameof(DisplayName)); OnPropertyChanged(nameof(SizeText)); OnPropertyChanged(nameof(ModifiedText));
         }
         catch { }
+    }
+
+    private static long IndexedFolderSize(string path)
+    {
+        try { var index = App.Index.Index; return index.FolderSize(index.FindDirectory(path)); } catch { return 0; }
     }
 
     private static DateTime SafeUtc(Func<DateTime> f) { try { return f(); } catch { return default; } }

@@ -380,6 +380,8 @@ public partial class ExplorerPane : UserControl
 
     // ------------------------------------------------------------------ nav tree
 
+    private const string SavedSearchPrefix = "::search:";
+
     private void BuildNavTree()
     {
         _navRoots.Clear();
@@ -392,6 +394,13 @@ public partial class ExplorerPane : UserControl
         {
             if (!Directory.Exists(p)) continue;
             var n = new NavNode { Name = Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } nm ? nm : p, Path = p }; n.AddPlaceholder(); _navRoots.Add(n);
+        }
+        if (AppSettings.Current.Search.Saved.Count > 0)
+        {
+            var saved = new NavNode { Name = "Saved searches", Glyph = "\uE728", HasChildrenOnDisk = false, IsExpanded = true };
+            foreach (var sv in AppSettings.Current.Search.Saved)
+                saved.Children.Add(new NavNode { Name = sv.Name, Path = SavedSearchPrefix + sv.Query, Glyph = "\uE721", HasChildrenOnDisk = false });
+            _navRoots.Add(saved);
         }
         var pc = new NavNode { Name = "This PC", Path = ExplorerTab.ThisPcPath, Glyph = "" };
         foreach (var d in DriveInfo.GetDrives())
@@ -410,6 +419,7 @@ public partial class ExplorerPane : UserControl
     private void NavTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         if (_suppressNav || e.NewValue is not NavNode n || n.IsHeader || n.Path.Length == 0) return;
+        if (n.Path.StartsWith(SavedSearchPrefix)) { App.ShowHub(n.Path[SavedSearchPrefix.Length..]); Dispatcher.BeginInvoke(UpdateNavSelection); return; }
         if (!string.Equals(n.Path, Tab.Path, StringComparison.OrdinalIgnoreCase)) Tab.Navigate(n.Path);
     }
 
@@ -566,7 +576,14 @@ public partial class ExplorerPane : UserControl
             case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory && FileOperations.Paste(Hwnd, sel[0].FullPath)) Tab.Refresh(); break;
             case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) Tab.Refresh(); break;
             case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) Tab.Refresh(); break;
-            case "rename": FileList.BeginRename(sel.Count == 1 ? sel[0] : null); break;
+            case "rename":
+                if (sel.Count > 1 && !sel.Any(i => i.IsVirtual))
+                {
+                    var br = new BatchRenameWindow(paths) { Owner = Window.GetWindow(this) };
+                    if (br.ShowDialog() == true && FileOperations.RenameMany(Hwnd, br.Plan)) Tab.Refresh();
+                }
+                else FileList.BeginRename(sel.Count == 1 ? sel[0] : null);
+                break;
             case "properties":
                 if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);
                 else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);

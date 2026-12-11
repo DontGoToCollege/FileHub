@@ -61,7 +61,8 @@ public partial class SearchPage : UserControl
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { _timer.Stop(); RunSearch(); Results.FocusList(); e.Handled = true; }
+        if (e.Key == Key.Enter) { _timer.Stop(); Remember(); RunSearch(); Results.FocusList(); e.Handled = true; }
+        else if (e.Key == Key.System && e.SystemKey == Key.Down) { History_Click(HistoryBtn, e); e.Handled = true; }
         else if (e.Key == Key.Down) { Results.FocusList(); e.Handled = true; }
     }
 
@@ -168,6 +169,7 @@ public partial class SearchPage : UserControl
 
     private void Open(FileItem item)
     {
+        Remember();
         if (item.IsDirectory) App.ShowExplorer(item.FullPath);
         else ShellUtil.Open(item.FullPath, Hwnd);
     }
@@ -210,6 +212,194 @@ public partial class SearchPage : UserControl
             case "zoomout": ZoomView(-1); break;
             case "up": case "back": case "forward": break;
         }
+    }
+
+    // ------------------------------------------------------------------ history, saved searches
+
+    /// <summary>The current query (with its type chip) as one query string, so it can be saved or run from anywhere.</summary>
+    private string CurrentQuery()
+    {
+        string q = SearchBox.Text.Trim();
+        return _typeFilter.Length > 0 && !q.Contains("type:", StringComparison.OrdinalIgnoreCase) ? (q + " type:" + _typeFilter).Trim() : q;
+    }
+
+    private void Remember()
+    {
+        string q = CurrentQuery();
+        if (q.Length == 0) return;
+        var h = AppSettings.Current.Search.History;
+        h.RemoveAll(x => string.Equals(x, q, StringComparison.OrdinalIgnoreCase));
+        h.Insert(0, q);
+        if (h.Count > 25) h.RemoveRange(25, h.Count - 25);
+        AppSettings.Current.Save();
+    }
+
+    private void RunQuery(string q)
+    {
+        foreach (var child in Chips.Children.OfType<ToggleButton>()) child.IsChecked = (string)child.Tag == "";
+        _typeFilter = "";
+        SetQuery(q); _timer.Stop(); Remember(); RunSearch(); FocusSearch();
+    }
+
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        var s = AppSettings.Current.Search;
+        var menu = new ContextMenu();
+        MenuItem Item(string header, Action click, bool enabled = true)
+        {
+            var mi = new MenuItem { Header = header, IsEnabled = enabled };
+            mi.Click += (_, _) => click();
+            return mi;
+        }
+        menu.Items.Add(Item("Save this search…", SaveSearch, CurrentQuery().Length > 0));
+        if (s.Saved.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "Saved searches", IsEnabled = false });
+            foreach (var sv in s.Saved.ToList()) menu.Items.Add(Item("  " + sv.Name.Replace("_", "__"), () => RunQuery(sv.Query)));
+            var remove = new MenuItem { Header = "Remove a saved search" };
+            foreach (var sv in s.Saved.ToList()) remove.Items.Add(Item(sv.Name.Replace("_", "__"), () => { s.Saved.Remove(sv); AppSettings.Current.Save(); }));
+            menu.Items.Add(remove);
+        }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = s.History.Count > 0 ? "Recent searches" : "No recent searches yet", IsEnabled = false });
+        foreach (var q in s.History.ToList()) menu.Items.Add(Item("  " + q.Replace("_", "__"), () => RunQuery(q)));
+        if (s.History.Count > 0) menu.Items.Add(Item("Clear recent searches", () => { s.History.Clear(); AppSettings.Current.Save(); }));
+        menu.PlacementTarget = HistoryBtn; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true;
+    }
+
+    private void SaveSearch()
+    {
+        string q = CurrentQuery();
+        var s = AppSettings.Current.Search;
+        if (TextPrompt.Ask(this, "Save search", "Name for this search (" + q + "):", SearchBox.Text.Trim()) is not { } name) return;
+        s.Saved.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        s.Saved.Add(new SavedSearch { Name = name, Query = q });
+        Remember();
+    }
+
+    // ------------------------------------------------------------------ duplicates, export
+
+    private void Tools_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        void Add(string header, Action click, bool enabled = true) { var mi = new MenuItem { Header = header, IsEnabled = enabled }; mi.Click += (_, _) => click(); menu.Items.Add(mi); }
+        string scope = SearchBox.Text.Trim().Length > 0 || _typeFilter.Length > 0 ? "these matches" : "the whole index";
+        Add($"Find duplicates in {scope}: same name and size", () => FindDuplicates(false));
+        Add($"Find duplicates in {scope}: same size and content (slower)", () => FindDuplicates(true));
+        menu.Items.Add(new Separator());
+        bool any = Results.Items is { Count: > 0 };
+        Add("Copy the paths of all results", () => FileOperations.CopyText(string.Join(Environment.NewLine, Results.Items!.Select(i => i.FullPath))), any);
+        Add("Save results as CSV…", SaveCsv, any);
+        menu.PlacementTarget = ToolsBtn; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true;
+    }
+
+    private void SaveCsv()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "CSV file (*.csv)|*.csv", FileName = "FileHub results.csv" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        static string Q(string v) => "\"" + v.Replace("\"", "\"\"") + "\"";
+        var sb = new System.Text.StringBuilder("Name,Folder,Size,Modified,Type\r\n");
+        foreach (var i in Results.Items!)
+            sb.Append(Q(i.Name)).Append(',').Append(Q(i.Location)).Append(',').Append(i.Size).Append(',')
+              .Append(i.ModifiedUtc == default ? "" : i.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).Append(',').Append(Q(i.TypeName)).Append("\r\n");
+        try { File.WriteAllText(dlg.FileName, sb.ToString(), new System.Text.UTF8Encoding(true)); StatusText.Text = $"Saved {Results.Items!.Count:N0} rows to {dlg.FileName}"; }
+        catch (Exception ex) { StatusText.Text = "Could not save: " + ex.Message; }
+    }
+
+    /// <summary>Duplicate files among the current query's matches (all of them, not just the shown page), biggest waste first.</summary>
+    private void FindDuplicates(bool byContent)
+    {
+        _cts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        string text = SearchBox.Text;
+        var s = AppSettings.Current.Search;
+        var options = new SearchOptions
+        {
+            MaxResults = int.MaxValue, RegexMode = s.RegexMode, MatchCase = s.MatchCase, WholeWord = s.WholeWord, MatchPath = s.MatchPath,
+            TypeFilter = _typeFilter.Length > 0 ? _typeFilter : null,
+        };
+        Busy.Visibility = Visibility.Visible;
+        StatusText.Text = "Finding duplicates…";
+        int maxRows = s.MaxResults;
+        Task.Run(() =>
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var result = App.Search.Search(text, options, cts.Token);
+                var index = result.Index;
+                var groups = new Dictionary<(string, long), List<int>>();
+                foreach (int id in result.Ids)
+                {
+                    ref var e = ref index[id];
+                    if (e.Name is null || e.IsDirectory || e.Size <= 0) continue;
+                    var key = (byContent ? "" : e.Name.ToLowerInvariant(), e.Size);
+                    if (!groups.TryGetValue(key, out var l)) groups[key] = l = new List<int>(2);
+                    l.Add(id);
+                }
+                var dupes = groups.Values.Where(g => g.Count > 1).ToList();
+                if (byContent)
+                {
+                    int total = dupes.Sum(g => g.Count), done = 0;
+                    long lastReport = 0;
+                    var byHash = new List<List<int>>();
+                    foreach (var g in dupes)
+                    {
+                        var hashed = new Dictionary<string, List<int>>();
+                        foreach (int id in g)
+                        {
+                            cts.Token.ThrowIfCancellationRequested();
+                            string? h = HashFile(index.PathOf(id));
+                            if (h != null) { if (!hashed.TryGetValue(h, out var l)) hashed[h] = l = new List<int>(2); l.Add(id); }
+                            done++;
+                            if (sw.ElapsedMilliseconds - lastReport > 250)
+                            {
+                                lastReport = sw.ElapsedMilliseconds;
+                                int d = done;
+                                Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) StatusText.Text = $"Comparing contents: {d:N0} of {total:N0} files…"; });
+                            }
+                        }
+                        byHash.AddRange(hashed.Values.Where(l => l.Count > 1));
+                    }
+                    dupes = byHash;
+                }
+                dupes.Sort((a, b) => ((b.Count - 1) * index[b[0]].Size).CompareTo((a.Count - 1) * index[a[0]].Size));
+                var items = new List<FileItem>();
+                long wasted = 0; int files = 0;
+                foreach (var g in dupes)
+                {
+                    wasted += (g.Count - 1) * index[g[0]].Size; files += g.Count;
+                    if (items.Count < maxRows) foreach (int id in g) items.Add(FileItem.FromEntry(index, id));
+                }
+                foreach (var it in items) _ = it.TypeName;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (cts.IsCancellationRequested) return;
+                    Results.Items = items;
+                    Busy.Visibility = Visibility.Collapsed;
+                    StatusText.Text = dupes.Count == 0 ? "No duplicates found."
+                        : $"{dupes.Count:N0} groups of duplicates, {files:N0} files, {SizeRange.Format(wasted)} could be freed"
+                          + (items.Count < files ? $" (showing the first {items.Count:N0} files)" : "") + $" · {sw.Elapsed.TotalSeconds:F1} s";
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) { Busy.Visibility = Visibility.Collapsed; StatusText.Text = "Duplicate search failed: " + ex.Message; } });
+            }
+        }, cts.Token);
+    }
+
+    private static string? HashFile(string path)
+    {
+        try
+        {
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f));
+        }
+        catch { return null; }   // locked or gone: left out
     }
 
     private void ZoomView(int delta)

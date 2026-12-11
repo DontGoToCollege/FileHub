@@ -49,6 +49,12 @@ public sealed class PinTile : ObservableObject
             }
         });
     }
+    /// <summary>Records the kind found by a caller's own background check (Recent, All apps), so the icon can load.</summary>
+    public static void SetKnown(string path, bool? isDirectory) => Kinds[path] = isDirectory;
+    /// <summary>An app opened from All apps: goes into the Recent list.</summary>
+    public bool IsApp { get; init; }
+    /// <summary>All apps group: the first letter, or # for anything else.</summary>
+    public string Letter => Label.Length > 0 && char.IsLetter(Label[0]) ? char.ToUpperInvariant(Label[0]).ToString() : "#";
     public bool IsFolderShortcut { get; init; }   // from the Windows folders list, not the pinned list
     public string FolderName { get; init; } = "";
     // tile geometry (Tiles style); defaults = the original medium size
@@ -130,10 +136,91 @@ public partial class StartMenuWindow : Window
     private void ShowHome(bool home)
     {
         bool list = AppSettings.Current.StartMenu.Style == StartMenuStyle.List;
-        PinnedView.Visibility = home && !list ? Visibility.Visible : Visibility.Collapsed;
-        ListStyleView.Visibility = home && list ? Visibility.Visible : Visibility.Collapsed;
+        bool apps = home && _allApps;
+        PinnedView.Visibility = home && !apps && !list ? Visibility.Visible : Visibility.Collapsed;
+        ListStyleView.Visibility = home && !apps && list ? Visibility.Visible : Visibility.Collapsed;
+        AllAppsView.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
         ResultsView.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    // ------------------------------------------------------------------ recent, all apps
+
+    private bool _allApps;
+
+    /// <summary>Recent = apps opened from this menu, then the files Windows lists in its Recent folder; read off the UI thread.</summary>
+    private void LoadRecent()
+    {
+        var apps = AppSettings.Current.StartMenu.RecentApps.ToList();
+        Task.Run(() =>
+        {
+            var tiles = new List<PinTile>();
+            foreach (var a in apps.Where(a => File.Exists(a.Path)).Take(4)) { PinTile.SetKnown(a.Path, false); tiles.Add(new PinTile { Label = a.Label, Path = a.Path, IsApp = true }); }
+            try
+            {
+                string recent = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
+                foreach (var f in new DirectoryInfo(recent).EnumerateFiles("*.lnk").OrderByDescending(f => f.LastWriteTimeUtc).Take(8 - tiles.Count))
+                {
+                    PinTile.SetKnown(f.FullName, false);
+                    tiles.Add(new PinTile { Label = Path.GetFileNameWithoutExtension(f.Name), Path = f.FullName });
+                }
+            }
+            catch (Exception ex) { Log.Warn("Recent items: " + ex.Message); }
+            Dispatcher.BeginInvoke(() =>
+            {
+                bool list = AppSettings.Current.StartMenu.Style == StartMenuStyle.List;
+                RecentItems.ItemsSource = list ? null : tiles;
+                ListRecentItems.ItemsSource = list ? tiles : null;
+                RecentHeader.Visibility = !list && tiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                ListRecentHeader.Visibility = list && tiles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            });
+        });
+    }
+
+    private void RememberApp(string path, string label)
+    {
+        var r = AppSettings.Current.StartMenu.RecentApps;
+        r.RemoveAll(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
+        r.Insert(0, new PinnedItem { Label = label, Path = path });
+        if (r.Count > 8) r.RemoveRange(8, r.Count - 8);
+        AppSettings.Current.Save();
+    }
+
+    private static bool IsAppPath(string path) => Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".lnk" or ".url" or ".appref-ms";
+
+    private void AllApps_Click(object sender, RoutedEventArgs e)
+    {
+        _allApps = true;
+        ShowHome(true);
+        AllAppsScroll.ScrollToTop();
+        Task.Run(() =>
+        {
+            // the Start menu's Programs folders (yours and everyone's); Store apps aren't shortcuts there and don't show
+            var apps = new Dictionary<string, PinTile>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Programs), Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) })
+            {
+                if (root.Length == 0 || !Directory.Exists(root)) continue;
+                var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+                foreach (var f in Directory.EnumerateFiles(root, "*", opts))
+                {
+                    if (!IsAppPath(f) || Path.GetExtension(f).Equals(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    string label = Path.GetFileNameWithoutExtension(f);
+                    if (label.Contains("uninstall", StringComparison.OrdinalIgnoreCase) || apps.ContainsKey(label)) continue;
+                    PinTile.SetKnown(f, false);
+                    apps[label] = new PinTile { Label = label, Path = f, IsApp = true };
+                }
+            }
+            var list = apps.Values.OrderBy(a => a.Letter == "#" ? 1 : 0).ThenBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+            Dispatcher.BeginInvoke(() =>
+            {
+                var view = new System.Windows.Data.ListCollectionView(list);
+                view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(PinTile.Letter)));
+                AllAppsItems.ItemsSource = view;
+                AllAppsHeader.Text = $"All apps ({list.Count})";
+            });
+        });
+    }
+
+    private void AllAppsBack_Click(object sender, RoutedEventArgs e) { _allApps = false; ShowHome(true); }
 
     private static string? GlyphFor(string path) => path switch
     {
@@ -145,7 +232,9 @@ public partial class StartMenuWindow : Window
 
     public void ShowMenu()
     {
+        _allApps = false;
         BuildPinned();
+        LoadRecent();
         Position();
         SearchBox.Text = "";
         if (App.TestMode)
@@ -262,11 +351,15 @@ public partial class StartMenuWindow : Window
                 ranked.AddRange(content.Take(room));
                 var items = ranked.Select(id => FileItem.FromEntry(result.Index, id)).ToList();
                 foreach (var it in items) it.SetIconSize(32, false);
+                if (Calc.TryEval(text, out double sum))
+                    items.Insert(0, FileItem.Virtual("= " + Calc.Format(sum), CalcPrefix + Calc.Format(sum), "Calculator · Enter copies the result", glyph: "\uE8EF"));
+                if (s.WebSearchUrl.Contains("%s"))
+                    items.Add(FileItem.Virtual($"Search the web for “{text}”", WebPrefix + text, "Opens in your browser", glyph: "\uE774"));
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (cts.IsCancellationRequested) return;
                     ResultsList.ItemsSource = items;
-                    ResultsHeader.Text = items.Count == 0 ? "No matches" : $"Best matches ({result.TotalMatches:N0} total)";
+                    ResultsHeader.Text = result.TotalMatches == 0 ? "No matches" : $"Best matches ({result.TotalMatches:N0} total)";
                     MoreBtn.Content = $"See all {result.TotalMatches:N0} results in File Hub  ›";
                     if (items.Count > 0) ResultsList.SelectedIndex = 0;
                 });
@@ -287,7 +380,7 @@ public partial class StartMenuWindow : Window
 
     private void Results_RightClick(object sender, MouseButtonEventArgs e)
     {
-        if (ResultsList.SelectedItem is not FileItem item) return;
+        if (ResultsList.SelectedItem is not FileItem item || item.IsVirtual) return;
         _ignoreDeactivate = true;
         var menu = ContextMenuBuilder.Build(this, new[] { item }, null, cmd =>
         {
@@ -310,9 +403,18 @@ public partial class StartMenuWindow : Window
 
     private void OpenSelected() { if (ResultsList.SelectedItem is FileItem item) OpenItem(item); }
 
+    private const string CalcPrefix = "::calc:", WebPrefix = "::web:";
+
     private void OpenItem(FileItem item)
     {
         HideMenu();
+        if (item.FullPath.StartsWith(CalcPrefix)) { FileOperations.CopyText(item.FullPath[CalcPrefix.Length..]); return; }
+        if (item.FullPath.StartsWith(WebPrefix))
+        {
+            Launch(AppSettings.Current.StartMenu.WebSearchUrl.Replace("%s", Uri.EscapeDataString(item.FullPath[WebPrefix.Length..])), "");
+            return;
+        }
+        if (!item.IsDirectory && IsAppPath(item.FullPath)) RememberApp(item.FullPath, Path.GetFileNameWithoutExtension(item.Name));
         if (item.IsDirectory) App.ShowExplorer(item.FullPath); else ShellUtil.Open(item.FullPath);
     }
 
@@ -329,6 +431,7 @@ public partial class StartMenuWindow : Window
     {
         if (sender is not FrameworkElement f || f.Tag is not PinTile tile) return;
         HideMenu();
+        if (tile.IsApp) RememberApp(tile.Path, tile.Label);
         Launch(tile.Path, tile.Arguments);
     }
 
