@@ -135,7 +135,7 @@ public static class JumpList
             {
                 int type = ReadInt(stream);
                 if (type == 1) { AddKnown(appId, ReadInt(stream) == 1 ? 1 : 0, result); SkipFooter(stream); continue; }   // 1 = Frequent, 2 = Recent
-                string name = "Tasks";
+                string name = "";   // an app's own tasks: no heading (Windows 11 shows none either)
                 if (type == 0)
                 {
                     var len = new byte[2]; stream.Read(len, 2, IntPtr.Zero);

@@ -436,7 +436,7 @@ public partial class TaskbarWindow : Window
         var pin = Pins.PinFor(t);
         foreach (var (category, items) in t.IsPin ? JumpList.For(t) : JumpList.For(t.Hwnd))
         {
-            m.Items.Add(new MenuItem { Header = category, IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            if (category.Length > 0) m.Items.Add(new MenuItem { Header = category, IsEnabled = false, FontWeight = FontWeights.SemiBold });
             foreach (var j in items)
             {
                 if (j.Separator) { m.Items.Add(new Separator()); continue; }
