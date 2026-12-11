@@ -29,6 +29,9 @@ public partial class StartMenuPage : UserControl, ISavablePage
         SearchContent.IsChecked = s.SearchContent; PowerButtons.IsChecked = s.ShowPowerButtons; UserName.IsChecked = s.ShowUserName;
         foreach (var f in FolderNames) FolderChecks.Children.Add(new CheckBox { Content = f, IsChecked = s.WindowsFolders.Contains(f), Margin = new Thickness(0, 0, 16, 4) });
         _pins = new ObservableCollection<PinnedItem>(s.Pinned);
+        Renumber();
+        _pins.CollectionChanged += (_, _) => PinsChanged();
+        Grid.CellEditEnding += (_, _) => PinsChanged();
         Grid.ItemsSource = _pins;
         LoadLayout(s.Style.ToString(), s.TileSize.ToString(), s.SearchAtBottom, s.MenuWidth, s.MenuHeight, s.ShowFolders);
     }
@@ -153,8 +156,45 @@ public partial class StartMenuPage : UserControl, ISavablePage
         MessageBox.Show(Window.GetWindow(this), added == 0 ? "All of StartIsBack's pins are already here." : $"Added {added} of StartIsBack's {found.Count} pins at the end of the list.", "Import from StartIsBack");
     }
 
-    private void Remove_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p) _pins.Remove(p); }
-    private void Up_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p && _pins.IndexOf(p) is int i && i > 0) { _pins.Move(i, i - 1); Grid.SelectedItem = p; } }
-    private void Down_Click(object sender, RoutedEventArgs e) { if (Grid.SelectedItem is PinnedItem p && _pins.IndexOf(p) is int i && i >= 0 && i < _pins.Count - 1) { _pins.Move(i, i + 1); Grid.SelectedItem = p; } }
+    private void Renumber() { for (int i = 0; i < _pins.Count; i++) _pins[i].Order = i + 1; }
+
+    private bool _savePending;
+    /// <summary>Every change to the list saves at once (one save per burst), so the Start menu shows it
+    /// without leaving this page first.</summary>
+    private void PinsChanged()
+    {
+        Renumber();
+        if (_savePending) return;
+        _savePending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _savePending = false;
+            AppSettings.Current.StartMenu.Pinned = _pins.ToList();
+            AppSettings.Current.Save();
+            App.RefreshPins();
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private List<PinnedItem> SelectedPins() => Grid.SelectedItems.OfType<PinnedItem>().ToList();
+
+    private void Remove_Click(object sender, RoutedEventArgs e) { foreach (var p in SelectedPins()) _pins.Remove(p); }
+    private void Up_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
+    private void Down_Click(object sender, RoutedEventArgs e) => MoveSelected(1);
+
+    /// <summary>Moves every selected pin one place together; a selected block already at the end stays put.</summary>
+    private void MoveSelected(int dir)
+    {
+        var sel = SelectedPins();
+        if (sel.Count == 0) return;
+        // nearest the edge first, so each one steps past an unselected neighbour only
+        foreach (int i in sel.Select(p => _pins.IndexOf(p)).OrderBy(i => i * -dir))
+        {
+            int j = i + dir;
+            if (j >= 0 && j < _pins.Count && !sel.Contains(_pins[j])) _pins.Move(i, j);
+        }
+        Grid.SelectedItems.Clear();
+        foreach (var p in sel) Grid.SelectedItems.Add(p);
+        Grid.ScrollIntoView(dir < 0 ? sel.MinBy(_pins.IndexOf)! : sel.MaxBy(_pins.IndexOf)!);
+    }
     private void TaskbarSettings_Click(object sender, RoutedEventArgs e) => FileHub.UI.Taskbar.TaskbarSettingsWindow.Open();
 }

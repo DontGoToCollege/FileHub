@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.84
+
+### Fixed
+- **Removing pinned shortcuts in Settings now reaches the Start menu.** The Pinned shortcuts list only saved when you left the Start menu page or closed the Hub, so the Start menu kept showing removed pins. Every add, remove, move and edit now saves at once.
+
+### Added
+- **Sort Order column** in Pinned shortcuts: #1 is the top of the Start menu's list.
+- **Shift and Ctrl multi-select** in Pinned shortcuts: Remove, Move up and Move down act on every selected pin, and a selected group moves together. Clicking a column header no longer sorts the grid (that hid the real order).
+- **The Classic Start menu grows with its pinned list**, up to the monitor's height between the taskbar and the far edge of the screen; only then does the list scroll.
+
 ## 0.3.83
 
 ### Added

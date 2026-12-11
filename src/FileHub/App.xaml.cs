@@ -305,6 +305,9 @@ public partial class App : Application
         Instance._start?.BuildPinned();
     }
 
+    /// <summary>The Classic menu reloads its pins each time it opens; the tile menu needs telling.</summary>
+    public static void RefreshPins() => Instance._start?.BuildPinned();
+
     /// <summary>Shows a theme on the Classic menu (live preview from the theme editor).</summary>
     public static void ApplyClassicTheme(StartTheme t) => Instance._classic?.ApplyTheme(t);
 

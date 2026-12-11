@@ -125,6 +125,8 @@ public partial class ClassicStartMenu : Window
             App.MakeNoActivate(this);
             Show();
             Left = -20000; Top = 0;
+            var (scr, scale, _) = Native.StartMenuTarget();
+            FitHeight(scr.WorkingArea.Height, scale);
             return;
         }
         _prevFg = Native.GetForegroundWindow();
@@ -224,6 +226,18 @@ public partial class ClassicStartMenu : Window
         BumpCaret();
     }
 
+    private const double BaseHeight = 600;   // the XAML height: a short pinned list never shrinks the menu below it
+
+    /// <summary>Grows the menu until every pin shows, up to <paramref name="roomPx"/> (physical pixels); past that the
+    /// pinned list scrolls. Needs the window shown, so the first Position before Show keeps the last height.</summary>
+    private void FitHeight(double roomPx, double scale)
+    {
+        if (!IsVisible) return;
+        UpdateLayout();
+        if (FileHub.UI.Controls.FileListControl.FindScrollViewer(PinnedList) is not { } sv) return;
+        Height = Math.Min(Math.Max(BaseHeight, Height + sv.ExtentHeight - sv.ViewportHeight), roomPx / scale);
+    }
+
     /// <summary>Opens on the monitor under the mouse, beside whichever edge its taskbar is on, lined up with Start.</summary>
     private void Position()
     {
@@ -231,11 +245,12 @@ public partial class ClassicStartMenu : Window
         _tray = tray;
         var screen = scr.Bounds;
         IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
-        double w = Width * scale, h = Height * scale, x, y;
+        double w = Width * scale, h, x, y;
         if (tray == IntPtr.Zero || !Native.GetWindowRect(tray, out var taskbar) || taskbar.Right <= taskbar.Left)
         {
             var wa = scr.WorkingArea;
-            Native.MoveWindowTo(hwnd, wa.Left, wa.Bottom - h);
+            FitHeight(wa.Height, scale);
+            Native.MoveWindowTo(hwnd, wa.Left, wa.Bottom - Height * scale);
             return;
         }
         // where the taskbar is when shown (an auto-hidden one may sit mostly off-screen)
@@ -244,6 +259,9 @@ public partial class ClassicStartMenu : Window
         int cx = (taskbar.Left + taskbar.Right) / 2, cy = (taskbar.Top + taskbar.Bottom) / 2;
         if (vertical) { if (cx - screen.Left < screen.Right - cx) { taskbar.Left = screen.Left; taskbar.Right = screen.Left + thick; } else { taskbar.Right = screen.Right; taskbar.Left = screen.Right - thick; } }
         else { if (cy - screen.Top < screen.Bottom - cy) { taskbar.Top = screen.Top; taskbar.Bottom = screen.Top + thick; } else { taskbar.Bottom = screen.Bottom; taskbar.Top = screen.Bottom - thick; } }
+        // room up to the far edge: above a bottom taskbar, below a top one, the screen's height beside a side one
+        FitHeight(vertical ? screen.Height : Math.Max(taskbar.Top - screen.Top, screen.Bottom - taskbar.Bottom), scale);
+        h = Height * scale;
         // without the Start button hook, Start is taken to be the taskbar's first square
         var start = FileHub.UI.Taskbar.TaskbarManager.StartRect(tray) is { } fs ? fs : App.StartButton?.StartOf(tray) is { } st && st.Right > st.Left ? st : taskbar;
         if (vertical)

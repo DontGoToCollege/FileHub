@@ -105,6 +105,7 @@
 
                     <ListBox x:Name="PinnedList" ItemTemplate="{StaticResource AppRow}" ItemContainerStyle="{StaticResource Row}"
                              Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="False"
                              MouseUp="List_MouseUp" KeyDown="List_KeyDown" ContextMenu="{StaticResource AppMenu}"/>
                     <TextBlock x:Name="PinnedHint" Foreground="{DynamicResource PanelFg}" Opacity="0.6" TextWrapping="Wrap" Margin="10"
                                Text="Right-click a program in All Programs and choose Pin to Start to keep it here." VerticalAlignment="Top"/>

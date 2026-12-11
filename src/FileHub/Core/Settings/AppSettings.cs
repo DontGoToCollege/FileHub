@@ -257,6 +257,9 @@ public sealed class PinnedItem : SettingsBase
     public string Label { get => _label; set => Set(ref _label, value); }
     public string Path { get => _path; set => Set(ref _path, value); }
     public string Arguments { get => _arguments; set => Set(ref _arguments, value); }
+    private int _order;
+    /// <summary>1-based place in the list, shown in Settings; the list's order is what's saved.</summary>
+    [JsonIgnore] public int Order { get => _order; set => Set(ref _order, value); }
 }
 
 public sealed class StartMenuSettings : SettingsBase

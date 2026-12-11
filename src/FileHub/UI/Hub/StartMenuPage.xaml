@@ -102,8 +102,9 @@
                 <StackPanel>
                     <TextBlock Text="Pinned shortcuts" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/>
                     <TextBlock Style="{StaticResource Caption}" Text="Path can be a program, file, folder, URL, ms-settings: link, or ::Hub / ::Explorer for FileHub windows." Margin="0,0,0,8"/>
-                    <DataGrid x:Name="Grid" MinHeight="140" MaxHeight="360" SelectionMode="Single">
+                    <DataGrid x:Name="Grid" MinHeight="140" MaxHeight="360" SelectionMode="Extended" CanUserSortColumns="False">
                         <DataGrid.Columns>
+                            <DataGridTextColumn Header="Sort Order" Binding="{Binding Order}" IsReadOnly="True" Width="Auto"/>
                             <DataGridTextColumn Header="Label" Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}" Width="180"/>
                             <DataGridTextColumn Header="Path / command" Binding="{Binding Path, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
                             <DataGridTextColumn Header="Arguments" Binding="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}" Width="160"/>
