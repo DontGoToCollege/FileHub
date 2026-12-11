@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.53
+
+### Improved
+- **A new saved search shows up in Explorer windows that are already open.** Before, only windows opened after
+  saving it listed it under Saved searches; removing one now updates open windows too.
+- **Roomier command bar in dual pane and narrow windows.** When a pane is narrower than about 820 pixels, the
+  New, Sort, View, Terminal and Hub buttons show just their icons (the name is in the tooltip) and the search box
+  gets narrower, so the buttons no longer run into each other.
+- **Faster "same size and content" duplicates.** Files of the same size are first compared by their first 64 KB;
+  only files that still match are read whole. Big files that differ early are no longer read to the end.
+
 ## 0.3.52
 
 ### Fixed

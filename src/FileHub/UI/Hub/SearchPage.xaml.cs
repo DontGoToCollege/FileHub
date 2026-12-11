@@ -258,7 +258,7 @@ public partial class SearchPage : UserControl
             menu.Items.Add(new MenuItem { Header = "Saved searches", IsEnabled = false });
             foreach (var sv in s.Saved.ToList()) menu.Items.Add(Item("  " + sv.Name.Replace("_", "__"), () => RunQuery(sv.Query)));
             var remove = new MenuItem { Header = "Remove a saved search" };
-            foreach (var sv in s.Saved.ToList()) remove.Items.Add(Item(sv.Name.Replace("_", "__"), () => { s.Saved.Remove(sv); AppSettings.Current.Save(); }));
+            foreach (var sv in s.Saved.ToList()) remove.Items.Add(Item(sv.Name.Replace("_", "__"), () => { s.Saved.Remove(sv); AppSettings.Current.Save(); App.NotifySavedSearchesChanged(); }));
             menu.Items.Add(remove);
         }
         menu.Items.Add(new Separator());
@@ -276,6 +276,7 @@ public partial class SearchPage : UserControl
         s.Saved.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
         s.Saved.Add(new SavedSearch { Name = name, Query = q });
         Remember();
+        App.NotifySavedSearchesChanged();
     }
 
     // ------------------------------------------------------------------ duplicates, export
@@ -345,23 +346,30 @@ public partial class SearchPage : UserControl
                     int total = dupes.Sum(g => g.Count), done = 0;
                     long lastReport = 0;
                     var byHash = new List<List<int>>();
-                    foreach (var g in dupes)
+                    // split a group by the hash of up to `bytes` bytes of each file; keeps only subgroups that still match
+                    List<List<int>> Split(List<int> g, long bytes)
                     {
                         var hashed = new Dictionary<string, List<int>>();
                         foreach (int id in g)
                         {
                             cts.Token.ThrowIfCancellationRequested();
-                            string? h = HashFile(index.PathOf(id));
+                            string? h = HashFile(index.PathOf(id), bytes);
                             if (h != null) { if (!hashed.TryGetValue(h, out var l)) hashed[h] = l = new List<int>(2); l.Add(id); }
-                            done++;
-                            if (sw.ElapsedMilliseconds - lastReport > 250)
-                            {
-                                lastReport = sw.ElapsedMilliseconds;
-                                int d = done;
-                                Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) StatusText.Text = $"Comparing contents: {d:N0} of {total:N0} files…"; });
-                            }
                         }
-                        byHash.AddRange(hashed.Values.Where(l => l.Count > 1));
+                        return hashed.Values.Where(l => l.Count > 1).ToList();
+                    }
+                    foreach (var g in dupes)
+                    {
+                        // first 64 KB tells most same-size files apart; only files that still match are read whole
+                        foreach (var sub in Split(g, PartialHashBytes))
+                            byHash.AddRange(index[sub[0]].Size <= PartialHashBytes ? [sub] : Split(sub, long.MaxValue));
+                        done += g.Count;
+                        if (sw.ElapsedMilliseconds - lastReport > 250)
+                        {
+                            lastReport = sw.ElapsedMilliseconds;
+                            int d = done;
+                            Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) StatusText.Text = $"Comparing contents: {d:N0} of {total:N0} files…"; });
+                        }
                     }
                     dupes = byHash;
                 }
@@ -392,12 +400,18 @@ public partial class SearchPage : UserControl
         }, cts.Token);
     }
 
-    private static string? HashFile(string path)
+    private const long PartialHashBytes = 1 << 16;
+
+    /// <summary>SHA-256 of the first <paramref name="bytes"/> bytes of a file (long.MaxValue: the whole file).</summary>
+    private static string? HashFile(string path, long bytes)
     {
         try
         {
-            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
-            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f));
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, bytes == long.MaxValue ? FileOptions.SequentialScan : FileOptions.None);
+            if (bytes == long.MaxValue) return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f));
+            var buf = new byte[(int)Math.Min(bytes, f.Length)];
+            f.ReadExactly(buf);
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buf));
         }
         catch { return null; }   // locked or gone: left out
     }

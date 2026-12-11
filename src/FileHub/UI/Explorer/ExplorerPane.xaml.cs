@@ -60,6 +60,9 @@ public partial class ExplorerPane : UserControl
             OnIndexStatus(); SyncIndexToggles();
         };
         Unloaded += (_, _) => App.IndexControlChanged -= SyncIndexToggles;
+        Loaded += (_, _) => { App.SavedSearchesChanged -= RefreshSavedSearches; App.SavedSearchesChanged += RefreshSavedSearches; RefreshSavedSearches(); };
+        Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
+        SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
         Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane) { PreviewToggle.IsChecked = true; TogglePreview(true); } if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnIndexStatus);
     }
@@ -395,13 +398,7 @@ public partial class ExplorerPane : UserControl
             if (!Directory.Exists(p)) continue;
             var n = new NavNode { Name = Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } nm ? nm : p, Path = p }; n.AddPlaceholder(); _navRoots.Add(n);
         }
-        if (AppSettings.Current.Search.Saved.Count > 0)
-        {
-            var saved = new NavNode { Name = "Saved searches", Glyph = "\uE728", HasChildrenOnDisk = false, IsExpanded = true };
-            foreach (var sv in AppSettings.Current.Search.Saved)
-                saved.Children.Add(new NavNode { Name = sv.Name, Path = SavedSearchPrefix + sv.Query, Glyph = "\uE721", HasChildrenOnDisk = false });
-            _navRoots.Add(saved);
-        }
+        if (SavedSearchesNode() is { } saved) _navRoots.Add(saved);
         var pc = new NavNode { Name = "This PC", Path = ExplorerTab.ThisPcPath, Glyph = "" };
         foreach (var d in DriveInfo.GetDrives())
         {
@@ -414,6 +411,47 @@ public partial class ExplorerPane : UserControl
         }
         pc.IsExpanded = true;
         _navRoots.Add(pc);
+    }
+
+    private static NavNode? SavedSearchesNode()
+    {
+        if (AppSettings.Current.Search.Saved.Count == 0) return null;
+        var saved = new NavNode { Name = "Saved searches", Glyph = "\uE728", HasChildrenOnDisk = false, IsExpanded = true };
+        foreach (var sv in AppSettings.Current.Search.Saved)
+            saved.Children.Add(new NavNode { Name = sv.Name, Path = SavedSearchPrefix + sv.Query, Glyph = "\uE721", HasChildrenOnDisk = false });
+        return saved;
+    }
+
+    /// <summary>Swaps in a fresh "Saved searches" node (just above This PC), leaving the rest of the tree as it is.</summary>
+    private void RefreshSavedSearches()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshSavedSearches); return; }
+        int i = -1;
+        for (int k = 0; k < _navRoots.Count; k++) if (_navRoots[k].Path.Length == 0 && _navRoots[k].Name == "Saved searches") i = k;
+        if (i >= 0) _navRoots.RemoveAt(i); else i = Math.Max(0, _navRoots.Count - 1);
+        if (SavedSearchesNode() is { } saved) _navRoots.Insert(i, saved);
+    }
+
+    // ------------------------------------------------------------------ narrow pane (dual pane, small window)
+
+    private bool? _compact;
+
+    /// <summary>Below 820 px the command bar drops its button labels (glyph and tooltip stay) and the search box narrows.</summary>
+    private void ApplyCompact(double width)
+    {
+        bool c = width < 820;
+        if (c == _compact) return;
+        _compact = c;
+        SearchCol.Width = new GridLength(c ? 170 : 280);
+        foreach (var bar in new[] { CmdLeft, CmdRight })
+            foreach (var b in bar.Children.OfType<Button>())
+            {
+                if (b.Content is not StackPanel sp || sp.Children.Count < 2 || sp.Children[0] is not TextBlock glyph || sp.Children[1] is not TextBlock label) continue;
+                label.Visibility = c ? Visibility.Collapsed : Visibility.Visible;
+                glyph.Margin = new Thickness(0, 0, c ? 0 : 8, 0);
+                b.ToolTip ??= label.Text;
+                if (System.Windows.Automation.AutomationProperties.GetName(b).Length == 0) System.Windows.Automation.AutomationProperties.SetName(b, label.Text);
+            }
     }
 
     private void NavTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)

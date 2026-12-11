@@ -17,7 +17,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="280"/>
+                <ColumnDefinition x:Name="SearchCol" Width="280"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
                 <Button x:Name="BackBtn" Style="{StaticResource IconButton}" Content="&#xE72B;" ToolTip="Back (Alt+Left)" Click="Back_Click"/>
@@ -58,7 +58,7 @@
         <!-- ===================== command bar -->
         <Border Grid.Row="1" Padding="8,0,8,4">
             <Grid>
-                <StackPanel Orientation="Horizontal">
+                <StackPanel x:Name="CmdLeft" Orientation="Horizontal">
                     <Button Style="{StaticResource CommandButton}" Click="New_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="New"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE8C6;" ToolTip="Cut (Ctrl+X)" Click="Cmd_Click" Tag="cut"/>
@@ -72,7 +72,7 @@
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="openterminal" ToolTip="Open in Terminal"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Terminal"/></StackPanel></Button>
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel x:Name="CmdRight" Orientation="Horizontal" HorizontalAlignment="Right">
                     <ToggleButton x:Name="NavToggle" Style="{StaticResource IconToggle}" Content="&#xE8A0;" ToolTip="Navigation pane" IsChecked="True" Click="NavToggle_Click"/>
                     <ToggleButton x:Name="PreviewToggle" Style="{StaticResource IconToggle}" Content="&#xE8A1;" ToolTip="Preview pane (Alt+P)" Click="PreviewToggle_Click"/>
                     <Button Style="{StaticResource CommandButton}" Click="Hub_Click" ToolTip="Open File Hub (search everything)"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Hub"/></StackPanel></Button>

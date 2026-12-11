@@ -347,6 +347,10 @@ public partial class App : Application
     public static bool RealTimeIndexing => Settings.Index.RealTimeIndexing;
     public static event Action? IndexControlChanged;
 
+    /// <summary>Raised after saved searches are added or removed, so open Explorer windows refresh their nav pane.</summary>
+    public static event Action? SavedSearchesChanged;
+    public static void NotifySavedSearchesChanged() => SavedSearchesChanged?.Invoke();
+
     /// <summary>Pauses/resumes all background indexing: crawl, live file changes (queued meanwhile) and content/metadata extraction.</summary>
     public static void SetIndexingPaused(bool paused)
     {
