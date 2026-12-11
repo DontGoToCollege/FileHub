@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.68
+
+### Changed
+- **An Explorer window's real title is just the folder's name** ("Downloads"), so AutoHotkey and the taskbar see that,
+  while the top of the window still reads "FileHub - ver. 0.3.68 - Downloads". FileHub now draws that text itself;
+  Windows still draws the frame and its minimize, maximize and close buttons (snap layouts keep working).
+
 ## 0.3.67
 
 ### Changed

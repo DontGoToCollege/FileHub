@@ -34,6 +34,13 @@ public partial class ExplorerWindow : Window
         InitializeComponent();
         DataContext = this;
         ThemeManager.ApplyToWindow(this);
+        CaptionPrefix.Text = App.TitlePrefix;
+        // a maximized window hangs its frame off the screen's edges: keep the content inside
+        StateChanged += (_, _) =>
+        {
+            var t = SystemParameters.WindowResizeBorderThickness;
+            Root.Margin = WindowState == WindowState.Maximized ? new Thickness(t.Left + 4, t.Top + 4, t.Right + 4, t.Bottom + 4) : default;
+        };
         var ex = AppSettings.Current.Explorer;
         var last = restoreTabs && path == null && ex.RestoreTabs
             ? ex.LastTabs.Where(p => p.StartsWith("::") || System.IO.Directory.Exists(p)).ToList() : new List<string>();
