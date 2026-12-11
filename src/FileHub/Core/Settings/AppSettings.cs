@@ -183,6 +183,8 @@ public sealed class ExplorerSettings : SettingsBase
     public int LastActiveTab { get; set; }
     /// <summary>Where and how big the last Explorer window was when it closed; new windows open the same way (null: the default).</summary>
     public SavedWindow? LastWindow { get; set; }
+    /// <summary>How many file actions the History menu keeps (and Alt+Z can undo), 1-100.</summary>
+    public int HistoryLength { get; set; } = 10;
     /// <summary>Per-folder saved views keyed by full path.</summary>
     public Dictionary<string, FolderView> FolderViews { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

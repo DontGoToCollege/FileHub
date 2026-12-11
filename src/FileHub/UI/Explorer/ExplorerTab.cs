@@ -116,6 +116,7 @@ public sealed class ExplorerTab : ObservableObject
         if (string.IsNullOrWhiteSpace(path)) return HomePath;
         path = path.Trim();
         if (ShellPaths.IsThisPc(path)) return ThisPcPath;
+        if (RecycleBin.IsBinName(path)) return RecycleBin.Path;
         if (ShellPaths.IsShellName(path) || path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) path = ShellPaths.Resolve(path) ?? path;   // shell:Downloads in the address bar
         if (path.StartsWith("::")) return path;
         if (path.Length == 2 && path[1] == ':') path += "\\";
@@ -128,6 +129,7 @@ public sealed class ExplorerTab : ObservableObject
     {
         HomePath => "Home",
         ThisPcPath => "This PC",
+        RecycleBin.Path => "Recycle Bin",
         _ => path.Length <= 3 ? DriveLabel(path) : System.IO.Path.GetFileName(path),
     };
 
@@ -275,6 +277,7 @@ public sealed class ExplorerTab : ObservableObject
             }
             return list;
         }
+        if (path == RecycleBin.Path) return RecycleBin.Items().Select(FileItem.FromBin).ToList();
         if (path == ThisPcPath)
         {
             foreach (var d in DriveInfo.GetDrives()) { try { if (d.IsReady) list.Add(DriveItem(d)); } catch { } }

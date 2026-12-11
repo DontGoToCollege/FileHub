@@ -11,21 +11,47 @@ public static class FileOperations
 {
     private static string Join(IEnumerable<string> paths) => string.Join("\0", paths) + "\0\0";
 
+    /// <summary>The folder the paths are in, or null when they're in more than one.</summary>
+    private static string? CommonDir(IReadOnlyList<string> paths)
+    {
+        var d = paths.Select(p => Path.GetDirectoryName(p.TrimEnd('\\'))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return d.Count == 1 ? d[0] : null;
+    }
+
+    private static string In(IReadOnlyList<string> paths) => CommonDir(paths) is { } d ? ActionHistory.Where(d) : "several folders";
+    private static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
+
     public static bool Delete(IntPtr hwnd, IReadOnlyList<string> paths, bool permanent = false)
     {
         if (paths.Count == 0) return false;
+        var list = paths.ToList();
+        string what = ActionHistory.Count(list), names = ActionHistory.Names(list), where = In(list);
+        var start = DateTime.UtcNow;
         var op = new Native.SHFILEOPSTRUCT
         {
             hwnd = hwnd, wFunc = Native.FO_DELETE, pFrom = Join(paths),
             fFlags = (ushort)(permanent ? 0 : Native.FOF_ALLOWUNDO),
         };
         int r = Native.SHFileOperationW(ref op);
-        return r == 0 && !op.fAnyOperationsAborted;
+        bool ok = r == 0 && !op.fAnyOperationsAborted;
+        if (ok)
+            ActionHistory.Add(permanent ? $"Permanently deleted {what} in {where}: {names}" : $"Deleted {what} in {where}: {names}",
+                              permanent ? null : _ => RecycleBin.RestoreDeleted(list, start) > 0);
+        return ok;
+    }
+
+    private static HashSet<string> NamesIn(string folder)
+    {
+        try { return new HashSet<string>(Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName)!, StringComparer.OrdinalIgnoreCase); }
+        catch { return new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
     }
 
     public static bool Copy(IntPtr hwnd, IReadOnlyList<string> sources, string destinationFolder)
     {
         if (sources.Count == 0) return false;
+        var list = sources.ToList();
+        string what = ActionHistory.Count(list), names = ActionHistory.Names(list);
+        var before = NamesIn(destinationFolder);   // what's new afterwards is what the copy made, whatever names it got
         var op = new Native.SHFILEOPSTRUCT
         {
             hwnd = hwnd, wFunc = Native.FO_COPY, pFrom = Join(sources), pTo = destinationFolder + "\0\0",
@@ -35,7 +61,14 @@ public static class FileOperations
         if (sources.All(s => string.Equals(Path.GetDirectoryName(s), destinationFolder, StringComparison.OrdinalIgnoreCase)))
             op.fFlags |= Native.FOF_RENAMEONCOLLISION;
         int r = Native.SHFileOperationW(ref op);
-        return r == 0 && !op.fAnyOperationsAborted;
+        bool ok = r == 0 && !op.fAnyOperationsAborted;
+        if (ok)
+        {
+            var made = NamesIn(destinationFolder).Where(n => !before.Contains(n)).Select(n => Path.Combine(destinationFolder, n)).ToList();
+            ActionHistory.Add($"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}",
+                              made.Count == 0 ? null : h => { var left = made.Where(Exists).ToList(); return left.Count > 0 && Delete(h, left); });
+        }
+        return ok;
     }
 
     public static bool Move(IntPtr hwnd, IReadOnlyList<string> sources, string destinationFolder)
@@ -44,14 +77,25 @@ public static class FileOperations
         // moving a file into the folder it's already in is a no-op (like Explorer), not a shell error
         sources = sources.Where(s => !string.Equals(Path.GetDirectoryName(s.TrimEnd('\\')), destinationFolder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)).ToList();
         if (sources.Count == 0) return true;
+        string what = ActionHistory.Count(sources), names = ActionHistory.Names(sources), from = In(sources);
+        var moved = sources.Select(s => (From: s.TrimEnd('\\'), To: Path.Combine(destinationFolder, Path.GetFileName(s.TrimEnd('\\'))))).ToList();
         var op = new Native.SHFILEOPSTRUCT
         {
             hwnd = hwnd, wFunc = Native.FO_MOVE, pFrom = Join(sources), pTo = destinationFolder + "\0\0",
             fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_NOCONFIRMMKDIR),
         };
         int r = Native.SHFileOperationW(ref op);
-        return r == 0 && !op.fAnyOperationsAborted;
+        bool ok = r == 0 && !op.fAnyOperationsAborted;
+        if (ok) ActionHistory.Add($"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", PutBack(moved));
+        return ok;
     }
+
+    /// <summary>Undo for a move or rename: each item that's still where it went goes back.</summary>
+    private static Func<IntPtr, bool> PutBack(List<(string From, string To)> done) => h =>
+    {
+        var back = done.Where(d => Exists(d.To) && !Exists(d.From)).Select(d => (d.To, d.From)).ToList();
+        return back.Count > 0 && RenameMany(h, back, remember: false);
+    };
 
     public static bool Rename(IntPtr hwnd, string path, string newName)
     {
@@ -65,25 +109,11 @@ public static class FileOperations
         };
         int r = Native.SHFileOperationW(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
-        if (ok) _lastRenames = new() { (path, dest) };
+        if (ok) ActionHistory.Add($"Renamed \"{ActionHistory.Names(new[] { path }, 60)}\" to \"{ActionHistory.Names(new[] { dest }, 60)}\" in {ActionHistory.Where(dir)}", PutBack(new() { (path, dest) }));
         return ok;
     }
 
-    // Windows keeps Undo only for operations done in its own File Explorer, so FileHub remembers its last rename itself
-    private static List<(string From, string To)>? _lastRenames;
-    public static bool CanUndoRename => _lastRenames != null;
-
-    /// <summary>Puts back the names changed by the last rename or batch rename (Ctrl+Z in Explorer).</summary>
-    public static bool UndoLastRename(IntPtr hwnd)
-    {
-        var last = _lastRenames;
-        if (last == null) return false;
-        _lastRenames = null;
-        var back = last.Where(r => File.Exists(r.To) || Directory.Exists(r.To)).Select(r => (r.To, r.From)).ToList();
-        return back.Count > 0 && RenameMany(hwnd, back, remember: false);
-    }
-
-    /// <summary>Many renames as one shell operation (one progress window; Ctrl+Z undoes them together).</summary>
+    /// <summary>Many renames (or moves to named targets) as one shell operation: one progress window, one history entry.</summary>
     public static bool RenameMany(IntPtr hwnd, IReadOnlyList<(string From, string To)> renames, bool remember = true)
     {
         if (renames.Count == 0) return true;
@@ -94,7 +124,8 @@ public static class FileOperations
         };
         int r = Native.SHFileOperationW(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
-        if (ok && remember) _lastRenames = renames.ToList();
+        if (ok && remember)
+            ActionHistory.Add($"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}", PutBack(renames.ToList()));
         return ok;
     }
 
@@ -103,8 +134,10 @@ public static class FileOperations
         string name = baseName; int n = 2;
         string path = Path.Combine(parent, name);
         while (Directory.Exists(path) || File.Exists(path)) { name = $"{baseName} ({n++})"; path = Path.Combine(parent, name); }
-        try { Directory.CreateDirectory(path); return path; }
+        try { Directory.CreateDirectory(path); }
         catch (Exception ex) { Log.Warn("NewFolder failed: " + ex.Message); return null; }
+        ActionHistory.Add($"Created folder \"{name}\" in {ActionHistory.Where(parent)}", h => Directory.Exists(path) && Delete(h, new[] { path }));
+        return path;
     }
 
     public static string? NewFile(string parent, string baseName = "New Text Document.txt")
@@ -112,8 +145,10 @@ public static class FileOperations
         string stem = Path.GetFileNameWithoutExtension(baseName), ext = Path.GetExtension(baseName);
         string path = Path.Combine(parent, baseName); int n = 2;
         while (File.Exists(path) || Directory.Exists(path)) path = Path.Combine(parent, $"{stem} ({n++}){ext}");
-        try { File.WriteAllBytes(path, Array.Empty<byte>()); return path; }
+        try { File.WriteAllBytes(path, Array.Empty<byte>()); }
         catch (Exception ex) { Log.Warn("NewFile failed: " + ex.Message); return null; }
+        ActionHistory.Add($"Created file \"{Path.GetFileName(path)}\" in {ActionHistory.Where(parent)}", h => File.Exists(path) && Delete(h, new[] { path }));
+        return path;
     }
 
     // ------------------------------------------------------------------ clipboard

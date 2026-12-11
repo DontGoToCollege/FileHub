@@ -151,6 +151,7 @@ public partial class App : Application
                     }
                     if (target.Length == 0) { ShowExplorer(); break; }
                     if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath, nw); break; }
+                    if (RecycleBin.IsBinName(target)) { ShowExplorer(RecycleBin.Path, nw); break; }   // shell:RecycleBinFolder, ::{645FF040-…}
                     if (ShellPaths.Resolve(target) is { } path)
                     {
                         if (Directory.Exists(path) && !select) ShowExplorer(path, nw);

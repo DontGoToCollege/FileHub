@@ -33,7 +33,9 @@ public sealed class FileItem : ObservableObject
     private int _iconPx = 20;
     private bool _thumb;
 
-    public string Location => IsVirtual ? "" : (Path.GetDirectoryName(FullPath) ?? "");
+    /// <summary>Where a Recycle Bin item came from (its FullPath is the recycled data).</summary>
+    public string? OriginalPath { get; init; }
+    public string Location => IsVirtual ? "" : (Path.GetDirectoryName(OriginalPath ?? FullPath) ?? "");
     public string DisplayName => !IsDirectory && !IsVirtual && !AppSettings.Current.Explorer.ShowExtensions && Extension.Length > 0 ? Name[..^(Extension.Length + 1)] : Name;
     public string TypeName => _typeName ??= Subtitle ?? (IsVirtual ? "" : ShellImaging.GetTypeName(Name, IsDirectory));
 
@@ -106,6 +108,19 @@ public sealed class FileItem : ObservableObject
             Size = dir ? IndexedFolderSize(info.FullName) : (info as FileInfo)?.Length ?? 0,
             ModifiedUtc = SafeUtc(() => info.LastWriteTimeUtc), CreatedUtc = SafeUtc(() => info.CreationTimeUtc),
             Attributes = info.Attributes,
+        };
+    }
+
+    /// <summary>A Recycle Bin item: its original name, deletion time as the date, the folder it came from as its location.</summary>
+    public static FileItem FromBin(BinItem b)
+    {
+        bool dir = Directory.Exists(b.DataPath);
+        string name = Path.GetFileName(b.OriginalPath);
+        return new FileItem
+        {
+            Name = name, FullPath = b.DataPath, IsDirectory = dir, OriginalPath = b.OriginalPath,
+            Extension = dir ? "" : FileTypes.ExtensionOf(name), Size = b.Size, ModifiedUtc = b.DeletedUtc,
+            Attributes = dir ? FileAttributes.Directory : FileAttributes.Normal,
         };
     }
 

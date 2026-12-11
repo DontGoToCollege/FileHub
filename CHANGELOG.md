@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.71
+
+### Added
+- **History and undo (Alt+Z or Ctrl+Z).** New History button beside View lists the last file actions in plain words
+  ("Deleted 3 files in Downloads: 1831.mp4, cat.mp4, dog.jpg", long lists cut off with "…"): deletes, moves, copies,
+  renames, batch renames and new folders/files. Alt+Z undoes the newest; clicking an entry undoes that one. A delete
+  is undone by putting the files straight back from the Recycle Bin; a copy by recycling the copies. Permanent deletes
+  are listed but can't be undone. History → "Keep the last N actions…" sets how many are kept (10 by default).
+- **Recycle Bin in FileHub.** A Recycle Bin button beside Terminal opens FileHub's own view of it: original names,
+  when they were deleted, size. Right-click: Restore, Delete for good, Restore all items, Empty Recycle Bin.
+  `FileHub.exe shell:RecycleBinFolder` (or the Recycle Bin's `::{645FF040-…}` CLSID) opens it from scripts.
+
 ## 0.3.70
 
 ### Added

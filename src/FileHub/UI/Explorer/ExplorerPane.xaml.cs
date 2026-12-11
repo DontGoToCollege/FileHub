@@ -329,6 +329,43 @@ public partial class ExplorerPane : UserControl
         AppSettings.Current.Save();
     }
 
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        var next = ActionHistory.NextUndo;
+        var undo = new MenuItem { Header = Trimmed(next == null ? "Nothing to undo" : "Undo: " + next.Text), InputGestureText = "Alt+Z", IsEnabled = next != null };
+        undo.Click += (_, _) => Execute("undo");
+        menu.Items.Add(undo);
+        if (ActionHistory.Entries.Count > 0) menu.Items.Add(new Separator());
+        foreach (var h in ActionHistory.Entries)
+        {
+            var entry = h;
+            var mi = new MenuItem
+            {
+                Header = Trimmed((h.Undone ? "(undone) " : "") + h.Text), InputGestureText = h.When.ToString("t"), IsEnabled = h.CanUndo,
+                ToolTip = h.Text + (h.CanUndo ? "\nClick to undo" : h.Undone ? "" : "\nCan't be undone"),
+            };
+            mi.Click += (_, _) => { if (ActionHistory.Undo(entry, Hwnd)) Tab.Refresh(); };
+            menu.Items.Add(mi);
+        }
+        menu.Items.Add(new Separator());
+        var keep = new MenuItem { Header = $"Keep the last {AppSettings.Current.Explorer.HistoryLength} actions…" };
+        keep.Click += (_, _) =>
+        {
+            if (TextPrompt.Ask(this, "History", "How many actions to keep (1-100):", AppSettings.Current.Explorer.HistoryLength.ToString()) is { } t && int.TryParse(t, out int n))
+            {
+                AppSettings.Current.Explorer.HistoryLength = Math.Clamp(n, 1, 100);
+                AppSettings.Current.Save();
+                ActionHistory.Trim();
+            }
+        };
+        menu.Items.Add(keep);
+        OpenFlyout(menu, (FrameworkElement)sender);
+    }
+
+    /// <summary>A menu line that ends in "…" instead of growing past the screen.</summary>
+    private static TextBlock Trimmed(string text) => new() { Text = text, MaxWidth = 520, TextTrimming = TextTrimming.CharacterEllipsis };
+
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         var x = AppSettings.Current.Explorer;
@@ -575,9 +612,21 @@ public partial class ExplorerPane : UserControl
         else ShellUtil.Open(item.FullPath, Hwnd);
     }
 
+    private bool InBin => Tab.Path == RecycleBin.Path;
+    private static List<BinItem> BinItems(IEnumerable<string> dataPaths) => dataPaths.Select(RecycleBin.ForDataPath).OfType<BinItem>().ToList();
+
     private void OnContextMenu(IReadOnlyList<FileItem> items, bool background)
     {
         var sel = background ? Array.Empty<FileItem>() : items;
+        if (InBin)   // recycled items: Windows' file menu would act on the hidden $R copies, so the bin has its own
+        {
+            var bin = new ContextMenu();
+            void Add(string header, string cmd, bool enabled = true) { var mi = new MenuItem { Header = header, IsEnabled = enabled }; mi.Click += (_, _) => ExecuteFor(cmd, sel); bin.Items.Add(mi); }
+            if (sel.Count > 0) { Add("Restore", "restore"); Add("Delete for good", "delete"); bin.Items.Add(new Separator()); }
+            Add("Restore all items", "restoreall"); Add("Empty Recycle Bin", "emptybin"); Add("Refresh", "refresh");
+            bin.PlacementTarget = FileList; bin.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; bin.IsOpen = true;
+            return;
+        }
         var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending);
         menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
@@ -649,8 +698,13 @@ public partial class ExplorerPane : UserControl
             case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
             case "paste": if (folder != null && FileOperations.Paste(Hwnd, folder)) Tab.Refresh(); break;
             case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory && FileOperations.Paste(Hwnd, sel[0].FullPath)) Tab.Refresh(); break;
+            case "delete" or "permanentdelete" when InBin: if (RecycleBin.DeleteForever(Hwnd, BinItems(paths))) Tab.Refresh(); break;   // already recycled: for good
             case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) Tab.Refresh(); break;
             case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) Tab.Refresh(); break;
+            case "restore": if (RecycleBin.Restore(BinItems(paths)) > 0) Tab.Refresh(); break;
+            case "restoreall": if (RecycleBin.Restore(RecycleBin.Items()) > 0 && InBin) Tab.Refresh(); break;
+            case "emptybin": RecycleBin.Empty(Hwnd); if (InBin) Tab.Refresh(); break;
+            case "recyclebin": Tab.Navigate(RecycleBin.Path); break;
             case "rename":
                 if (sel.Count > 1 && !sel.Any(i => i.IsVirtual))
                 {
@@ -660,7 +714,7 @@ public partial class ExplorerPane : UserControl
                 }
                 else FileList.BeginRename(sel.Count == 1 ? sel[0] : null);
                 break;
-            case "undo": if (FileOperations.UndoLastRename(Hwnd)) Tab.Refresh(); FocusList(); break;
+            case "undo": if (ActionHistory.UndoLatest(Hwnd)) Tab.Refresh(); FocusList(); break;
             case "properties":
                 if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);
                 else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);
