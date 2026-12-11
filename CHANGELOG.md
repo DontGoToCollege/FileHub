@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.91
+
+### Fixed
+- **Folders update by themselves.** The folder you're looking at now shows files other programs add, delete, rename or
+  write (an image dropped from the browser, a download, a move made from another window) within a moment, without
+  pressing F5, as Windows' Explorer does.
+- **A window that opens maximized keeps its status bar on screen.** It only made room for its frame when it was
+  maximized after opening, so one restored maximized lost its bottom edge.
+
 ## 0.3.90
 
 ### Added

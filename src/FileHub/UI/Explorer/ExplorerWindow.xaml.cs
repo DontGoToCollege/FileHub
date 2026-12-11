@@ -42,13 +42,16 @@ public partial class ExplorerWindow : Window
         ThemeManager.ApplyToWindow(this);
         CaptionPrefix.Text = App.TitlePrefix;
         Activated += (_, _) => _lastUsed = this;
-        RestorePlace(AppSettings.Current.Explorer.LastWindow);
-        // a maximized window hangs its frame off the screen's edges: keep the content inside
-        StateChanged += (_, _) =>
+        // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
+        // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
+        void FitMaximized()
         {
             var t = SystemParameters.WindowResizeBorderThickness;
             Root.Margin = WindowState == WindowState.Maximized ? new Thickness(t.Left + 4, t.Top + 4, t.Right + 4, t.Bottom + 4) : default;
-        };
+        }
+        StateChanged += (_, _) => FitMaximized();
+        RestorePlace(AppSettings.Current.Explorer.LastWindow);
+        FitMaximized();
         var ex = AppSettings.Current.Explorer;
         var last = restoreTabs && path == null && ex.RestoreTabs
             ? ex.LastTabs.Where(p => p.StartsWith("::") || System.IO.Directory.Exists(p)).ToList() : new List<string>();

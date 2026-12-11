@@ -198,6 +198,7 @@ public sealed class ExplorerTab : ObservableObject
                 try { Items = items; } finally { IsInPlaceUpdate = false; }
             }
             Status = IsVirtual ? $"{items.Count} items" : $"{items.Count:N0} items";
+            WatchFolder(path);
             if (diskMs > 400)
                 Log.Info($"Slow folder load: {diskMs} ms for {items.Count:N0} items (index preview: {(shownQuick ? quickMs + " ms" : "none")}) {path}");
         }
@@ -472,7 +473,51 @@ public sealed class ExplorerTab : ObservableObject
         finally { if (_searchCts == cts) IsLoading = false; }
     }
 
-    public void CancelLoads() { _loadCts?.Cancel(); _searchCts?.Cancel(); }
+    public void CancelLoads() { _loadCts?.Cancel(); _searchCts?.Cancel(); StopWatching(); }
+
+    // ---------------------------------------------------------------- live folder
+
+    private System.IO.FileSystemWatcher? _watcher;
+    private string? _watched;
+    private System.Windows.Threading.DispatcherTimer? _changed;
+
+    /// <summary>Keeps the shown folder current, like Windows' Explorer: files other programs add, remove, rename or
+    /// write (a browser drop, a download, a move from another window) show up without F5. Changes are gathered for
+    /// 300 ms of quiet, then the folder reloads in place.</summary>
+    private void WatchFolder(string path)
+    {
+        if (string.Equals(path, _watched, StringComparison.OrdinalIgnoreCase) && _watcher != null) return;
+        StopWatching();
+        if (IsVirtual || IsSearch || !System.IO.Directory.Exists(path)) return;
+        _changed ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), System.Windows.Threading.DispatcherPriority.Background,
+            (_, _) => { _changed!.Stop(); if (_watcher != null && string.Equals(_watched, _path, StringComparison.OrdinalIgnoreCase) && !IsSearch) Refresh(); },
+            System.Windows.Threading.Dispatcher.CurrentDispatcher);
+        _changed.Stop();
+        try
+        {
+            var w = new System.IO.FileSystemWatcher(path)
+            {
+                NotifyFilter = System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.DirectoryName | System.IO.NotifyFilters.Size,
+                IncludeSubdirectories = false,
+            };
+            var timer = _changed;
+            void Soon(object? s, EventArgs e) => timer.Dispatcher.BeginInvoke(() => { timer.Stop(); timer.Start(); });
+            w.Created += Soon; w.Deleted += Soon; w.Renamed += Soon; w.Changed += Soon;
+            w.Error += (_, e) => Log.Warn($"Folder watch stopped for {path}: {e.GetException().Message}");
+            w.EnableRaisingEvents = true;
+            _watcher = w; _watched = path;
+        }
+        catch (Exception e) { Log.Warn($"Can't watch {path} for changes: {e.Message}"); }
+    }
+
+    private void StopWatching()
+    {
+        _changed?.Stop();
+        if (_watcher == null) return;
+        _watcher.EnableRaisingEvents = false;
+        _watcher.Dispose();
+        _watcher = null; _watched = null;
+    }
 }
 
 /// <summary>Node of the navigation tree (left pane).</summary>
