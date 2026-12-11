@@ -13,6 +13,10 @@ namespace FileHub.Core.Database;
 public sealed class ThumbDb : IDisposable
 {
     public const int Size = 256;
+
+    /// <summary>Stored when a thumbnail can't be made: tried once more on a later pass or view, and only a second failure
+    /// for the same version of the file is kept as empty (no thumbnail). Video thumbnailers fail now and then on a busy drive.</summary>
+    public static readonly byte[] Failed = { 0 };
     private readonly string _file;
     private readonly string _connString;
     private readonly object _writeLock = new();
@@ -37,6 +41,22 @@ public sealed class ThumbDb : IDisposable
                           "CREATE TABLE IF NOT EXISTS thumbs(path TEXT PRIMARY KEY COLLATE NOCASE, modified INTEGER NOT NULL, img BLOB NOT NULL);";
         cmd.ExecuteNonQuery();
     }
+
+    /// <summary>Once (user_version 1, 0.3.76): videos stored as "no thumbnail" before retries existed get one more try.
+    /// Scans the whole table, so it runs on the thumbnail pass's thread, not at startup.</summary>
+    public void RetryOldVideoFailures() => Guard(() =>
+    {
+        lock (_writeLock)
+        {
+            using var c = Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA user_version"; if (Convert.ToInt64(cmd.ExecuteScalar()) >= 1) return true;
+            cmd.CommandText = "UPDATE thumbs SET img = x'00' WHERE length(img) = 0 AND (" +
+                              string.Join(" OR ", Core.Search.FileTypes.Groups["video"].Select(e => $"path LIKE '%.{e}'")) + ")";
+            Log.Info($"thumbs.db: {cmd.ExecuteNonQuery():N0} videos without a thumbnail will be tried again");
+            cmd.CommandText = "PRAGMA user_version = 1"; cmd.ExecuteNonQuery();
+        }
+        return true;
+    }, false);
 
     /// <summary>Starts over with an empty file, once per run (a thumbnail cache has nothing worth saving).</summary>
     private void Reset()
@@ -80,7 +100,8 @@ public sealed class ThumbDb : IDisposable
             lock (_writeLock)
             {
                 using var c = Open(); using var tx = c.BeginTransaction(); using var cmd = c.CreateCommand(); cmd.Transaction = tx;
-                cmd.CommandText = "INSERT INTO thumbs(path, modified, img) VALUES($p,$m,$i) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, img=excluded.img";
+                cmd.CommandText = "INSERT INTO thumbs(path, modified, img) VALUES($p,$m,$i) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, " +
+                                  "img=CASE WHEN excluded.img=x'00' AND thumbs.img=x'00' AND thumbs.modified=excluded.modified THEN x'' ELSE excluded.img END";   // second failure: no thumbnail
                 var p = cmd.Parameters.Add("$p", SqliteType.Text); var m = cmd.Parameters.Add("$m", SqliteType.Integer); var i = cmd.Parameters.Add("$i", SqliteType.Blob);
                 foreach (var r in rows) { p.Value = r.path; m.Value = r.modified; i.Value = r.img; cmd.ExecuteNonQuery(); }
                 tx.Commit();
@@ -94,7 +115,7 @@ public sealed class ThumbDb : IDisposable
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var c = Open(); using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT path || '|' || modified FROM thumbs";
+        cmd.CommandText = "SELECT path || '|' || modified FROM thumbs WHERE length(img) <> 1";   // Failed ones are tried again
         using var r = cmd.ExecuteReader();
         while (r.Read()) set.Add(r.GetString(0));
         return set;
@@ -141,7 +162,7 @@ public sealed class ThumbDb : IDisposable
     public long Count() => Guard(() =>
     {
         using var c = Open(); using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT count(*) FROM thumbs WHERE length(img) > 0";
+        cmd.CommandText = "SELECT count(*) FROM thumbs WHERE length(img) > 1";
         return (long)(cmd.ExecuteScalar() ?? 0L);
     }, 0L);
 

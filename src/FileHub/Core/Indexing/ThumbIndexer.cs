@@ -108,6 +108,7 @@ public sealed class ThumbIndexer : IDisposable
         var index = _index.Index;
         // roots listed as the scan starts: thumbnails of a drive that's unplugged (or comes back mid-pass) are never pruned
         var roots = index.Roots.Select(r => index.PathOf(r).TrimEnd('\\') + "\\").ToArray();
+        _db.RetryOldVideoFailures();
         var have = _db.LoadStamps();
         var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // every picture/video/PDF still there, for pruning
         var todo = new List<(int id, long modified, int drive)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass
@@ -170,14 +171,14 @@ public sealed class ThumbIndexer : IDisposable
 
     /// <summary>
     /// Makes the thumbnails on STA threads (the shell's thumbnailers want one): SSD files on several at once, each hard
-    /// drive's files one at a time in the order given. A file with no thumbnail is stored empty, so it isn't tried again.
+    /// drive's files one at a time in the order given. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
     /// </summary>
     private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct)
     {
         var done = new ConcurrentBag<(string, long, byte[])>();
         void One((string path, long modified) f)
         {
-            try { var b = ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? Array.Empty<byte>() : ShellImaging.Encode(b))); }
+            try { var b = ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b))); }
             catch (Exception ex) { Log.Warn("Thumbnail failed for " + f.path + ": " + ex.Message); }
         }
         var threads = new List<Thread>();

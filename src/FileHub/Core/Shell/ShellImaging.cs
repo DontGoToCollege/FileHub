@@ -71,7 +71,7 @@ public sealed class ShellImaging
         {
             // stored at 256 px and scaled to this view's size while decoding; empty = the file has no thumbnail: its icon
             if (stored.Length == 0) isThumbKey = false;
-            else if (FromStream(new MemoryStream(stored), size, upright: false) is { } bmp) { Put(key, bmp); return bmp; }
+            else if (stored.Length > 1 && FromStream(new MemoryStream(stored), size, upright: false) is { } bmp) { Put(key, bmp); return bmp; }
         }
 
         BitmapSource? result = null;
@@ -85,7 +85,7 @@ public sealed class ShellImaging
                 long modified = modifiedTicks;
                 Task.Run(() =>
                 {
-                    try { _thumbs.Put(new[] { (path, modified, big == null ? Array.Empty<byte>() : Encode(big)) }); }
+                    try { _thumbs.Put(new[] { (path, modified, big == null ? ThumbDb.Failed : Encode(big)) }); }
                     catch (Exception ex) { Log.Warn("Thumbnail save failed: " + ex.Message); }
                 });
             }

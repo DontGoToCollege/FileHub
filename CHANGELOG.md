@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.76
+
+### Fixed
+- **Videos missing their thumbnail.** Windows' video thumbnailer fails now and then (a busy drive), and FileHub used to
+  keep that one failure as "this file has no thumbnail" for good, so some videos showed only an icon while the index said
+  thumbnails were done. Now a failed file is tried once more on the next pass (or when its folder is opened), and only a
+  second failure is kept. Videos already marked that way get their one retry automatically.
+
 ## 0.3.75
 
 ### Fixed
