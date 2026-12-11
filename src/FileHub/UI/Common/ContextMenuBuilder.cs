@@ -122,10 +122,11 @@ public static class ContextMenuBuilder
             foreach (var (label, mode, gesture) in ViewModes)
             { var mi = new MenuItem { Header = label, InputGestureText = gesture }; mi.Click += (_, _) => command("view:" + mode); view.Items.Add(mi); }
             menu.Items.Add(view);
-            if (realFolder != null) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
+            if (realFolder != null) menu.Items.Add(ViewTreeMenu());
             var sort = new MenuItem { Header = "Sort by" };
             FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, sortBy, sortDesc);
             menu.Items.Add(sort);
+            if (realFolder != null) menu.Items.Add(SortTreeMenu());
             Add("Refresh", "refresh", "F5");
             menu.Items.Add(new Separator());
             var nw = ownNew = new MenuItem { Header = "New" };
@@ -293,11 +294,17 @@ public static class ContextMenuBuilder
         var rank = new Dictionary<string, int>();
         for (int i = 0; i < layout.Order.Count; i++) rank.TryAdd(layout.Order[i], i);
         var hidden = new HashSet<string>(layout.Hidden);
-        // entries the layout doesn't know yet (new shell items…) go after the ordered ones, in their own order
-        var placed = items.Select((o, i) => (o, id: ids[i], r: rank.TryGetValue(ids[i], out var k) ? k : layout.Order.Count + i)).ToList();
+        // an entry the layout doesn't know yet (a new FileHub entry, a new shell item) goes right after the entry it was built
+        // next to, so a saved layout doesn't send it to the bottom; with no known entry before it, after the ordered ones
+        double RankOf(int i)
+        {
+            for (int j = i - 1; j >= 0; j--) if (rank.TryGetValue(ids[j], out var k)) return k + (i - j) * 0.001;
+            return layout.Order.Count + i;
+        }
+        var placed = items.Select((o, i) => (o, id: ids[i], r: rank.TryGetValue(ids[i], out var k) ? k : RankOf(i))).ToList();
         // separators the owner added in the editor
         placed.AddRange(layout.Order.Select((id, i) => (id, i)).Where(x => x.id.StartsWith(ListEditorWindow.AddedSeparatorPrefix))
-            .Select(x => ((object)new Separator(), x.id, x.i)));
+            .Select(x => ((object)new Separator(), x.id, (double)x.i)));
         var kept = placed.Where(x => !hidden.Contains(x.id)).OrderBy(x => x.r).Select(x => x.o).ToList();
         menu.Items.Clear();
         foreach (var o in kept)
@@ -345,7 +352,12 @@ public static class ContextMenuBuilder
             if (scope == null || !s.Layouts.TryGetValue(scope, out var l)) return Defaults(scope);
             var rank = l.Order.Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
             var ids = full.Concat(l.Order.Where(id => id.StartsWith(ListEditorWindow.AddedSeparatorPrefix)).Distinct()).ToList();   // + separators added here
-            return ids.Select((id, i) => (id, r: rank.TryGetValue(id, out var k) ? k : l.Order.Count + i)).OrderBy(x => x.r)
+            double RankOf(int i)   // as in ApplyLayout: an entry the layout doesn't know follows the one it was built next to
+            {
+                for (int j = i - 1; j >= 0; j--) if (rank.TryGetValue(ids[j], out var k)) return k + (i - j) * 0.001;
+                return l.Order.Count + i;
+            }
+            return ids.Select((id, i) => (id, r: rank.TryGetValue(id, out var k) ? k : RankOf(i))).OrderBy(x => x.r)
                 .Select(x => Row(x.id, !l.Hidden.Contains(x.id))).ToList();
         }
         // open on the most specific scope that already has a layout, else the most specific one

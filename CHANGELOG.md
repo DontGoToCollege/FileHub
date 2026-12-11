@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.80
+
+### Fixed
+- **New menu entries no longer sink to the bottom of a customised menu.** An entry your saved menu layout doesn't know yet
+  now appears right after the entry it's built next to, in the menu and in the menu editor, so "Set sort for this folder
+  and subfolders" sits right below Sort by.
+
 ## 0.3.79
 
 ### Added
