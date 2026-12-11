@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.61
+
+### Added
+- **Double-click a file's name to rename it** (icon views). Double-clicking the picture or icon still opens it;
+  Details and List open on double-click as before.
+
+### Changed
+- **The rename box in icon views sits over the name, as wide as the tile, with the text centred and wrapping**,
+  like Windows' Explorer, instead of a left-aligned box below the tile's edge.
+
 ## 0.3.60
 
 ### Added

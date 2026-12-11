@@ -491,7 +491,16 @@ public partial class FileListControl : UserControl
     {
         if (e.ChangedButton != MouseButton.Left) return;
         var item = ItemAt(e.GetPosition(List));
-        if (item != null) ItemActivated?.Invoke(item);
+        if (item == null) return;
+        // icon views: double-clicking the name renames (the picture still opens), as the name is its own target there
+        if (_viewMode is not (ViewMode.Details or ViewMode.List) && e.OriginalSource is TextBlock { DataContext: FileItem f } && f == item && !item.IsVirtual)
+        {
+            SelectOnly(item);
+            e.Handled = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BeginRename(item));   // after the click, so its mouse-up can't take focus from the box
+            return;
+        }
+        ItemActivated?.Invoke(item);
     }
 
     private void List_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
@@ -570,9 +579,25 @@ public partial class FileListControl : UserControl
         if (List.ItemContainerGenerator.ContainerFromItem(item) is not ListViewItem container) return;
         _renaming = item;
         RenamePopup.PlacementTarget = container;
-        RenamePopup.HorizontalOffset = _viewMode is ViewMode.Details or ViewMode.List ? 36 : 4;
-        RenamePopup.VerticalOffset = _viewMode is ViewMode.Details or ViewMode.List ? 1 : container.ActualHeight - 44;
-        RenameBox.MinWidth = _viewMode is ViewMode.Details or ViewMode.List ? Math.Max(160, (Grid.Columns.FirstOrDefault()?.ActualWidth ?? 300) - 40) : Math.Max(100, TileWidth - 8);
+        bool rows = _viewMode is ViewMode.Details or ViewMode.List;
+        if (rows)
+        {
+            RenamePopup.HorizontalOffset = 36;
+            RenamePopup.VerticalOffset = 1;
+            RenameBox.Width = double.NaN;
+            RenameBox.MinWidth = Math.Max(160, (Grid.Columns.FirstOrDefault()?.ActualWidth ?? 300) - 40);
+        }
+        else
+        {
+            // like Explorer: a box the tile's width, over the name, text centred and wrapping
+            var name = FindChild<TextBlock>(container, t => t.DataContext == item && t.Text == item.DisplayName);
+            RenamePopup.HorizontalOffset = 4;
+            RenamePopup.VerticalOffset = name != null ? name.TranslatePoint(new Point(0, 0), container).Y - 3 : container.ActualHeight - 44;
+            RenameBox.MinWidth = 0;
+            RenameBox.Width = Math.Max(60, container.ActualWidth - 8);
+        }
+        RenameBox.TextAlignment = rows ? TextAlignment.Left : TextAlignment.Center;
+        RenameBox.TextWrapping = rows ? TextWrapping.NoWrap : TextWrapping.Wrap;
         RenameBox.Text = item.Name;
         RenamePopup.IsOpen = true;
         RenameBox.Focus();
