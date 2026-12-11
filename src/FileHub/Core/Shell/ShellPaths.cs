@@ -78,4 +78,39 @@ public static class ShellPaths
             catch (Exception e) { Platform.Log.Warn($"Folder handler ({cls}): {e.Message}"); }
         }
     }
+
+    /// <summary>Keeps this exe's folder on the user's PATH, so scripts, cmd and PowerShell can start plain "FileHub.exe" the
+    /// way they start explorer.exe, wherever the exe sits. Per-user, no admin; run every start, so a moved exe swaps its old
+    /// folder (remembered in HKCU\Software\FileHub OnPath) for the new one and a fresh computer is right after one run.
+    /// (Per-user App Paths, tried in 0.3.73, is ignored by ShellExecute on Windows 11.)</summary>
+    public static void PutOnPath()
+    {
+        string dir = Path.GetDirectoryName(Environment.ProcessPath ?? "") ?? "";
+        if (dir.Length == 0) return;
+        try
+        {
+            Registry.CurrentUser.DeleteSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\FileHub.exe", throwOnMissingSubKey: false);
+            using var env = Registry.CurrentUser.CreateSubKey("Environment");
+            using var mine = Registry.CurrentUser.CreateSubKey(@"Software\FileHub");
+            static bool Same(string a, string b) => string.Equals(a.Trim().TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            // keep %VARS% unexpanded and the value's kind, so the rest of PATH comes back exactly as it was
+            string raw = env.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
+            var kind = raw.Length > 0 ? env.GetValueKind("Path") : RegistryValueKind.ExpandString;
+            var parts = raw.Split(';').ToList();
+            int count = parts.Count;
+            if (mine.GetValue("OnPath") is string old && !Same(old, dir)) parts.RemoveAll(p => Same(p, old));
+            bool changed = parts.Count != count;
+            if (!parts.Any(p => Same(p, dir))) { parts.RemoveAll(p => p.Length == 0); parts.Add(dir); changed = true; }
+            mine.SetValue("OnPath", dir);
+            if (!changed) return;
+            env.SetValue("Path", string.Join(";", parts), kind);
+            Platform.Log.Info("Added to user PATH: " + dir);
+            // tell Explorer, so programs started from now on see it (ones already running keep their old PATH)
+            Task.Run(() => SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "Environment", 2, 1000, out _));
+        }
+        catch (Exception e) { Platform.Log.Warn("User PATH: " + e.Message); }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
 }

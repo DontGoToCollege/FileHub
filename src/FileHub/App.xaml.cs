@@ -328,7 +328,7 @@ public partial class App : Application
         var app = Instance;
         var s = Settings;
         ThemeManager.Apply(s.General.Theme);
-        if (!TestMode) ShellPaths.SetFolderHandler(s.Explorer.OpenFoldersInFileHub);   // also refreshes the exe path after a move
+        if (!TestMode) { ShellPaths.SetFolderHandler(s.Explorer.OpenFoldersInFileHub); ShellPaths.PutOnPath(); }   // also refreshes the exe path after a move
         // The Hub hotkey is captured by the low-level hook so it wins over apps that registered the
         // same combination (e.g. Claude desktop owns Ctrl+Alt+Space). RegisterHotKey is only a fallback.
         bool hubParsed = HotkeyManager.TryParse(s.General.HubHotkey, out uint hubMods, out uint hubVk);

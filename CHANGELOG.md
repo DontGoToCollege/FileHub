@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.74
+
+### Added
+- **Start FileHub by name, like explorer.exe.** FileHub keeps its own folder on your user PATH (no admin), checked every
+  time it starts, so scripts, cmd and PowerShell can use just `FileHub.exe` without its full path: for example
+  AutoHotkey `Run, FileHub.exe "D:\Some folder"`. On a new computer, run FileHub once; if the exe moves, its next start
+  swaps the old folder for the new one. Programs already running when it's first added (AutoHotkey, a console) need a
+  restart to see it.
+
+## 0.3.73
+
+Built and archived but not released: it registered FileHub under the per-user App Paths key, which Windows 11 turned out
+to ignore when a program starts something by name. 0.3.74 removes that key and uses the user PATH instead.
+
 ## 0.3.72
 
 ### Changed
