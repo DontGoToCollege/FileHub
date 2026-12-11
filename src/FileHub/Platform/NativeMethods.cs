@@ -177,6 +177,48 @@ internal static class Native
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    // ---------------------------------------------------------------- Start menu placement (multi-monitor)
+
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? name);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [StructLayout(LayoutKind.Sequential)] private struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public RECT rc; public IntPtr lParam; }
+    [DllImport("shell32.dll")] private static extern uint SHAppBarMessage(uint msg, ref APPBARDATA data);
+    public const int GWLP_HWNDPARENT = -8;
+
+    /// <summary>The monitor under the mouse (where Windows' own Start opens), its DPI scale, and the taskbar on it
+    /// (Shell_TrayWnd or a Shell_SecondaryTrayWnd; zero when that monitor has none).</summary>
+    public static (System.Windows.Forms.Screen Screen, double Scale, IntPtr Taskbar) StartMenuTarget()
+    {
+        GetCursorPos(out var p);
+        var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(p.X, p.Y));
+        IntPtr mon = MonitorFromPoint(p, 2);   // MONITOR_DEFAULTTONEAREST
+        double scale = GetDpiForMonitor(mon, 0, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1;
+        IntPtr tb = FindWindowW("Shell_TrayWnd", null);
+        // nearest monitor, not the rect's centre: an auto-hidden taskbar sits mostly off its screen
+        if (tb == IntPtr.Zero || MonitorFromWindow(tb, 2) != mon)
+        {
+            tb = IntPtr.Zero;
+            for (IntPtr h = IntPtr.Zero; (h = FindWindowExW(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;)
+                if (MonitorFromWindow(h, 2) == mon) { tb = h; break; }
+        }
+        return (screen, scale, tb);
+    }
+
+    public static bool TaskbarAutoHides()
+    {
+        var d = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
+        return (SHAppBarMessage(4, ref d) & 1) != 0;   // ABM_GETSTATE & ABS_AUTOHIDE
+    }
+
+    /// <summary>Moves a window to physical-pixel (x, y) without sizing or activating it; landing on another monitor
+    /// lets WPF switch the window to that monitor's DPI.</summary>
+    public static void MoveWindowTo(IntPtr hwnd, double x, double y) =>
+        SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, 0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool DestroyIcon(IntPtr hIcon);

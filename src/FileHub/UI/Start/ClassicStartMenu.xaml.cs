@@ -99,28 +99,30 @@ public partial class ClassicStartMenu : Window
         _fileTimer.Stop();
         if (_fgHook != IntPtr.Zero) { Native.UnhookWinEvent(_fgHook); _fgHook = IntPtr.Zero; }
         Hide();
+        Native.SetWindowLongPtr(new WindowInteropHelper(this).Handle, Native.GWLP_HWNDPARENT, IntPtr.Zero);   // don't stay tied to Explorer while hidden
     }
 
-    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
-
-    /// <summary>Opens beside whichever screen edge the taskbar is on, lined up with Start.</summary>
+    /// <summary>Opens on the monitor under the mouse, beside whichever edge its taskbar is on, lined up with Start.</summary>
     private void Position()
     {
-        var (taskbar, start) = App.StartButton?.Current ?? default;
-        IntPtr tray = Native.FindWindowW("Shell_TrayWnd", null);
-        if (taskbar.Right <= taskbar.Left && tray != IntPtr.Zero) Native.GetWindowRect(tray, out taskbar);
-        double scale = tray != IntPtr.Zero ? GetDpiForWindow(tray) / 96.0 : 1;
-        if (scale <= 0) scale = 1;
-        if (taskbar.Right <= taskbar.Left)
+        var (scr, scale, tray) = Native.StartMenuTarget();
+        var screen = scr.Bounds;
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        double w = Width * scale, h = Height * scale, x, y;
+        if (tray == IntPtr.Zero || !Native.GetWindowRect(tray, out var taskbar) || taskbar.Right <= taskbar.Left)
         {
-            var wa = SystemParameters.WorkArea;
-            Left = wa.Left; Top = wa.Bottom - Height;
+            var wa = scr.WorkingArea;
+            Native.MoveWindowTo(hwnd, wa.Left, wa.Bottom - h);
             return;
         }
-        if (start.Right <= start.Left) start = taskbar;
-        var screen = System.Windows.Forms.Screen.FromHandle(tray).Bounds;
-        double w = Width * scale, h = Height * scale, x, y;
+        // where the taskbar is when shown: an auto-hidden one sits mostly off-screen, and the menu keeps it up
         bool vertical = taskbar.Bottom - taskbar.Top > taskbar.Right - taskbar.Left;
+        int thick = Math.Min(taskbar.Right - taskbar.Left, taskbar.Bottom - taskbar.Top);
+        int cx = (taskbar.Left + taskbar.Right) / 2, cy = (taskbar.Top + taskbar.Bottom) / 2;
+        if (vertical) { if (cx - screen.Left < screen.Right - cx) { taskbar.Left = screen.Left; taskbar.Right = screen.Left + thick; } else { taskbar.Right = screen.Right; taskbar.Left = screen.Right - thick; } }
+        else { if (cy - screen.Top < screen.Bottom - cy) { taskbar.Top = screen.Top; taskbar.Bottom = screen.Top + thick; } else { taskbar.Bottom = screen.Bottom; taskbar.Top = screen.Bottom - thick; } }
+        // the Start button hook only knows the main taskbar's Start; elsewhere Start is the taskbar's first square
+        var start = tray == Native.FindWindowW("Shell_TrayWnd", null) && App.StartButton?.Current.Start is { } st && st.Right > st.Left ? st : taskbar;
         if (vertical)
         {
             x = taskbar.Left - screen.Left < screen.Right - taskbar.Right ? taskbar.Right : taskbar.Left - w;
@@ -133,8 +135,9 @@ public partial class ClassicStartMenu : Window
         }
         x = Math.Clamp(x, screen.Left, Math.Max(screen.Left, screen.Right - w));
         y = Math.Clamp(y, screen.Top, Math.Max(screen.Top, screen.Bottom - h));
-        Left = x / scale;
-        Top = y / scale;
+        Native.MoveWindowTo(hwnd, x, y);
+        // an auto-hide taskbar stays up while the window in front is one it owns (as Windows' own Start menu was)
+        Native.SetWindowLongPtr(hwnd, Native.GWLP_HWNDPARENT, Native.TaskbarAutoHides() ? tray : IntPtr.Zero);
     }
 
     public void Rescan()

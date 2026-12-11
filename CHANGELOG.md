@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.54
+
+### Fixed
+- **The Start menu opens on the monitor the mouse is on.** With more than one monitor, the Win key always opened
+  it on the main one, and the Tiles/List styles didn't use the other monitor's display scaling. Both menus now
+  open on the monitor under the mouse, beside that monitor's taskbar and at its own scaling.
+- **An auto-hide taskbar stays up while the Classic Start menu is open.** It used to stay hidden, leaving the
+  menu on its own at the screen's edge. The menu now also sits above where the taskbar shows instead of covering
+  it.
+
 ## 0.3.53
 
 ### Improved

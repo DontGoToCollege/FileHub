@@ -273,10 +273,8 @@ public partial class StartMenuWindow : Window
 
     private void Position()
     {
-        var screen = System.Windows.Forms.Screen.PrimaryScreen ?? System.Windows.Forms.Screen.AllScreens[0];
+        var (screen, scale, _) = Native.StartMenuTarget();   // the monitor under the mouse, at its own DPI
         var bounds = screen.Bounds; var work = screen.WorkingArea;
-        var src = PresentationSource.FromVisual(this);
-        double scale = src?.CompositionTarget?.TransformToDevice.M11 ?? (System.Windows.Forms.Screen.PrimaryScreen != null ? GetDpiScale() : 1.0);
         double w = Math.Min(Width * scale, work.Width), h = Math.Min(Height * scale, work.Height);
         if (h < Height * scale) Height = h / scale;   // custom size taller than the screen
         double x, y;
@@ -286,12 +284,7 @@ public partial class StartMenuWindow : Window
         else if (taskbarLeft) { x = work.Left; y = work.Bottom - h; }
         else { y = work.Bottom - h; x = pos == StartMenuPosition.Center ? work.Left + (work.Width - w) / 2 : work.Left; }
         if (!taskbarBottom && !taskbarTop && !taskbarLeft) { x = pos == StartMenuPosition.Center ? work.Left + (work.Width - w) / 2 : work.Left; y = work.Bottom - h; }
-        Left = x / scale; Top = y / scale;
-    }
-
-    private static double GetDpiScale()
-    {
-        try { using var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero); return g.DpiX / 96.0; } catch { return 1.0; }
+        Native.MoveWindowTo(new WindowInteropHelper(this).EnsureHandle(), x, y);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
