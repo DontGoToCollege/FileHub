@@ -21,13 +21,11 @@ public sealed class ThumbnailPreview : Window
     private static ThumbnailPreview? _one;
     private const double MaxW = 240, MaxH = 150, Pad = 8, TitleH = 26;
 
-    private readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Image _icon = new() { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0) };
-    private readonly Border _area = new() { Background = Brushes.Transparent, Cursor = Cursors.Hand };
-    private readonly Image _bigIcon = new() { Width = 48, Height = 48 };
+    private readonly StackPanel _tiles = new();
+    private readonly List<IntPtr> _thumbs = new();
     private readonly DispatcherTimer _show, _hide;
-    private IntPtr _thumb, _me;
-    private TaskItem? _item, _pending;
+    private IntPtr _me;
+    private TaskItem? _pending;
     private TaskbarWindow? _bar;
     private FrameworkElement? _anchor;
 
@@ -41,18 +39,7 @@ public sealed class ThumbnailPreview : Window
         FontSize = 12;
         BorderThickness = new Thickness(1);
         SetResourceReference(BorderBrushProperty, "BorderBrush");
-        var close = new Button { Content = "", Width = 26, Height = 22, Focusable = false, ToolTip = "Close window" };
-        close.SetResourceReference(StyleProperty, "IconButton");
-        close.Click += (_, _) => { if (_item != null) TaskList.Command(_item.Hwnd, 0xF060); Dismiss(); };
-        var head = new DockPanel { Height = TitleH, LastChildFill = true };
-        DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(_icon, Dock.Left);
-        head.Children.Add(close); head.Children.Add(_icon); head.Children.Add(_title);
-        _area.Child = _bigIcon;
-        _area.MouseLeftButtonUp += (_, _) => { if (_item != null) TaskList.Activate(_item.Hwnd); Dismiss(); };
-        var root = new DockPanel { Margin = new Thickness(Pad, 2, Pad, Pad) };
-        DockPanel.SetDock(head, Dock.Top);
-        root.Children.Add(head); root.Children.Add(_area);
-        Content = root;
+        Content = _tiles;
         _show = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Normal, (_, _) => { _show!.Stop(); if (_pending != null) Open(_pending); }, Dispatcher);
         _hide = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => { _hide!.Stop(); if (!IsMouseOver) Dismiss(); }, Dispatcher);
         _show.Stop(); _hide.Stop();
@@ -96,41 +83,65 @@ public sealed class ThumbnailPreview : Window
 
     public static bool IsOpen => _one?.IsVisible == true;
 
+    /// <summary>Shows the window, or each window of a grouped button (in a row, or a column on a side bar).</summary>
     private void Open(TaskItem item)
     {
         if (_bar == null || _anchor == null || !_anchor.IsVisible) return;
-        _item = item;
-        _title.Text = item.Title;
-        _icon.Source = item.Icon;
-        _bigIcon.Source = item.Icon;
         if (!IsVisible) Show();
         Unregister();
-        // the window's size scaled into MaxW x MaxH; a minimized window has no image worth showing (just its icon)
-        var size = new Size(MaxW, MaxH * 0.6);
-        bool live = !TaskList.IsIconic(item.Hwnd) && DwmRegisterThumbnail(_me, item.Hwnd, out _thumb) == 0;
-        if (live && DwmQueryThumbnailSourceSize(_thumb, out var src) == 0 && src.cx > 0 && src.cy > 0)
-        {
-            double k = Math.Min(MaxW / src.cx, MaxH / src.cy);
-            k = Math.Min(k, 1);
-            size = new Size(Math.Max(120, src.cx * k), Math.Max(60, src.cy * k));
-        }
-        _bigIcon.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
-        _area.Width = size.Width; _area.Height = size.Height;
+        _tiles.Children.Clear();
+        _tiles.Orientation = _bar.Vertical ? Orientation.Vertical : Orientation.Horizontal;
+        var areas = new List<(Border area, IntPtr thumb)>();
+        foreach (var w in item.Members ?? new[] { item }) _tiles.Children.Add(Tile(w, areas));
         SizeToContent = SizeToContent.WidthAndHeight;
         UpdateLayout();
         double s = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        if (live)
+        foreach (var (area, thumb) in areas)
         {
-            var at = _area.TranslatePoint(new Point(0, 0), this);
+            if (thumb == IntPtr.Zero) continue;
+            var at = area.TranslatePoint(new Point(0, 0), this);
             var props = new DWM_THUMBNAIL_PROPERTIES
             {
                 dwFlags = 0x1 | 0x4 | 0x8 | 0x10,   // RECTDESTINATION | OPACITY | VISIBLE | SOURCECLIENTAREAONLY
-                rcDestination = new Native.RECT { Left = (int)(at.X * s), Top = (int)(at.Y * s), Right = (int)((at.X + size.Width) * s), Bottom = (int)((at.Y + size.Height) * s) },
+                rcDestination = new Native.RECT { Left = (int)(at.X * s), Top = (int)(at.Y * s), Right = (int)((at.X + area.Width) * s), Bottom = (int)((at.Y + area.Height) * s) },
                 opacity = 255, fVisible = true, fSourceClientAreaOnly = false,
             };
-            DwmUpdateThumbnailProperties(_thumb, ref props);
+            DwmUpdateThumbnailProperties(thumb, ref props);
         }
         Place(s);
+    }
+
+    /// <summary>One window's title, close button and live image (its icon when minimized: no image worth showing).</summary>
+    private FrameworkElement Tile(TaskItem w, List<(Border, IntPtr)> areas)
+    {
+        var size = new Size(MaxW, MaxH * 0.6);
+        IntPtr thumb = IntPtr.Zero;
+        bool live = !TaskList.IsIconic(w.Hwnd) && DwmRegisterThumbnail(_me, w.Hwnd, out thumb) == 0;
+        if (live)
+        {
+            _thumbs.Add(thumb);
+            if (DwmQueryThumbnailSourceSize(thumb, out var src) == 0 && src.cx > 0 && src.cy > 0)
+            {
+                double k = Math.Min(Math.Min(MaxW / src.cx, MaxH / src.cy), 1);
+                size = new Size(Math.Max(120, src.cx * k), Math.Max(60, src.cy * k));
+            }
+        }
+        var area = new Border { Background = Brushes.Transparent, Cursor = Cursors.Hand, Width = size.Width, Height = size.Height };
+        if (!live) area.Child = new Image { Width = 48, Height = 48, Source = w.Icon };
+        area.MouseLeftButtonUp += (_, _) => { TaskList.Activate(w.Hwnd); Dismiss(); };
+        areas.Add((area, live ? thumb : IntPtr.Zero));
+        var close = new Button { Content = "\uE711", Width = 26, Height = 22, Focusable = false, ToolTip = "Close window" };
+        close.SetResourceReference(StyleProperty, "IconButton");
+        close.Click += (_, _) => { TaskList.Command(w.Hwnd, 0xF060); Dismiss(); };
+        var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), Source = w.Icon };
+        var title = new TextBlock { Text = w.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var head = new DockPanel { Height = TitleH, LastChildFill = true };
+        DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(icon, Dock.Left);
+        head.Children.Add(close); head.Children.Add(icon); head.Children.Add(title);
+        var tile = new DockPanel { Margin = new Thickness(Pad, 2, Pad, Pad), Width = size.Width };
+        DockPanel.SetDock(head, Dock.Top);
+        tile.Children.Add(head); tile.Children.Add(area);
+        return tile;
     }
 
     /// <summary>Beside the button, on the side away from the bar's edge, kept on the monitor.</summary>
@@ -160,7 +171,8 @@ public sealed class ThumbnailPreview : Window
 
     private void Unregister()
     {
-        if (_thumb != IntPtr.Zero) { DwmUnregisterThumbnail(_thumb); _thumb = IntPtr.Zero; }
+        foreach (var t in _thumbs) DwmUnregisterThumbnail(t);
+        _thumbs.Clear();
     }
 
     [StructLayout(LayoutKind.Sequential)]

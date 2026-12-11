@@ -346,6 +346,9 @@ public sealed class TaskbarSettings : SettingsBase
     public bool ShowNetwork { get => _showNetwork; set => Set(ref _showNetwork, value); }
     public bool ShowBattery { get => _showBattery; set => Set(ref _showBattery, value); }
     public bool ShowDesktopButton { get => _showDesktopButton; set => Set(ref _showDesktopButton, value); }
+    private bool _groupWindows;
+    /// <summary>One button per app for all its windows (hover shows each, clicks go through them), as Windows does.</summary>
+    public bool GroupWindows { get => _groupWindows; set => Set(ref _groupWindows, value); }
     private bool _matchSizes = true;
     /// <summary>Every monitor's bar the same height (top/bottom) and width (left/right): resizing one resizes them all.</summary>
     public bool MatchSizes { get => _matchSizes; set => Set(ref _matchSizes, value); }

@@ -86,7 +86,8 @@ public sealed class TaskbarSettingsWindow : Window
         p.Children.Add(Combo("Button style", new[] { "Icon and title", "Icons only" }, (int)S.ButtonStyle, i => S.ButtonStyle = (TaskButtonStyle)i));
         p.Children.Add(Number("Widest button (pixels)", S.ButtonMaxWidth, 60, 600, v => S.ButtonMaxWidth = v));
         p.Children.Add(Combo("Windows shown on each taskbar", new[] { "Only the windows on that monitor", "All windows, on every taskbar" }, (int)S.WindowsShown, i => S.WindowsShown = (TaskbarWindowsShown)i));
-        p.Children.Add(Note("Click a button to bring its window to the front, click the active one to minimize it, right-click for New window, Restore, Minimize, Maximize and Close. Grouping, pinned apps and thumbnails come in a later version."));
+        p.Children.Add(Check("Group windows of the same app on one button (hover shows each window, clicking again goes to the next)", S.GroupWindows, v => S.GroupWindows = v));
+        p.Children.Add(Note("Click a button to bring its window to the front, click the active one to minimize it. Right-click for the app's jump list, pin or unpin and close; Shift+right-click for Restore, Minimize, Maximize and Close."));
         return p;
     }
 

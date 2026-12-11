@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.96
+
+### Added
+- **Group windows of the same app (taskbar, off by default).** Right-click the taskbar → Window buttons → "Group windows
+  of the same app", or Taskbar settings → Window buttons. Two or more windows of one app (a private and a normal Brave
+  window, say) share one button in the first one's place: hovering shows a live preview of each (in a column on a side
+  bar), clicking brings up the one used last, and clicking again goes on to the next. A pinned app's windows group on
+  its pin.
+
+### Fixed
+- **Start, the clock and ^ reach the screen's corner.** The small gap round each one's highlight wasn't part of the
+  button, so a pointer pushed into the corner (Start at the top of a side bar) missed it. Window buttons too.
+
 ## 0.3.95
 
 ### Fixed

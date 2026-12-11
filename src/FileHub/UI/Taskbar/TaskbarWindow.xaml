@@ -15,8 +15,11 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="4" Margin="1,2" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <!-- the gap round the highlight is still the button, so a pointer pushed into the screen corner reaches it -->
+                        <Border Background="Transparent">
+                            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="4" Margin="1,2" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
@@ -39,10 +42,10 @@
                     PreviewMouseLeftButtonDown="Task_MouseDown" PreviewMouseMove="Task_MouseMove">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
-                        <Grid x:Name="g" Background="Transparent" Margin="1,2">
-                            <Border x:Name="bg" CornerRadius="4" Background="Transparent"/>
+                        <Grid x:Name="g" Background="Transparent">
+                            <Border x:Name="bg" CornerRadius="4" Background="Transparent" Margin="1,2"/>
                             <!-- a short dash under a running app, longer when it's in front, as on Windows 11 (a full-width line made the icons look crammed) -->
-                            <Border x:Name="line" Height="3" Width="6" Margin="0,0,0,1" HorizontalAlignment="Center" VerticalAlignment="Bottom" CornerRadius="1.5" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+                            <Border x:Name="line" Height="3" Width="6" Margin="0,0,0,3" HorizontalAlignment="Center" VerticalAlignment="Bottom" CornerRadius="1.5" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
                             <DockPanel x:Name="content" Margin="8,0" VerticalAlignment="Center">
                                 <Image Source="{Binding Icon}" Width="{Binding IconSize, RelativeSource={RelativeSource AncestorType=local:TaskbarWindow}}"
                                        Height="{Binding IconSize, RelativeSource={RelativeSource AncestorType=local:TaskbarWindow}}"

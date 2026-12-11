@@ -313,6 +313,8 @@ public partial class TaskbarWindow : Window
             if (mine.Count == 0) want.Add(pin); else want.AddRange(mine);
         }
         want.AddRange(windows.Where(w => !want.Contains(w)));
+        if (S.GroupWindows) want = Grouped(want);
+        else if (_groups.Count > 0) { foreach (var g in _groups.Values) g.SetMembers(new()); _groups.Clear(); }
         for (int i = MyTasks.Count - 1; i >= 0; i--) if (!want.Contains(MyTasks[i])) MyTasks.RemoveAt(i);
         for (int i = 0; i < want.Count; i++)
         {
@@ -322,11 +324,40 @@ public partial class TaskbarWindow : Window
         }
     }
 
+    private readonly Dictionary<object, TaskItem> _groups = new();
+
+    /// <summary>Two or more windows of one app become one button, in the first one's place (the same button object
+    /// each time, so it doesn't flicker); a lone window keeps its own.</summary>
+    private List<TaskItem> Grouped(List<TaskItem> items)
+    {
+        static object Key(TaskItem w) => (object?)Pins.PinFor(w) ?? (w.AppId.Length > 0 ? w.AppId : w.Exe).ToLowerInvariant();
+        var byKey = items.Where(w => !w.IsPin).GroupBy(Key).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var k in _groups.Keys.Where(k => !byKey.ContainsKey(k)).ToList()) { _groups[k].SetMembers(new()); _groups.Remove(k); }
+        var result = new List<TaskItem>();
+        foreach (var w in items)
+        {
+            if (w.IsPin || !byKey.TryGetValue(Key(w), out var members)) { result.Add(w); continue; }
+            if (members[0] != w) continue;
+            if (!_groups.TryGetValue(Key(w), out var g)) _groups[Key(w)] = g = new TaskItem { Exe = w.Exe, AppId = w.AppId };
+            g.Title = $"{Pins.PinFor(w)?.Title ?? Pins.AppName(w.Exe)} ({members.Count})";
+            g.SetMembers(members);
+            result.Add(g);
+        }
+        return result;
+    }
+
     private void Task_Click(object sender, RoutedEventArgs e)
     {
         ThumbnailPreview.Dismiss();
         if (((FrameworkElement)sender).Tag is not TaskItem t) return;
-        if (t.IsPin) TaskbarManager.Run(t.PinPath); else TaskList.Click(t);
+        if (t.IsPin) TaskbarManager.Run(t.PinPath);
+        else if (t.Members is { } m)
+        {
+            // the app in front: on to its next window; otherwise back to the one used last
+            int i = m.ToList().FindIndex(x => x.IsActive);
+            TaskList.Activate((i >= 0 ? m[(i + 1) % m.Count] : m.MaxBy(x => x.ActivatedAt)!).Hwnd);
+        }
+        else TaskList.Click(t);
     }
 
     private void Task_MouseEnter(object sender, MouseEventArgs e)
@@ -357,6 +388,7 @@ public partial class TaskbarWindow : Window
     {
         if (e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.Link; e.Handled = true; return; }   // a program or shortcut to pin
         if (e.Data.GetData(typeof(TaskItem)) is not TaskItem dragged) return;
+        dragged = dragged.Members?[0] ?? dragged;   // a group moves as its first window
         e.Effects = DragDropEffects.Move;
         e.Handled = true;
         for (int i = 0; i < MyTasks.Count; i++)
@@ -364,7 +396,7 @@ public partial class TaskbarWindow : Window
             if (Tasks.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c) continue;
             var p = e.GetPosition(c);
             if (p.X < 0 || p.Y < 0 || p.X >= c.ActualWidth || p.Y >= c.ActualHeight) continue;
-            var target = MyTasks[i];
+            var target = MyTasks[i].Members?[0] ?? MyTasks[i];
             if (target == dragged) return;
             // pinned apps reorder the pins; other windows reorder among themselves
             if (Pins.PinFor(dragged) is { } pin) { if (Pins.PinFor(target) is { } to && to != pin) Pins.Move(pin, to); return; }
@@ -467,6 +499,8 @@ public partial class TaskbarWindow : Window
         var buttons = new MenuItem { Header = "Window buttons" };
         Add(buttons, "Icon and title", () => Change(() => s.ButtonStyle = TaskButtonStyle.IconAndTitle), s.ButtonStyle == TaskButtonStyle.IconAndTitle);
         Add(buttons, "Icons only", () => Change(() => s.ButtonStyle = TaskButtonStyle.IconOnly), s.ButtonStyle == TaskButtonStyle.IconOnly);
+        buttons.Items.Add(new Separator());
+        Add(buttons, "Group windows of the same app", () => Change(() => s.GroupWindows = !s.GroupWindows), s.GroupWindows);
         buttons.Items.Add(new Separator());
         Add(buttons, "Only this monitor's windows", () => Change(() => s.WindowsShown = TaskbarWindowsShown.ThisMonitor), s.WindowsShown == TaskbarWindowsShown.ThisMonitor);
         Add(buttons, "All windows on every taskbar", () => Change(() => s.WindowsShown = TaskbarWindowsShown.AllMonitors), s.WindowsShown == TaskbarWindowsShown.AllMonitors);

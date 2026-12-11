@@ -15,7 +15,32 @@ namespace FileHub.UI.Taskbar;
 /// <summary>A window that gets a taskbar button.</summary>
 public sealed class TaskItem : ObservableObject
 {
-    public IntPtr Hwnd { get; init; }
+    private readonly IntPtr _hwnd;
+    /// <summary>The window (a group's first window).</summary>
+    public IntPtr Hwnd { get => Members is { Count: > 0 } m ? m[0].Hwnd : _hwnd; init => _hwnd = value; }
+    /// <summary>When it last came to the front (Environment.TickCount64).</summary>
+    public long ActivatedAt { get; set; }
+
+    /// <summary>A grouped button's windows (two or more of one app); null for a single window or a pin.</summary>
+    public IReadOnlyList<TaskItem>? Members { get; private set; }
+
+    public void SetMembers(List<TaskItem> members)
+    {
+        if (Members != null) foreach (var o in Members) o.PropertyChanged -= MemberChanged;
+        Members = members;
+        foreach (var o in members) o.PropertyChanged += MemberChanged;
+        MemberChanged(null, null);
+    }
+
+    private void MemberChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? e)
+    {
+        if (Members is not { Count: > 0 } m) return;
+        IsActive = m.Any(x => x.IsActive);
+        IsFlashing = m.Any(x => x.IsFlashing);
+        IsMinimized = m.All(x => x.IsMinimized);
+        Icon = m[0].Icon;
+    }
+
     private string _title = "";
     private ImageSource? _icon;
     private bool _active, _flashing, _minimized;
@@ -123,7 +148,7 @@ public static class TaskList
         // FileHub's own taskbars, flyouts and menus don't count: clicking a button must still see the app as active
         if (hwnd != IntPtr.Zero && Native.GetWindowThreadProcessId(hwnd, out uint pid) != 0 && pid == Environment.ProcessId && Find(hwnd) == null) return;
         Active = hwnd;
-        foreach (var t in Items) { t.IsActive = t.Hwnd == hwnd; if (t.IsActive) { t.IsFlashing = false; t.IsMinimized = false; } }
+        foreach (var t in Items) { t.IsActive = t.Hwnd == hwnd; if (t.IsActive) { t.IsFlashing = false; t.IsMinimized = false; t.ActivatedAt = Environment.TickCount64; } }
         ActiveChanged?.Invoke();
     }
 
