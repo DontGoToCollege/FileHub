@@ -77,6 +77,7 @@ public sealed class ShellImaging
         BitmapSource? result = null;
         if (isThumbKey)
         {
+            if (path.Length > 1 && path[1] == ':' && char.ToUpperInvariant(path[0]) is >= 'A' and <= 'Z' and var d) Volatile.Write(ref _viewedAt[d - 'A'], Environment.TickCount64);
             var big = MakeThumb(path, isDirectory);
             if (big != null) result = Fit(big, size);
             if (DiskCacheEnabled)
@@ -101,6 +102,23 @@ public sealed class ShellImaging
     /// A file's or folder's thumbnail at up to 256 px (what thumbs.db stores), or null when it has none. The shell part
     /// wants an STA thread.
     /// </summary>
+    /// <summary>True when FileHub decodes this file itself (pictures), so a hard drive's reads can run apart from decoding.</summary>
+    public static bool DecodesItself(string path) => WicExts.Contains(FileTypes.ExtensionOf(path));
+
+    /// <summary>MakeThumb for a picture already read into memory: on a hard drive one thread reads while others decode.</summary>
+    public static BitmapSource? MakeThumb(string path, byte[] data)
+    {
+        var b = FromStream(new MemoryStream(data), ThumbDb.Size, upright: true)
+                ?? FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
+        return b == null ? null : Fit(b, ThumbDb.Size);
+    }
+
+    /// <summary>When a thumbnail was last made for a folder being viewed, per drive letter: the background pass gives that
+    /// hard drive to the folder on screen for a moment, so its thumbnails don't queue behind the pass's reads.</summary>
+    private static readonly long[] _viewedAt = new long[26];
+    public static bool RecentlyViewed(string path) =>
+        path.Length > 1 && path[1] == ':' && char.ToUpperInvariant(path[0]) is >= 'A' and <= 'Z' and var d && Environment.TickCount64 - Volatile.Read(ref _viewedAt[d - 'A']) < 1500;
+
     public static BitmapSource? MakeThumb(string path, bool isDirectory)
     {
         BitmapSource? b = isDirectory ? FolderPreview(path) : null;

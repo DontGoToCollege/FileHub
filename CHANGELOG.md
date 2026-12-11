@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.77
+
+### Changed
+- **Thumbnails on hard drives about twice as fast.** On a hard drive FileHub now reads files in the order they sit on
+  the disk (fewer head movements) and decodes pictures on three threads while one thread keeps reading, instead of
+  reading and decoding one picture at a time. Videos run two at a time. A test batch of 380 files on a hard drive went from
+  roughly 55 ms to 23 ms a file.
+- **The folder you're looking at comes first.** While a folder on a hard drive is making its thumbnails, the background
+  thumbnail pass on that drive waits, so the folder on screen isn't stuck behind it.
+
 ## 0.3.76
 
 ### Fixed

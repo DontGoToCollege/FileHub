@@ -402,6 +402,24 @@ internal static class Native
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint code, ref STORAGE_PROPERTY_QUERY input, int inSize, byte[] output, int outSize, out int returned, IntPtr overlapped);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint code, ref long input, int inSize, byte[] output, int outSize, out int returned, IntPtr overlapped);
+
+    /// <summary>Where a file's data starts on its volume (first cluster), to read a hard drive's files in platter order;
+    /// long.MaxValue when unknown (tiny files kept inside the MFT, other file systems).</summary>
+    public static long FirstCluster(string path)
+    {
+        try
+        {
+            using var h = System.IO.File.OpenHandle(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
+            long vcn = 0; var buf = new byte[32];   // RETRIEVAL_POINTERS_BUFFER: count, starting VCN, then the first extent's next VCN and LCN
+            bool ok = DeviceIoControl(h, 0x00090073 /* FSCTL_GET_RETRIEVAL_POINTERS */, ref vcn, 8, buf, buf.Length, out _, IntPtr.Zero);
+            if (!ok && Marshal.GetLastWin32Error() != 234 /* ERROR_MORE_DATA: more extents than fit, the first is there */) return long.MaxValue;
+            return BitConverter.ToInt32(buf, 0) > 0 ? BitConverter.ToInt64(buf, 24) : long.MaxValue;
+        }
+        catch { return long.MaxValue; }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct PROCESS_POWER_THROTTLING_STATE { public uint Version, ControlMask, StateMask; }
     [DllImport("kernel32.dll")]

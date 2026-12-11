@@ -170,32 +170,52 @@ public sealed class ThumbIndexer : IDisposable
     private static string Where(string path) => Letter(path) is "network" ? "network" : Letter(path) + " " + ContentIndexer.KindName(path);
 
     /// <summary>
-    /// Makes the thumbnails on STA threads (the shell's thumbnailers want one): SSD files on several at once, each hard
-    /// drive's files one at a time in the order given. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
+    /// Makes the thumbnails on STA threads (the shell's thumbnailers want one): SSD files on several at once. A hard drive's
+    /// files go in platter order, pictures first: one thread reads them while three decode (reading and decoding one after
+    /// the other took twice as long, 2026-12-11), then videos and the rest on two lanes (~1.2x over one). Both give way to a
+    /// folder being viewed on that drive. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
     /// </summary>
     private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct)
     {
         var done = new ConcurrentBag<(string, long, byte[])>();
-        void One((string path, long modified) f)
+        void One((string path, long modified) f, byte[]? data = null)
         {
-            try { var b = ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b))); }
+            try { var b = data != null ? ShellImaging.MakeThumb(f.path, data) : ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b))); }
             catch (Exception ex) { Log.Warn("Thumbnail failed for " + f.path + ": " + ex.Message); }
         }
-        var threads = new List<Thread>();
-        void Lane(Func<(string, long)?> next)
+        Thread Start(Action body, bool sta = true)
         {
-            var t = new Thread(() => { while (!ct.IsCancellationRequested && next() is { } f) One(f); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
-            t.SetApartmentState(ApartmentState.STA);
+            var t = new Thread(() => body()) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
+            if (sta) t.SetApartmentState(ApartmentState.STA);
             t.Start();
-            threads.Add(t);
+            return t;
         }
+        List<Thread> Lanes(int n, Action body) => Enumerable.Range(0, n).Select(_ => Start(body)).ToList();
+        void GiveWay(string path) { while (ShellImaging.RecentlyViewed(path) && !ct.IsCancellationRequested) Thread.Sleep(100); }
+
+        var threads = new List<Thread>();
         var fast = new ConcurrentQueue<(string, long)>(files.Where(f => !ContentIndexer.DriveOf(f.path).oneAtATime));
-        for (int i = 0, n = Math.Min(fast.Count, Math.Clamp(Environment.ProcessorCount / 2, 2, 8)); i < n; i++)
-            Lane(() => fast.TryDequeue(out var f) ? f : null);
+        threads.AddRange(Lanes(Math.Min(fast.Count, Math.Clamp(Environment.ProcessorCount / 2, 2, 8)), () => { while (!ct.IsCancellationRequested && fast.TryDequeue(out var f)) One(f); }));
         foreach (var drive in files.Where(f => ContentIndexer.DriveOf(f.path).oneAtATime).GroupBy(f => char.ToUpperInvariant(f.path[0])))
         {
-            var q = new Queue<(string, long)>(drive);
-            Lane(() => q.Count > 0 ? q.Dequeue() : null);
+            var ordered = drive.Select(f => (f, at: Native.FirstCluster(f.path))).OrderBy(x => x.at).Select(x => x.f).ToList();
+            threads.Add(Start(() =>
+            {
+                var pics = new BlockingCollection<((string, long) f, byte[]? data)>(8);
+                var decoders = Lanes(3, () => { foreach (var (f, data) in pics.GetConsumingEnumerable()) One(f, data); });
+                foreach (var f in ordered.Where(f => ShellImaging.DecodesItself(f.path)))
+                {
+                    if (ct.IsCancellationRequested) break;
+                    GiveWay(f.path);
+                    byte[]? data = null;   // past 64 MB the decoder reads the file itself
+                    try { if (new FileInfo(f.path).Length <= 64 << 20) data = File.ReadAllBytes(f.path); } catch { }
+                    pics.Add((f, data));
+                }
+                pics.CompleteAdding();
+                decoders.ForEach(t => t.Join());
+                var rest = new ConcurrentQueue<(string path, long modified)>(ordered.Where(f => !ShellImaging.DecodesItself(f.path)));
+                Lanes(Math.Min(rest.Count, 2), () => { while (!ct.IsCancellationRequested && rest.TryDequeue(out var f)) { GiveWay(f.path); One(f); } }).ForEach(t => t.Join());
+            }, sta: false));
         }
         foreach (var t in threads) t.Join();
         ct.ThrowIfCancellationRequested();
