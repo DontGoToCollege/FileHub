@@ -296,8 +296,31 @@ public static class TrayView
     {
         if (LastClickPid == 0) return false;
         IntPtr fg = Native.GetForegroundWindow();
-        return fg != IntPtr.Zero && Native.GetWindowThreadProcessId(fg, out uint pid) != 0 && pid == LastClickPid && TaskList.Find(fg) == null;
+        return fg != IntPtr.Zero && Native.GetWindowThreadProcessId(fg, out uint pid) != 0 && FromClicked(pid) && TaskList.Find(fg) == null;
     }
+
+    // Steam draws its tray menu in steamwebhelper.exe, a child (or grandchild) of steam.exe: those count as the program too
+    private static uint _helperPid;
+    private static bool FromClicked(uint pid)
+    {
+        if (pid == LastClickPid || pid == _helperPid) return true;
+        for (uint p = pid, hops = 0; hops < 4 && p > 4; hops++)
+            if ((p = ParentOf(p)) == LastClickPid) { _helperPid = pid; return true; }
+        return false;
+    }
+
+    private static uint ParentOf(uint pid)
+    {
+        IntPtr h = OpenProcess(0x1000, false, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
+        if (h == IntPtr.Zero) return 0;
+        try { return NtQueryInformationProcess(h, 0, out var pbi, Marshal.SizeOf<PBI>(), out _) == 0 ? (uint)pbi.InheritedFromUniqueProcessId : 0; }
+        finally { CloseHandle(h); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct PBI { public IntPtr ExitStatus, PebBaseAddress, AffinityMask, BasePriority, UniqueProcessId, InheritedFromUniqueProcessId; }
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(IntPtr h, int cls, out PBI pbi, int size, out int ret);
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
 
     /// <summary>Makes <paramref name="panel"/> take dropped tray icons: on the bar in the order dropped (onBar), or into ^.</summary>
     /// <summary>The program whose icon is being dragged (drawn faded wherever it is), or null.</summary>
@@ -416,7 +439,7 @@ public static class TrayView
     private static void Click(FrameworkElement b, bool right, bool dbl)
     {
         if (((TrayItem)b.Tag).HWnd == IntPtr.Zero) { if (!dbl) TaskbarManager.Chord(0x5B, 0x41); return; }   // FileHub's own system icons: Windows' Quick Settings (Win+A)
-        LastClickPid = ((TrayItem)b.Tag).Pid;
+        LastClickPid = ((TrayItem)b.Tag).Pid; _helperPid = 0;
         var p = System.Windows.Forms.Cursor.Position;
         ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);
     }

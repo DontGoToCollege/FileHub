@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.95
+
+### Fixed
+- **Steam's tray menu keeps the taskbar up.** Steam draws that menu in its helper process (steamwebhelper.exe), so
+  FileHub didn't see it as Steam's and hid the auto-hidden bar and ^ under it. Menus from a program's own helper
+  processes now count as that program's.
+
 ## 0.3.94
 
 ### Fixed
