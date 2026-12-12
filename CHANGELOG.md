@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.116
+
+### Fixed
+- **FileHub's auto-hide taskbar stays down over full-screen apps.** Borderless windowed games and full-screen videos
+  (YouTube in a browser) no longer bring the bar up when the mouse touches the screen edge. FileHub now judges full
+  screen by the window's shape, as Windows' own taskbar does, and checks again when the app in front changes size,
+  so going full screen inside a browser counts too.
+
 ## 0.3.115
 
 ### Fixed

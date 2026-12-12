@@ -74,6 +74,8 @@ internal static class TaskbarManager
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         TaskList.Changed -= SyncTasks;
         TaskList.ActiveChanged -= CheckFullscreen;
+        if (_moveHook != IntPtr.Zero) { Native.UnhookWinEvent(_moveHook); _moveHook = IntPtr.Zero; _movePid = 0; }
+        _moveDebounce?.Stop();
         SystemStatus.Changed -= TrayChanged;
         foreach (var b in _bars.ToList()) { try { b.Close(); } catch { } }
         _bars.Clear();
@@ -138,13 +140,33 @@ internal static class TaskbarManager
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
 
-    /// <summary>On every foreground change: a full-screen window (game, video, F11) puts the bar on its monitor below it;
+    // the foreground app's moves and resizes: a video going full screen in a browser changes no foreground window
+    private static IntPtr _moveHook;
+    private static uint _movePid;
+    private static Native.WinEventProc? _moveProc;
+    private static DispatcherTimer? _moveDebounce;
+
+    private static void WatchMoves(IntPtr fg)
+    {
+        Native.GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == _movePid) return;
+        if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook);
+        _movePid = pid; _moveHook = IntPtr.Zero;
+        if (pid == 0 || pid == Environment.ProcessId) return;
+        _moveDebounce ??= new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Normal, (_, _) => { _moveDebounce!.Stop(); if (_running) CheckFullscreen(); }, System.Windows.Application.Current.Dispatcher);
+        _moveProc ??= (_, _, hwnd, idObject, _, _, _) => { if (idObject == 0 && hwnd == Native.GetForegroundWindow() && !_moveDebounce!.IsEnabled) _moveDebounce.Start(); };
+        _moveHook = Native.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, _moveProc, pid, 0, 0);   // EVENT_OBJECT_LOCATIONCHANGE, OUTOFCONTEXT
+    }
+
+    /// <summary>On every foreground change, and when the foreground window moves or resizes: a full-screen window (game,
+    /// borderless windowed game, video, F11) puts the bar on its monitor below it, so hovering the edge doesn't bring it up;
     /// otherwise every bar goes back to the top of the always-on-top windows, so nothing that isn't full screen covers it.</summary>
     private static void CheckFullscreen()
     {
         IntPtr fg = Native.GetForegroundWindow();
-        // Windows' own verdict (its "rude window" tracking): busy = a full-screen app, 3 = Direct3D full screen, 4 = presentation mode
-        bool shellSaysFull = SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;
+        WatchMoves(fg);
+        // shortcut: judged by shape alone, as Windows' own taskbar does (SHQueryUserNotificationState missed borderless windowed
+        // games), so a caption-less app sized to the whole monitor counts too; add an exception if one turns up
         var cls = new System.Text.StringBuilder(64);
         GetClassNameW(fg, cls, 64);
         bool desktop = cls.ToString() is "Progman" or "WorkerW" || IsBar(fg);
@@ -152,9 +174,9 @@ internal static class TaskbarManager
         foreach (var b in _bars)
         {
             var scr = Array.Find(Screen.AllScreens, s => s.DeviceName == b.Device);
-            // full screen = covers the monitor without being a maximized captioned window (those reach past it too)
-            bool covers = shellSaysFull && !desktop && fg != IntPtr.Zero && scr != null && r.Left <= scr.Bounds.Left && r.Top <= scr.Bounds.Top && r.Right >= scr.Bounds.Right && r.Bottom >= scr.Bounds.Bottom
-                && !IsZoomed(fg) && (Native.GetWindowLongPtr(fg, -16).ToInt64() & 0xC00000) != 0xC00000;   // GWL_STYLE, WS_CAPTION
+            // full screen = covers the monitor without a caption (a maximized captioned window reaches past it too)
+            bool covers = !desktop && fg != IntPtr.Zero && scr != null && r.Left <= scr.Bounds.Left && r.Top <= scr.Bounds.Top && r.Right >= scr.Bounds.Right && r.Bottom >= scr.Bounds.Bottom
+                && (Native.GetWindowLongPtr(fg, -16).ToInt64() & 0xC00000) != 0xC00000;   // GWL_STYLE, WS_CAPTION (maximized borderless games count)
             b.SetFullscreenCovered(covers);
             if (!covers) b.BeOnTop();
         }
@@ -381,8 +403,6 @@ internal static class TaskbarManager
     [DllImport("shell32.dll")] private static extern uint SHAppBarMessage(uint msg, ref APPBARDATA data);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr h);
-    [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
     [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr h, IntPtr rgn);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
