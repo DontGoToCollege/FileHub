@@ -80,7 +80,7 @@ public sealed class DefaultAppsPage : UserControl, IRefreshablePage
         // the apps that can open this kind, the current one first chosen
         var apps = DefaultApps.AppsFor(k.Types);
         var pick = new ComboBox { Width = 220, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var a in apps) pick.Items.Add(new Choice(a.ProgIds.Count < k.Types.Length ? $"{a.Name} ({a.ProgIds.Count} of {k.Types.Length})" : a.Name, a));
+        foreach (var a in apps) pick.Items.Add(new Choice(a.Name, a));
         pick.SelectedIndex = Math.Max(0, apps.FindIndex(a => a.Name.Equals(main, StringComparison.OrdinalIgnoreCase)));
         var use = new Button { Content = "Use for all", Margin = new Thickness(8, 0, 0, 0), IsEnabled = apps.Count > 0, ToolTip = $"Make the chosen app the default for every {k.Name.ToLowerInvariant()} type it can open" };
         use.Click += (_, _) => { if (pick.SelectedItem is Choice c) Use(k, c.App); };
@@ -105,7 +105,11 @@ public sealed class DefaultAppsPage : UserControl, IRefreshablePage
             ShellUtil.Execute(app.SettingsLink ?? "ms-settings:defaultapps", "open", null);
             return;
         }
-        var refused = DefaultApps.Set(app.ProgIds.Where(p => k.Types.Contains(p.Key)));
+        // a type the app doesn't list (Notepad lists only .txt) takes its ProgId for a file type of this kind: same app, same command
+        string? any = app.ProgIds.Where(p => !DefaultApps.IsLink(p.Key)).Select(p => p.Value).FirstOrDefault();
+        var choices = k.Types.Select(t => (t, pid: app.ProgIds.GetValueOrDefault(t) ?? (DefaultApps.IsLink(t) ? null : any)))
+                             .Where(c => c.pid != null).Select(c => new KeyValuePair<string, string>(c.t, c.pid!));
+        var refused = DefaultApps.Set(choices);
         Log.Info($"Default apps: {k.Name} → {app.Name}{(refused.Count > 0 ? ", Windows refused " + string.Join(" ", refused) : "")}");
         Build();
         if (refused.Count > 0)

@@ -139,7 +139,7 @@ public partial class App : Application
                 case "--defaults-selftest" when TestMode:   // checks the UserChoice checksum and a set on a made-up type, then removes it
                 {
                     using (var ow = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"Software\Classes\.fhtest\OpenWithProgids"))   // two apps compete: unset until a UserChoice picks one
-                    { ow.SetValue("txtfilelegacy", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); ow.SetValue("VLC.avi", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); }
+                    { ow.SetValue("inifile", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); ow.SetValue("VLC.avi", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); }
                     string before = FileHub.Core.Shell.DefaultApps.CurrentProgId(".fhtest");
                     bool matches = FileHub.Core.Shell.DefaultApps.ChecksumMatchesWindows();
                     bool set = matches && FileHub.Core.Shell.DefaultApps.Set(new Dictionary<string, string> { [".fhtest"] = "txtfilelegacy" }).Count == 0;

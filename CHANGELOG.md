@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.103
+
+### Fixed
+- **"Use for all" sets every type of a kind.** An app that tells Windows about only some types (Notepad lists only .txt)
+  now gets the rest too (.log, .md), with the same command it uses for the types it lists. The app list no longer shows
+  "(1 of 3)".
+
 ## 0.3.102
 
 ### Changed
