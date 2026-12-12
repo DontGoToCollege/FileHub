@@ -593,6 +593,37 @@ public partial class ExplorerPane : UserControl
         e.Handled = true;
     }
 
+    // files dropped on a part of the address bar go into that folder, like Explorer: move on the same drive, else copy
+    // (Ctrl copies); the part lights up while it would take the drop
+    private static DragDropEffects CrumbDropEffect(object sender, DragEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string target || target.StartsWith("::") || !e.Data.GetDataPresent(DataFormats.FileDrop)
+            || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || FileOperations.TargetInsideSource(files, target)
+            || files.All(f => string.Equals(Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)))   // already there
+            return DragDropEffects.None;
+        return e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !FileOperations.SameVolume(files[0], target) ? DragDropEffects.Copy : DragDropEffects.Move;
+    }
+
+    private void Crumb_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = CrumbDropEffect(sender, e);
+        if (e.Effects == DragDropEffects.None) ((Button)sender).ClearValue(BackgroundProperty);
+        else ((Button)sender).SetResourceReference(BackgroundProperty, "HoverBrush");
+        e.Handled = true;
+    }
+
+    private void Crumb_DragLeave(object sender, DragEventArgs e) => ((Button)sender).ClearValue(BackgroundProperty);
+
+    private void Crumb_Drop(object sender, DragEventArgs e)
+    {
+        ((Button)sender).ClearValue(BackgroundProperty);
+        var effect = CrumbDropEffect(sender, e);
+        if (effect == DragDropEffects.None) return;
+        OnFilesDropped((string[])e.Data.GetData(DataFormats.FileDrop), (string)((Button)sender).Tag, effect == DragDropEffects.Move);
+        e.Effects = effect;
+        e.Handled = true;
+    }
+
     private static T? FindAncestor<T>(DependencyObject d) where T : DependencyObject
     {
         while (d != null) { if (d is T t) return t; d = VisualTreeHelper.GetParent(d) ?? (d as FrameworkContentElement)?.Parent!; }

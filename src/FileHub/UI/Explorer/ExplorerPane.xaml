@@ -34,7 +34,8 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource CommandButton}" Content="{Binding Name}" Tag="{Binding Path}" Click="Crumb_Click" Height="26" Padding="6,0"/>
+                                        <Button Style="{StaticResource CommandButton}" Content="{Binding Name}" Tag="{Binding Path}" Click="Crumb_Click" Height="26" Padding="6,0"
+                                                AllowDrop="True" DragOver="Crumb_DragOver" DragLeave="Crumb_DragLeave" Drop="Crumb_Drop"/>
                                         <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,0" Visibility="{Binding HasNext, Converter={StaticResource BoolToVis}}"/>
                                     </StackPanel>
                                 </DataTemplate>
