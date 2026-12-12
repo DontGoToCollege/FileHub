@@ -127,11 +127,11 @@ public partial class TaskbarWindow : Window
         Mon.Width = Math.Max(Mon.Width, MinBarWidth); Mon.Height = Math.Max(Mon.Height, MinBarHeight);
         StartClock();   // compact or not depends on the size
         double thick = Thickness;
-        // icons grow with the bar, in steps of 4 (24 at the default 40); capped at 40 as windows give 32-px icons
-        IconSize = Math.Clamp(Math.Floor((v && s.ButtonStyle != TaskButtonStyle.IconOnly ? 40 : thick) * 0.6 / 4) * 4, 16, 40);
+        // icons grow slowly with the bar: 24 up to 48, then 2 more per 8 (32 at 80), capped at 40 as windows give 32-px icons
+        IconSize = Math.Clamp(24 + Math.Floor(Math.Max(0, (v && s.ButtonStyle != TaskButtonStyle.IconOnly ? 40 : thick) - 48) / 8) * 2, 16, 40);
         ButtonLength = IconSize + (v ? 16 : 28);
         _trayIcon = Math.Max(16, Math.Round(IconSize * 2 / 3));
-        _traySlot = _trayIcon + (v ? 16 : 12);
+        _traySlot = _trayIcon + 12;   // two columns fit a side bar from about 56 wide
         LabelVisibility = s.ButtonStyle == TaskButtonStyle.IconOnly ? Visibility.Collapsed : Visibility.Visible;
         var near = v ? Dock.Top : Dock.Left;
         var far = v ? Dock.Bottom : Dock.Right;
@@ -147,9 +147,7 @@ public partial class TaskbarWindow : Window
         DesktopButton.Width = v ? double.NaN : 8; DesktopButton.Height = v ? 8 : double.NaN;
         DesktopButton.BorderThickness = v ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         DesktopButton.Visibility = s.ShowDesktopButton ? Visibility.Visible : Visibility.Collapsed;
-        // one column on a side bar: every slot as wide as the panel, so two never share a row
-        TrayPanel.MaxWidth = v ? Math.Max(24, Thickness - 8) : double.PositiveInfinity;
-        TrayPanel.ItemWidth = v ? TrayPanel.MaxWidth : double.NaN;
+        TrayPanel.MaxWidth = v ? Math.Max(24, Thickness - 8) : double.PositiveInfinity;   // as many columns as fit
         ClockButton.Padding = v ? new Thickness(2, 4, 2, 4) : new Thickness(8, 0, 8, 0);
         TrayChevron.Height = v ? _traySlot : double.NaN;   // a full-width row on a side bar, not a sliver
         TrayChevron.MinWidth = v ? 0 : 28;

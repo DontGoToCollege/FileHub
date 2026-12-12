@@ -19,6 +19,14 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 The same, but the logon task was never made (a missing task raised an error the check didn't expect), so it fell back to the Run key.
 
+## 0.3.118
+
+### Fixed
+- **Tray icons on a side taskbar use more than one column again** when the bar is wide enough (two from about 56
+  wide). 0.3.117 forced a single column at any width, so widening the bar never brought the columns back.
+- **Icons grow much more gently with the taskbar.** They stay 24 up to a size of 48, then grow 2 for every 8 more
+  (32 at 80, at most 40), instead of jumping with every small change in size.
+
 ## 0.3.117
 
 ### Changed
