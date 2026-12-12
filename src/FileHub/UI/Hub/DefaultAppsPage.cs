@@ -9,13 +9,14 @@ using FileHub.Platform;
 namespace FileHub.UI.Hub;
 
 /// <summary>
-/// Windows' default apps by kind (videos, music, photos, web, email, PDF, text): what each opens with now, and a
-/// Change button. Windows lets only its own "Select an app" box change a default (the choice is signed), so Change opens
-/// that box for the kind's main type and then for each of its other types still opening elsewhere, one after another.
+/// Windows' default apps by kind (videos, music, photos, web, email, PDF, text): what each opens with now, and a list of
+/// the apps that can open that kind; "Use for all" makes the chosen one the default for every type of the kind it can
+/// open (<see cref="DefaultApps"/> writes them as Windows Settings does).
 /// </summary>
 public sealed class DefaultAppsPage : UserControl, IRefreshablePage
 {
     private sealed record Kind(string Name, string[] Types);
+    private sealed record Choice(string Label, DefaultApps.App App) { public override string ToString() => Label; }
 
     // types are extensions (".mp4") or link protocols ("http"); the first is the one shown and chosen first
     private static readonly Kind[] Kinds =
@@ -39,9 +40,9 @@ public sealed class DefaultAppsPage : UserControl, IRefreshablePage
         var note = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
-            Text = "What Windows opens each kind of file and link with, everywhere (FileHub, Explorer, other programs). Change opens Windows' own " +
-                   "\"Select an app\" box (the only way Windows allows): pick the app and click Always. If other types of that kind still open " +
-                   "elsewhere, the box comes up for each of them in turn, so one pass sets them all. Cancel stops.",
+            Text = "What Windows opens each kind of file and link with, everywhere (FileHub, Explorer, other programs). Pick an app and click " +
+                   "Use for all: it becomes the default for every type of that kind it can open. Windows guards the web browser and PDF " +
+                   "defaults itself: if it refuses, that app's page in Windows Settings opens instead.",
         };
         note.SetResourceReference(StyleProperty, "Secondary");
         var more = new Button { Content = "All of Windows' default apps…", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
@@ -60,37 +61,31 @@ public sealed class DefaultAppsPage : UserControl, IRefreshablePage
 
     private FrameworkElement Row(Kind k)
     {
-        var apps = k.Types.Select(t => (type: t, app: AppName(t))).ToList();
-        string main = apps[0].app;
-        var others = apps.Where(a => a.app != main).ToList();
+        var current = k.Types.Select(t => (type: t, app: DefaultApps.CurrentApp(t))).ToList();
+        string main = current[0].app;
+        var others = current.Where(a => a.app != main).ToList();
 
         var icon = new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-        if (Exe(k.Types[0]) is { Length: > 0 } exe) { try { icon.Source = Programs.IconFor(exe); } catch { } }
-        var name = new TextBlock { Text = k.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 };
-        var app = new TextBlock { Text = main.Length > 0 ? main : "Nothing chosen (Windows asks each time)", TextTrimming = TextTrimming.CharacterEllipsis };
+        if (DefaultApps.CurrentExe(k.Types[0]) is { Length: > 0 } exe) { try { icon.Source = Programs.IconFor(exe); } catch { } }
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(name); text.Children.Add(app);
+        text.Children.Add(new TextBlock { Text = k.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+        text.Children.Add(new TextBlock { Text = main.Length > 0 ? main : "Nothing chosen (Windows asks each time)", TextTrimming = TextTrimming.CharacterEllipsis });
         if (others.Count > 0)
         {
-            var odd = new TextBlock
-            {
-                TextWrapping = TextWrapping.Wrap,
-                Text = "Not yet: " + string.Join(", ", others.Select(o => $"{o.type} ({(o.app.Length > 0 ? o.app : "nothing")})")),
-            };
+            var odd = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Not yet: " + string.Join(", ", others.Select(o => $"{o.type} ({(o.app.Length > 0 ? o.app : "nothing")})")) };
             odd.SetResourceReference(StyleProperty, "Secondary");
             text.Children.Add(odd);
         }
 
+        // the apps that can open this kind, the current one first chosen
+        var apps = DefaultApps.AppsFor(k.Types);
+        var pick = new ComboBox { Width = 220, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var a in apps) pick.Items.Add(new Choice(a.ProgIds.Count < k.Types.Length ? $"{a.Name} ({a.ProgIds.Count} of {k.Types.Length})" : a.Name, a));
+        pick.SelectedIndex = Math.Max(0, apps.FindIndex(a => a.Name.Equals(main, StringComparison.OrdinalIgnoreCase)));
+        var use = new Button { Content = "Use for all", Margin = new Thickness(8, 0, 0, 0), IsEnabled = apps.Count > 0, ToolTip = $"Make the chosen app the default for every {k.Name.ToLowerInvariant()} type it can open" };
+        use.Click += (_, _) => { if (pick.SelectedItem is Choice c) Use(k, c.App); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
-        if (others.Count > 0 && main.Length > 0)
-        {
-            var match = new Button { Content = $"Match the other {others.Count}…", Margin = new Thickness(0, 0, 8, 0), ToolTip = $"Set the types listed to {main} too" };
-            match.Click += (_, _) => Change(k, othersOnly: true);
-            buttons.Children.Add(match);
-        }
-        var change = new Button { Content = "Change…", MinWidth = 90 };
-        change.Click += (_, _) => Change(k, othersOnly: false);
-        buttons.Children.Add(change);
+        buttons.Children.Add(pick); buttons.Children.Add(use);
 
         var line = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(buttons, Dock.Right);
@@ -100,44 +95,24 @@ public sealed class DefaultAppsPage : UserControl, IRefreshablePage
         return card;
     }
 
-    /// <summary>Windows' box for the main type (unless only the others are being matched), then for each other type
-    /// not opening with what the main one does now.</summary>
-    private void Change(Kind k, bool othersOnly)
+    /// <summary>Makes <paramref name="app"/> the default for each type of the kind it can open; types Windows refuses go
+    /// to the app's page in Windows Settings.</summary>
+    private void Use(Kind k, DefaultApps.App app)
     {
-        IntPtr owner = new WindowInteropHelper(Window.GetWindow(this)).Handle;
-        if (!othersOnly && !Ask(owner, k.Types[0])) { Build(); return; }
-        string chosen = AppName(k.Types[0]);
-        foreach (var t in k.Types.Skip(1))
-            if (chosen.Length > 0 && AppName(t) != chosen && !Ask(owner, t)) break;
-        Build();
-    }
-
-    /// <summary>Windows' "Select an app" box for one type, set to always use the pick; false if it was cancelled.</summary>
-    private static bool Ask(IntPtr owner, string type)
-    {
-        bool link = !type.StartsWith('.');
-        var info = new OPENASINFO
+        if (!DefaultApps.ChecksumMatchesWindows())
         {
-            pcszFile = type,
-            oaifInFlags = 0x1 | 0x2 | 0x8 | (link ? 0x40 : 0),   // ALLOW_REGISTRATION | REGISTER_EXT | FORCE_REGISTRATION | URL_PROTOCOL
-        };
-        int hr = SHOpenWithDialog(owner, ref info);
-        if (hr != 0 && hr != unchecked((int)0x800704C7)) Log.Warn($"Default apps: Windows' box for {type} failed (0x{hr:X8})");
-        return hr == 0;
+            MessageBox.Show(Window.GetWindow(this), "This version of Windows signs default apps differently, so FileHub won't change them. Windows' Default apps page opens instead.", "Default apps");
+            ShellUtil.Execute(app.SettingsLink ?? "ms-settings:defaultapps", "open", null);
+            return;
+        }
+        var refused = DefaultApps.Set(app.ProgIds.Where(p => k.Types.Contains(p.Key)));
+        Log.Info($"Default apps: {k.Name} → {app.Name}{(refused.Count > 0 ? ", Windows refused " + string.Join(" ", refused) : "")}");
+        Build();
+        if (refused.Count > 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), $"Windows wouldn't let FileHub set {string.Join(", ", refused)} (it guards those itself). Its settings page for {app.Name} opens next: choose it there for those.", "Default apps");
+            ShellUtil.Execute(app.SettingsLink ?? "ms-settings:defaultapps", "open", null);
+        }
     }
 
-    private static string Query(string type, int what)
-    {
-        int flags = 0x400 | (type.StartsWith('.') ? 0 : 0x1000);   // INIT_IGNOREUNKNOWN (| IS_PROTOCOL)
-        uint n = 512;
-        var sb = new StringBuilder((int)n);
-        return Native.AssocQueryStringW(flags, what, type, null, sb, ref n) == 0 ? sb.ToString() : "";
-    }
-
-    private static string AppName(string type) => Query(type, 4);   // ASSOCSTR_FRIENDLYAPPNAME
-    private static string Exe(string type) => Query(type, 2);       // ASSOCSTR_EXECUTABLE
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct OPENASINFO { public string pcszFile; public string? pcszClass; public int oaifInFlags; }
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHOpenWithDialog(IntPtr hwnd, ref OPENASINFO info);
 }

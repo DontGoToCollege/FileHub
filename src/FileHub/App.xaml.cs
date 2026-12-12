@@ -136,6 +136,25 @@ public partial class App : Application
                         Log.Info($"Tray icon {ti.Key} {ti.Exe} hidden={ti.Hidden} promoted={ti.Promoted} v{ti.Version} '{ti.Tip.Replace('\n', ' ')}'");
                     any = true; break;
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
+                case "--defaults-selftest" when TestMode:   // checks the UserChoice checksum and a set on a made-up type, then removes it
+                {
+                    using (var ow = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"Software\Classes\.fhtest\OpenWithProgids"))   // two apps compete: unset until a UserChoice picks one
+                    { ow.SetValue("txtfilelegacy", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); ow.SetValue("VLC.avi", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); }
+                    string before = FileHub.Core.Shell.DefaultApps.CurrentProgId(".fhtest");
+                    bool matches = FileHub.Core.Shell.DefaultApps.ChecksumMatchesWindows();
+                    bool set = matches && FileHub.Core.Shell.DefaultApps.Set(new Dictionary<string, string> { [".fhtest"] = "txtfilelegacy" }).Count == 0;
+                    Log.Info($"Defaults self-test: checksum matches Windows = {matches}; .fhtest was '{before}', set = {set} (now '{FileHub.Core.Shell.DefaultApps.CurrentProgId(".fhtest")}'); " +
+                             $"apps for videos: {string.Join(", ", FileHub.Core.Shell.DefaultApps.AppsFor(new[] { ".mp4", ".avi", ".mkv" }).Select(a => $"{a.Name} [{string.Join(" ", a.ProgIds.Keys)}]"))}");
+                    using (var uc = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.fhtest\UserChoice"))
+                    {
+                        uint n = 512; var sb = new System.Text.StringBuilder(512);
+                        int hr = Native.AssocQueryStringW(0, 20, ".fhtest", null, sb, ref n);
+                        Log.Info($"Defaults self-test detail: UserChoice ProgId={uc?.GetValue("ProgId")} Hash={uc?.GetValue("Hash")}; raw lookup hr={hr:X8} '{sb}'; .txt is '{FileHub.Core.Shell.DefaultApps.CurrentProgId(".txt")}'");
+                    }
+                    Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.fhtest", false);
+                    Microsoft.Win32.Registry.LocalMachine.DeleteSubKeyTree(@"Software\Classes\.fhtest", false);   // (this PC runs UAC off: Windows reads only HKLM classes)
+                    any = true; break;
+                }
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
                 case "--snap" when TestMode && i + 2 < args.Length:
                     // PrintWindow comes back blank while the session isn't composing (locked, screen off); WPF can always render itself

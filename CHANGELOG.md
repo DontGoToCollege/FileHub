@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.102
+
+### Changed
+- **Default apps are set from FileHub itself.** Windows 11 refused to show its "Select an app" box to another program
+  (it pointed to Settings instead), so each kind now has a list of the apps that can open it and a "Use for all" button
+  that makes the chosen app the default for every type of that kind it can open, written the way Windows Settings
+  writes it (the same signed UserChoice as GlassHouse's one-click default, checked first against defaults Windows wrote
+  on this PC). Types Windows still guards itself (browser links and PDF) open that app's page in Windows Settings.
+
 ## 0.3.101
 
 ### Added
