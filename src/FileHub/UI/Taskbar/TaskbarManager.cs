@@ -51,6 +51,7 @@ internal static class TaskbarManager
         SystemStatus.Start();
         TaskList.Changed += SyncTasks;
         TaskList.ActiveChanged += CheckFullscreen;
+        TaskList.Changed += CheckFullscreen;   // a full-screen window closing while another monitor has the focus
         SystemStatus.Changed += TrayChanged;
         if (!App.TestMode || TestTray)
         {
@@ -74,6 +75,7 @@ internal static class TaskbarManager
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         TaskList.Changed -= SyncTasks;
         TaskList.ActiveChanged -= CheckFullscreen;
+        TaskList.Changed -= CheckFullscreen;
         if (_moveHook != IntPtr.Zero) { Native.UnhookWinEvent(_moveHook); _moveHook = IntPtr.Zero; _movePid = 0; }
         _moveDebounce?.Stop();
         SystemStatus.Changed -= TrayChanged;
@@ -158,29 +160,49 @@ internal static class TaskbarManager
         _moveHook = Native.SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, _moveProc, pid, 0, 0);   // EVENT_OBJECT_LOCATIONCHANGE, OUTOFCONTEXT
     }
 
-    /// <summary>On every foreground change, and when the foreground window moves or resizes: a full-screen window (game,
-    /// borderless windowed game, video, F11) puts the bar on its monitor below it, so hovering the edge doesn't bring it up;
-    /// otherwise every bar goes back to the top of the always-on-top windows, so nothing that isn't full screen covers it.</summary>
+    /// <summary>On every foreground change, window list change, and when the foreground window moves or resizes: a monitor
+    /// whose top window is full screen (game, borderless windowed game, video, F11) gets its bar below it, so hovering the edge
+    /// doesn't bring it up, even while another monitor has the focus; every other bar goes back to the top of the always-on-top
+    /// windows, so nothing that isn't full screen covers it. The bar in front (Start menu, its own menu) uncovers them all.</summary>
     private static void CheckFullscreen()
     {
         IntPtr fg = Native.GetForegroundWindow();
         WatchMoves(fg);
-        // shortcut: judged by shape alone, as Windows' own taskbar does (SHQueryUserNotificationState missed borderless windowed
-        // games), so a caption-less app sized to the whole monitor counts too; add an exception if one turns up
-        var cls = new System.Text.StringBuilder(64);
-        GetClassNameW(fg, cls, 64);
-        bool desktop = cls.ToString() is "Progman" or "WorkerW" || IsBar(fg);
-        Native.GetWindowRect(fg, out var r);
+        bool barInFront = IsBar(fg);
         foreach (var b in _bars)
         {
             var scr = Array.Find(Screen.AllScreens, s => s.DeviceName == b.Device);
-            // full screen = covers the monitor without a caption (a maximized captioned window reaches past it too)
-            bool covers = !desktop && fg != IntPtr.Zero && scr != null && r.Left <= scr.Bounds.Left && r.Top <= scr.Bounds.Top && r.Right >= scr.Bounds.Right && r.Bottom >= scr.Bounds.Bottom
-                && (Native.GetWindowLongPtr(fg, -16).ToInt64() & 0xC00000) != 0xC00000;   // GWL_STYLE, WS_CAPTION (maximized borderless games count)
+            bool covers = !barInFront && scr != null && FullscreenOn(scr.Bounds);
             b.SetFullscreenCovered(covers);
             if (!covers) b.BeOnTop();
         }
     }
+
+    /// <summary>The monitor's top window, from the top of the z-order down, past hidden, minimized and cloaked windows,
+    /// overlays and helpers (tool, click-through and no-activate windows: toasts, game overlays) and the bars, is full screen.</summary>
+    private static bool FullscreenOn(System.Drawing.Rectangle m)
+    {
+        for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2))   // GW_HWNDNEXT
+        {
+            if (!IsWindowVisible(h) || TaskList.IsIconic(h) || IsBar(h)) continue;
+            if ((Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE).ToInt64() & (0x80 | 0x20 | 0x8000000)) != 0) continue;   // TOOLWINDOW, TRANSPARENT, NOACTIVATE
+            if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) continue;   // DWMWA_CLOAKED
+            Native.GetWindowRect(h, out var r);
+            if (r.Right <= m.Left || r.Left >= m.Right || r.Bottom <= m.Top || r.Top >= m.Bottom) continue;   // on another monitor
+            var cls = new System.Text.StringBuilder(64);
+            GetClassNameW(h, cls, 64);
+            if (cls.ToString() is "Progman" or "WorkerW") return false;   // the desktop
+            // shortcut: judged by shape alone, as Windows' own taskbar does (SHQueryUserNotificationState missed borderless windowed
+            // games): full screen = covers the monitor without a caption (a maximized captioned window reaches past it too)
+            return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom
+                && (Native.GetWindowLongPtr(h, -16).ToInt64() & 0xC00000) != 0xC00000;   // GWL_STYLE, WS_CAPTION
+        }
+        return false;
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr h);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
 
     // ------------------------------------------------------------------ tray
 

@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.129
+
+### Fixed
+- **The taskbar stays down over a full-screen game or video even when another monitor has the focus.** Each monitor is
+  now judged by its own top window (past hidden, minimized and cloaked windows, overlays, toasts and helpers), not by
+  the focused window, so clicking something on the other monitor no longer brings the bar back up over the game when you
+  move the mouse to its edge. It's rechecked when the focus or the window list changes and when the focused window moves.
+  The log says when a bar goes below a full-screen window and back on top.
+
 ## 0.3.128
 
 ### Fixed

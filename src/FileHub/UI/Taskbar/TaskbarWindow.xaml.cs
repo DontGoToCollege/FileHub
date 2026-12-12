@@ -230,6 +230,7 @@ public partial class TaskbarWindow : Window
     {
         if (covered == _coveredByFullscreen) return;
         _coveredByFullscreen = covered;
+        Log.Info($"Taskbar on {Device}: " + (covered ? "below a full-screen window" : "back on top"));
         Topmost = !covered && !App.TestMode;
         Place();
     }
