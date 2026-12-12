@@ -21,6 +21,8 @@ public sealed class SearchOptions
     public string? TypeFilter { get; set; }
     public SortKey Sort { get; set; } = SortKey.None;
     public bool SortDescending { get; set; }
+    /// <summary>Advanced sort: further levels, each used only where the ones before it tie (Excel's "Then by").</summary>
+    public List<(SortKey Key, bool Descending)>? ThenBy { get; set; }
     /// <summary>Callback used to resolve content:/meta: terms against the full-text database.</summary>
     public Func<string, int, List<string>>? ContentSearch { get; set; }
     public int ContentLimit { get; set; } = 20000;

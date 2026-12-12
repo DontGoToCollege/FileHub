@@ -2,6 +2,23 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.125
+
+### Added
+- **Query builder** (Hub → Search, next to the search box). Pick what you're looking for in plain words, one line at
+  a time: Name contains / starts with / is exactly…, Kind, Extension, Size, Date modified or created (today, in the
+  last 30 days, between two dates…), Folder (with Browse…), Full path, Text inside the file, Details (camera,
+  artist…), Attribute and Name length. Lines go in groups that match "all" or "any" of them, and several groups make
+  a search in stages ("big videos, and also in one of these two folders"). It writes FileHub's own search text into
+  the search box as you go, so the results and the match count update live, and the text it shows teaches the syntax.
+  Plain words already in the search box become its first lines.
+- **Advanced sort** (next to the Query builder), like Excel's Sort: "Sort by" one column, "Then by" others where the
+  first ties, each A to Z or Z to A (smallest/largest, oldest/newest), with move up/down, copy and delete for each
+  level. The button lights up while more than one level is in use; picking a sort from the Sort list or a column
+  header goes back to a single one.
+- Test mode: `--click [TitlePart:]ButtonName` presses a named button without focusing anything, and
+  `--query-selftest` logs what the Query builder makes for every kind of line and what the search finds with it.
+
 ## 0.3.124
 
 ### Added

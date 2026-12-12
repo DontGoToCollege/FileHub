@@ -19,6 +19,10 @@ public partial class SearchPage : UserControl
     private string _typeFilter = "";
     private SortKey _sort = SortKey.None;
     private bool _desc;
+    private List<(SortKey Key, bool Desc)> _thenBy = new();   // Advanced sort's levels after the first
+    private bool _syncingSort;
+    private readonly QueryBuilderWindow.State _builderState = new();
+    private QueryBuilderWindow? _builder;
     private ViewMode _view = ViewMode.Details;
 
     public SearchPage()
@@ -86,6 +90,8 @@ public partial class SearchPage : UserControl
 
     private void Sort_Changed(object sender, RoutedEventArgs e)
     {
+        if (_syncingSort) return;
+        _thenBy.Clear(); SyncSortButton();
         var old = _sort;
         if (SortCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<SortKey>((string)ci.Tag, out var k)) _sort = k;
         if (sender == SortCombo && _sort != old && SortFields.StartDescending(old.ToString(), _sort.ToString()) is bool start) DescToggle.IsChecked = start;
@@ -97,6 +103,7 @@ public partial class SearchPage : UserControl
     private void SetSort(string key)
     {
         if (!Enum.TryParse<SortKey>(key, out var k)) return;
+        _thenBy.Clear(); SyncSortButton();
         if (k == _sort) _desc = !_desc;
         else if (SortFields.StartDescending(_sort.ToString(), key) is bool start) _desc = start;
         DescToggle.IsChecked = _desc;
@@ -104,6 +111,52 @@ public partial class SearchPage : UserControl
         for (int i = 0; i < SortCombo.Items.Count; i++) if (((ComboBoxItem)SortCombo.Items[i]).Tag is string t && t == key) { SortCombo.SelectedIndex = i; break; }
         Results.SetSort(key, _desc);
         RunSearch();
+    }
+
+    private void Builder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_builder != null) { _builder.Activate(); return; }
+        // a search typed by hand since the builder last wrote one: start over, keeping plain words as "Name contains" lines
+        if (SearchBox.Text != _builderState.Built)
+        {
+            var fresh = new QueryBuilderWindow.State();
+            string t = SearchBox.Text.Trim();
+            if (t.Length > 0 && t.IndexOfAny(new[] { ':', '|', '!', '(', ')', '"', '*', '?', '\\' }) < 0) fresh.Groups[0].Conditions = t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => new QueryBuilderWindow.Condition { A = w }).ToList();
+            fresh.Built = QueryBuilderWindow.Build(fresh);
+            _builderState.Any = fresh.Any; _builderState.Groups = fresh.Groups; _builderState.Built = fresh.Built;
+        }
+        _builder = new QueryBuilderWindow(_builderState, q => SetQuery(q)) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        _builder.ShowStatus(StatusText.Text);
+        _builder.Closed += (_, _) => _builder = null;
+        App.Present(_builder);
+    }
+
+    private void AdvancedSort_Click(object sender, RoutedEventArgs e)
+    {
+        SyncSortButton();   // the click flipped the toggle; it shows whether several levels are in use
+        var levels = new List<(SortKey, bool)> { (_sort, _desc) };
+        levels.AddRange(_thenBy);
+        var w = new AdvancedSortWindow(levels, chosen =>
+        {
+            _sort = chosen.Count > 0 ? chosen[0].Key : SortKey.None;
+            _desc = chosen.Count > 0 && chosen[0].Desc;
+            _thenBy = chosen.Skip(1).ToList();
+            _syncingSort = true;
+            for (int i = 0; i < SortCombo.Items.Count; i++) if (((ComboBoxItem)SortCombo.Items[i]).Tag is string t && t == _sort.ToString()) { SortCombo.SelectedIndex = i; break; }
+            DescToggle.IsChecked = _desc;
+            _syncingSort = false;
+            Results.SetSort(_sort.ToString(), _desc);
+            SyncSortButton();
+            RunSearch();
+        }) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        App.Present(w);
+    }
+
+    private void SyncSortButton()
+    {
+        SortBtn.IsChecked = _thenBy.Count > 0;
+        SortBtn.ToolTip = _thenBy.Count == 0 ? "Advanced sort: sort by one column, then by another"
+            : "Sorted by " + string.Join(", then ", new[] { (_sort, _desc) }.Concat(_thenBy).Select(l => l.Item1 + (l.Item2 ? " (descending)" : "")));
     }
 
     private void View_Click(object sender, RoutedEventArgs e)
@@ -141,6 +194,7 @@ public partial class SearchPage : UserControl
         {
             MaxResults = s.MaxResults, RegexMode = s.RegexMode, MatchCase = s.MatchCase, WholeWord = s.WholeWord, MatchPath = s.MatchPath,
             TypeFilter = _typeFilter.Length > 0 ? _typeFilter : null, Sort = _sort, SortDescending = _desc,
+            ThenBy = _thenBy.Count > 0 ? _thenBy.ToList() : null,
             IncludeContent = AppSettings.Current.Index.ContentIndexing,
         };
         Busy.Visibility = Visibility.Visible;
@@ -161,12 +215,13 @@ public partial class SearchPage : UserControl
                         : $"{result.TotalMatches:N0} matches · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed";
                     if (result.Error != null) status += "  ·  ⚠ " + result.Error;
                     StatusText.Text = status;
+                    _builder?.ShowStatus(status);
                 });
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) { Busy.Visibility = Visibility.Collapsed; StatusText.Text = "Search failed: " + ex.Message; } });
+                Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) { Busy.Visibility = Visibility.Collapsed; StatusText.Text = "Search failed: " + ex.Message; _builder?.ShowStatus(StatusText.Text); } });
             }
         }, cts.Token);
     }

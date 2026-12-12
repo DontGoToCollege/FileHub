@@ -176,6 +176,11 @@ public partial class App : Application
                 case "--snap" when TestMode && i + 2 < args.Length:
                     // PrintWindow comes back blank while the session isn't composing (locked, screen off); WPF can always render itself
                     SnapTestWindow(args[i + 1], args[i + 2]); i += 2; any = true; break;
+                case "--click" when TestMode && i + 1 < args.Length:
+                    // raises a named button's Click without focusing or activating anything ("TitlePart:Name" picks the window)
+                    ClickTestButton(args[i + 1]); i += 1; any = true; break;
+                case "--query-selftest" when TestMode:   // logs what the Query builder makes for every kind of line, and what the search makes of it
+                    QueryBuilderWindow.SelfTest(); any = true; break;
                 case "--set-text" when TestMode && i + 2 < args.Length:
                     // UI Automation's SetValue focuses the box (and so the window); this fills it without any focus change
                     SetTestText(args[i + 1], args[i + 2]); i += 2; any = true; break;
@@ -256,6 +261,21 @@ public partial class App : Application
             if (w.IsVisible && (title == null || w.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
                 && FindVisible<System.Windows.Controls.TextBox>(w, name) is { } box) { box.Text = text; return; }
         Log.Warn("--set-text: no visible text box named " + name);
+    }
+
+    private static void ClickTestButton(string name)
+    {
+        string? title = null;
+        if (name.IndexOf(':') is int c and > 0) { title = name[..c]; name = name[(c + 1)..]; }
+        foreach (var w in Current.Windows.Cast<Window>().Reverse())
+            if (w.IsVisible && (title == null || w.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
+                && FindVisible<System.Windows.Controls.Primitives.ButtonBase>(w, name) is { } b)
+            {
+                if (b is System.Windows.Controls.Primitives.ToggleButton t) t.IsChecked = t.IsChecked != true;
+                b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b));
+                return;
+            }
+        Log.Warn("--click: no visible button named " + name);
     }
 
     /// <summary>--test: saves the newest visible window whose title contains <paramref name="title"/> as a PNG.</summary>

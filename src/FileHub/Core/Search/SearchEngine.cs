@@ -101,11 +101,12 @@ public sealed class SearchEngine
 
         ct.ThrowIfCancellationRequested();
 
-        if (options.Sort == SortKey.Name && all.Length > 20_000)
+        bool thenBy = options.ThenBy is { Count: > 0 };
+        if (options.Sort == SortKey.Name && !thenBy && all.Length > 20_000)
             all = SortByName(index, all, options.SortDescending, options.MaxResults);
         else if (options.Sort != SortKey.None && all.Length > 1)
         {
-            var cmp = MakeComparer(index, options.Sort, options.SortDescending);
+            var cmp = MakeComparer(index, options.Sort, options.SortDescending, options.ThenBy);
             if (all.Length > options.MaxResults * 8)   // below that a plain sort is as quick
                 all = SmallestSorted(all, cmp, options.MaxResults);
             else
@@ -255,12 +256,28 @@ public sealed class SearchEngine
         return dot < 0 || dot == name.Length - 1 ? default : name.AsSpan(dot + 1);
     }
 
-    public static IComparer<int> MakeComparer(FileIndex index, SortKey key, bool desc)
+    public static IComparer<int> MakeComparer(FileIndex index, SortKey key, bool desc, IReadOnlyList<(SortKey Key, bool Descending)>? thenBy = null)
+    {
+        var levels = new List<(Comparison<int> Cmp, int Sign)> { (KeyComparison(index, key), desc ? -1 : 1) };
+        if (thenBy != null) foreach (var (k, d) in thenBy) if (k != SortKey.None) levels.Add((KeyComparison(index, k), d ? -1 : 1));
+        if (levels.Count == 1)
+        {
+            var (c, sign) = levels[0];
+            return Comparer<int>.Create((a, b) => { int r = c(a, b); return r != 0 ? sign * r : a.CompareTo(b); });
+        }
+        var arr = levels.ToArray();
+        return Comparer<int>.Create((a, b) =>
+        {
+            foreach (var (c, sign) in arr) { int r = c(a, b); if (r != 0) return sign * r; }
+            return a.CompareTo(b);
+        });
+    }
+
+    private static Comparison<int> KeyComparison(FileIndex index, SortKey key)
     {
         // a file deleted by the live indexer mid-sort has a null name; compare it as "" instead of crashing
         var entries = index.Entries;
-        int sign = desc ? -1 : 1;
-        Comparison<int> c = key switch
+        return key switch
         {
             SortKey.Name => (a, b) => CompareNames(entries[a].Name ?? "", entries[b].Name ?? ""),
             SortKey.Size => (a, b) => entries[a].Size.CompareTo(entries[b].Size),
@@ -275,7 +292,6 @@ public sealed class SearchEngine
             SortKey.Path => (a, b) => ComparePaths(entries, a, b),
             _ => (a, b) => a.CompareTo(b),
         };
-        return Comparer<int>.Create((a, b) => { int r = c(a, b); return r != 0 ? sign * r : a.CompareTo(b); });
     }
 
     /// <summary>Natural ("logical") string comparison like Explorer: file2 &lt; file10.</summary>

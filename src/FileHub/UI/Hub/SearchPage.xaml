@@ -23,6 +23,12 @@
                 <Button x:Name="ClearBtn" Style="{StaticResource IconButton}" Content="&#xE711;" Width="28" Height="28" FontSize="11" HorizontalAlignment="Right" Margin="0,0,6,0" Visibility="Collapsed" Click="Clear_Click"/>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
+                <Button x:Name="BuilderBtn" ToolTip="Query builder: pick what you're looking for, step by step" Click="Builder_Click" Padding="10,0" Margin="0,0,4,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71C;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="Query builder" VerticalAlignment="Center"/></StackPanel>
+                </Button>
+                <ToggleButton x:Name="SortBtn" ToolTip="Advanced sort: sort by one column, then by another" Click="AdvancedSort_Click" Padding="10,0" Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8CB;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock x:Name="SortBtnText" Text="Advanced sort" VerticalAlignment="Center"/></StackPanel>
+                </ToggleButton>
                 <ToggleButton x:Name="RegexToggle" Content=".*" ToolTip="Regular expressions" Width="40" Click="Option_Click" FontFamily="Consolas" FontWeight="Bold"/>
                 <ToggleButton x:Name="CaseToggle" Content="Aa" ToolTip="Match case" Width="40" Margin="4,0,0,0" Click="Option_Click"/>
                 <ToggleButton x:Name="WordToggle" Content="W" ToolTip="Whole word" Width="40" Margin="4,0,0,0" Click="Option_Click"/>
