@@ -359,10 +359,11 @@ public partial class ClassicStartMenu : Window
         AppEntry Entry(string path, string label) =>
             all.FirstOrDefault(a => a.Target.Equals(path, StringComparison.OrdinalIgnoreCase))
             ?? new AppEntry { Name = label.Length > 0 ? label : Path.GetFileNameWithoutExtension(path), Target = path, IconSource = IconSourceFor(path) };
-        // every pin shows (like the other styles); recent apps only while they still exist
-        var list = s.Pinned.Select(p => Entry(ShellUtil.TerminalTarget(p.Path), p.Label)).ToList();
-        foreach (var r in s.RecentApps)
-            if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && (File.Exists(r.Path) || AppEntry.IsStoreId(r.Path))) list.Add(Entry(r.Path, r.Label));
+        // every pin shows (like the other styles); recent apps only if turned on and while they still exist
+        var list = new System.Collections.ObjectModel.ObservableCollection<AppEntry>(s.Pinned.Select(p => Entry(ShellUtil.TerminalTarget(p.Path), p.Label)));
+        if (s.ShowRecentApps)
+            foreach (var r in s.RecentApps)
+                if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && (File.Exists(r.Path) || AppEntry.IsStoreId(r.Path))) list.Add(Entry(r.Path, r.Label));
         PinnedList.ItemsSource = list;
         if (Current == View.Pinned) ShowView(View.Pinned);
     }
@@ -479,6 +480,49 @@ public partial class ClassicStartMenu : Window
         if (app.IsStoreApp || Path.GetExtension(t).ToLowerInvariant() is ".exe" or ".lnk" or ".url" or ".appref-ms") StartMenuWindow.RememberApp(t, app.Name);
         if (app.Detail != null && !app.IsStoreApp && !admin) { ShellUtil.Open(t); return; }   // a file from the index: FileHub's open-with rules
         app.Launch(admin);
+    }
+
+    // ------------------------------------------------------------------ dragging a pin to reorder it
+
+    private int _dragFrom = -1;
+    private Point _dragStart;
+    private bool _dragging;
+
+    private void Pinned_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        int i = Ancestor<ListBoxItem>(e.OriginalSource) is { } item ? PinnedList.ItemContainerGenerator.IndexFromContainer(item) : -1;
+        _dragFrom = i < AppSettings.Current.StartMenu.Pinned.Count ? i : -1;   // only pins move, not recent programs
+        _dragStart = e.GetPosition(PinnedList);
+    }
+
+    /// <summary>The dragged pin moves live as the mouse passes over other pins (shortcut: no auto-scroll past the list's edge,
+    /// add it if pins ever outgrow the menu).</summary>
+    private void Pinned_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragFrom < 0 || e.LeftButton != MouseButtonState.Pressed) return;
+        var pos = e.GetPosition(PinnedList);
+        if (!_dragging)
+        {
+            if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            _dragging = true;
+            PinnedList.CaptureMouse();
+        }
+        var pins = AppSettings.Current.StartMenu.Pinned;
+        int to = Ancestor<ListBoxItem>(PinnedList.InputHitTest(pos)) is { } over ? PinnedList.ItemContainerGenerator.IndexFromContainer(over) : -1;
+        if (to < 0 || to >= pins.Count || to == _dragFrom || PinnedList.ItemsSource is not System.Collections.ObjectModel.ObservableCollection<AppEntry> items) return;
+        var p = pins[_dragFrom]; pins.RemoveAt(_dragFrom); pins.Insert(to, p);
+        items.Move(_dragFrom, to);
+        PinnedList.SelectedIndex = _dragFrom = to;
+    }
+
+    private void Pinned_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _dragFrom = -1;
+        if (!_dragging) return;
+        _dragging = false;
+        PinnedList.ReleaseMouseCapture();
+        AppSettings.Current.Save();
+        e.Handled = true;   // a drop isn't a click: don't launch
     }
 
     private void List_MouseUp(object sender, MouseButtonEventArgs e)

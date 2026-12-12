@@ -279,6 +279,9 @@ public sealed class StartMenuSettings : SettingsBase
     public bool ShowPowerButtons { get => _showPowerButtons; set => Set(ref _showPowerButtons, value); }
     public bool ShowUserName { get => _showUserName; set => Set(ref _showUserName, value); }
     public bool SearchContent { get => _searchContent; set => Set(ref _searchContent, value); }
+    private bool _showRecentApps;
+    /// <summary>The Classic menu lists recently opened programs under the pins (off: only pins).</summary>
+    public bool ShowRecentApps { get => _showRecentApps; set => Set(ref _showRecentApps, value); }
     private string _webSearchUrl = "https://www.google.com/search?q=%s";
     /// <summary>The Start menu's "Search the web" row; %s is replaced with the search text.</summary>
     public string WebSearchUrl { get => _webSearchUrl; set => Set(ref _webSearchUrl, value); }

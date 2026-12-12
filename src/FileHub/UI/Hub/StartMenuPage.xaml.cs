@@ -26,7 +26,7 @@ public partial class StartMenuPage : UserControl, ISavablePage
         catch (Exception ex) { TweaksStatus.Text = "Couldn't read Windows' settings: " + ex.Message; }
         foreach (ComboBoxItem ci in PositionCombo.Items) if ((string)ci.Tag == s.Position.ToString()) PositionCombo.SelectedItem = ci;
         MaxResultsBox.Text = s.MaxSearchResults.ToString(); WebSearchBox.Text = s.WebSearchUrl;
-        SearchContent.IsChecked = s.SearchContent; PowerButtons.IsChecked = s.ShowPowerButtons; UserName.IsChecked = s.ShowUserName;
+        SearchContent.IsChecked = s.SearchContent; PowerButtons.IsChecked = s.ShowPowerButtons; UserName.IsChecked = s.ShowUserName; RecentApps.IsChecked = s.ShowRecentApps;
         foreach (var f in FolderNames) FolderChecks.Children.Add(new CheckBox { Content = f, IsChecked = s.WindowsFolders.Contains(f), Margin = new Thickness(0, 0, 16, 4) });
         _pins = new ObservableCollection<PinnedItem>(s.Pinned);
         Renumber();
@@ -58,7 +58,7 @@ public partial class StartMenuPage : UserControl, ISavablePage
         if (PositionCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<StartMenuPosition>((string)ci.Tag, out var p)) s.Position = p;
         if (int.TryParse(MaxResultsBox.Text, out int n)) s.MaxSearchResults = Math.Clamp(n, 3, 30);
         s.WebSearchUrl = WebSearchBox.Text.Trim();
-        s.SearchContent = SearchContent.IsChecked == true; s.ShowPowerButtons = PowerButtons.IsChecked == true; s.ShowUserName = UserName.IsChecked == true;
+        s.SearchContent = SearchContent.IsChecked == true; s.ShowPowerButtons = PowerButtons.IsChecked == true; s.ShowUserName = UserName.IsChecked == true; s.ShowRecentApps = RecentApps.IsChecked == true;
         s.WindowsFolders = FolderChecks.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Content).ToList();
         s.Pinned = _pins.ToList();
         if (Enum.TryParse<StartMenuStyle>(TagOf(StyleCombo), out var style)) s.Style = style;

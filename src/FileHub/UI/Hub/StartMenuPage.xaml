@@ -25,6 +25,7 @@
                     </StackPanel>
                     <CheckBox x:Name="PowerButtons" Content="Show power buttons (lock, sleep, restart, shut down, sign out)"/>
                     <CheckBox x:Name="UserName" Content="Show user name"/>
+                    <CheckBox x:Name="RecentApps" Content="Show recently opened programs under the pinned ones (Classic style)"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <Button Content="Preview start menu now" Click="Preview_Click"/>
                     </StackPanel>

@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.104
+
+### Fixed
+- **Pins in the Classic Start menu can be rearranged.** Drag a pinned program up or down; it moves as you go and the new
+  order is saved (it stays after a restart).
+
+### Changed
+- **Recently opened programs no longer join the pinned list.** The Classic menu shows only your pins. Hub → Start menu →
+  "Show recently opened programs under the pinned ones" brings them back.
+
 ## 0.3.103
 
 ### Fixed
