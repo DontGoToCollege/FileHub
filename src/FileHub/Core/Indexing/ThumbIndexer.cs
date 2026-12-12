@@ -160,6 +160,10 @@ public sealed class ThumbIndexer : IDisposable
             ct.ThrowIfCancellationRequested();
             DrainChanged(ct);
             Status($"Thumbnails {Processed:N0} / {Candidates:N0} ({Where(files[0].path)})");
+            // lengths the metadata pass already read spare FFmpeg a first look at each video (F: 17/s → 26/s, 2026-12-11)
+            foreach (var (p, len) in _content.Durations(files.Where(f => FileTypes.IsIn("video", FileTypes.ExtensionOf(f.path))).Select(f => f.path).ToList()))
+                if (TimeSpan.TryParseExact(len, new[] { @"h\:mm\:ss", @"m\:ss", @"mm\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var ts))
+                    ShellImaging.KnownLengths[p] = ts.TotalSeconds;
             _db.Put(Make(files, ct));
             Processed = Math.Min(todo.Count, from + chunk);
         }

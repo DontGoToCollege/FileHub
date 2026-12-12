@@ -96,6 +96,9 @@ public sealed class ContentIndexer : IDisposable
     private volatile bool _fullPassRequested;
     public void RequestFullPass() => _fullPassRequested = true;
 
+    /// <summary>Video lengths the metadata pass already read ("24:24", "1:02:03"), for those of the paths it has.</summary>
+    public Dictionary<string, string> Durations(IReadOnlyList<string> paths) => _db.GetPropValues(paths, "Duration");
+
     /// <summary>Empties the content index (seconds to minutes on a big one, so it says so) and starts reading every file again.</summary>
     public void ClearAndRebuild()
     {

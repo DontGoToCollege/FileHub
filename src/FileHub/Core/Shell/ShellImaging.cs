@@ -235,13 +235,17 @@ public sealed class ShellImaging
     /// library (<see cref="Library.FFmpeg"/>); null without it. Each is its own process, so lanes run truly side by side
     /// (Windows' thumbnailer funnels every program's requests through one helper), and a stuck one is ended at 15 s.
     /// </summary>
+    /// <summary>Video lengths in seconds the thumbnail pass looked up ahead (taken once used), so FFmpeg needn't probe.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> KnownLengths = new(StringComparer.OrdinalIgnoreCase);
+
     public static BitmapSource? FromFfmpeg(string path, int size)
     {
         if (Library.FFmpeg.MainPath is not { } ffmpeg) return null;
         try
         {
             string seek = ""; double length = 0;
-            if (FileTypes.IsIn("video", FileTypes.ExtensionOf(path)))
+            if (KnownLengths.TryRemove(path, out double known) && known > 1) { length = known; seek = At(0.1); }
+            else if (FileTypes.IsIn("video", FileTypes.ExtensionOf(path)))
             {
                 string probe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
                 var (dur, _) = Run(probe, new[] { "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path }, 10_000);

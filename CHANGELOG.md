@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.112
+
+### Changed
+- **Video thumbnails about 55% faster on hard drives.** The thumbnail pass takes each video's length from the metadata
+  FileHub already indexed instead of opening the file an extra time to read it (F: 17 → 26 videos a second).
+
 ## 0.3.111
 
 ### Fixed
