@@ -500,15 +500,25 @@ public partial class TaskbarWindow : Window
         if (!App.TestMode) Native.ForceForeground(_hwnd);
         MenuOpen = true;
         m.Closed += (_, _) => MenuOpen = false;
-        // at the pointer along the bar but clear of it, like the ^ pop-up (at the pointer it covered the bar)
+        // at the pointer along the bar but clear of it, like the ^ pop-up (at the pointer it covered the bar), and kept within
+        // the bar's length: WPF only keeps a menu on *a* screen, so near the bar's end it spilled onto the next monitor
         var p = Mouse.GetPosition(Root);
+        var edge = Edge;
         m.PlacementTarget = Root;
-        (m.Placement, m.HorizontalOffset, m.VerticalOffset) = Edge switch
+        m.Placement = PlacementMode.Custom;
+        m.CustomPopupPlacementCallback = (popup, target, _) =>
         {
-            TaskbarEdge.Top => (PlacementMode.Bottom, p.X, 8.0),
-            TaskbarEdge.Left => (PlacementMode.Right, 8.0, p.Y),
-            TaskbarEdge.Right => (PlacementMode.Left, -8.0, p.Y),
-            _ => (PlacementMode.Top, p.X, -8.0),
+            double scale = Root.ActualWidth > 0 ? target.Width / Root.ActualWidth : 1;   // the callback works in device pixels
+            double x = Math.Clamp(p.X * scale, 0, Math.Max(0, target.Width - popup.Width));
+            double y = Math.Clamp(p.Y * scale, 0, Math.Max(0, target.Height - popup.Height));
+            var at = edge switch
+            {
+                TaskbarEdge.Top => new Point(x, target.Height + 8 * scale),
+                TaskbarEdge.Left => new Point(target.Width + 8 * scale, y),
+                TaskbarEdge.Right => new Point(-popup.Width - 8 * scale, y),
+                _ => new Point(x, -popup.Height - 8 * scale),
+            };
+            return new[] { new System.Windows.Controls.Primitives.CustomPopupPlacement(at, System.Windows.Controls.Primitives.PopupPrimaryAxis.None) };
         };
         m.IsOpen = true;
     }
