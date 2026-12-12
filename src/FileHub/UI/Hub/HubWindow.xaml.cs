@@ -43,6 +43,7 @@ public partial class HubWindow : Window
                 "contextmenu" => new ContextMenuPage(),
                 "filetypes" => new FileTypesPage(),
                 "defaultapps" => new DefaultAppsPage(),
+                "dependencies" => new DependenciesPage(),
                 "folders" => new FolderDefaultsPage(),
                 "startmenu" => new StartMenuPage(),
                 "general" => new GeneralPage(),

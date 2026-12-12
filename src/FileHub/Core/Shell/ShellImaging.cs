@@ -123,7 +123,17 @@ public sealed class ShellImaging
     {
         BitmapSource? b = isDirectory ? FolderPreview(path) : null;
         if (b != null) return b;
-        if (!isDirectory && WicExts.Contains(FileTypes.ExtensionOf(path))) b = FromWic(path, ThumbDb.Size);
+        string ext = FileTypes.ExtensionOf(path);
+        if (!isDirectory)
+        {
+            // FileHub's own decoders first (Hub → Dependencies), so no file type depends on what Windows has installed
+            if (WicExts.Contains(ext)) b = FromWic(path, ThumbDb.Size);
+            if (b == null && ext.Equals("pdf", StringComparison.OrdinalIgnoreCase)) b = Pdfium.FirstPage(path, ThumbDb.Size);
+            // pictures WIC reads but couldn't are damaged or not pictures at all (game files named .png): FFmpeg can't either
+            if (b == null && (FileTypes.IsIn("video", ext) || FileTypes.IsIn("picture", ext) && !WicExts.Contains(ext))) b = FromFfmpeg(path, ThumbDb.Size);
+            // a video FFmpeg can't read has no picture to give: Windows' thumbnailer would only chew on it (up to minutes)
+            if (b == null && FileTypes.IsIn("video", ext) && Library.FFmpeg.Installed) return null;
+        }
         b ??= FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
         return b == null ? null : Fit(b, ThumbDb.Size);
     }
@@ -218,6 +228,52 @@ public sealed class ShellImaging
             return FromStream(fs, size, upright: true);
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// A video's frame at 10% of its length, or a picture Windows can't decode (HEIC, AVIF…), made by FFmpeg from FileHub's
+    /// library (<see cref="Library.FFmpeg"/>); null without it. Each is its own process, so lanes run truly side by side
+    /// (Windows' thumbnailer funnels every program's requests through one helper), and a stuck one is ended at 15 s.
+    /// </summary>
+    public static BitmapSource? FromFfmpeg(string path, int size)
+    {
+        if (Library.FFmpeg.MainPath is not { } ffmpeg) return null;
+        try
+        {
+            string seek = "";
+            if (FileTypes.IsIn("video", FileTypes.ExtensionOf(path)))
+            {
+                string probe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
+                var (dur, _) = Run(probe, new[] { "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path }, 10_000);
+                if (dur != null && double.TryParse(System.Text.Encoding.ASCII.GetString(dur).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double secs) && secs > 1)
+                    seek = (secs * 0.1).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-threads", "2" };
+            if (seek.Length > 0) { args.Add("-ss"); args.Add(seek); }
+            // V (not v): the first real video stream, never an attached cover picture
+            args.AddRange(new[] { "-i", path, "-map", "0:V:0", "-frames:v", "1",
+                "-vf", $"scale={size}:{size}:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-c:v", "bmp", "-" });
+            var (bmp, err) = Run(ffmpeg, args, 15_000);
+            if (bmp == null || bmp.Length < 54) return null;   // not logged: a damaged file isn't news, and there can be thousands
+            return FromStream(new MemoryStream(bmp), size, upright: false);
+        }
+        catch (Exception ex) { Log.Warn("FFmpeg thumbnail failed for " + path + ": " + ex.Message); return null; }
+    }
+
+    /// <summary>Runs a console program hidden, below normal priority; its output, or null if it failed or ran past the limit.</summary>
+    private static (byte[]? output, string error) Run(string exe, IEnumerable<string> args, int limitMs)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        try { p.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; } catch { }
+        var ms = new MemoryStream();
+        var copy = p.StandardOutput.BaseStream.CopyToAsync(ms);
+        var err = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(limitMs)) { try { p.Kill(true); } catch { } return (null, $"gave up after {limitMs / 1000} s"); }
+        copy.Wait(2000); err.Wait(2000);
+        string e = err.IsCompletedSuccessfully ? err.Result.Trim() : "";
+        return (p.ExitCode == 0 && ms.Length > 0 ? ms.ToArray() : null, e.Length > 300 ? e[..300] : e);
     }
 
     /// <summary>An image decoded to fit a <paramref name="size"/> square (JPEGs scale while decoding), optionally turned upright from its camera tag.</summary>

@@ -177,7 +177,7 @@ public sealed class ThumbIndexer : IDisposable
     /// <summary>
     /// Makes the thumbnails on STA threads (the shell's thumbnailers want one): SSD files on several at once. A hard drive's
     /// files go in platter order, pictures first: one thread reads them while three decode (reading and decoding one after
-    /// the other took twice as long, 2026-12-11), then videos and the rest on two lanes (~1.2x over one). Both give way to a
+    /// the other took twice as long, 2026-12-11), then videos and the rest on four lanes with FFmpeg (two through Windows' thumbnailer). Both give way to a
     /// folder being viewed on that drive. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
     /// </summary>
     private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct)
@@ -243,7 +243,9 @@ public sealed class ThumbIndexer : IDisposable
                 decoders.ForEach(t => t.Join());
                 var rest = new ConcurrentQueue<(string path, long modified)>(ordered.Where(f => !ShellImaging.DecodesItself(f.path)));
                 void RestLane() { while (!ct.IsCancellationRequested && rest.TryDequeue(out var f)) { GiveWay(f.path); One(f); } }
-                Await(Lanes(Math.Min(rest.Count, 2), RestLane), RestLane);
+                // FFmpeg (own processes) on E:'s videos: 1 lane 3.0/s, 2 lanes 7.2/s, 4 lanes 9.1/s, 8 lanes 8.6/s (2026-12-11);
+                // Windows' shared thumbnailer gained little past 2
+                Await(Lanes(Math.Min(rest.Count, Library.FFmpeg.Installed ? 4 : 2), RestLane), RestLane);
             }, sta: false));
         }
         Await(fastLanes, FastLane);

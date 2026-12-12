@@ -121,6 +121,18 @@ public sealed class ThumbDb : IDisposable
         return set;
     }, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>Every file that got no thumbnail is tried again (a decoder was added to FileHub's library).</summary>
+    public void RetryFailed() => Guard(() =>
+    {
+        lock (_writeLock)
+        {
+            using var c = Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "UPDATE thumbs SET img = x'00' WHERE length(img) = 0";
+            Log.Info($"thumbs.db: {cmd.ExecuteNonQuery():N0} files without a thumbnail will be tried again");
+        }
+        return true;
+    }, false);
+
     /// <summary>Drops a file's thumbnail, or a folder's and everything under it.</summary>
     public void Remove(string path) => Guard(() =>
     {

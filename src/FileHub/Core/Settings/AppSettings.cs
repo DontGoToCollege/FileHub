@@ -79,6 +79,9 @@ public sealed class IndexSettings : SettingsBase
         "docx","xlsx","pptx","pdf","doc","xls","ppt","exe","dll"
     };
     public bool ThumbnailCaching { get => _thumbnailCaching; set => Set(ref _thumbnailCaching, value); }
+    private bool _getLibrary = true;
+    /// <summary>FileHub gets its missing decoders (Hub → Dependencies) by itself at startup.</summary>
+    public bool GetLibrary { get => _getLibrary; set => Set(ref _getLibrary, value); }
 }
 
 public sealed class SearchSettings : SettingsBase

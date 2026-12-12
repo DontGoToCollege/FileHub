@@ -49,6 +49,15 @@ FileHub.exe --exit          stop the running instance
 
 `FileHub-Data\` next to `FileHub.exe` (older versions: `%LocalAppData%\FileHub`, moved on first start) — `settings.json`, `index.fhdb`, `meta.db`, `logs\`.
 
+## Dependencies (thumbnails for every file type)
+
+FileHub makes thumbnails with its own decoders, so it doesn't depend on what Windows has installed. They live in a `FileHub-Library` folder next to `FileHub.exe`:
+
+- **FFmpeg** (from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), LGPL build): every video, including MPEG-2 DVD rips, HEVC and AV1, and pictures Windows can't open, such as HEIC and AVIF.
+- **PDFium** (from [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries)): the first page of PDFs.
+
+FileHub downloads any that are missing when it starts (about 80 MB) and checks each download against the SHA-256 GitHub publishes for it. **Hub → Dependencies** shows what's there and what's missing, with buttons to get, update or remove each one, and a switch to stop the automatic downloads.
+
 ## Known limitations of this first shell
 
 * Index crawling uses directory enumeration (parallel per volume) rather than the NTFS MFT/USN journal, so a full rebuild of a large drive takes seconds to a minute or two instead of a second. The snapshot makes startup instant; live changes are tracked with watchers.

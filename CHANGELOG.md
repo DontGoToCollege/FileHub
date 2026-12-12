@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.110
+
+### Added
+- **FileHub makes every thumbnail itself.** It keeps its own decoders in a `FileHub-Library` folder beside FileHub.exe:
+  FFmpeg for every video (MPEG-2 DVD rips, HEVC, AV1…) and pictures Windows can't open (HEIC, AVIF…), and PDFium for
+  PDFs. Missing ones are downloaded at startup from their GitHub releases and checked against GitHub's SHA-256. Files
+  that got no thumbnail before are tried again when one arrives.
+- **Hub → Dependencies** shows each piece, what it's for, whether it's in the library or missing, with Get, Update and
+  Remove buttons, Get all missing, and a switch for getting them by themselves.
+
+### Changed
+- **Faster video thumbnails on hard drives.** With FFmpeg each video is its own process, so a hard drive's videos run on
+  four lanes: about 9 a second on E: against about 3 through Windows' thumbnailer.
+
 ## 0.3.109
 
 ### Fixed

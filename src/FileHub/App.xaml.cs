@@ -91,6 +91,8 @@ public partial class App : Application
         Content.Start();
         ThumbPass = new ThumbIndexer(Index, Thumbs, Settings, Content);
         ThumbPass.Start();
+        if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
+            _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });
 
         _hook = new KeyboardHook(Dispatcher);
         _hook.StartMenuRequested += ToggleStartMenu;
@@ -426,6 +428,14 @@ public partial class App : Application
     /// <summary>Raised after saved searches are added or removed, so open Explorer windows refresh their nav pane.</summary>
     public static event Action? SavedSearchesChanged;
     public static void NotifySavedSearchesChanged() => SavedSearchesChanged?.Invoke();
+
+    /// <summary>A decoder joined the library: files that got no thumbnail before are tried again with it.</summary>
+    public static void LibraryAdded()
+    {
+        Thumbs.RetryFailed();
+        Imaging.ClearMemory();
+        ThumbPass.RequestFullPass();
+    }
 
     /// <summary>Pauses/resumes all background indexing: crawl, live file changes (queued meanwhile) and content/metadata extraction.</summary>
     public static void SetIndexingPaused(bool paused)
