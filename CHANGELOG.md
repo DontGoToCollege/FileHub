@@ -2,6 +2,22 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.117
+
+### Changed
+- **FileHub's taskbar on the side of the screen fits better.** Tray icons sit in one column instead of two, and the
+  clock shows two lines ("12:20" over "12/12", like the bottom bar's two lines) instead of three; the full time and
+  date are in its tooltip.
+- **Icons grow with the taskbar.** Making the bar bigger now makes the window buttons, the Start logo and the tray
+  icons bigger too (up to 40-pixel window icons), and the buttons space out to match.
+- **The taskbar can't be made too thin.** Its smallest size is now 40, so the icons, tray and clock never get squashed
+  or cut off.
+
+### Fixed
+- **Right-click menus no longer cover the taskbar.** A window button's menu (jump list) and the bar's own menu open
+  just off the bar, on any edge, like the hidden-icons pop-up. A tray icon's standard menu (such as Peace's) that
+  opens over the bar is moved just off it too.
+
 ## 0.3.116
 
 ### Fixed

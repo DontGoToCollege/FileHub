@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using FileHub.Core.Settings;
 using FileHub.Platform;
 using Screen = System.Windows.Forms.Screen;
+using PlacementMode = System.Windows.Controls.Primitives.PlacementMode;
 
 namespace FileHub.UI.Taskbar;
 
@@ -38,8 +39,11 @@ public partial class TaskbarWindow : Window
     public Visibility LabelVisibility { get => (Visibility)GetValue(LabelVisibilityProperty); set => SetValue(LabelVisibilityProperty, value); }
 
     private static TaskbarSettings S => AppSettings.Current.Taskbar;
-    /// <summary>Thinner than this squashes the clock and icons.</summary>
-    public const int MinBarWidth = 32, MinBarHeight = 32;
+    /// <summary>Thinner than this squashes the clock and icons (the resize grip takes 6 of it while unlocked).</summary>
+    public const int MinBarWidth = 40, MinBarHeight = 40;
+
+    /// <summary>A window button's length along the bar (icons-only width at the bottom, row height on a side); grows with the icons.</summary>
+    public double ButtonLength { get; private set; } = 52;
 
     /// <summary>How thick this bar is. Icons-only bars are as thick on the side as at the bottom (one size); with titles a
     /// side bar keeps its own, wider width.</summary>
@@ -49,7 +53,7 @@ public partial class TaskbarWindow : Window
         set { if (Vertical && S.ButtonStyle != TaskButtonStyle.IconOnly) Mon.Width = Math.Clamp(value, MinBarWidth, 600); else Mon.Height = Math.Clamp(value, MinBarHeight, 200); }
     }
 
-    /// <summary>A side bar too narrow for "2:39 PM" over "12/11/2026" stacks a short clock instead.</summary>
+    /// <summary>A side bar too narrow for "2:39 PM" over "12/11/2026" shows "2:39" over "12/11" (shrunk to fit if need be).</summary>
     private bool CompactClock => Vertical && Thickness < 76;
     private TaskbarMonitorSettings Mon => S.For(Device);
     private IntPtr _hwnd;
@@ -58,6 +62,7 @@ public partial class TaskbarWindow : Window
     private readonly uint _abMsg = RegisterWindowMessageW("FileHub.AppBar");
     private readonly DispatcherTimer _clock, _hideTimer;
     private int _awayTicks;
+    private double _traySlot = 28, _trayIcon = 16;
     private readonly Dictionary<string, FrameworkElement> _trayViews = new();
     private static int _testIndex;
     private readonly int _testSlot;
@@ -122,7 +127,11 @@ public partial class TaskbarWindow : Window
         Mon.Width = Math.Max(Mon.Width, MinBarWidth); Mon.Height = Math.Max(Mon.Height, MinBarHeight);
         StartClock();   // compact or not depends on the size
         double thick = Thickness;
-        IconSize = (v ? 40 : thick) >= 34 ? 24 : 16;
+        // icons grow with the bar, in steps of 4 (24 at the default 40); capped at 40 as windows give 32-px icons
+        IconSize = Math.Clamp(Math.Floor((v && s.ButtonStyle != TaskButtonStyle.IconOnly ? 40 : thick) * 0.6 / 4) * 4, 16, 40);
+        ButtonLength = IconSize + (v ? 16 : 28);
+        _trayIcon = Math.Max(16, Math.Round(IconSize * 2 / 3));
+        _traySlot = _trayIcon + (v ? 16 : 12);
         LabelVisibility = s.ButtonStyle == TaskButtonStyle.IconOnly ? Visibility.Collapsed : Visibility.Visible;
         var near = v ? Dock.Top : Dock.Left;
         var far = v ? Dock.Bottom : Dock.Right;
@@ -133,17 +142,21 @@ public partial class TaskbarWindow : Window
         Grip.Cursor = v ? Cursors.SizeWE : Cursors.SizeNS;
         Grip.Visibility = s.Locked ? Visibility.Collapsed : Visibility.Visible;
         // Start is one button wide and its logo follows the icon size, so it lines up with the window buttons at any bar size
-        StartButton.Width = v ? double.NaN : s.ButtonStyle == TaskButtonStyle.IconOnly ? TaskPanel.IconButtonWidth : 44; StartButton.Height = v ? 40 : double.NaN;
+        StartButton.Width = v ? double.NaN : s.ButtonStyle == TaskButtonStyle.IconOnly ? ButtonLength : Math.Max(44, IconSize + 20); StartButton.Height = v ? ButtonLength : double.NaN;
         DrawStartLogo(IconSize - 4);
         DesktopButton.Width = v ? double.NaN : 8; DesktopButton.Height = v ? 8 : double.NaN;
         DesktopButton.BorderThickness = v ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
         DesktopButton.Visibility = s.ShowDesktopButton ? Visibility.Visible : Visibility.Collapsed;
+        // one column on a side bar: every slot as wide as the panel, so two never share a row
         TrayPanel.MaxWidth = v ? Math.Max(24, Thickness - 8) : double.PositiveInfinity;
-        TrayChevron.Height = v ? 32 : double.NaN;   // a full-width row on a side bar, not a sliver
+        TrayPanel.ItemWidth = v ? TrayPanel.MaxWidth : double.NaN;
+        ClockButton.Padding = v ? new Thickness(2, 4, 2, 4) : new Thickness(8, 0, 8, 0);
+        TrayChevron.Height = v ? _traySlot : double.NaN;   // a full-width row on a side bar, not a sliver
         TrayChevron.MinWidth = v ? 0 : 28;
         ChevronGlyph.Text = Edge switch { TaskbarEdge.Top => "", TaskbarEdge.Left => "", TaskbarEdge.Right => "", _ => "" };
         bool tray = primary || s.TrayOnAllMonitors;
         TrayPanel.Visibility = TrayChevron.Visibility = tray ? Visibility.Visible : Visibility.Collapsed;
+        TrayPanel.Children.Clear(); _trayViews.Clear();   // made again at this size
         RefreshTray();
         StartClock();
         (VisualTreeHelper.GetChildrenCount(Tasks) > 0 ? FindPanel(Tasks) : null)?.InvalidateMeasure();
@@ -480,8 +493,16 @@ public partial class TaskbarWindow : Window
         if (!App.TestMode) Native.ForceForeground(_hwnd);
         MenuOpen = true;
         m.Closed += (_, _) => MenuOpen = false;
-        m.PlacementTarget = at;
-        m.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        // at the pointer along the bar but clear of it, like the ^ pop-up (at the pointer it covered the bar)
+        var p = Mouse.GetPosition(Root);
+        m.PlacementTarget = Root;
+        (m.Placement, m.HorizontalOffset, m.VerticalOffset) = Edge switch
+        {
+            TaskbarEdge.Top => (PlacementMode.Bottom, p.X, 8.0),
+            TaskbarEdge.Left => (PlacementMode.Right, 8.0, p.Y),
+            TaskbarEdge.Right => (PlacementMode.Left, -8.0, p.Y),
+            _ => (PlacementMode.Top, p.X, -8.0),
+        };
         m.IsOpen = true;
     }
 
@@ -544,8 +565,8 @@ public partial class TaskbarWindow : Window
         string timePattern = s.ShowSeconds ? f.LongTimePattern : f.ShortTimePattern, datePattern = f.ShortDatePattern;
         if (CompactClock)
         {
-            // "2:39" over "PM" over "12/11": the AM/PM and the year make the clock wider than a slim side bar
-            timePattern = timePattern.Contains("tt") ? timePattern.Replace("tt", "").Trim() + "'\n'tt" : timePattern;
+            // "2:39" over "12/11", two lines like the bottom bar's: the AM/PM and the year don't fit a slim side bar (the tooltip has them)
+            timePattern = timePattern.Replace("tt", "").Trim();
             datePattern = datePattern.Replace("yyyy", "").Replace("yy", "").Trim('/', '.', '-', ' ', ',');
         }
         string time = s.TimeFormat.Length > 0 ? Fmt(now, s.TimeFormat) : now.ToString(timePattern);
@@ -580,7 +601,7 @@ public partial class TaskbarWindow : Window
         foreach (var k in _trayViews.Keys.Where(k => !keys.Contains(k)).ToList()) { TrayPanel.Children.Remove(_trayViews[k]); _trayViews.Remove(k); }
         for (int i = 0; i < items.Count; i++)
         {
-            if (!_trayViews.TryGetValue(items[i].Key, out var v)) { v = TrayView.Make(items[i], Vertical ? 32 : 28); _trayViews[items[i].Key] = v; }
+            if (!_trayViews.TryGetValue(items[i].Key, out var v)) { v = TrayView.Make(items[i], _traySlot, _trayIcon); _trayViews[items[i].Key] = v; }
             else TrayView.Update(v, items[i]);
             int at = TrayPanel.Children.IndexOf(v);
             if (at != i) { if (at >= 0) TrayPanel.Children.RemoveAt(at); TrayPanel.Children.Insert(i, v); }
@@ -674,9 +695,6 @@ public partial class TaskbarWindow : Window
 /// left/right bar they stack, one row each.</summary>
 public sealed class TaskPanel : Panel
 {
-    /// <summary>An icons-only window button's width (Start's too): Windows 11's spacing.</summary>
-    public const double IconButtonWidth = 52;
-
     private TaskbarWindow? Bar => Window.GetWindow(this) as TaskbarWindow;
 
     protected override Size MeasureOverride(Size avail)
@@ -686,8 +704,9 @@ public sealed class TaskPanel : Panel
         if (bar == null || n == 0) return new Size(0, 0);
         if (bar.Vertical)
         {
-            foreach (UIElement c in InternalChildren) c.Measure(new Size(avail.Width, 40));
-            return new Size(double.IsInfinity(avail.Width) ? 0 : avail.Width, Math.Min(n * 40, double.IsInfinity(avail.Height) ? n * 40 : avail.Height));
+            double h = bar.ButtonLength;
+            foreach (UIElement c in InternalChildren) c.Measure(new Size(avail.Width, h));
+            return new Size(double.IsInfinity(avail.Width) ? 0 : avail.Width, Math.Min(n * h, double.IsInfinity(avail.Height) ? n * h : avail.Height));
         }
         double w = ItemWidth(bar, avail.Width, n);
         foreach (UIElement c in InternalChildren) c.Measure(new Size(w, avail.Height));
@@ -701,13 +720,13 @@ public sealed class TaskPanel : Panel
         if (bar == null) return final;
         double w = bar.Vertical ? final.Width : ItemWidth(bar, final.Width, n);
         for (int i = 0; i < n; i++)
-            InternalChildren[i].Arrange(bar.Vertical ? new Rect(0, i * 40, final.Width, 40) : new Rect(i * w, 0, w, final.Height));
+            InternalChildren[i].Arrange(bar.Vertical ? new Rect(0, i * bar.ButtonLength, final.Width, bar.ButtonLength) : new Rect(i * w, 0, w, final.Height));
         return final;
     }
 
     private static double ItemWidth(TaskbarWindow bar, double avail, int n)
     {
-        double max = AppSettings.Current.Taskbar.ButtonStyle == TaskButtonStyle.IconOnly ? IconButtonWidth : AppSettings.Current.Taskbar.ButtonMaxWidth;
+        double max = AppSettings.Current.Taskbar.ButtonStyle == TaskButtonStyle.IconOnly ? bar.ButtonLength : AppSettings.Current.Taskbar.ButtonMaxWidth;
         if (double.IsInfinity(avail)) return max;
         return Math.Max(Math.Min(max, Math.Floor(avail / n)), 36);
     }

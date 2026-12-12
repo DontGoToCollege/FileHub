@@ -375,9 +375,9 @@ public static class TrayView
         }
     }
 
-    public static FrameworkElement Make(TrayItem item, double size)
+    public static FrameworkElement Make(TrayItem item, double size, double icon = 16)
     {
-        var img = new Image { Width = 16, Height = 16, Source = item.Image };
+        var img = new Image { Width = icon, Height = icon, Source = item.Image };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         var b = new Border { Child = img, Width = size * 0.85, Height = size, CornerRadius = new CornerRadius(4), Background = Brushes.Transparent, Tag = item };
         Update(b, item);
@@ -442,5 +442,40 @@ public static class TrayView
         LastClickPid = ((TrayItem)b.Tag).Pid; _helperPid = 0;
         var p = System.Windows.Forms.Cursor.Position;
         ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);
+        if (right && Window.GetWindow(b) is TaskbarWindow bar) KeepMenuOffBar(bar);
     }
+
+    /// <summary>Programs open their tray menu at the pointer, over the bar: a standard menu (#32768) of theirs that
+    /// shows up in the next second and covers the bar is moved just off it, as the ^ pop-up sits.
+    /// shortcut: menus a program draws itself (Steam, Electron apps) aren't standard menus and stay where they open.</summary>
+    private static void KeepMenuOffBar(TaskbarWindow bar)
+    {
+        IntPtr barH = new WindowInteropHelper(bar).Handle;
+        int ticks = 0;
+        var t = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(30) };
+        t.Tick += (_, _) =>
+        {
+            if (++ticks > 35) { t.Stop(); return; }
+            for (IntPtr h = IntPtr.Zero; (h = FindWindowExW(IntPtr.Zero, h, "#32768", null)) != IntPtr.Zero;)
+            {
+                if (!IsWindowVisible(h) || Native.GetWindowThreadProcessId(h, out uint pid) == 0 || !FromClicked(pid)) continue;
+                if (!Native.GetWindowRect(h, out var m) || !Native.GetWindowRect(barH, out var b)) continue;
+                t.Stop();
+                if (m.Left >= b.Right || m.Right <= b.Left || m.Top >= b.Bottom || m.Bottom <= b.Top) return;   // already clear
+                int gap = 8;
+                switch (bar.Edge)
+                {
+                    case TaskbarEdge.Top: Native.MoveWindowTo(h, m.Left, b.Bottom + gap); break;
+                    case TaskbarEdge.Left: Native.MoveWindowTo(h, b.Right + gap, m.Top); break;
+                    case TaskbarEdge.Right: Native.MoveWindowTo(h, b.Left - gap - (m.Right - m.Left), m.Top); break;
+                    default: Native.MoveWindowTo(h, m.Left, b.Top - gap - (m.Bottom - m.Top)); break;
+                }
+                return;
+            }
+        };
+        t.Start();
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string? name);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
 }

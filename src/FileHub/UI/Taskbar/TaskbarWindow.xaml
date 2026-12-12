@@ -100,11 +100,14 @@
                 BorderBrush="{DynamicResource DividerBrush}" ToolTip="Show the desktop" MouseLeftButtonUp="Desktop_Click"/>
         <Button x:Name="ClockButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Padding="8,0" Click="Clock_Click" AutomationProperties.Name="Clock">
             <!-- fixed line heights, then nudged up: Segoe UI leaves more room under its text than above, so the centred clock looked low/high next to the icons -->
+            <!-- shrinks (never grows) to fit a slim side bar or a thin bar instead of being cut off -->
+            <Viewbox StretchDirection="DownOnly">
             <StackPanel>
                 <StackPanel.RenderTransform><TranslateTransform Y="-2"/></StackPanel.RenderTransform>
                 <TextBlock x:Name="TimeText" HorizontalAlignment="Center" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
                 <TextBlock x:Name="DateText" HorizontalAlignment="Center" LineHeight="15" LineStackingStrategy="BlockLineHeight"/>
             </StackPanel>
+            </Viewbox>
         </Button>
         <WrapPanel x:Name="TrayPanel" DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         <Button x:Name="TrayChevron" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Click="Chevron_Click" ToolTip="Show hidden icons" AutomationProperties.Name="Show hidden icons">
