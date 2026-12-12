@@ -432,8 +432,21 @@ public partial class App : Application
     {
         if (Index.Paused == paused) return;
         Index.SetPaused(paused);
-        Content.Paused = paused;
-        ThumbPass.Paused = paused;
+        Content.Paused = paused || ContentPaused;
+        ThumbPass.Paused = paused || ThumbsPaused;
+        IndexControlChanged?.Invoke();
+    }
+
+    /// <summary>Contents & metadata or thumbnails paused on their own (Hub → Index & database, until FileHub exits); they stay
+    /// paused when all indexing resumes.</summary>
+    public static bool ContentPaused { get; private set; }
+    public static bool ThumbsPaused { get; private set; }
+
+    public static void SetPassPaused(bool thumbs, bool paused)
+    {
+        if (thumbs) { if (ThumbsPaused == paused) return; ThumbsPaused = paused; ThumbPass.Paused = paused || Index.Paused; }
+        else { if (ContentPaused == paused) return; ContentPaused = paused; Content.Paused = paused || Index.Paused; }
+        Log.Info($"{(thumbs ? "Thumbnails" : "Content indexing")} {(paused ? "paused" : "resumed")} on its own");
         IndexControlChanged?.Invoke();
     }
 

@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.108
+
+### Added
+- **Pause contents or thumbnails on their own.** Hub → Index & database → "Pause: Contents & metadata / Thumbnails"
+  pauses that pass on every drive until you untick it or FileHub exits. Pause indexing still pauses everything, and
+  resuming it leaves a pass you paused on its own paused.
+
 ## 0.3.107
 
 ### Fixed

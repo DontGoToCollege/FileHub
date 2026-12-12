@@ -41,6 +41,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         }
         catch { }
         ContentStatusText.Text = IndexingStatus.PassLines;
+        PauseContent.IsChecked = App.ContentPaused; PauseThumbs.IsChecked = App.ThumbsPaused;
         Task.Run(() =>
         {
             try { var rows = DriveRows(); Dispatcher.BeginInvoke(() => ShowRows(rows)); } catch { }
@@ -140,6 +141,9 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         Log.Info($"Index & database: drive {key} {(cb.IsChecked == true ? "included" : "excluded")}");
         _ = App.Index.ResyncDrivesAsync().ContinueWith(_ => Dispatcher.BeginInvoke(RefreshPage));
     }
+
+    private void PausePass_Click(object sender, RoutedEventArgs e) =>
+        App.SetPassPaused(sender == PauseThumbs, ((CheckBox)sender).IsChecked == true);
 
     private void RebuildDrive_Click(object sender, RoutedEventArgs e)
     {
