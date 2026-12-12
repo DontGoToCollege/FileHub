@@ -111,6 +111,16 @@ public partial class ClassicStartMenu : Window
 
     public void Toggle() { if (IsVisible) HideMenu(restoreFocus: true); else ShowMenu(); }
 
+    /// <summary>Does what a first ShowMenu would (window, pins, program list, templates and layout) without showing anything.</summary>
+    public void Prewarm()
+    {
+        new WindowInteropHelper(this).EnsureHandle();
+        ShowView(View.Pinned);
+        RefreshPinned();
+        Rescan();
+        if (Content is FrameworkElement root) { root.Measure(new Size(Width, Height)); root.Arrange(new Rect(0, 0, Width, Height)); }
+    }
+
     public void ShowMenu()
     {
         ShowView(View.Pinned);

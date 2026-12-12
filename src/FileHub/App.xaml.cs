@@ -64,6 +64,15 @@ public partial class App : Application
             return;
         }
         Paths.PrepareDataDir();
+        // full speed while starting (Windows parks a windowless tray app on its slow cores), back to normal after 30 s
+        bool logon = args.Contains("--logon", StringComparer.OrdinalIgnoreCase);
+        Native.FullSpeed(true);
+        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal; } catch { }
+        _ = Task.Delay(30_000).ContinueWith(_ =>
+        {
+            Native.FullSpeed(false);
+            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.Normal; } catch { }
+        });
 
         DispatcherUnhandledException += (_, ex) =>
         {
@@ -88,11 +97,12 @@ public partial class App : Application
         Search = new SearchEngine(Index, Db);
         Content = new ContentIndexer(Index, Db, Settings);
         Index.Start();
-        Content.Start();
         ThumbPass = new ThumbIndexer(Index, Thumbs, Settings, Content);
         // a folder of videos shown before the pass reaches it: the length comes from the index, not an extra read of each
         ShellImaging.LengthOf = p => Content.Durations(new[] { p }).TryGetValue(p, out var s) ? ShellImaging.ParseLength(s) : null;
-        ThumbPass.Start();
+        // at sign-in the content and thumbnail passes wait, so the disk and CPU go to the desktop and FileHub's own start
+        if (logon) _ = Task.Delay(20_000).ContinueWith(_ => { Content.Start(); ThumbPass.Start(); });
+        else { Content.Start(); ThumbPass.Start(); }
         if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
             _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });
 
@@ -104,8 +114,13 @@ public partial class App : Application
         StartButton.StartRequested += () => Dispatcher.BeginInvoke(ToggleStartMenu);
         _hotkeys = new HotkeyManager();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) ShellPaths.RefreshEnvironment(); };   // WM_SETTINGCHANGE "Environment"
-        _tray = new TrayIcon();
-        ApplySettings();
+        WhenShellReady(() =>
+        {
+            _tray = new TrayIcon();
+            ApplySettings();
+            Log.Info($"Ready {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms after the process started");
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, PrewarmStartMenu);
+        });
 
         _single.ArgsReceived += a => Dispatcher.BeginInvoke(() => HandleArgs(a, false));
         _single.QueryHandler = q => q == "selected"
@@ -123,7 +138,7 @@ public partial class App : Application
             string a = args[i];
             switch (a.ToLowerInvariant())
             {
-                case "--tray": case "--background": any = true; break;
+                case "--tray": case "--background": case "--logon": any = true; break;
                 case "--hub": ShowHub(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null); any = true; break;
                 case "--start": ToggleStartMenu(); any = true; break;
                 case "--page" when i + 1 < args.Length: ShowHub(null, args[++i]); any = true; break;   // e.g. --page startmenu
@@ -284,6 +299,7 @@ public partial class App : Application
     {
         var app = Instance;
         app.Dispatcher.VerifyAccess();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         ExplorerWindow win;
         ExplorerTab? tab = null;
         var existing = app._explorers.LastOrDefault(w => w.IsLoaded);
@@ -303,6 +319,7 @@ public partial class App : Application
         if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
         Present(win);
         if (selectPath != null && tab != null) tab.RequestSelect(selectPath);
+        LogSlowOpen("Explorer window", sw);
     }
 
     public static void ShowHub(string? query = null, string? page = null)
@@ -354,6 +371,7 @@ public partial class App : Application
     public static void ToggleStartMenu()
     {
         var app = Instance;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         if (Settings.StartMenu.Style == StartMenuStyle.Classic)
         {
             app._classic ??= new ClassicStartMenu();
@@ -364,6 +382,38 @@ public partial class App : Application
             app._start ??= new StartMenuWindow();
             app._start.Toggle();
         }
+        LogSlowOpen("Start menu", sw);
+    }
+
+    /// <summary>Builds the Start menu while FileHub is idle after starting, so the first Win key press only shows it.</summary>
+    private void PrewarmStartMenu()
+    {
+        if (Settings.StartMenu.Style == StartMenuStyle.Classic) (_classic ??= new ClassicStartMenu()).Prewarm();
+        else new System.Windows.Interop.WindowInteropHelper(_start ??= new StartMenuWindow()).EnsureHandle();
+    }
+
+    /// <summary>Logs an open that took over 100 ms, counted until WPF has laid it out and drawn it.</summary>
+    private static void LogSlowOpen(string what, System.Diagnostics.Stopwatch sw) =>
+        Instance.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { if (sw.ElapsedMilliseconds > 100) Log.Info($"Slow {what} open: {sw.ElapsedMilliseconds} ms"); });
+
+    /// <summary>
+    /// Runs <paramref name="then"/> once Explorer's taskbar exists. Started at sign-in FileHub can beat it, and the tray icon,
+    /// the Start button hook and FileHub's own taskbar (whose Shell_TrayWnd must not come before Explorer's) all need it.
+    /// </summary>
+    private void WhenShellReady(Action then)
+    {
+        if (Native.ExplorerTray() != IntPtr.Zero) { then(); return; }
+        Log.Info("Waiting for Explorer's taskbar");
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        t.Tick += (_, _) =>
+        {
+            if (Native.ExplorerTray() == IntPtr.Zero && waited.Elapsed < TimeSpan.FromSeconds(60)) return;   // no Explorer at all: go on anyway
+            t.Stop();
+            Log.Info($"Explorer's taskbar came after {waited.ElapsedMilliseconds} ms");
+            then();
+        };
+        t.Start();
     }
 
     private void MaybeExit()
@@ -405,7 +455,7 @@ public partial class App : Application
             }
         }
         if (app._tray != null) app._tray.Visible = s.General.ShowTrayIcon;
-        ShellUtil.SetStartWithWindows(s.General.StartWithWindows);
+        if (!TestMode) ShellUtil.SetStartWithWindows(s.General.StartWithWindows);   // a test build must never become the one that starts with Windows
         Imaging.DiskCacheEnabled = s.Index.ThumbnailCaching;
         app._start?.BuildPinned();
         // the Classic style (from Springboard): theme, the other style's window closed, Start button clicks, Explorer helper

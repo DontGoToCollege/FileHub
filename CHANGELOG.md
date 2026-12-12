@@ -2,6 +2,23 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.119
+
+### Changed
+- **FileHub starts as you sign in, not half a minute later.** "Start FileHub with Windows" now uses a Task Scheduler
+  logon task, which runs the moment you sign in. The old startup (Run key) entry waited behind Windows' startup delay:
+  28 seconds on this PC. Where the task can't be made (it needs admin rights), the Run key is still used.
+- **Full speed while starting.** For its first 30 seconds FileHub runs at above-normal priority and stays out of
+  Windows' efficiency mode. At sign-in the content and thumbnail passes wait 20 seconds, so the desktop comes first.
+- **The first Start menu open is as quick as the rest.** The Start menu is built in the background once FileHub has
+  started, so the first Win key press only shows it.
+- Started at sign-in, FileHub waits for Explorer's taskbar before adding its tray icon, Start button hook and own taskbar.
+- The log now notes how long startup took and any Start menu or Explorer window open over 100 ms.
+
+## 0.3.118 (archived, never released)
+
+The same, but the logon task was never made (a missing task raised an error the check didn't expect), so it fell back to the Run key.
+
 ## 0.3.117
 
 ### Changed

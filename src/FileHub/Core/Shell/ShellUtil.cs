@@ -120,16 +120,71 @@ public static class ShellUtil
         return sp < 0 ? (command, string.Empty) : (command[..sp], command[(sp + 1)..].Trim());
     }
 
-    public static void SetStartWithWindows(bool enable)
+    private static readonly object StartupLock = new();
+    private static string StartupTaskName => "FileHub (" + Environment.UserName + ")";
+    private const string StartupTaskMark = "FileHub logon task 1";   // raise when the XML changes, so older tasks get rewritten
+
+    /// <summary>
+    /// Starts FileHub as the owner signs in. A Task Scheduler logon task runs with the sign-in itself; a Run-key entry
+    /// waits behind Windows' startup delay (FileHub came up 28 s after sign-in that way on 2026-12-11). Where the task
+    /// can't be made (it needs admin rights) the Run key is used. Off the UI thread: the scheduler service can be slow to answer.
+    /// </summary>
+    public static void SetStartWithWindows(bool enable) => Task.Run(() =>
     {
-        try
+        lock (StartupLock)
         {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
-            if (key == null) return;
-            if (enable) key.SetValue("FileHub", "\"" + Environment.ProcessPath + "\" --tray");
-            else key.DeleteValue("FileHub", false);
+            bool task = false;
+            try
+            {
+                dynamic svc = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+                svc.Connect();
+                dynamic root = svc.GetFolder("\\");
+                string? current = null;
+                try { current = root.GetTask(StartupTaskName).Xml; } catch (Exception) { }   // no task: FileNotFoundException, not a COMException
+                if (enable)
+                {
+                    string exe = System.Security.SecurityElement.Escape(Environment.ProcessPath!);
+                    if (current == null || !current.Contains(StartupTaskMark) || !current.Contains("<Command>" + exe + "</Command>"))
+                    {
+                        root.RegisterTask(StartupTaskName, LogonTaskXml(exe), 6 /* CREATE_OR_UPDATE */, null, null, 3 /* INTERACTIVE_TOKEN */, null);
+                        Log.Info("Start with Windows: logon task registered");
+                    }
+                    task = true;
+                }
+                else if (current != null) root.DeleteTask(StartupTaskName, 0);
+            }
+            catch (Exception ex) { if (enable) Log.Warn("Start with Windows: no logon task (" + ex.Message + "), using the Run key"); }
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
+                if (key == null) return;
+                if (enable && !task) key.SetValue("FileHub", "\"" + Environment.ProcessPath + "\" --tray");
+                else key.DeleteValue("FileHub", false);
+            }
+            catch (Exception ex) { Log.Warn("Startup registration failed: " + ex.Message); }
         }
-        catch (Exception ex) { Log.Warn("Startup registration failed: " + ex.Message); }
+    });
+
+    // normal priority (the scheduler's default 7 is below normal, CPU and disk), no battery rules, never stopped
+    private static string LogonTaskXml(string exe)
+    {
+        string user = System.Security.SecurityElement.Escape(System.Security.Principal.WindowsIdentity.GetCurrent().Name);
+        return $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo><Description>{StartupTaskMark}: starts FileHub in the background as you sign in.</Description></RegistrationInfo>
+              <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+              <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+              <Settings>
+                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+                <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+                <Priority>4</Priority>
+              </Settings>
+              <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>--tray --logon</Arguments></Exec></Actions>
+            </Task>
+            """;
     }
 
     public static bool IsDarkSystemTheme()
