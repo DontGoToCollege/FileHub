@@ -183,10 +183,13 @@ public sealed class ThumbIndexer : IDisposable
     private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct)
     {
         var done = new ConcurrentBag<(string, long, byte[])>();
+        var busy = new ConcurrentDictionary<int, (string path, long modified, long since)>();   // what each lane is on
         void One((string path, long modified) f, byte[]? data = null)
         {
+            busy[Environment.CurrentManagedThreadId] = (f.path, f.modified, Environment.TickCount64);
             try { var b = data != null ? ShellImaging.MakeThumb(f.path, data) : ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b))); }
             catch (Exception ex) { Log.Warn("Thumbnail failed for " + f.path + ": " + ex.Message); }
+            finally { busy.TryRemove(Environment.CurrentManagedThreadId, out _); }
         }
         Thread Start(Action body, bool sta = true)
         {
@@ -196,11 +199,31 @@ public sealed class ThumbIndexer : IDisposable
             return t;
         }
         List<Thread> Lanes(int n, Action body) => Enumerable.Range(0, n).Select(_ => Start(body)).ToList();
+        // Windows' thumbnailer can chew on a file it can't decode for minutes (MPEG-2 DVD rips without the MPEG-2
+        // extension: 5-170 s each, 2026-12-11): past 15 s the file is stored as Failed and a fresh lane takes over,
+        // leaving the stuck one to finish (or not) on its own, so one file never holds up the batch
+        void Await(List<Thread> lanes, Action body)
+        {
+            while (lanes.Count > 0)
+            {
+                lanes[0].Join(250);
+                lanes.RemoveAll(t => !t.IsAlive);
+                foreach (var t in lanes.ToList())
+                    if (busy.TryGetValue(t.ManagedThreadId, out var b) && Environment.TickCount64 - b.since > 15_000)
+                    {
+                        Log.Warn($"Thumbnail gave up after 15 s: {b.path}");
+                        done.Add((b.path, b.modified, ThumbDb.Failed));
+                        lanes.Remove(t); busy.TryRemove(t.ManagedThreadId, out _);
+                        if (!ct.IsCancellationRequested) lanes.Add(Start(body));
+                    }
+            }
+        }
         void GiveWay(string path) { while (ShellImaging.RecentlyViewed(path) && !ct.IsCancellationRequested) Thread.Sleep(100); }
 
         var threads = new List<Thread>();
         var fast = new ConcurrentQueue<(string, long)>(files.Where(f => !ContentIndexer.DriveOf(f.path).oneAtATime));
-        threads.AddRange(Lanes(Math.Min(fast.Count, Math.Clamp(Environment.ProcessorCount / 2, 2, 8)), () => { while (!ct.IsCancellationRequested && fast.TryDequeue(out var f)) One(f); }));
+        void FastLane() { while (!ct.IsCancellationRequested && fast.TryDequeue(out var f)) One(f); }
+        var fastLanes = Lanes(Math.Min(fast.Count, Math.Clamp(Environment.ProcessorCount / 2, 2, 8)), FastLane);
         foreach (var drive in files.Where(f => ContentIndexer.DriveOf(f.path).oneAtATime).GroupBy(f => char.ToUpperInvariant(f.path[0])))
         {
             var ordered = drive.Select(f => (f, at: Native.FirstCluster(f.path))).OrderBy(x => x.at).Select(x => x.f).ToList();
@@ -219,9 +242,11 @@ public sealed class ThumbIndexer : IDisposable
                 pics.CompleteAdding();
                 decoders.ForEach(t => t.Join());
                 var rest = new ConcurrentQueue<(string path, long modified)>(ordered.Where(f => !ShellImaging.DecodesItself(f.path)));
-                Lanes(Math.Min(rest.Count, 2), () => { while (!ct.IsCancellationRequested && rest.TryDequeue(out var f)) { GiveWay(f.path); One(f); } }).ForEach(t => t.Join());
+                void RestLane() { while (!ct.IsCancellationRequested && rest.TryDequeue(out var f)) { GiveWay(f.path); One(f); } }
+                Await(Lanes(Math.Min(rest.Count, 2), RestLane), RestLane);
             }, sta: false));
         }
+        Await(fastLanes, FastLane);
         foreach (var t in threads) t.Join();
         ct.ThrowIfCancellationRequested();
         return done.ToList();

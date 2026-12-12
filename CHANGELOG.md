@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.109
+
+### Fixed
+- **Thumbnails no longer stall on videos Windows can't decode.** Windows' thumbnailer could spend 5-170 s on one file
+  (MPEG-2 DVD rips without the MPEG-2 extension) and hold up a whole batch of 200. Past 15 s a file is now stored as
+  failed and a fresh lane carries on.
+- **Content index upkeep no longer rewrites the whole index.** After every content pass it merged the full-text index
+  down to one piece, reading and rewriting gigabytes (100-480 s of heavy disk use every 30 minutes). It now only joins
+  pieces of the same size.
+
 ## 0.3.108
 
 ### Added

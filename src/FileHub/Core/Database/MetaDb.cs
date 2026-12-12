@@ -173,12 +173,14 @@ public sealed class MetaDb : IDisposable
         foreach (var t in new[] { "content_fts", "props_fts" })
         {
             if (Scalar(c, $"SELECT count(DISTINCT segid) FROM {t}_idx") <= 10) continue;
-            // a negative merge step works towards a single segment (like 'optimize') but only ~2,000 pages at a time
+            // a positive merge only joins segments of the same size (4 or more at a level): the negative one used before
+            // worked towards a single segment, rewriting the whole multi-GB index every pass (100-480 s of heavy disk
+            // reads every 30 min, 2026-12-11)
             for (long changed = 2; changed >= 2 && !ct.IsCancellationRequested;)
                 lock (_writeLock)
                 {
                     long before = Scalar(c, "SELECT total_changes()");
-                    Exec(c, $"INSERT INTO {t}({t}, rank) VALUES('merge', -2000)");
+                    Exec(c, $"INSERT INTO {t}({t}, rank) VALUES('merge', 2000)");
                     changed = Scalar(c, "SELECT total_changes()") - before;
                 }
         }
