@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.126
+
+### Changed
+- The Query builder and Advanced sort buttons are icons only; their names show when you hover over them.
+
+### Fixed
+- Cancel (and Esc) in Advanced sort now close it; Esc closes the Query builder too.
+
 ## 0.3.125
 
 ### Added

@@ -56,7 +56,9 @@ public sealed class AdvancedSortWindow : Window
         var ok = new Button { Name = "SortOk", Content = "OK", MinWidth = 90, IsDefault = true, Margin = new Thickness(8, 0, 0, 0) };
         ok.SetResourceReference(StyleProperty, "AccentButton");
         ok.Click += (_, _) => { _apply(_levels.ToList()); Close(); };
-        var cancel = new Button { Content = "Cancel", MinWidth = 90, IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
+        var cancel = new Button { Name = "SortCancel", Content = "Cancel", MinWidth = 90, IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
+        cancel.Click += (_, _) => Close();   // IsCancel closes only a window shown with ShowDialog; this one isn't
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };
         var buttons = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false };
         DockPanel.SetDock(clear, Dock.Left);
         DockPanel.SetDock(cancel, Dock.Right); DockPanel.SetDock(ok, Dock.Right);

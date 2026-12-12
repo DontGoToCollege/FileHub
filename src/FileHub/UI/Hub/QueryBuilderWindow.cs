@@ -263,6 +263,7 @@ public sealed class QueryBuilderWindow : Window
         startOver.Click += (_, _) => { _state.Groups.Clear(); _state.Groups.Add(new Group()); _state.Any = false; _topAny.SelectedIndex = 0; Render(); Changed(); };
         var close = new Button { Content = "Done", MinWidth = 90, IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
         close.Click += (_, _) => Close();
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { Close(); e.Handled = true; } };   // IsCancel only works for ShowDialog
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         buttons.Children.Add(startOver); buttons.Children.Add(close);
         var footer = new StackPanel { Margin = new Thickness(16, 8, 16, 14) };
