@@ -430,7 +430,7 @@ public partial class SearchPage : UserControl
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && Results.SelectedItem != null) { Execute("openfolder"); e.Handled = true; }
+        if (Results.SelectedItem != null && FileHub.Core.Settings.Shortcuts.Is("openfolder", FileHub.UI.Common.ListEditorWindow.FormatGesture(Keyboard.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key))) { Execute("openfolder"); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
 }

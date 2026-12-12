@@ -20,7 +20,7 @@ namespace FileHub.Platform;
 public sealed class KeyboardHook : IDisposable
 {
     private const ushort VK_NOOP = 0xE8;           // unassigned VK; breaks "bare modifier tap" detection
-    private const uint VK_E = 0x45, VK_L = 0x4C;
+    private const uint VK_L = 0x4C;
     private const uint ReinstallMs = 30_000;
 
     private readonly Dispatcher _dispatcher;
@@ -30,8 +30,8 @@ public sealed class KeyboardHook : IDisposable
     private uint _threadId;
 
     // settings (written by UI thread, read by hook thread)
-    private volatile bool _replaceStart, _replaceWinE;
-    private volatile uint _hubMods, _hubVk;
+    private volatile bool _replaceStart;
+    private volatile (uint Mods, uint Vk, Action Raise)[] _chords = Array.Empty<(uint, uint, Action)>();
 
     // key state (hook thread only)
     private bool _winDown;          // physical Win is held
@@ -41,23 +41,27 @@ public sealed class KeyboardHook : IDisposable
     private ushort _winVk, _winScan;
     private uint _lastWinTime;
     private uint _swallowUpVk;      // key-up to swallow because we consumed its key-down
+    private bool _recWin, _recChord; // recording: Win held / another key pressed with it
 
+    /// <summary>A bare Win tap opens FileHub's Start menu.</summary>
     public bool ReplaceStartMenu { get => _replaceStart; set => _replaceStart = value; }
-    public bool ReplaceWinE { get => _replaceWinE; set => _replaceWinE = value; }
+
+    private volatile Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? _record;
+    /// <summary>Hub → Shortcuts recording: the next key pressed (with its modifiers, Win included) is swallowed and
+    /// handed to it on the UI thread, once; a bare Win tap comes as (Windows, Key.None).</summary>
+    public Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? Record { get => _record; set => _record = value; }
 
     private volatile Action<uint, string>? _keyCapture;
     /// <summary>While set, plain keys (no Ctrl, Alt or Win held) are swallowed and handed to it on the UI thread with
     /// the text they type: the Classic Start menu reads the keyboard this way while the taskbar keeps the foreground.</summary>
     public Action<uint, string>? KeyCapture { get => _keyCapture; set => _keyCapture = value; }
     public event Action? StartMenuRequested;
-    public event Action? ExplorerRequested;
-    public event Action? HubRequested;
     public bool IsInstalled => _hook != IntPtr.Zero;
 
     public KeyboardHook(Dispatcher dispatcher) => _dispatcher = dispatcher;
 
-    /// <summary>Hotkey captured by the hook (RegisterHotKey-style modifiers). vk 0 disables it.</summary>
-    public void SetHubHotkey(uint mods, uint vk) { _hubMods = mods; _hubVk = vk; }
+    /// <summary>Key combinations the hook takes before any other program (RegisterHotKey-style modifiers), with what each raises on the UI thread.</summary>
+    public void SetChords(IEnumerable<(uint Mods, uint Vk, Action Raise)> chords) => _chords = chords.ToArray();
 
     public void Install()
     {
@@ -148,6 +152,35 @@ public sealed class KeyboardHook : IDisposable
             uint vk = info.vkCode;
             bool isWin = vk == Native.VK_LWIN || vk == Native.VK_RWIN;
 
+            // ---------------------------------------------------------- recording a shortcut (Hub → Shortcuts)
+            var rec = _record;
+            if (rec != null || _recWin)
+            {
+                if (isWin)
+                {
+                    if (down) { if (!_recWin) { _recWin = true; _recChord = false; } return (IntPtr)1; }
+                    if (up)
+                    {
+                        bool tap = _recWin && !_recChord;
+                        _recWin = false;
+                        if (tap && rec != null) { _record = null; _dispatcher.BeginInvoke(() => rec(System.Windows.Input.ModifierKeys.Windows, System.Windows.Input.Key.None)); }
+                        return (IntPtr)1;
+                    }
+                }
+                else if (rec != null && down && !IsModifier(vk))
+                {
+                    _recChord = true; _record = null; _swallowUpVk = vk;
+                    var mods = System.Windows.Input.ModifierKeys.None;
+                    if (Native.IsKeyDown(Native.VK_CONTROL)) mods |= System.Windows.Input.ModifierKeys.Control;
+                    if (Native.IsKeyDown(Native.VK_MENU)) mods |= System.Windows.Input.ModifierKeys.Alt;
+                    if (Native.IsKeyDown(Native.VK_SHIFT)) mods |= System.Windows.Input.ModifierKeys.Shift;
+                    if (_recWin) mods |= System.Windows.Input.ModifierKeys.Windows;
+                    var key = System.Windows.Input.KeyInterop.KeyFromVirtualKey((int)vk);
+                    _dispatcher.BeginInvoke(() => rec(mods, key));
+                    return (IntPtr)1;
+                }
+            }
+
             // ---------------------------------------------------------- Win key itself
             if (isWin)
             {
@@ -198,29 +231,20 @@ public sealed class KeyboardHook : IDisposable
             {
                 bool winHeld = _winDown || Native.IsKeyDown(Native.VK_LWIN) || Native.IsKeyDown(Native.VK_RWIN);
 
-                // ------------------------------------------------------ Hub hotkey (beats RegisterHotKey owners)
-                uint hubVk = _hubVk;
-                if (hubVk != 0 && vk == hubVk && ModifiersMatch(_hubMods, winHeld))
+                // ------------------------------------------------------ FileHub's global shortcuts (beat RegisterHotKey owners and Windows' own Win+ keys)
+                foreach (var c in _chords)
                 {
+                    if (vk != c.Vk || !ModifiersMatch(c.Mods, winHeld)) continue;
                     if (_winDown) _chord = true;
                     _swallowUpVk = vk;
-                    Native.SendKey(VK_NOOP);
-                    Raise(HubRequested);
+                    Native.SendKey(VK_NOOP);   // a Win or Alt that reached the system must not act on its own release
+                    Raise(c.Raise);
                     return (IntPtr)1;
                 }
 
                 if (_winDown)
                 {
                     _chord = true;
-
-                    // Win+E -> FileHub Explorer
-                    if (_replaceWinE && vk == VK_E && !Native.IsKeyDown(Native.VK_SHIFT) && !Native.IsKeyDown(Native.VK_CONTROL))
-                    {
-                        _swallowUpVk = vk;
-                        if (!_winSwallowed) Native.SendKey(VK_NOOP);   // Win reached the system: stop Start from opening on release
-                        Raise(ExplorerRequested);
-                        return (IntPtr)1;
-                    }
 
                     // Win was held back: replay Win + this key so the shortcut still works
                     if (_winSwallowed && !_winInjected)

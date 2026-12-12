@@ -31,6 +31,7 @@
                     <ToggleButton Style="{StaticResource NavRailButton}" Click="Taskbar_Click" IsChecked="False"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7C4;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Taskbar"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="general" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Settings"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="help" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE897;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Search syntax"/></StackPanel></ToggleButton>
+                    <ToggleButton Style="{StaticResource NavRailButton}" Tag="shortcuts" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE765;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Shortcuts"/></StackPanel></ToggleButton>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Margin="12,0,12,4">
                     <Button Content="Open Explorer" Click="OpenExplorer_Click" Margin="0,0,0,8"/>

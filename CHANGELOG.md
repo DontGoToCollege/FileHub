@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.124
+
+### Added
+- **Shortcuts page in the Hub.** Every keyboard shortcut is listed there and can be changed: click it, press the new
+  keys and it's saved at once (Esc cancels). Each has a Reset, and there's Reset all. Two actions on the same keys are
+  marked in orange. The keys are read through FileHub's keyboard hook, so Win combinations and the Win key alone can
+  be recorded too. The global ones (Start menu, Explorer, File Hub) take effect straight away; the Explorer window,
+  file list and Hub keys read their binding each time. The Hub hotkey moved here from Settings.
+
+### Changed
+- **Search syntax page:** one example per row, and both columns wrap, so long examples no longer run into their
+  descriptions at any window width. `content:` mentions PDFs, searched since 0.3.123. The keyboard shortcuts moved to
+  the new Shortcuts page.
+
 ## 0.3.123
 
 ### Added

@@ -23,11 +23,7 @@
                     <CheckBox x:Name="TrayIcon" Content="Show tray icon"/>
                     <CheckBox x:Name="OpenFolders" Content="Open folders in FileHub instead of Windows Explorer (double-clicked folders, shortcuts, scripts' Run)" Margin="0,6,0,0"
                               ToolTip="Makes FileHub Windows' default for opening folders and drives, for your account only. Switch it off to give them back to Explorer."/>
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="Global hotkey for the Hub" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBox x:Name="HotkeyBox" Width="180" ToolTip="e.g. Ctrl+Alt+Space, Ctrl+Shift+F, Win+Space"/>
-                        <TextBlock x:Name="HotkeyStatus" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </StackPanel>
+                    <TextBlock Text="The Hub's hotkey and every other shortcut are on the Shortcuts page." Style="{StaticResource Caption}" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
 

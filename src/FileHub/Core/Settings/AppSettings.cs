@@ -38,6 +38,8 @@ public sealed class GeneralSettings : SettingsBase
     public string HubHotkey { get => _hubHotkey; set => Set(ref _hubHotkey, value); }
     public bool ShowTrayIcon { get => _showTrayIcon; set => Set(ref _showTrayIcon, value); }
     public bool KeepRunningInBackground { get => _keepRunningInBackground; set => Set(ref _keepRunningInBackground, value); }
+    /// <summary>Rebound keyboard shortcuts (Shortcuts.All id → gesture); ones left at their default aren't stored.</summary>
+    public Dictionary<string, string> Shortcuts { get; set; } = new();
 }
 
 public sealed class IndexSettings : SettingsBase

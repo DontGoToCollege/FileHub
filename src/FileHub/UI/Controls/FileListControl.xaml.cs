@@ -535,28 +535,12 @@ public partial class FileListControl : UserControl
     private void List_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (RenamePopup.IsOpen) return;
-        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
-        string? cmd = key switch
-        {
-            Key.Enter when alt => "properties",
-            Key.Enter => "open",
-            Key.Delete when shift => "permanentdelete",
-            Key.Delete => "delete",
-            Key.F2 => "rename",
-            Key.F5 => "refresh",
-            Key.Back => "up",
-            Key.C when ctrl => "copy",
-            Key.X when ctrl => "cut",
-            Key.V when ctrl => "paste",
-            Key.A when ctrl => "selectall",
-            Key.N when ctrl && shift => "newfolder",
-            Key.Up when alt => "up",
-            Key.Left when alt => "back",
-            Key.Right when alt => "forward",
-            _ => null,
-        };
+        // Hub → Shortcuts bindings (Explorer's window takes its own ones first; the Hub's results list has only these)
+        string? cmd = FileHub.Core.Settings.Shortcuts.Match(FileHub.UI.Common.ListEditorWindow.FormatGesture(Keyboard.Modifiers, key),
+            "properties", "open", "permanentdelete", "delete", "rename", "refresh", "uplist", "copy", "cut", "paste", "selectall", "newfolder", "up", "back", "forward");
         if (cmd == null) return;
+        if (cmd == "uplist") cmd = "up";
         e.Handled = true;
         if (cmd == "open") { if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); return; }
         if (cmd == "rename" && List.SelectedItems.Count <= 1) { BeginRename(SelectedItem); return; }   // several: the page's batch rename

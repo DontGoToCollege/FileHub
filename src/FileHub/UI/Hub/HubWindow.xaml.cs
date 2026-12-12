@@ -48,6 +48,7 @@ public partial class HubWindow : Window
                 "startmenu" => new StartMenuPage(),
                 "general" => new GeneralPage(),
                 "help" => new HelpPage(),
+                "shortcuts" => new ShortcutsPage(),
                 _ => new SearchPage(),
             };
             _pages[page] = ctl;

@@ -108,8 +108,6 @@ public partial class App : Application
 
         _hook = new KeyboardHook(Dispatcher);
         _hook.StartMenuRequested += ToggleStartMenu;
-        _hook.ExplorerRequested += () => ShowExplorer();
-        _hook.HubRequested += () => ShowHub();
         StartButton = new StartButtonHook();
         StartButton.StartRequested += () => Dispatcher.BeginInvoke(ToggleStartMenu);
         _hotkeys = new HotkeyManager();
@@ -288,6 +286,18 @@ public partial class App : Application
     /// <summary>Hands plain key presses to the Classic Start menu while it is open but not active (null stops it).</summary>
     public static void SetStartKeyCapture(Action<uint, string>? capture) { if (Instance._hook != null) Instance._hook.KeyCapture = capture; }
 
+    /// <summary>Hub → Shortcuts: the next key combination pressed anywhere (Win ones too) goes to record, through the
+    /// keyboard hook (installed for the recording if no setting needs it); null stops recording.</summary>
+    public static void RecordShortcut(Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? record)
+    {
+        var hook = Instance._hook;
+        if (hook == null) return;
+        hook.Record = record;
+        if (record != null) hook.Install();
+        else if (!Instance._hookWanted) hook.Uninstall();
+    }
+    private bool _hookWanted;
+
     public static void MakeNoActivate(Window w)
     {
         var h = new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
@@ -432,14 +442,21 @@ public partial class App : Application
         if (!TestMode) { ShellPaths.SetFolderHandler(s.Explorer.OpenFoldersInFileHub); ShellPaths.PutOnPath(); }   // also refreshes the exe path after a move
         // The Hub hotkey is captured by the low-level hook so it wins over apps that registered the
         // same combination (e.g. Claude desktop owns Ctrl+Alt+Space). RegisterHotKey is only a fallback.
+        // Hub → Shortcuts rebinds all three; the Start menu's "Win" is a tap of the key, anything else a combination like the others.
         bool hubParsed = HotkeyManager.TryParse(s.General.HubHotkey, out uint hubMods, out uint hubVk);
+        string startKeys = Shortcuts.Get("start");
+        bool startTap = s.StartMenu.ReplaceWinKey && string.Equals(startKeys, "Win", StringComparison.OrdinalIgnoreCase);
+        var chords = new List<(uint, uint, Action)>();
+        if (hubParsed) chords.Add((hubMods, hubVk, () => ShowHub()));
+        if (s.StartMenu.ReplaceWinE && HotkeyManager.TryParse(Shortcuts.Get("explorer"), out uint exMods, out uint exVk)) chords.Add((exMods, exVk, () => ShowExplorer()));
+        if (s.StartMenu.ReplaceWinKey && !startTap && HotkeyManager.TryParse(startKeys, out uint stMods, out uint stVk)) chords.Add((stMods, stVk, ToggleStartMenu));
         bool hookActive = false;
         if (app._hook != null)
         {
-            app._hook.ReplaceStartMenu = s.StartMenu.ReplaceWinKey;
-            app._hook.ReplaceWinE = s.StartMenu.ReplaceWinE;
-            app._hook.SetHubHotkey(hubParsed ? hubMods : 0, hubParsed ? hubVk : 0);
-            if (s.StartMenu.ReplaceWinKey || s.StartMenu.ReplaceWinE || hubParsed) app._hook.Install(); else app._hook.Uninstall();
+            app._hook.ReplaceStartMenu = startTap;
+            app._hook.SetChords(chords);
+            app._hookWanted = startTap || chords.Count > 0;
+            if (app._hookWanted || app._hook.Record != null) app._hook.Install(); else app._hook.Uninstall();
             hookActive = app._hook.IsInstalled;
         }
         if (app._hotkeys != null)
@@ -449,7 +466,6 @@ public partial class App : Application
             if (hubParsed && hookActive) HubHotkeyRegistered = true;
             else
             {
-                if (app._hook != null && !hookActive) app._hook.SetHubHotkey(0, 0);
                 HubHotkeyRegistered = hubParsed && app._hotkeys.Register(s.General.HubHotkey, () => ShowHub(), out app._hubHotkeyId);
                 if (!HubHotkeyRegistered && !string.IsNullOrWhiteSpace(s.General.HubHotkey)) Log.Warn("Could not register hub hotkey " + s.General.HubHotkey);
             }

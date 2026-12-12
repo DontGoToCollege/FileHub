@@ -61,13 +61,20 @@ public sealed class HotkeyManager : IDisposable
                 case "shift": mods |= Native.MOD_SHIFT; break;
                 case "win": case "windows": mods |= Native.MOD_WIN; break;
                 default:
-                    if (Enum.TryParse<Key>(raw, true, out var key)) vk = (uint)KeyInterop.VirtualKeyFromKey(key);
-                    else if (raw.Length == 1) vk = char.ToUpperInvariant(raw[0]);
+                    if (raw.Length == 1) vk = char.ToUpperInvariant(raw[0]);   // first: Enum.TryParse reads "1" as Key value 1
+                    else if (Enum.TryParse<Key>(raw, true, out var key)) vk = (uint)KeyInterop.VirtualKeyFromKey(key);
+                    else if (ConvertKey(raw) is Key k) vk = (uint)KeyInterop.VirtualKeyFromKey(k);   // recorded names: "Esc", "Backspace", "Num5"…
                     else return false;
                     break;
             }
         }
         return vk != 0;
+    }
+
+    private static Key? ConvertKey(string name)
+    {
+        if (name.StartsWith("Num", StringComparison.OrdinalIgnoreCase) && name.Length == 4 && char.IsDigit(name[3])) return Key.NumPad0 + (name[3] - '0');
+        try { return new KeyConverter().ConvertFromInvariantString(name) as Key?; } catch { return null; }
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

@@ -233,44 +233,54 @@ public partial class ExplorerWindow : Window
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
         var pane = _active?.Pane;
+        // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
+        bool inText = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+        var mods = Keyboard.Modifiers;
+        bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
+        string? bound = typing ? null
+            : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "dual", "newfolder",
+                "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up");
+        if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
-        else if (ctrl && shift && key == Key.T) { if (_closed.Count > 0) OpenTab(_closed.Pop()); e.Handled = true; }   // reopen closed tab
-        else if (ctrl && key == Key.T) { OpenTab(_active?.Tab.Path); e.Handled = true; }
-        else if (ctrl && key == Key.W) { if (_active != null) CloseTab(_active); e.Handled = true; }
-        else if (ctrl && key == Key.Tab)
-        {
-            if (Tabs.Count > 1 && _active != null)
-            {
-                int i = Tabs.IndexOf(_active);
-                Activate(Tabs[(i + (shift ? Tabs.Count - 1 : 1)) % Tabs.Count]);
-            }
-            e.Handled = true;
-        }
+        else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
         // Explorer's view keys: Ctrl+Shift+1 extra large icons … Ctrl+Shift+6 details (before Ctrl+1…9, which switches tabs)
         else if (ctrl && shift && key >= Key.D1 && key <= Key.D6) { pane?.Execute("view:" + ContextMenuBuilder.ViewModes[key - Key.D1].Mode); e.Handled = true; }
-        // undo the last file action (History) wherever the keyboard is, except Ctrl+Z in a text box (where it undoes typing)
-        else if (((ctrl && !shift && !alt) || (alt && !ctrl && !shift)) && key == Key.Z && (alt || Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)) { pane?.Execute("undo"); e.Handled = true; }
-        else if (ctrl && shift && key == Key.D) { ToggleDual(); e.Handled = true; }
-        else if (ctrl && shift && key == Key.N) { pane?.Execute("newfolder"); e.Handled = true; }   // before Ctrl+N (new window)
+        else if (alt && !ctrl && !shift && key == Key.Z) { pane?.Execute("undo"); e.Handled = true; }   // Explorer's second undo key
         else if (ctrl && key >= Key.D1 && key <= Key.D9)
         {
             int n = key - Key.D1;
             if (n < Tabs.Count) Activate(Tabs[n]);
             e.Handled = true;
         }
-        else if (ctrl && key == Key.N) { App.ShowExplorer(_active?.Tab.Path, newWindow: true); e.Handled = true; }
-        else if (ctrl && key == Key.L || alt && key == Key.D) { pane?.BeginAddressEdit(); e.Handled = true; }
-        else if (ctrl && (key == Key.F || key == Key.E)) { pane?.FocusSearch(); e.Handled = true; }
-        else if (alt && key == Key.P) { pane?.TogglePreview(); e.Handled = true; }
-        else if (ctrl && shift && key == Key.C) { pane?.Execute("copypath"); e.Handled = true; }
-        else if (key == Key.F5) { pane?.Execute("refresh"); e.Handled = true; }
+        else if (alt && key == Key.D) { pane?.BeginAddressEdit(); e.Handled = true; }   // Explorer's second address-bar key
+        else if (ctrl && key == Key.E) { pane?.FocusSearch(); e.Handled = true; }      // Explorer's second search key
         else if (key == Key.F1) { App.ShowHub(null, "help"); e.Handled = true; }
-        else if (alt && key == Key.Left) { pane?.Execute("back"); e.Handled = true; }
-        else if (alt && key == Key.Right) { pane?.Execute("forward"); e.Handled = true; }
-        else if (alt && key == Key.Up) { pane?.Execute("up"); e.Handled = true; }
         else if (key == Key.BrowserBack) { pane?.Execute("back"); e.Handled = true; }
         else if (key == Key.BrowserForward) { pane?.Execute("forward"); e.Handled = true; }
         base.OnPreviewKeyDown(e);
+    }
+
+    private void RunShortcut(string id, ExplorerPane? pane)
+    {
+        switch (id)
+        {
+            case "reopentab": if (_closed.Count > 0) OpenTab(_closed.Pop()); break;
+            case "newtab": OpenTab(_active?.Tab.Path); break;
+            case "closetab": if (_active != null) CloseTab(_active); break;
+            case "nexttab": case "prevtab":
+                if (Tabs.Count > 1 && _active != null)
+                {
+                    int i = Tabs.IndexOf(_active);
+                    Activate(Tabs[(i + (id == "prevtab" ? Tabs.Count - 1 : 1)) % Tabs.Count]);
+                }
+                break;
+            case "dual": ToggleDual(); break;
+            case "newwindow": App.ShowExplorer(_active?.Tab.Path, newWindow: true); break;
+            case "address": pane?.BeginAddressEdit(); break;
+            case "search": pane?.FocusSearch(); break;
+            case "preview": pane?.TogglePreview(); break;
+            default: pane?.Execute(id); break;   // undo, newfolder, copypath, refresh, back, forward, up
+        }
     }
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
