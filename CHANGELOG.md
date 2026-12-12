@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.113
+
+### Changed
+- **Video thumbnails decode one keyframe.** FFmpeg takes the keyframe at or just before the spot instead of decoding on
+  to the exact frame: about 2.2x faster where decoding is the limit (D:, 26 → 58 a second). Very short clips still get the
+  exact frame.
+- **No idle lanes between batches.** The next 200 files start as soon as every file of the current batch is under way,
+  instead of waiting for its slowest one.
+- **Folders of videos show their thumbnails sooner.** A video without a thumbnail yet takes its length from the index
+  instead of an extra read of the file.
+- **The thumbnail pass and its FFmpeg runs are kept out of Windows' efficiency mode**, as the contents pass already was.
+
 ## 0.3.112
 
 ### Changed

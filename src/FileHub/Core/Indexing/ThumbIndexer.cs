@@ -77,7 +77,8 @@ public sealed class ThumbIndexer : IDisposable
                 if ((_fullPassRequested || (DateTime.UtcNow - lastPass).TotalMinutes > 30) && _index.State == IndexState.Ready)
                 {
                     _fullPassRequested = false;
-                    try { FullPass(ct); } finally { IsRunning = false; }
+                    Native.FullSpeed(true);
+                    try { FullPass(ct); } finally { Native.FullSpeed(false); IsRunning = false; }
                     lastPass = DateTime.UtcNow;
                     _db.Maintain();
                     continue;
@@ -145,6 +146,16 @@ public sealed class ThumbIndexer : IDisposable
             Log.Info($"Thumbnails: making {todo.Count:N0} ({string.Join(", ", todo.GroupBy(t => Where(RootOf(t.drive))).Select(g => $"{g.Key} {g.Count():N0}"))})");
         string hardDrives = string.Join(", ", todo.Select(t => RootOf(t.drive)).Distinct().Where(r => ContentIndexer.DriveOf(r).oneAtATime).Select(Letter));
         const int chunk = 200;
+        // batches overlap: the next starts as soon as every file of this one is under way, so lanes don't sit idle while
+        // the batch's slowest files finish (the batch is stored once it's done)
+        Task<List<(string path, long modified, byte[] img)>>? running = null; int runningEnd = 0;
+        void Finish()
+        {
+            if (running == null) return;
+            try { _db.Put(running.Result); Processed = runningEnd; }
+            catch (AggregateException e) when (e.InnerException is OperationCanceledException) { }
+            running = null;
+        }
         for (int from = 0; from < todo.Count; from += chunk)
         {
             // runs alongside content indexing, except on a hard drive: two passes reading one at once would send its head
@@ -162,11 +173,15 @@ public sealed class ThumbIndexer : IDisposable
             Status($"Thumbnails {Processed:N0} / {Candidates:N0} ({Where(files[0].path)})");
             // lengths the metadata pass already read spare FFmpeg a first look at each video (F: 17/s → 26/s, 2026-12-11)
             foreach (var (p, len) in _content.Durations(files.Where(f => FileTypes.IsIn("video", FileTypes.ExtensionOf(f.path))).Select(f => f.path).ToList()))
-                if (TimeSpan.TryParseExact(len, new[] { @"h\:mm\:ss", @"m\:ss", @"mm\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var ts))
-                    ShellImaging.KnownLengths[p] = ts.TotalSeconds;
-            _db.Put(Make(files, ct));
-            Processed = Math.Min(todo.Count, from + chunk);
+                if (ShellImaging.ParseLength(len) is { } secs) ShellImaging.KnownLengths[p] = secs;
+            using var started = new ManualResetEventSlim();
+            var next = Task.Run(() => Make(files, ct, started));
+            while (!started.Wait(250) && !next.IsCompleted) { }
+            Finish();
+            running = next; runningEnd = Math.Min(todo.Count, from + chunk);
         }
+        Finish();
+        ct.ThrowIfCancellationRequested();
         if (_fullPassRequested && !_paused) return;   // cut short for a new pass, which sets its own status: not up to date yet
         Status(_paused ? $"Thumbnails paused at {Processed:N0} / {Candidates:N0}" : $"Thumbnails up to date ({_db.Count():N0})");
     }
@@ -185,12 +200,14 @@ public sealed class ThumbIndexer : IDisposable
     /// the other took twice as long, 2026-12-11), then videos and the rest on four lanes with FFmpeg (two through Windows' thumbnailer). Both give way to a
     /// folder being viewed on that drive. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
     /// </summary>
-    private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct)
+    private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct, ManualResetEventSlim? started = null)
     {
         var done = new ConcurrentBag<(string, long, byte[])>();
+        int notStarted = files.Count;   // <paramref name="started"/> is set once every file is under way, so the next batch can begin
         var busy = new ConcurrentDictionary<int, (string path, long modified, long since)>();   // what each lane is on
         void One((string path, long modified) f, byte[]? data = null)
         {
+            if (Interlocked.Decrement(ref notStarted) == 0) started?.Set();
             busy[Environment.CurrentManagedThreadId] = (f.path, f.modified, Environment.TickCount64);
             try { var b = data != null ? ShellImaging.MakeThumb(f.path, data) : ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b))); }
             catch (Exception ex) { Log.Warn("Thumbnail failed for " + f.path + ": " + ex.Message); }

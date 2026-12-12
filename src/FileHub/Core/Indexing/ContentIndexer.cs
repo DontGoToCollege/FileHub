@@ -262,7 +262,7 @@ public sealed class ContentIndexer : IDisposable
         int nextDone = 0;
         var driveClock = System.Diagnostics.Stopwatch.StartNew();
 
-        if (todo.Count > 0) { Native.AllowEfficiencyMode(false); _db.BulkMode(true); }
+        if (todo.Count > 0) { Native.FullSpeed(true); _db.BulkMode(true); }
         try
         {
         var next = todo.Count > 0 ? Read(0) : null;
@@ -288,7 +288,7 @@ public sealed class ContentIndexer : IDisposable
             if (_changed.Reader.TryPeek(out _)) drained.UnionWith(DrainChanged(ct));
         }
         }
-        finally { if (todo.Count > 0) { Native.AllowEfficiencyMode(true); try { _db.BulkMode(false); } catch (Exception ex) { Log.Warn("Content index: merging back on failed: " + ex.Message); } } }
+        finally { if (todo.Count > 0) { Native.FullSpeed(false); try { _db.BulkMode(false); } catch (Exception ex) { Log.Warn("Content index: merging back on failed: " + ex.Message); } } }
         IsRunning = false;
         if (_paused) { Status($"Content indexing paused at {Processed:N0} / {Candidates:N0}"); return; }
         if (_fullPassRequested) return;   // cut short for a new pass, which sets its own status: not up to date yet

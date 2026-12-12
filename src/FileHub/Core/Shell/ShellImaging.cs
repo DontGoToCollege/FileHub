@@ -238,13 +238,21 @@ public sealed class ShellImaging
     /// <summary>Video lengths in seconds the thumbnail pass looked up ahead (taken once used), so FFmpeg needn't probe.</summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> KnownLengths = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>One video's length from the metadata index (set by the app), for thumbnails made as a folder is shown.</summary>
+    public static Func<string, double?>? LengthOf;
+
+    /// <summary>Seconds from a stored length ("24:24", "1:02:03"); null if it doesn't read.</summary>
+    public static double? ParseLength(string text) =>
+        TimeSpan.TryParseExact(text, new[] { @"h\:mm\:ss", @"m\:ss", @"mm\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var ts) ? ts.TotalSeconds : null;
+
     public static BitmapSource? FromFfmpeg(string path, int size)
     {
         if (Library.FFmpeg.MainPath is not { } ffmpeg) return null;
         try
         {
             string seek = ""; double length = 0;
-            if (KnownLengths.TryRemove(path, out double known) && known > 1) { length = known; seek = At(0.1); }
+            if ((KnownLengths.TryRemove(path, out double known) ? known : FileTypes.IsIn("video", FileTypes.ExtensionOf(path)) ? LengthOf?.Invoke(path) ?? 0 : 0) is > 1 and var len)
+                { length = len; seek = At(0.1); }
             else if (FileTypes.IsIn("video", FileTypes.ExtensionOf(path)))
             {
                 string probe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
@@ -260,9 +268,14 @@ public sealed class ShellImaging
         }
         catch (Exception ex) { Log.Warn("FFmpeg thumbnail failed for " + path + ": " + ex.Message); return null; }
 
-        BitmapSource? Frame(string seek)
+        // the keyframe at or before the spot, decoded alone: 2.2x faster than decoding on to the exact frame (D:, 8 lanes,
+        // 26 → 58 a second, 2026-12-11). Very short clips give nothing that way, so they get the exact seek
+        BitmapSource? Frame(string seek) => seek.Length > 0 ? Grab(seek, keyframe: true) ?? Grab(seek, keyframe: false) : Grab(seek, keyframe: false);
+
+        BitmapSource? Grab(string seek, bool keyframe)
         {
             var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-threads", "2" };
+            if (keyframe) args.AddRange(new[] { "-skip_frame", "nokey", "-noaccurate_seek" });
             if (seek.Length > 0) { args.Add("-ss"); args.Add(seek); }
             // V (not v): the first real video stream, never an attached cover picture
             args.AddRange(new[] { "-i", path, "-map", "0:V:0", "-frames:v", "1",
@@ -293,7 +306,7 @@ public sealed class ShellImaging
         var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = System.Diagnostics.Process.Start(psi)!;
-        try { p.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; } catch { }
+        try { p.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; Native.AllowEfficiencyMode(p.Handle, false); } catch { }
         var ms = new MemoryStream();
         var copy = p.StandardOutput.BaseStream.CopyToAsync(ms);
         var err = p.StandardError.ReadToEndAsync();

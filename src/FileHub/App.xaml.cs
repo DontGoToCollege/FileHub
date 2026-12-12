@@ -90,6 +90,8 @@ public partial class App : Application
         Index.Start();
         Content.Start();
         ThumbPass = new ThumbIndexer(Index, Thumbs, Settings, Content);
+        // a folder of videos shown before the pass reaches it: the length comes from the index, not an extra read of each
+        ShellImaging.LengthOf = p => Content.Durations(new[] { p }).TryGetValue(p, out var s) ? ShellImaging.ParseLength(s) : null;
         ThumbPass.Start();
         if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
             _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });

@@ -451,10 +451,22 @@ internal static class Native
     /// false: never put FileHub in Windows' efficiency mode (slow cores, low clocks), which Windows otherwise does to a
     /// tray app with no window: it made the content pass ~3x slower on a hybrid CPU (0.3.47). true: Windows decides again.
     /// </summary>
-    public static void AllowEfficiencyMode(bool allow)
+    public static void AllowEfficiencyMode(bool allow) => AllowEfficiencyMode(GetCurrentProcess(), allow);
+
+    /// <summary>The same for another process: FileHub's FFmpeg runs, windowless and so fair game for Windows' throttling.</summary>
+    public static void AllowEfficiencyMode(IntPtr process, bool allow)
     {
         var s = new PROCESS_POWER_THROTTLING_STATE { Version = 1, ControlMask = allow ? 0u : 1u /* EXECUTION_SPEED */, StateMask = 0 };
-        SetProcessInformation(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, ref s, Marshal.SizeOf<PROCESS_POWER_THROTTLING_STATE>());
+        SetProcessInformation(process, 4 /* ProcessPowerThrottling */, ref s, Marshal.SizeOf<PROCESS_POWER_THROTTLING_STATE>());
+    }
+
+    private static int _fullSpeed;
+    /// <summary>Keeps FileHub out of efficiency mode while any background pass works (contents, thumbnails), counted so
+    /// one pass finishing doesn't hand the other back to Windows.</summary>
+    public static void FullSpeed(bool on)
+    {
+        int n = on ? Interlocked.Increment(ref _fullSpeed) : Interlocked.Decrement(ref _fullSpeed);
+        if (on ? n == 1 : n == 0) AllowEfficiencyMode(!on);
     }
 
     /// <summary>
