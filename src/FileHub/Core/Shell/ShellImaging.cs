@@ -248,9 +248,10 @@ public sealed class ShellImaging
     public static BitmapSource? FromFfmpeg(string path, int size)
     {
         if (Library.FFmpeg.MainPath is not { } ffmpeg) return null;
+        double length = 0;
         try
         {
-            string seek = ""; double length = 0;
+            string seek = "";
             if ((KnownLengths.TryRemove(path, out double known) ? known : FileTypes.IsIn("video", FileTypes.ExtensionOf(path)) ? LengthOf?.Invoke(path) ?? 0 : 0) is > 1 and var len)
                 { length = len; seek = At(0.1); }
             else if (FileTypes.IsIn("video", FileTypes.ExtensionOf(path)))
@@ -269,8 +270,9 @@ public sealed class ShellImaging
         catch (Exception ex) { Log.Warn("FFmpeg thumbnail failed for " + path + ": " + ex.Message); return null; }
 
         // the keyframe at or before the spot, decoded alone: 2.2x faster than decoding on to the exact frame (D:, 8 lanes,
-        // 26 → 58 a second, 2026-12-11). Very short clips give nothing that way, so they get the exact seek
-        BitmapSource? Frame(string seek) => seek.Length > 0 ? Grab(seek, keyframe: true) ?? Grab(seek, keyframe: false) : Grab(seek, keyframe: false);
+        // 26 → 58 a second, 2026-12-11). Only for videos of a minute or more: a fifth of short clips (phone videos) give
+        // nothing that way, and the second read made F:'s hard drive slower (22.7 → 13.1 a second, 0.3.113)
+        BitmapSource? Frame(string seek) => seek.Length > 0 && length >= 60 ? Grab(seek, keyframe: true) ?? Grab(seek, keyframe: false) : Grab(seek, keyframe: false);
 
         BitmapSource? Grab(string seek, bool keyframe)
         {

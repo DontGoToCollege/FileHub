@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.114
+
+### Fixed
+- **Short clips are fast again on hard drives.** Keyframe-only thumbnails (0.3.113) gave nothing for about a fifth of
+  short clips, and reading them a second time slowed F: (mostly phone videos) from 22.7 to 13.1 a second. Keyframe-only
+  is now used for videos of a minute or more; short clips get the exact frame straight away.
+
 ## 0.3.113
 
 ### Changed
