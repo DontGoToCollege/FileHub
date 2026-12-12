@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.111
+
+### Fixed
+- **Video thumbnails made before FFmpeg arrived are made again with it, once.** Windows' thumbnailer had picked title
+  cards and white flashes; the old picture stays until the new one is ready.
+- **No blank video thumbnails.** When the frame at 10% is a fade, a white flash or black, FileHub looks a third and then
+  half way in.
+
 ## 0.3.110
 
 ### Added

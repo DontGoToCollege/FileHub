@@ -113,6 +113,7 @@ public sealed class ThumbIndexer : IDisposable
         // roots listed as the scan starts: thumbnails of a drive that's unplugged (or comes back mid-pass) are never pruned
         var roots = index.Roots.Select(r => index.PathOf(r).TrimEnd('\\') + "\\").ToArray();
         _db.RetryOldVideoFailures();
+        if (Library.FFmpeg.Installed) _db.RedoVideosOnce();
         _db.EnsureSizeIndex();
         var have = _db.LoadStamps();
         var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // every picture/video/PDF still there, for pruning

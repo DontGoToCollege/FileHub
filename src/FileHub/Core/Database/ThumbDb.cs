@@ -121,6 +121,25 @@ public sealed class ThumbDb : IDisposable
         return set;
     }, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Once, when FFmpeg is first in FileHub's library: every video's thumbnail is made again with it (Windows' thumbnailer
+    /// had picked title cards and white flashes, 2026-12-11). Marked stale rather than deleted, so a folder shows the old
+    /// picture until the new one is made.
+    /// </summary>
+    public void RedoVideosOnce() => Guard(() =>
+    {
+        lock (_writeLock)
+        {
+            using var c = Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA user_version"; if (Convert.ToInt64(cmd.ExecuteScalar()) >= 2) return true;
+            cmd.CommandText = "UPDATE thumbs SET modified = 0 WHERE length(img) > 1 AND (" +
+                              string.Join(" OR ", Core.Search.FileTypes.Groups["video"].Select(e => $"path LIKE '%.{e}'")) + ")";
+            Log.Info($"thumbs.db: {cmd.ExecuteNonQuery():N0} video thumbnails will be made again with FFmpeg");
+            cmd.CommandText = "PRAGMA user_version = 2"; cmd.ExecuteNonQuery();
+        }
+        return true;
+    }, false);
+
     /// <summary>Every file that got no thumbnail is tried again (a decoder was added to FileHub's library).</summary>
     public void RetryFailed() => Guard(() =>
     {

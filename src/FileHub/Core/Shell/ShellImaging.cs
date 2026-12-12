@@ -240,24 +240,47 @@ public sealed class ShellImaging
         if (Library.FFmpeg.MainPath is not { } ffmpeg) return null;
         try
         {
-            string seek = "";
+            string seek = ""; double length = 0;
             if (FileTypes.IsIn("video", FileTypes.ExtensionOf(path)))
             {
                 string probe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, "ffprobe.exe");
                 var (dur, _) = Run(probe, new[] { "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path }, 10_000);
                 if (dur != null && double.TryParse(System.Text.Encoding.ASCII.GetString(dur).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double secs) && secs > 1)
-                    seek = (secs * 0.1).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                    { length = secs; seek = At(0.1); }
             }
+            string At(double share) => (length * share).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            var b = Frame(seek);
+            // a fade, a white flash or a black frame tells nothing: look a third and then half way in instead
+            if (b != null && length > 0 && IsFlat(b)) b = Frame(At(0.33)) is { } b2 && !IsFlat(b2) ? b2 : Frame(At(0.5)) ?? b;
+            return b;
+        }
+        catch (Exception ex) { Log.Warn("FFmpeg thumbnail failed for " + path + ": " + ex.Message); return null; }
+
+        BitmapSource? Frame(string seek)
+        {
             var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-threads", "2" };
             if (seek.Length > 0) { args.Add("-ss"); args.Add(seek); }
             // V (not v): the first real video stream, never an attached cover picture
             args.AddRange(new[] { "-i", path, "-map", "0:V:0", "-frames:v", "1",
                 "-vf", $"scale={size}:{size}:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-c:v", "bmp", "-" });
-            var (bmp, err) = Run(ffmpeg, args, 15_000);
+            var (bmp, _) = Run(ffmpeg, args, 15_000);
             if (bmp == null || bmp.Length < 54) return null;   // not logged: a damaged file isn't news, and there can be thousands
             return FromStream(new MemoryStream(bmp), size, upright: false);
         }
-        catch (Exception ex) { Log.Warn("FFmpeg thumbnail failed for " + path + ": " + ex.Message); return null; }
+    }
+
+    /// <summary>True when nearly every pixel is the same shade (a blank frame): samples a 16x16 grid of the image.</summary>
+    private static bool IsFlat(BitmapSource b)
+    {
+        var bgr = new FormatConvertedBitmap(b, PixelFormats.Gray8, null, 0);
+        int w = bgr.PixelWidth, h = bgr.PixelHeight;
+        if (w < 16 || h < 16) return false;
+        var px = new byte[w * h];
+        bgr.CopyPixels(px, w, 0);
+        double sum = 0, sq = 0; int n = 0;
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { double v = px[(y * h / 16) * w + x * w / 16]; sum += v; sq += v * v; n++; }
+        double mean = sum / n;
+        return sq / n - mean * mean < 64;   // standard deviation under 8 grey levels
     }
 
     /// <summary>Runs a console program hidden, below normal priority; its output, or null if it failed or ran past the limit.</summary>
