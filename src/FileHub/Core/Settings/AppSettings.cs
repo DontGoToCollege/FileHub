@@ -70,7 +70,7 @@ public sealed class IndexSettings : SettingsBase
     {
         "txt","md","log","json","xml","yaml","yml","ini","cfg","conf","toml","csv","rtf","html","htm","css","js","ts","jsx","tsx",
         "cs","csproj","sln","vb","fs","py","java","kt","c","cpp","h","hpp","rs","go","rb","php","swift","sql","ps1","psm1","bat","cmd","sh",
-        "docx","xlsx","pptx","reg","nfo","srt","vtt"
+        "docx","xlsx","pptx","pdf","reg","nfo","srt","vtt"
     };
     public bool MetadataIndexing { get => _metadataIndexing; set => Set(ref _metadataIndexing, value); }
     public List<string> MetadataExtensions { get; set; } = new()
@@ -447,6 +447,13 @@ public sealed class AppSettings : SettingsBase
                         // 0.3.51: Springboard's Classic menu became the default style (the owner's choice); Tiles and List stay in Settings
                         s.StartMenu.Style = StartMenuStyle.Classic;
                         s.Version = 2;
+                        s.Save();
+                    }
+                    if (s.Version < 3)
+                    {
+                        // 0.3.122: PDFs' text is searched (read by PDFium); lists saved before it don't have them
+                        if (!s.Index.ContentExtensions.Contains("pdf", StringComparer.OrdinalIgnoreCase)) s.Index.ContentExtensions.Add("pdf");
+                        s.Version = 3;
                         s.Save();
                     }
                     return s;

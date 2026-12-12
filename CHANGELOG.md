@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.123
+
+### Added
+- **Search inside PDFs.** The content search now reads the text of PDF files (with PDFium, which FileHub already gets
+  for PDF thumbnails), so a search finds words on a PDF's pages, in Explorer, the Hub and the Start menu. PDFs are
+  read whatever their file size (up to 256 MB), since most of a PDF is pictures and fonts; their text is capped at the
+  content size limit. Scanned PDFs (pictures of pages) have no text to find. Existing settings get PDF added to the
+  content file types once; the next content pass reads the PDFs already on the PC.
+
+## 0.3.122 (archived, never released)
+
+Crashed while reading a PDF's text (its text buffer was half the size PDFium writes); fixed in 0.3.123.
+
 ## 0.3.121
 
 ### Changed

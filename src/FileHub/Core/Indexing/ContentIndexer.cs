@@ -204,7 +204,7 @@ public sealed class ContentIndexer : IDisposable
             if (e.Name is null || e.IsDirectory) continue;
             string ext = FileTypes.ExtensionOf(e.Name);
             if (ext.Length == 0) continue;
-            bool wantContent = _settings.Index.ContentIndexing && contentExts.Contains(ext) && e.Size <= maxBytes;
+            bool wantContent = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, e.Size, maxBytes);
             bool wantMeta = _settings.Index.MetadataIndexing && metaExts.Contains(ext);
             if (!wantContent && !wantMeta) continue;
             string path;
@@ -312,7 +312,7 @@ public sealed class ContentIndexer : IDisposable
                 if (!File.Exists(path)) { if (!Directory.Exists(path)) _db.RemovePath(path); continue; }   // gone: drop it and, for a folder, its children
                 var fi = new FileInfo(path);
                 string ext = FileTypes.ExtensionOf(fi.Name);
-                bool content = _settings.Index.ContentIndexing && contentExts.Contains(ext) && fi.Length <= maxBytes;
+                bool content = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, fi.Length, maxBytes);
                 bool meta = _settings.Index.MetadataIndexing && metaExts.Contains(ext);
                 if (!content && !meta || !seen.Add(path)) continue;
                 files.Add((-1, path, ext, fi.LastWriteTimeUtc.Ticks, fi.Length, content, meta, 0));
@@ -366,7 +366,8 @@ public sealed class ContentIndexer : IDisposable
                     if (index == null || index[t.id].Name is null) return;   // deleted since the scan
                     path = index.PathOf(t.id);
                 }
-                if (t.content) content.Add((path, t.modified, t.size, ExtractText(path, t.ext, maxBytes)));
+                // a PDF read before PDFium is there isn't stored, so the next pass reads it again
+                if (t.content && ExtractText(path, t.ext, maxBytes) is { } body) content.Add((path, t.modified, t.size, body));
                 if (t.meta)
                 {
                     var p = PropertyReader.Read(path);
@@ -401,7 +402,12 @@ public sealed class ContentIndexer : IDisposable
     private static readonly Regex TagStrip = new("<[^>]+>", RegexOptions.Compiled);
     private static readonly Regex WsCollapse = new(@"[ \t\r\f\v]+", RegexOptions.Compiled);
 
-    public static string ExtractText(string path, string ext, long maxBytes)
+    /// <summary>The size limit is for the text: a PDF is mostly pictures and fonts, so a big one is still read (its text capped).</summary>
+    private static bool SizeOk(string ext, long size, long maxBytes) =>
+        size <= maxBytes || ext.Equals("pdf", StringComparison.OrdinalIgnoreCase) && size <= Pdfium.MaxFile;
+
+    /// <summary>The file's text for the content index; null only for a PDF while PDFium isn't installed.</summary>
+    public static string? ExtractText(string path, string ext, long maxBytes)
     {
         try
         {
@@ -410,6 +416,7 @@ public sealed class ContentIndexer : IDisposable
                 case "docx": return OfficeXml(path, "word/document.xml");
                 case "xlsx": return OfficeXml(path, "xl/sharedStrings.xml");
                 case "pptx": return OfficeZipAll(path, "ppt/slides/");
+                case "pdf": return Pdfium.Text(path, maxBytes) is { } pdf ? Clean(pdf) : null;
                 case "html": case "htm": return Clean(TagStrip.Replace(ReadText(path, maxBytes), " "));
                 default: return Clean(ReadText(path, maxBytes));
             }

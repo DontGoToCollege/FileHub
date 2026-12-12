@@ -6,7 +6,7 @@ using FileHub.Platform;
 
 namespace FileHub.Core.Shell;
 
-/// <summary>A PDF's first page drawn by PDFium from FileHub's library (<see cref="Library.Pdfium"/>); null without it.</summary>
+/// <summary>A PDF's first page drawn, or its text read, by PDFium from FileHub's library (<see cref="Library.Pdfium"/>); null without it.</summary>
 public static class Pdfium
 {
     private static readonly object Lock = new();   // PDFium isn't thread-safe: one page at a time
@@ -24,11 +24,20 @@ public static class Pdfium
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr BufferFn(IntPtr bmp);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int StrideFn(IntPtr bmp);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void DestroyFn(IntPtr bmp);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int PageCountFn(IntPtr doc);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate IntPtr TextLoadFn(IntPtr page);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void TextCloseFn(IntPtr textPage);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int TextCountFn(IntPtr textPage);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int TextGetFn(IntPtr textPage, int start, int count, IntPtr buffer);   // UTF-16, count + 1 units
 
     private static LoadMemFn _loadMem = null!; private static CloseDocFn _closeDoc = null!; private static LoadPageFn _loadPage = null!;
     private static ClosePageFn _closePage = null!; private static PageSizeFn _width = null!, _height = null!; private static BitmapCreateFn _create = null!;
     private static FillRectFn _fill = null!; private static RenderFn _render = null!; private static BufferFn _buffer = null!; private static StrideFn _stride = null!;
-    private static DestroyFn _destroy = null!;
+    private static DestroyFn _destroy = null!; private static PageCountFn _pageCount = null!; private static TextLoadFn _textLoad = null!;
+    private static TextCloseFn _textClose = null!; private static TextCountFn _textCount = null!; private static TextGetFn _textGet = null!;
+
+    /// <summary>Biggest PDF read whole into memory (thumbnail or text).</summary>
+    public const long MaxFile = 256L << 20;
 
     private static T Fn<T>(string name) => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(_lib, name));
 
@@ -46,6 +55,9 @@ public static class Pdfium
             _create = Fn<BitmapCreateFn>("FPDFBitmap_Create"); _fill = Fn<FillRectFn>("FPDFBitmap_FillRect");
             _render = Fn<RenderFn>("FPDF_RenderPageBitmap"); _buffer = Fn<BufferFn>("FPDFBitmap_GetBuffer");
             _stride = Fn<StrideFn>("FPDFBitmap_GetStride"); _destroy = Fn<DestroyFn>("FPDFBitmap_Destroy");
+            _pageCount = Fn<PageCountFn>("FPDF_GetPageCount"); _textLoad = Fn<TextLoadFn>("FPDFText_LoadPage");
+            _textClose = Fn<TextCloseFn>("FPDFText_ClosePage"); _textCount = Fn<TextCountFn>("FPDFText_CountChars");
+            _textGet = Fn<TextGetFn>("FPDFText_GetText");
             return true;
         }
         catch (Exception ex) { Log.Warn("PDFium didn't load: " + ex.Message); _lib = IntPtr.Zero; return false; }
@@ -57,7 +69,7 @@ public static class Pdfium
         try
         {
             var fi = new FileInfo(path);
-            if (fi.Length > 512L << 20) return null;   // shortcut: whole file read into memory, fine for PDFs under 512 MB
+            if (fi.Length > MaxFile) return null;   // shortcut: whole file read into memory, fine for PDFs under 256 MB
             data = File.ReadAllBytes(path);   // from memory: PDFium's own file loader takes only ANSI paths
         }
         catch { return null; }
@@ -90,6 +102,61 @@ public static class Pdfium
             {
                 if (bmp != IntPtr.Zero) _destroy(bmp);
                 if (page != IntPtr.Zero) _closePage(page);
+                if (doc != IntPtr.Zero) _closeDoc(doc);
+                pin.Free();
+            }
+        }
+    }
+
+    /// <summary>The text of a PDF's pages, up to <paramref name="maxChars"/>; "" for a scanned (picture-only), damaged or
+    /// password-protected one; null when PDFium isn't there (so the file is read again once it is).</summary>
+    public static string? Text(string path, long maxChars)
+    {
+        if (!Library.Pdfium.Installed) return null;
+        lock (Lock)   // the file is read inside too: parallel content readers would each hold a whole PDF in memory
+        {
+            if (!Load()) return null;
+            byte[] data;
+            try { if (new FileInfo(path).Length > MaxFile) return ""; data = File.ReadAllBytes(path); }
+            catch (Exception ex) { Log.Warn("PDF text: can't read " + path + ": " + ex.Message); return ""; }
+            var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+            IntPtr doc = IntPtr.Zero;
+            var sb = new System.Text.StringBuilder();
+            try
+            {
+                doc = _loadMem(pin.AddrOfPinnedObject(), data.Length, null);
+                if (doc == IntPtr.Zero) return "";
+                int pages = _pageCount(doc);
+                for (int i = 0; i < pages && sb.Length < maxChars; i++)
+                {
+                    IntPtr page = _loadPage(doc, i), text = IntPtr.Zero;
+                    if (page == IntPtr.Zero) continue;
+                    try
+                    {
+                        text = _textLoad(page);
+                        if (text == IntPtr.Zero) continue;
+                        int n = _textCount(text);
+                        if (n <= 0) continue;
+                        // a native buffer: a char[] is marshalled 1 byte a char, and PDFium's UTF-16 overran it (0.3.122 crashed)
+                        IntPtr buf = Marshal.AllocHGlobal((n + 1) * 2);
+                        try
+                        {
+                            int got = _textGet(text, 0, n, buf);
+                            if (got > 1) sb.Append(Marshal.PtrToStringUni(buf, got - 1)).Append('\n');
+                        }
+                        finally { Marshal.FreeHGlobal(buf); }
+                    }
+                    finally
+                    {
+                        if (text != IntPtr.Zero) _textClose(text);
+                        _closePage(page);
+                    }
+                }
+                return sb.Length > maxChars ? sb.ToString(0, (int)maxChars) : sb.ToString();
+            }
+            catch (Exception ex) { Log.Warn("PDF text failed for " + path + ": " + ex.Message); return sb.ToString(); }
+            finally
+            {
                 if (doc != IntPtr.Zero) _closeDoc(doc);
                 pin.Free();
             }
