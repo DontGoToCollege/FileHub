@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.121
+
+### Changed
+- **A side taskbar is sized right without adjusting it.** With icons only, a taskbar on the left or right is now
+  automatically 18 wider than the bar's size (its height at the bottom), just enough for two columns of tray icons,
+  so a bottom bar and a side bar look right together at the same setting. Icons stay the same size on both. Before,
+  a side bar wide enough for two tray columns made the bottom bar just as tall.
+
 ## 0.3.120
 
 ### Fixed

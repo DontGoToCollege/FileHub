@@ -168,7 +168,7 @@ public sealed class TaskbarSettingsWindow : Window
             p.Children.Add(new TextBlock { Text = $"Display {n++}{(sc.Primary ? " (main)" : "")}: {sc.Bounds.Width} x {sc.Bounds.Height} at {sc.Bounds.Left},{sc.Bounds.Top}", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
             p.Children.Add(Check("Show a taskbar on this monitor", m.Show, v => m.Show = v));
             p.Children.Add(Combo("Edge", Enum.GetNames<TaskbarEdge>(), (int)m.Edge, i => m.Edge = (TaskbarEdge)i));
-            p.Children.Add(Number("Thickness (height at the bottom or top; also the side width for icons-only buttons)", m.Height, TaskbarWindow.MinBarHeight, 200, v => { m.Height = v; if (S.MatchSizes) TaskbarManager.MatchSizesTo(m); }));
+            p.Children.Add(Number($"Size (height at the bottom or top; an icons-only side bar is {TaskbarWindow.SideExtra} wider, for two columns of tray icons)", m.Height, TaskbarWindow.MinBarHeight, 200, v => { m.Height = v; if (S.MatchSizes) TaskbarManager.MatchSizesTo(m); }));
             p.Children.Add(Number("Width at the left or right, for buttons with titles (pixels)", m.Width, TaskbarWindow.MinBarWidth, 600, v => { m.Width = v; if (S.MatchSizes) TaskbarManager.MatchSizesTo(m); }));
             all.Children.Add(p);
         }

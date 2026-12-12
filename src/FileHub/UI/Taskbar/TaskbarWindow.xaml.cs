@@ -45,12 +45,21 @@ public partial class TaskbarWindow : Window
     /// <summary>A window button's length along the bar (icons-only width at the bottom, row height on a side); grows with the icons.</summary>
     public double ButtonLength { get; private set; } = 52;
 
-    /// <summary>How thick this bar is. Icons-only bars are as thick on the side as at the bottom (one size); with titles a
-    /// side bar keeps its own, wider width.</summary>
+    /// <summary>How much wider an icons-only side bar is than the bar's size (its height at the bottom): room for two
+    /// columns of tray icons, so one size suits both, as Windows 10's side taskbar is wider than its bottom one.</summary>
+    public const int SideExtra = 18;
+
+    /// <summary>How thick this bar is. Icons-only bars share one size (a side bar SideExtra wider); with titles a side
+    /// bar keeps its own, wider width.</summary>
     private int Thickness
     {
-        get => Vertical && S.ButtonStyle != TaskButtonStyle.IconOnly ? Mon.Width : Mon.Height;
-        set { if (Vertical && S.ButtonStyle != TaskButtonStyle.IconOnly) Mon.Width = Math.Clamp(value, MinBarWidth, 600); else Mon.Height = Math.Clamp(value, MinBarHeight, 200); }
+        get => !Vertical ? Mon.Height : S.ButtonStyle != TaskButtonStyle.IconOnly ? Mon.Width : Mon.Height + SideExtra;
+        set
+        {
+            if (!Vertical) Mon.Height = Math.Clamp(value, MinBarHeight, 200);
+            else if (S.ButtonStyle != TaskButtonStyle.IconOnly) Mon.Width = Math.Clamp(value, MinBarWidth, 600);
+            else Mon.Height = Math.Clamp(value - SideExtra, MinBarHeight, 200);
+        }
     }
 
     /// <summary>A side bar too narrow for "2:39 PM" over "12/11/2026" shows "2:39" over "12/11" (shrunk to fit if need be).</summary>
@@ -126,12 +135,12 @@ public partial class TaskbarWindow : Window
         bool v = Vertical;
         Mon.Width = Math.Max(Mon.Width, MinBarWidth); Mon.Height = Math.Max(Mon.Height, MinBarHeight);
         StartClock();   // compact or not depends on the size
-        double thick = Thickness;
-        // icons grow slowly with the bar: 24 up to 48, then 2 more per 8 (32 at 80), capped at 40 as windows give 32-px icons
-        IconSize = Math.Clamp(24 + Math.Floor(Math.Max(0, (v && s.ButtonStyle != TaskButtonStyle.IconOnly ? 40 : thick) - 48) / 8) * 2, 16, 40);
+        // icons grow slowly with the bar's size (the same on a side bar as at the bottom): 24 up to 48, then 2 more per 8
+        // (32 at 80), capped at 40 as windows give 32-px icons
+        IconSize = Math.Clamp(24 + Math.Floor(Math.Max(0, (v && s.ButtonStyle != TaskButtonStyle.IconOnly ? 40 : Mon.Height) - 48) / 8.0) * 2, 16, 40);
         ButtonLength = IconSize + (v ? 16 : 28);
         _trayIcon = Math.Max(16, Math.Round(IconSize * 2 / 3));
-        _traySlot = _trayIcon + 12;   // two columns fit a side bar from about 56 wide
+        _traySlot = _trayIcon + 12;   // two columns fit an icons-only side bar (SideExtra)
         LabelVisibility = s.ButtonStyle == TaskButtonStyle.IconOnly ? Visibility.Collapsed : Visibility.Visible;
         var near = v ? Dock.Top : Dock.Left;
         var far = v ? Dock.Bottom : Dock.Right;
