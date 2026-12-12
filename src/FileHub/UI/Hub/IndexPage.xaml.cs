@@ -147,8 +147,9 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         Log.Info($"Index & database: rebuilding {what} of {r.Drive}");
         Task.Run(() =>
         {
-            if (what is "content" or "both") { App.Db.RemovePrefix(r.Prefix); App.Content.RequestFullPass(); }
-            if (what is "thumbs" or "both") { App.Thumbs.Remove(r.Prefix); App.Imaging.ClearMemory(); App.ThumbPass.RequestFullPass(); }
+            // clearing a drive can take half a minute: say so on every screen until the pass takes over the status
+            if (what is "content" or "both") { App.Content.Status($"Content indexing: clearing {r.Drive}…"); App.Db.RemovePrefix(r.Prefix); App.Content.RequestFullPass(); }
+            if (what is "thumbs" or "both") { App.ThumbPass.Status($"Thumbnails: clearing {r.Drive}…"); App.Thumbs.Remove(r.Prefix); App.Imaging.ClearMemory(); App.ThumbPass.RequestFullPass(); }
         }).ContinueWith(_ => Dispatcher.BeginInvoke(RefreshSizes));
     }
 

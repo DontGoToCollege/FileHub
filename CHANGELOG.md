@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.107
+
+### Fixed
+- **Rebuild contents / thumbnails show that they're working.** While a drive's old data is removed (up to half a
+  minute) the status says "clearing E:…", and while a full rebuild of the file index runs (minutes on a big one) both
+  passes say they wait for it, instead of looking idle.
+
 ## 0.3.106
 
 ### Changed

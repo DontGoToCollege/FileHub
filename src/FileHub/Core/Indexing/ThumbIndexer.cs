@@ -58,7 +58,7 @@ public sealed class ThumbIndexer : IDisposable
         _thread.Start();
     }
 
-    private void Status(string s) { StatusText = s; StatusChanged?.Invoke(); }
+    internal void Status(string s) { if (s == StatusText) return; StatusText = s; StatusChanged?.Invoke(); }
 
     /// <summary>A thumbnail is made ahead of time for this file: a picture, video or PDF outside Windows and program folders.</summary>
     private static bool Wanted(string path) => FileTypes.HasThumbnail(FileTypes.ExtensionOf(path)) && SearchEngine.PlaceTier(path) < 2;
@@ -73,6 +73,7 @@ public sealed class ThumbIndexer : IDisposable
             {
                 if (_paused || !_settings.Index.ThumbnailCaching) { Thread.Sleep(2000); continue; }
                 if (DrainChanged(ct)) continue;
+                if (_fullPassRequested && _index.State != IndexState.Ready) { Status("Thumbnails wait for the file index to finish"); Thread.Sleep(1000); continue; }
                 if ((_fullPassRequested || (DateTime.UtcNow - lastPass).TotalMinutes > 30) && _index.State == IndexState.Ready)
                 {
                     _fullPassRequested = false;

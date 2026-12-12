@@ -105,7 +105,7 @@ public sealed class ContentIndexer : IDisposable
         RequestFullPass();
     }
 
-    private void Status(string s) { StatusText = s; StatusChanged?.Invoke(); }
+    internal void Status(string s) { if (s == StatusText) return; StatusText = s; StatusChanged?.Invoke(); }
 
     private void Loop()
     {
@@ -128,7 +128,7 @@ public sealed class ContentIndexer : IDisposable
 
                 if (_fullPassRequested || (DateTime.UtcNow - lastPass).TotalMinutes > 30)
                 {
-                    if (_index.State != IndexState.Ready) { Thread.Sleep(2000); continue; }
+                    if (_index.State != IndexState.Ready) { Status("Content indexing waits for the file index to finish"); Thread.Sleep(2000); continue; }
                     _fullPassRequested = false;
                     try { FullPass(ct); } finally { IsRunning = false; }   // a pass that fails partway must not look busy forever
                     lastPass = DateTime.UtcNow;
