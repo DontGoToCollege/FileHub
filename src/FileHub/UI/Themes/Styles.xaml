@@ -131,6 +131,7 @@
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource PressedBrush}"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}"/></Trigger>
+                        <Trigger Property="common:DropHighlight.IsTarget" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedHoverBrush}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="bd" Property="BorderThickness" Value="1.5"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -444,6 +445,7 @@
                             <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedHoverBrush}"/>
                         </MultiTrigger>
+                        <Trigger Property="common:DropHighlight.IsTarget" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedHoverBrush}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="bd" Property="BorderThickness" Value="1.5"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -470,6 +472,7 @@
                             <MultiTrigger.Conditions><Condition Property="IsSelected" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedHoverBrush}"/>
                         </MultiTrigger>
+                        <Trigger Property="common:DropHighlight.IsTarget" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedHoverBrush}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="bd" Property="BorderThickness" Value="1.5"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -553,6 +556,7 @@
                         <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden"/></Trigger>
                         <Trigger SourceName="bd" Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
                         <Trigger Property="IsSelected" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedBrush}"/></Trigger>
+                        <Trigger Property="common:DropHighlight.IsTarget" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource SelectedHoverBrush}"/><Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="bd" Property="BorderThickness" Value="1.5"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

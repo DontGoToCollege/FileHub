@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.106
+
+### Changed
+- **Clear drop target while dragging.** The folder a drag would drop into lights up with an accent outline: folders in
+  the file list (every view), folders in the side tree and parts of the address bar. Dropping into the open folder
+  itself lights nothing, and places that can't take the drop stay unlit.
+
 ## 0.3.105
 
 ### Added

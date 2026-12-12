@@ -661,8 +661,13 @@ public partial class FileListControl : UserControl
         // dropping into the folder it came from is a no-op
         if (files.Any(f => string.Equals(Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)) && !ctrl) e.Effects = DragDropEffects.None;
         if (FileOperations.TargetInsideSource(files, target)) e.Effects = DragDropEffects.None;
+        // light the folder it would go into (none when it goes into the open folder itself)
+        var over = ItemAt(e.GetPosition(List));
+        DropHighlight.Show(e.Effects != DragDropEffects.None && over is { IsDirectory: true, IsVirtual: false } ? List.ItemContainerGenerator.ContainerFromItem(over) : null);
         e.Handled = true;
     }
+
+    private void List_DragLeave(object sender, DragEventArgs e) => DropHighlight.Show(null);
 
     private string DropTarget(DragEventArgs e)
     {
@@ -672,6 +677,7 @@ public partial class FileListControl : UserControl
 
     private void List_Drop(object sender, DragEventArgs e)
     {
+        DropHighlight.Show(null);
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) && VirtualDrop.Has(e.Data) && CurrentFolder != null && !CurrentFolder.StartsWith("::"))
         {
             VirtualDrop.Save(e.Data, DropTarget(e));

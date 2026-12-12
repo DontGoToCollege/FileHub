@@ -93,7 +93,7 @@
                 <ColumnDefinition x:Name="PreviewCol" Width="0"/>
             </Grid.ColumnDefinitions>
 
-            <TreeView x:Name="NavTree" SelectedItemChanged="NavTree_SelectedItemChanged" MouseRightButtonUp="NavTree_MouseRightButtonUp" AllowDrop="True" DragOver="NavTree_DragOver" Drop="NavTree_Drop" Margin="0,4,0,0">
+            <TreeView x:Name="NavTree" SelectedItemChanged="NavTree_SelectedItemChanged" MouseRightButtonUp="NavTree_MouseRightButtonUp" AllowDrop="True" DragOver="NavTree_DragOver" DragLeave="NavTree_DragLeave" Drop="NavTree_Drop" Margin="0,4,0,0">
                 <TreeView.Resources>
                     <HierarchicalDataTemplate DataType="{x:Type explorer:NavNode}" ItemsSource="{Binding Children}">
                         <StackPanel Orientation="Horizontal" Height="24">

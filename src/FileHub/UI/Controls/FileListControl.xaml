@@ -49,7 +49,7 @@
                   PreviewKeyDown="List_PreviewKeyDown"
                   TextInput="List_TextInput"
                   IsTextSearchEnabled="False"
-                  DragOver="List_DragOver" Drop="List_Drop"
+                  DragOver="List_DragOver" DragLeave="List_DragLeave" Drop="List_Drop"
                   KeyboardNavigation.TabNavigation="Once">
             <ListView.View>
                 <GridView x:Name="Grid" AllowsColumnReorder="True"/>

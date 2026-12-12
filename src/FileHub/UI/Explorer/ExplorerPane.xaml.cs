@@ -581,11 +581,15 @@ public partial class ExplorerPane : UserControl
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.OriginalSource is DependencyObject d && FindAncestor<TreeViewItem>(d)?.DataContext is NavNode n && !n.Path.StartsWith("::") && n.Path.Length > 0
             && !FileOperations.TargetInsideSource((string[])e.Data.GetData(DataFormats.FileDrop), n.Path))
             e.Effects = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) ? DragDropEffects.Copy : DragDropEffects.Move;
+        DropHighlight.Show(e.Effects == DragDropEffects.None ? null : FindAncestor<TreeViewItem>((DependencyObject)e.OriginalSource));
         e.Handled = true;
     }
 
+    private void NavTree_DragLeave(object sender, DragEventArgs e) => DropHighlight.Show(null);
+
     private void NavTree_Drop(object sender, DragEventArgs e)
     {
+        DropHighlight.Show(null);
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.OriginalSource is not DependencyObject d || FindAncestor<TreeViewItem>(d)?.DataContext is not NavNode n || n.Path.StartsWith("::")) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         if (FileOperations.TargetInsideSource(files, n.Path)) return;
@@ -607,16 +611,15 @@ public partial class ExplorerPane : UserControl
     private void Crumb_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = CrumbDropEffect(sender, e);
-        if (e.Effects == DragDropEffects.None) ((Button)sender).ClearValue(BackgroundProperty);
-        else ((Button)sender).SetResourceReference(BackgroundProperty, "HoverBrush");
+        DropHighlight.Show(e.Effects == DragDropEffects.None ? null : (Button)sender);
         e.Handled = true;
     }
 
-    private void Crumb_DragLeave(object sender, DragEventArgs e) => ((Button)sender).ClearValue(BackgroundProperty);
+    private void Crumb_DragLeave(object sender, DragEventArgs e) => DropHighlight.Show(null);
 
     private void Crumb_Drop(object sender, DragEventArgs e)
     {
-        ((Button)sender).ClearValue(BackgroundProperty);
+        DropHighlight.Show(null);
         var effect = CrumbDropEffect(sender, e);
         if (effect == DragDropEffects.None) return;
         OnFilesDropped((string[])e.Data.GetData(DataFormats.FileDrop), (string)((Button)sender).Tag, effect == DragDropEffects.Move);
