@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.127
+
+### Fixed
+- **Icon views no longer cut names in half.** Each tile is now as tall as its icon plus whole lines of name, so a name
+  gets up to three lines (two in Small icons) and a longer one ends in "…" instead of being chopped through a line.
+  Hover over it for the whole path. Tiles are a little taller than before (Medium 116 → 139 px, Large 182 → 203 px).
+
 ## 0.3.126
 
 ### Changed

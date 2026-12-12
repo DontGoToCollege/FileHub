@@ -30,7 +30,7 @@
                         <Image Source="{Binding Badge}" Width="{Binding BadgePx}" Height="{Binding BadgePx}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Grid>
                 </Grid>
-                <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="36" Margin="4,0" LineHeight="17" LineStackingStrategy="BlockLineHeight" ToolTip="{Binding FullPath}"/>
+                <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="{Binding NameHeight, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}" Margin="4,0" LineHeight="17" LineStackingStrategy="BlockLineHeight" ToolTip="{Binding FullPath}"/>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

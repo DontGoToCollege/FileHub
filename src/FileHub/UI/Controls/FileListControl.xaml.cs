@@ -22,6 +22,9 @@ public partial class FileListControl : UserControl
     public static readonly DependencyProperty TileHeightProperty = DependencyProperty.Register(nameof(TileHeight), typeof(double), typeof(FileListControl), new PropertyMetadata(110.0));
     public double TileWidth { get => (double)GetValue(TileWidthProperty); set => SetValue(TileWidthProperty, value); }
     public double TileHeight { get => (double)GetValue(TileHeightProperty); set => SetValue(TileHeightProperty, value); }
+    public static readonly DependencyProperty NameHeightProperty = DependencyProperty.Register(nameof(NameHeight), typeof(double), typeof(FileListControl), new PropertyMetadata(34.0));
+    /// <summary>Icon views: the room a name gets (whole 17 px lines); a longer name ends in "…".</summary>
+    public double NameHeight { get => (double)GetValue(NameHeightProperty); set => SetValue(NameHeightProperty, value); }
 
     private IList<FileItem>? _items;
     private ViewMode _viewMode = ViewMode.Details;
@@ -204,14 +207,19 @@ public partial class FileListControl : UserControl
     private void ApplyView()
     {
         bool details = _viewMode is ViewMode.Details or ViewMode.List;
-        (_iconPx, TileWidth, TileHeight) = _viewMode switch
+        int lines;
+        (_iconPx, TileWidth, lines) = _viewMode switch
         {
-            ViewMode.SmallIcons => (32, 96.0, 84.0),
-            ViewMode.MediumIcons => (64, 116.0, 116.0),
-            ViewMode.LargeIcons => (128, 170.0, 182.0),
-            ViewMode.ExtraLargeIcons => (256, 272.0, 316.0),   // 256 icon + the tile's 12 px margin and padding, about Windows' spacing
-            _ => (20, 110.0, 110.0),
+            ViewMode.SmallIcons => (32, 96.0, 2),
+            ViewMode.MediumIcons => (64, 116.0, 3),
+            ViewMode.LargeIcons => (128, 170.0, 3),
+            ViewMode.ExtraLargeIcons => (256, 272.0, 3),   // 256 icon + the tile's 12 px margin and padding, about Windows' spacing
+            _ => (20, 110.0, 2),
         };
+        // the tile fits the icon (+10 margin), whole lines of name (17 px each) and its own 12 px margin and padding, so a
+        // name is never cut through a line: it ends in "…" instead (the tooltip has the whole path)
+        NameHeight = lines * 17;
+        TileHeight = _iconPx + 10 + NameHeight + 14;
         if (details)
         {
             List.View = Grid;
