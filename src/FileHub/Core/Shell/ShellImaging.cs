@@ -119,6 +119,19 @@ public sealed class ShellImaging
     public static bool RecentlyViewed(string path) =>
         path.Length > 1 && path[1] == ':' && char.ToUpperInvariant(path[0]) is >= 'A' and <= 'Z' and var d && Environment.TickCount64 - Volatile.Read(ref _viewedAt[d - 'A']) < 1500;
 
+    /// <summary>MPEG-TS packets start with sync byte 0x47 every 188 bytes (192 with a 4-byte timecode, as Blu-ray .m2ts).</summary>
+    static bool IsMpegTs(string path)
+    {
+        try
+        {
+            using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            var h = new byte[200];
+            int n = f.ReadAtLeast(h, h.Length, throwOnEndOfStream: false);
+            return n >= 197 && (h[0] == 0x47 && h[188] == 0x47 || h[4] == 0x47 && h[196] == 0x47);
+        }
+        catch { return false; }
+    }
+
     public static BitmapSource? MakeThumb(string path, bool isDirectory)
     {
         BitmapSource? b = isDirectory ? FolderPreview(path) : null;
@@ -129,10 +142,12 @@ public sealed class ShellImaging
             // FileHub's own decoders first (Hub → Dependencies), so no file type depends on what Windows has installed
             if (WicExts.Contains(ext)) b = FromWic(path, ThumbDb.Size);
             if (b == null && ext.Equals("pdf", StringComparison.OrdinalIgnoreCase)) b = Pdfium.FirstPage(path, ThumbDb.Size);
+            // .ts is also TypeScript: only a real MPEG transport stream goes to FFmpeg (623 .d.ts files failed there on 2026-12-11)
+            bool video = FileTypes.IsIn("video", ext) && (!ext.Equals("ts", StringComparison.OrdinalIgnoreCase) || IsMpegTs(path));
             // pictures WIC reads but couldn't are damaged or not pictures at all (game files named .png): FFmpeg can't either
-            if (b == null && (FileTypes.IsIn("video", ext) || FileTypes.IsIn("picture", ext) && !WicExts.Contains(ext))) b = FromFfmpeg(path, ThumbDb.Size);
+            if (b == null && (video || FileTypes.IsIn("picture", ext) && !WicExts.Contains(ext))) b = FromFfmpeg(path, ThumbDb.Size);
             // a video FFmpeg can't read has no picture to give: Windows' thumbnailer would only chew on it (up to minutes)
-            if (b == null && FileTypes.IsIn("video", ext) && Library.FFmpeg.Installed) return null;
+            if (b == null && video && Library.FFmpeg.Installed) return null;
         }
         b ??= FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
         return b == null ? null : Fit(b, ThumbDb.Size);

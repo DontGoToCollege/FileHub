@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.115
+
+### Fixed
+- **TypeScript files are no longer sent to FFmpeg as videos.** `.ts` is both a video format (MPEG transport stream) and
+  TypeScript code; the thumbnail pass tried every TypeScript file as a video (623 failed in one day). A `.ts` file now
+  goes to FFmpeg only if it really is a video stream.
+
 ## 0.3.114
 
 ### Fixed
