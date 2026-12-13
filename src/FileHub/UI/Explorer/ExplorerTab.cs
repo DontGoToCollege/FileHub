@@ -497,7 +497,7 @@ public sealed class ExplorerTab : ObservableObject
         {
             var w = new System.IO.FileSystemWatcher(path)
             {
-                NotifyFilter = System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.DirectoryName | System.IO.NotifyFilters.Size,
+                NotifyFilter = System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.DirectoryName | System.IO.NotifyFilters.Size | System.IO.NotifyFilters.LastWrite,   // a same-size save too
                 IncludeSubdirectories = false,
             };
             var timer = _changed;

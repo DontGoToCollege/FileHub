@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.130
+
+### Fixed
+- **A file saved again shows its new thumbnail.** FileHub kept each thumbnail in memory by the file's path alone, so a
+  GIF re-saved from Photoshop kept showing its old picture until FileHub restarted. The file's modified time is now
+  part of that key.
+- **A file still being written gets its thumbnail once it's done.** A picture FileHub looked at while a program was
+  still writing it (Photoshop took over a minute on a big GIF) showed only its icon until FileHub restarted. Now, for a
+  file written in the last 2 minutes, a failed thumbnail isn't remembered: the icon shows meanwhile and FileHub tries
+  again after 3, 6, 12, 24, 48 and 96 seconds.
+- Folder windows also notice a file saved again at the same size.
+
 ## 0.3.129
 
 ### Fixed

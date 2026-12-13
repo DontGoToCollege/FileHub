@@ -25,16 +25,17 @@ public sealed class ShellImaging
 
     public ShellImaging(ThumbDb thumbs) => _thumbs = thumbs;
 
-    /// <summary>Cache key for an item: generic per-extension for ordinary files, per-path for folders, executables, shortcuts and thumbnails.</summary>
-    public static string KeyFor(string path, bool isDirectory, int size, bool thumbnail)
+    /// <summary>Cache key for an item: generic per-extension for ordinary files, per-path for folders, executables, shortcuts and
+    /// thumbnails. A file's own picture carries its modified time, so a file saved again never shows its old picture.</summary>
+    public static string KeyFor(string path, bool isDirectory, int size, bool thumbnail, long modified)
     {
         // folders in icon views get Windows' content-preview thumbnail (pictures peeking out), like Explorer
         if (isDirectory) return (thumbnail ? "t|" : "d|") + size + "|" + path;
         string ext = FileTypes.ExtensionOf(path);
-        if (thumbnail && FileTypes.HasThumbnail(ext)) return "t|" + size + "|" + path;
+        if (thumbnail && FileTypes.HasThumbnail(ext)) return "t|" + size + "|" + modified + "|" + path;
         if (ext.Equals("exe", StringComparison.OrdinalIgnoreCase) || ext.Equals("lnk", StringComparison.OrdinalIgnoreCase) || ext.Equals("ico", StringComparison.OrdinalIgnoreCase)
             || ext.Equals("url", StringComparison.OrdinalIgnoreCase) || ext.Equals("cur", StringComparison.OrdinalIgnoreCase) || ext.Equals("dll", StringComparison.OrdinalIgnoreCase))
-            return "p|" + size + "|" + path;
+            return "p|" + size + "|" + modified + "|" + path;
         return "e|" + size + "|" + ext;
     }
 
@@ -58,9 +59,14 @@ public sealed class ShellImaging
     }
 
     /// <summary>Blocking: gets an icon or thumbnail. Call from a background thread.</summary>
-    public BitmapSource? GetImage(string path, bool isDirectory, int size, bool thumbnail, long modifiedTicks)
+    public BitmapSource? GetImage(string path, bool isDirectory, int size, bool thumbnail, long modifiedTicks) => GetImage(path, isDirectory, size, thumbnail, modifiedTicks, out _);
+
+    /// <param name="retryLater">No thumbnail from a file written moments ago (Photoshop took 70 s over a GIF): nothing
+    /// was stored or cached, so asking again later can still get it.</param>
+    public BitmapSource? GetImage(string path, bool isDirectory, int size, bool thumbnail, long modifiedTicks, out bool retryLater)
     {
-        string key = KeyFor(path, isDirectory, size, thumbnail);
+        retryLater = false;
+        string key = KeyFor(path, isDirectory, size, thumbnail, modifiedTicks);
         // folders are stamped apart since 0.3.67 drew their previews itself: Windows' older, soft ones no longer match and are redrawn
         if (isDirectory) modifiedTicks ^= 1;
         var cached = TryGetCached(key);
@@ -80,7 +86,8 @@ public sealed class ShellImaging
             if (path.Length > 1 && path[1] == ':' && char.ToUpperInvariant(path[0]) is >= 'A' and <= 'Z' and var d) Volatile.Write(ref _viewedAt[d - 'A'], Environment.TickCount64);
             var big = MakeThumb(path, isDirectory);
             if (big != null) result = Fit(big, size);
-            if (DiskCacheEnabled)
+            retryLater = big == null && !isDirectory && WrittenJustNow(path);
+            if (DiskCacheEnabled && !retryLater)
             {
                 // stored after the image is handed back, so the encode (~3 ms) doesn't delay it showing
                 long modified = modifiedTicks;
@@ -94,8 +101,16 @@ public sealed class ShellImaging
         result ??= FromShell(path, size, Native.SIIGBF_ICONONLY | Native.SIIGBF_BIGGERSIZEOK);
         result ??= FromShell(path, size, Native.SIIGBF_RESIZETOFIT);
         if (result == null) return null;
-        Put(key, result);
+        if (!retryLater) Put(key, result);
         return result;
+    }
+
+    /// <summary>Written in the last 2 minutes, so it may still be being written. Read from the file itself: while a program
+    /// holds it open, the folder listing's time (the item's) lags behind.</summary>
+    private static bool WrittenJustNow(string path)
+    {
+        try { return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromMinutes(2); }
+        catch { return false; }
     }
 
     /// <summary>
@@ -480,6 +495,7 @@ public sealed class ImageLoader : IDisposable
 
     private sealed record LoadRequest(string Key, string Path, bool IsDirectory, int Size, bool Thumbnail, long Modified)
     {
+        public int Attempt { get; init; }
         public Action<BitmapSource?>? Callback;
         public string Id => Key + "|" + Path;
     }
@@ -500,7 +516,7 @@ public sealed class ImageLoader : IDisposable
     /// <summary>Returns a cached image immediately, otherwise queues a load and returns null.</summary>
     public BitmapSource? Request(string path, bool isDirectory, int size, bool thumbnail, long modified, Action<BitmapSource?> callback)
     {
-        string key = ShellImaging.KeyFor(path, isDirectory, size, thumbnail);
+        string key = ShellImaging.KeyFor(path, isDirectory, size, thumbnail, modified);
         var cached = _imaging.TryGetCached(key);
         if (cached != null) return cached;
         lock (_lock)
@@ -536,10 +552,24 @@ public sealed class ImageLoader : IDisposable
                 if (_stack.Count > 0) { req = _stack.Pop(); if (!(_pending.TryGetValue(req.Id, out var cur) && cur == req && _pending.Remove(req.Id))) req = null; }
             }
             if (req == null) continue;
-            BitmapSource? img = null;
-            try { img = _imaging.GetImage(req.Path, req.IsDirectory, req.Size, req.Thumbnail, req.Modified); }
+            BitmapSource? img = null; bool retry = false;
+            try { img = _imaging.GetImage(req.Path, req.IsDirectory, req.Size, req.Thumbnail, req.Modified, out retry); }
             catch (Exception ex) { Log.Warn("Image load failed: " + ex.Message); }
             Deliver(req.Callback, img);
+            // the icon shows meanwhile; the thumbnail is asked for again after 3, 6, 12, 24, 48 and 96 s
+            if (retry && req.Attempt < 6)
+                _ = Task.Delay(3000 << req.Attempt, ct).ContinueWith(_ => Requeue(req with { Attempt = req.Attempt + 1 }), TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+    }
+
+    private void Requeue(LoadRequest req)
+    {
+        lock (_lock)
+        {
+            if (_pending.TryGetValue(req.Id, out var cur)) { cur.Callback += req.Callback; return; }   // asked again meanwhile: that load answers both
+            _pending[req.Id] = req;
+            _stack.Push(req);
+            _signal.Release();
         }
     }
 
