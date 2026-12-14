@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.131
+
+### Fixed
+- **No more PC hiccups every half hour.** The file-contents and thumbnail passes re-checked every one of the
+  2.6 million indexed files every 30 minutes, reading through both multi-GB databases each time, even with nothing
+  changed. They now do that once per start (and after a rebuild); files that change are still picked up as they change.
+  The content index's tidy-up step runs at most every 30 minutes, and only after something new was written.
+- **Far fewer disk writes.** The 155 MB index snapshot was rewritten every 10 minutes whenever any file on the PC had
+  changed (about 20 GB a day). It's now saved at most hourly, and still on exit.
+
 ## 0.3.130
 
 ### Fixed

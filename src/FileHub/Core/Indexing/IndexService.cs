@@ -446,8 +446,8 @@ public sealed class IndexService : IDisposable
                     if (_building) { lock (_pendingDuringBuild) _pendingDuringBuild.Add(change); continue; }
                     try { Apply(change); } catch (Exception ex) { Log.Warn("Apply change failed: " + ex.Message); }
                 }
-                // opportunistic periodic snapshot save after activity
-                if ((DateTime.UtcNow - _lastSave).TotalMinutes > 10 && State == IndexState.Ready) _ = SaveAsync();
+                // opportunistic snapshot save after activity, hourly: each one rewrites the whole snapshot (155 MB at 2.6M entries); exit saves too (0.3.131)
+                if ((DateTime.UtcNow - _lastSave).TotalMinutes > 60 && State == IndexState.Ready) _ = SaveAsync();
             }
         }
         catch (OperationCanceledException) { }

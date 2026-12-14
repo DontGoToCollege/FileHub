@@ -114,6 +114,8 @@ public sealed class ContentIndexer : IDisposable
     {
         var ct = _cts.Token;
         var lastPass = DateTime.MinValue;
+        var lastUpkeep = DateTime.MinValue;
+        bool wroteSinceUpkeep = false;
         bool upgraded = false;
         while (!ct.IsCancellationRequested)
         {
@@ -127,14 +129,23 @@ public sealed class ContentIndexer : IDisposable
                 if (!_settings.Index.ContentIndexing && !_settings.Index.MetadataIndexing) { Thread.Sleep(2000); continue; }
 
                 // individual changed files first
-                if (DrainChanged(ct).Count > 0) continue;
+                if (DrainChanged(ct).Count > 0) { wroteSinceUpkeep = true; continue; }
 
-                if (_fullPassRequested || (DateTime.UtcNow - lastPass).TotalMinutes > 30)
+                // one full pass per start, then only when the file index is reloaded or rebuilt (IndexChanged): live changes
+                // come in through DrainChanged, and re-checking millions of files every 30 min hitched the whole PC (0.3.131)
+                if (_fullPassRequested || lastPass == DateTime.MinValue)
                 {
                     if (_index.State != IndexState.Ready) { Status("Content indexing waits for the file index to finish"); Thread.Sleep(2000); continue; }
                     _fullPassRequested = false;
                     try { FullPass(ct); } finally { IsRunning = false; }   // a pass that fails partway must not look busy forever
                     lastPass = DateTime.UtcNow;
+                    wroteSinceUpkeep = true;
+                }
+                // FTS segment merges and free-page upkeep, at most every 30 min and only after something was written
+                if (wroteSinceUpkeep && (DateTime.UtcNow - lastUpkeep).TotalMinutes > 30)
+                {
+                    wroteSinceUpkeep = false;
+                    lastUpkeep = DateTime.UtcNow;
                     try { _db.Maintain(ct); } catch (Exception ex) { Log.Warn("meta.db upkeep failed: " + ex.Message); if (MetaDb.IsCorrupt(ex)) _db.RecoverRequested = true; }
                     continue;
                 }

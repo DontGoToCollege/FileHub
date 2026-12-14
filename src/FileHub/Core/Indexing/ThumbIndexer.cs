@@ -66,7 +66,8 @@ public sealed class ThumbIndexer : IDisposable
     private void Loop()
     {
         var ct = _cts.Token;
-        var lastPass = DateTime.UtcNow.AddMinutes(-29.5);   // first pass ~30 s after start: the content pass goes first
+        var firstPassAt = DateTime.UtcNow.AddSeconds(30);   // first pass ~30 s after start: the content pass goes first
+        bool passedOnce = false;   // then only when the file index is reloaded or rebuilt: live changes come through DrainChanged (0.3.131)
         while (!ct.IsCancellationRequested)
         {
             try
@@ -74,12 +75,12 @@ public sealed class ThumbIndexer : IDisposable
                 if (_paused || !_settings.Index.ThumbnailCaching) { Thread.Sleep(2000); continue; }
                 if (DrainChanged(ct)) continue;
                 if (_fullPassRequested && _index.State != IndexState.Ready) { Status("Thumbnails wait for the file index to finish"); Thread.Sleep(1000); continue; }
-                if ((_fullPassRequested || (DateTime.UtcNow - lastPass).TotalMinutes > 30) && _index.State == IndexState.Ready)
+                if ((_fullPassRequested || (!passedOnce && DateTime.UtcNow >= firstPassAt)) && _index.State == IndexState.Ready)
                 {
                     _fullPassRequested = false;
                     Native.FullSpeed(true);
                     try { FullPass(ct); } finally { Native.FullSpeed(false); IsRunning = false; }
-                    lastPass = DateTime.UtcNow;
+                    passedOnce = true;
                     _db.Maintain();
                     continue;
                 }
