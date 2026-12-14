@@ -339,7 +339,7 @@ public partial class App : Application
     }
 
     /// <summary>A folder opened from outside Explorer (the Start menu, like other programs): a window of its own while
-    /// "Open folders from the Start menu and other programs in a new window" is on, else a tab in the last window.</summary>
+    /// "Open folders from the Start menu and other programs in a new tab" is off, else a tab in the last window.</summary>
     public static void OpenFolderWindow(string? path = null, string? selectPath = null) => ShowExplorer(path, Settings.Explorer.OpenFoldersInNewWindow, selectPath);
 
     public static void ShowExplorer(string? path = null, bool newWindow = false, string? selectPath = null)
