@@ -54,7 +54,7 @@ public partial class ExplorerWindow : Window
         FitMaximized();
         var ex = AppSettings.Current.Explorer;
         var last = restoreTabs && path == null && ex.RestoreTabs
-            ? ex.LastTabs.Where(p => p.StartsWith("::") || System.IO.Directory.Exists(p)).ToList() : new List<string>();
+            ? ex.LastTabs.Where(p => p.StartsWith("::") || ExplorerTab.FolderExists(p)).ToList() : new List<string>();
         if (last.Count == 0) OpenTab(path);
         else
         {

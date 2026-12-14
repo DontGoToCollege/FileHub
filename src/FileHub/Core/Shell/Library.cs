@@ -37,7 +37,10 @@ public static class Library
     public static readonly Piece Pdfium = new("pdfium", "PDFium", "Thumbnails of PDFs (the first page), without Acrobat or another PDF reader installed",
         "bblanchon/pdfium-binaries", new(@"^pdfium-win-x64\.tgz$"), new[] { "pdfium.dll" }, "pdfium.dll");
 
-    public static readonly Piece[] All = { FFmpeg, Pdfium };
+    public static readonly Piece SevenZip = new("7zip", "7-Zip", "Opening .7z, .rar, .tar, .iso and .cab files like folders in FileHub Explorer",
+        "ip7z/7zip", new(@"^7z(\d+)-x64\.msi$"), new[] { "7z.exe", "7z.dll" }, "7z.exe");
+
+    public static readonly Piece[] All = { FFmpeg, Pdfium, SevenZip };
 
     /// <summary>Raised (on any thread) when a piece is added, removed or its download moves on.</summary>
     public static event Action? Changed;
@@ -124,6 +127,17 @@ public static class Library
     private static void Extract(string archive, string name, string into, string[] keep)
     {
         bool Wanted(string entry) { string f = Path.GetFileName(entry); return f.Length > 0 && keep.Any(k => f.EndsWith(k, StringComparison.OrdinalIgnoreCase)); }
+        if (name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
+        {
+            // an administrative install only unpacks the package's files into a folder: nothing is installed or registered
+            string unpacked = into + ".msi";
+            var psi = new System.Diagnostics.ProcessStartInfo("msiexec.exe", $"/a \"{archive}\" /qn TARGETDIR=\"{unpacked}\"") { UseShellExecute = false, CreateNoWindow = true };
+            using (var msi = System.Diagnostics.Process.Start(psi)!)
+                if (!msi.WaitForExit(120_000) || msi.ExitCode != 0) throw new InvalidOperationException($"unpacking {name} failed (msiexec {(msi.HasExited ? msi.ExitCode : -1)})");
+            try { foreach (var f in Directory.EnumerateFiles(unpacked, "*", SearchOption.AllDirectories).Where(Wanted)) File.Copy(f, Path.Combine(into, Path.GetFileName(f)), true); }
+            finally { try { Directory.Delete(unpacked, true); } catch { } }
+            return;
+        }
         if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             using var z = ZipFile.OpenRead(archive);

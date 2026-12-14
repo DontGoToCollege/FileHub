@@ -1,3 +1,4 @@
+using FileHub.Platform;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -46,15 +47,16 @@ public partial class PreviewPane : UserControl
             var img = App.Imaging.GetImage(path, dir, 256, true, mod);
             Dictionary<string, string>? extra = null;
             string? text = null;
+            bool asleep = DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
             if (!dir)
             {
                 try
                 {
                     var json = App.Db.GetPropsJson(path);
-                    extra = json != null ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) : PropertyReader.Read(path);
+                    extra = json != null ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) : asleep ? null : PropertyReader.Read(path);
                 }
                 catch { }
-                if (FileTypes.IsIn("code", ext) || FileTypes.IsIn("document", ext) && ext is "txt" or "md" or "csv" or "log")
+                if (!asleep && FileTypes.IsIn("code", ext) || FileTypes.IsIn("document", ext) && ext is "txt" or "md" or "csv" or "log")
                 {
                     try
                     {

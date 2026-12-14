@@ -17,6 +17,18 @@ namespace FileHub.UI.Tools;
 public sealed class DupRow : ObservableObject
 {
     private bool _delete;
+    private System.Windows.Media.ImageSource? _thumb;
+    private bool _asked;
+
+    /// <summary>A small picture of the file (thumbnail or icon), asked for when the row is first shown.</summary>
+    public System.Windows.Media.ImageSource? Thumb
+    {
+        get
+        {
+            if (!_asked) { _asked = true; _thumb = App.Images.Request(Path, false, 48, true, Modified.Ticks, img => { _thumb = img; OnPropertyChanged(nameof(Thumb)); }); }
+            return _thumb;
+        }
+    }
     public string Path { get; init; } = "";
     public string Name => System.IO.Path.GetFileName(Path);
     public string Folder => System.IO.Path.GetDirectoryName(Path) ?? "";
@@ -38,6 +50,7 @@ public sealed class DuplicatesWindow : Window
 {
     private static readonly (string Label, long Bytes)[] MinSizes = { ("any size", 1), ("100 KB", 100 << 10), ("1 MB", 1 << 20), ("10 MB", 10 << 20), ("100 MB", 100 << 20) };
     private readonly TextBox _folder = new() { MinWidth = 300 };
+    private readonly ComboBox _mode = new() { Width = 150, ItemsSource = new[] { "Same contents", "Similar pictures" }, SelectedIndex = 0 };
     private readonly ComboBox _min = new() { Width = 110, ItemsSource = MinSizes.Select(m => m.Label).ToList(), SelectedIndex = 2 };
     private readonly Button _find = new() { Content = "Find", MinWidth = 80, Margin = new Thickness(8, 0, 0, 0), IsDefault = true };
     private readonly Button _stop = new() { Content = "Stop", MinWidth = 80, Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
@@ -47,8 +60,9 @@ public sealed class DuplicatesWindow : Window
     private readonly ObservableCollection<DupRow> _rows = new();
     private CancellationTokenSource? _cts;
 
-    public DuplicatesWindow(string? folder)
+    public DuplicatesWindow(string? folder, bool similar = false)
     {
+        _mode.SelectedIndex = similar ? 1 : 0;
         Title = "Find duplicates"; Width = 1000; Height = 700; MinWidth = 640; MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
@@ -60,6 +74,8 @@ public sealed class DuplicatesWindow : Window
         var top = new StackPanel { Orientation = Orientation.Horizontal };
         top.Children.Add(new TextBlock { Text = "Look in", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
         top.Children.Add(_folder);
+        top.Children.Add(new TextBlock { Text = "Find", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 8, 0) });
+        top.Children.Add(_mode);
         top.Children.Add(new TextBlock { Text = "Files from", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 8, 0) });
         top.Children.Add(_min);
         top.Children.Add(_find); top.Children.Add(_stop);
@@ -69,6 +85,10 @@ public sealed class DuplicatesWindow : Window
         var tick = new FrameworkElementFactory(typeof(CheckBox));
         tick.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(nameof(DupRow.Delete)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
         grid.Columns.Add(new GridViewColumn { Header = "Delete", Width = 56, CellTemplate = new DataTemplate { VisualTree = tick } });
+        var pic = new FrameworkElementFactory(typeof(Image));
+        pic.SetBinding(Image.SourceProperty, new Binding(nameof(DupRow.Thumb)));
+        pic.SetValue(WidthProperty, 48.0); pic.SetValue(HeightProperty, 48.0);
+        grid.Columns.Add(new GridViewColumn { Header = "", Width = 60, CellTemplate = new DataTemplate { VisualTree = pic } });
         grid.Columns.Add(new GridViewColumn { Header = "Name", Width = 280, DisplayMemberBinding = new Binding(nameof(DupRow.Name)) });
         grid.Columns.Add(new GridViewColumn { Header = "Folder", Width = 440, DisplayMemberBinding = new Binding(nameof(DupRow.Folder)) });
         grid.Columns.Add(new GridViewColumn { Header = "Modified", Width = 140, DisplayMemberBinding = new Binding(nameof(DupRow.ModifiedText)) });
@@ -90,6 +110,7 @@ public sealed class DuplicatesWindow : Window
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         B("Tick all but the newest", () => TickAllBut(newest: true), left).Margin = new Thickness(0);
         B("Tick all but the oldest", () => TickAllBut(newest: false), left);
+        B("Tick all but the largest", () => { foreach (var g in _rows.GroupBy(r => r.GroupId)) { var keep = g.MaxBy(r => r.Size); foreach (var r in g) r.Delete = r != keep; } }, left);
         B("Untick all", () => { foreach (var r in _rows) r.Delete = false; }, left);
         B("Show in folder", ShowSelected, left);
         right.Children.Add(_ticked);
@@ -123,8 +144,11 @@ public sealed class DuplicatesWindow : Window
         int sets = 0;
         try
         {
-            sets = await Task.Run(() => Scan(folder, min, progress, set => Dispatcher.BeginInvoke(() => AddSet(set)), cts.Token));
-            _status.Text = $"{sets:N0} set{(sets == 1 ? "" : "s")} of duplicates found in {sw.Elapsed.TotalSeconds:F0} s." + (sets > 0 ? " Double-click a file to see it in its folder." : "");
+            bool similar = _mode.SelectedIndex == 1;
+            _similar = similar;
+            sets = await Task.Run(() => similar ? ScanSimilar(folder, min, progress, set => Dispatcher.BeginInvoke(() => AddSet(set)), cts.Token)
+                                                : Scan(folder, min, progress, set => Dispatcher.BeginInvoke(() => AddSet(set)), cts.Token));
+            _status.Text = $"{sets:N0} set{(sets == 1 ? "" : "s")} of {(_similar ? "similar pictures" : "duplicates")} found in {sw.Elapsed.TotalSeconds:F0} s." + (sets > 0 ? " Double-click a file to see it in its folder." : "");
         }
         catch (OperationCanceledException) { _status.Text = $"Stopped. {_rows.Select(r => r.GroupId).Distinct().Count():N0} sets found so far."; }
         catch (Exception e) { _status.Text = e.Message; }
@@ -178,6 +202,67 @@ public sealed class DuplicatesWindow : Window
     }
 
     private const int QuickBytes = 64 << 10;
+    private const int MaxPictures = 40_000, MaxBits = 6;   // at most 6 of 64 bits apart counts as the same picture
+    private bool _similar;
+
+    /// <summary>
+    /// Pictures that look the same (resized, re-saved, lightly edited copies), from the thumbnails FileHub already keeps:
+    /// nothing is read from the pictures themselves. Pictures without a saved thumbnail yet are left out.
+    /// </summary>
+    private static int ScanSimilar(string folder, long min, IProgress<string> progress, Action<List<(string Path, long Size, DateTime Modified)>> found, CancellationToken ct)
+    {
+        var index = App.Index.Index;
+        int scope = -1;
+        if (folder.Length > 0)
+        {
+            scope = index.FindDirectory(folder);
+            if (scope < 0) throw new InvalidOperationException($"\"{folder}\" isn't in FileHub's index (an excluded drive, or not a folder).");
+        }
+        progress.Report("Looking for pictures in the index…");
+        var pics = new List<int>();
+        var entries = index.Entries;
+        int count = Math.Min(index.Count, entries.Length);
+        Span<char> buf = stackalloc char[16];
+        for (int id = 0; id < count; id++)
+        {
+            ref var e = ref entries[id];
+            if (e.IsDeleted || e.IsDirectory || e.Size < min) continue;
+            var ext = index.Extension(in e, buf);
+            if (ext.Length == 0 || !FileTypes.IsIn("picture", ext.ToString())) continue;
+            if (scope >= 0 && !index.IsDescendantOf(id, scope)) continue;
+            pics.Add(id);
+        }
+        if (pics.Count > MaxPictures) throw new InvalidOperationException($"{pics.Count:N0} pictures there: pick a folder with fewer than {MaxPictures:N0} to compare.");
+        var items = new List<(string Path, long Size, DateTime Modified, ulong Hash)>(pics.Count);
+        int none = 0;
+        for (int i = 0; i < pics.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (i % 250 == 0) progress.Report($"Reading saved thumbnails: {i:N0} of {pics.Count:N0}…");
+            ref var e = ref index[pics[i]];
+            string path = index.PathOf(pics[i]);
+            if (App.Imaging.StoredThumb(path, e.Modified) is { } img && ShellImaging.DHash(img) is { } h)
+                items.Add((path, e.Size, new DateTime(Math.Max(0, e.Modified), DateTimeKind.Utc), h));
+            else none++;
+        }
+        progress.Report($"Comparing {items.Count:N0} pictures…");
+        // every pair (popcount of the XOR): 40,000 pictures is 800 million checks, a few seconds
+        var parent = Enumerable.Range(0, items.Count).ToArray();
+        int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
+        for (int a = 0; a < items.Count; a++)
+        {
+            if ((a & 1023) == 0) ct.ThrowIfCancellationRequested();
+            ulong ha = items[a].Hash;
+            for (int b = a + 1; b < items.Count; b++)
+                if (System.Numerics.BitOperations.PopCount(ha ^ items[b].Hash) <= MaxBits) parent[Find(b)] = Find(a);
+        }
+        var sets = Enumerable.Range(0, items.Count).GroupBy(Find).Where(g => g.Count() > 1)
+            .Select(g => g.Select(i => (items[i].Path, items[i].Size, items[i].Modified)).OrderByDescending(x => x.Size).ToList())
+            .OrderByDescending(s => s.Count).ThenByDescending(s => s[0].Size).ToList();
+        foreach (var s in sets) found(s);
+        if (none > 0) progress.Report($"{none:N0} pictures have no saved thumbnail yet and were left out.");
+        return sets.Count;
+    }
 
     private static IEnumerable<List<T>> Split<T>(List<T> items, Func<T, string?> key)
         => items.Select(i => (i, k: key(i))).Where(x => x.k != null).GroupBy(x => x.k).Where(g => g.Count() > 1).Select(g => g.Select(x => x.i).ToList());
@@ -213,7 +298,9 @@ public sealed class DuplicatesWindow : Window
     {
         int g = ++_nextGroup;
         long size = set[0].Size;
-        string label = $"{set.Count} copies of {Path.GetFileName(set[0].Path)} · {SizeRange.Format(size)} each · {SizeRange.Format(size * (set.Count - 1))} extra  (set {g})";
+        string label = _similar
+            ? $"{set.Count} similar pictures, largest {Path.GetFileName(set[0].Path)} ({SizeRange.Format(size)})  (set {g})"
+            : $"{set.Count} copies of {Path.GetFileName(set[0].Path)} · {SizeRange.Format(size)} each · {SizeRange.Format(size * (set.Count - 1))} extra  (set {g})";
         foreach (var f in set)
         {
             var row = new DupRow { Path = f.Path, Size = f.Size, Modified = f.Modified, Group = label, GroupId = g };

@@ -20,6 +20,16 @@ public static class Tags
 
     public static event Action? Changed;
 
+    /// <summary>Explorer's place for one colour's tagged items: "::tag:Red".</summary>
+    public const string PlacePrefix = "::tag:";
+
+    /// <summary>How many items carry each colour, in colour order (colours with none left out).</summary>
+    public static List<(string Name, int Count)> Counts()
+    {
+        var t = All();
+        lock (Lock) return Colors.Select(c => (c.Name, t.Values.Count(v => v.Equals(c.Name, StringComparison.OrdinalIgnoreCase)))).Where(x => x.Item2 > 0).ToList();
+    }
+
     private static Dictionary<string, string> All()
     {
         if (_tags != null) return _tags;

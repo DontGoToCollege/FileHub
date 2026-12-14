@@ -133,18 +133,28 @@ public sealed class ExplorerTab : ObservableObject
         ThisPcPath => "This PC",
         RecycleBin.Path => "Recycle Bin",
         NetworkPlaces.NetworkPath => "Network",
+        _ when path.StartsWith(Tags.PlacePrefix) => path[Tags.PlacePrefix.Length..] + " tag",
         _ when path.StartsWith(NetworkPlaces.LibraryPrefix) => System.IO.Path.GetFileNameWithoutExtension(path[NetworkPlaces.LibraryPrefix.Length..]),
         _ when NetworkPlaces.IsServer(path) => path[2..],
         _ => path.Length <= 3 ? DriveLabel(path) : System.IO.Path.GetFileName(path),
     };
 
+    /// <summary>"Label (E:)". Remembered per drive, so the address bar and the drive lists never wait on a sleeping disk for it.</summary>
     public static string DriveLabel(string root)
     {
+        lock (DriveCache) if (DriveCache.TryGetValue(root, out var c) && c.Label.Length > 0) return c.Label;
+        if (DriveState.IsAsleep(root))
+        {
+            var rec = App.Index.Drives.Drives.FirstOrDefault(r => string.Equals(r.Letter.TrimEnd('\\', ':'), root.TrimEnd('\\', ':'), StringComparison.OrdinalIgnoreCase));
+            return $"{(rec is { Label.Length: > 0 } ? rec.Label : "Local Disk")} ({root.TrimEnd('\\')})";
+        }
         try
         {
             var d = new DriveInfo(root);
             string label = d.IsReady && !string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.VolumeLabel : d.DriveType == DriveType.Fixed ? "Local Disk" : d.DriveType.ToString();
-            return $"{label} ({root.TrimEnd('\\')})";
+            string text = $"{label} ({root.TrimEnd('\\')})";
+            lock (DriveCache) DriveCache[root] = (text, DriveCache.TryGetValue(root, out var c) ? c.Space : "");
+            return text;
         }
         catch { return root; }
     }
@@ -178,7 +188,7 @@ public sealed class ExplorerTab : ObservableObject
                 var (fv, quick) = await Task.Run(() =>
                 {
                     var v = ReadFolderView(path);
-                    var q = IndexListing(path, cts.Token);
+                    var q = IndexListing(path, cts.Token, trustEmpty: DriveState.IsAsleep(path));
                     if (q != null) Prepare(q, v?.SortBy ?? defaults.DefaultSortBy, v?.SortDescending ?? defaults.DefaultSortDescending);
                     return (v, q);
                 }, cts.Token);
@@ -194,6 +204,27 @@ public sealed class ExplorerTab : ObservableObject
             }
 
             string sortBy = _sortBy; bool desc = _sortDesc;
+            // a sleeping hard drive is browsed from the index (kept current by the watchers): reading the folder would
+            // wake the disk and hold the listing for seconds. Opening, copying… a file wakes it (ExplorerPane).
+            if (!IsVirtual && DriveState.IsAsleep(path))
+            {
+                if (!shownQuick)
+                {
+                    var fromIndex = await Task.Run(() => { var l = IndexListing(path, cts.Token, trustEmpty: true); if (l != null) Prepare(l, sortBy, desc); return l; }, cts.Token);
+                    if (cts.IsCancellationRequested) return;
+                    if (fromIndex != null)
+                    {
+                        IsInPlaceUpdate = !navigating;
+                        try { Items = fromIndex; } finally { IsInPlaceUpdate = false; }
+                        shownQuick = true;
+                    }
+                }
+                if (shownQuick)
+                {
+                    Status = $"{_items.Count:N0} items · {char.ToUpperInvariant(path[0])}: is asleep, listed from the index";
+                    return;
+                }
+            }
             var items = await Task.Run(() => { var l = Enumerate(path, cts.Token); Prepare(l, sortBy, desc); return l; }, cts.Token);
             if (cts.IsCancellationRequested) return;
             long diskMs = sw.ElapsedMilliseconds;
@@ -217,7 +248,7 @@ public sealed class ExplorerTab : ObservableObject
     }
 
     /// <summary>Folder contents straight from the in-memory index (no disk access). Null when the folder is not indexed.</summary>
-    private static List<FileItem>? IndexListing(string path, CancellationToken ct)
+    private static List<FileItem>? IndexListing(string path, CancellationToken ct, bool trustEmpty = false)
     {
         if (path.StartsWith("::")) return null;
         try
@@ -236,7 +267,7 @@ public sealed class ExplorerTab : ObservableObject
                 list.Add(FileItem.FromEntry(index, id));
             }
             ct.ThrowIfCancellationRequested();
-            return list.Count > 0 ? list : null;   // empty or excluded: let the disk listing decide
+            return list.Count > 0 || trustEmpty ? list : null;   // empty or excluded: let the disk listing decide (unless the disk is asleep)
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception e) { Log.Warn("Index listing failed for " + path + ": " + e.Message); return null; }
@@ -274,17 +305,25 @@ public sealed class ExplorerTab : ObservableObject
                 if (list.Any(i => string.Equals(i.FullPath, p, StringComparison.OrdinalIgnoreCase))) return;
                 int id = index.FindDirectory(p);
                 if (id >= 0) list.Add(FileItem.FromEntry(index, id));
-                else if (Directory.Exists(p)) list.Add(FileItem.FromInfo(new DirectoryInfo(p)));
+                else if (!DriveState.IsAsleep(p) && Directory.Exists(p)) list.Add(FileItem.FromInfo(new DirectoryInfo(p)));
             }
             foreach (var (name, p) in KnownFolders.UserFolders()) AddFolder(p);
             foreach (var p in AppSettings.Current.Explorer.QuickAccess) AddFolder(p);
             foreach (var d in DriveInfo.GetDrives())
             {
-                try { if (d.IsReady) list.Add(DriveItem(d)); } catch { }
+                try { if (DriveReady(d)) list.Add(DriveItem(d)); } catch { }
             }
             return list;
         }
         if (path == RecycleBin.Path) return RecycleBin.Items().Select(FileItem.FromBin).ToList();
+        if (path.StartsWith(Tags.PlacePrefix))
+        {
+            // from the index (no disk reads: tagged files on a sleeping drive stay asleep); items no longer there are left out
+            var index = App.Index.Index;
+            foreach (var p in Tags.PathsWith(path[Tags.PlacePrefix.Length..]))
+                if (index.FindByPath(p) is var id and >= 0) list.Add(FileItem.FromEntry(index, id));
+            return list;
+        }
         if (path == NetworkPlaces.NetworkPath)
             return NetworkPlaces.Computers().Select(c => FileItem.Virtual(c.Name, c.Path, "Computer", glyph: "\uE7F8")).ToList();
         if (path.StartsWith(NetworkPlaces.LibraryPrefix))
@@ -292,7 +331,7 @@ public sealed class ExplorerTab : ObservableObject
         if (NetworkPlaces.IsServer(path)) return NetworkPlaces.Shares(path).Select(f => FileItem.FromInfo(new DirectoryInfo(f))).ToList();
         if (path == ThisPcPath)
         {
-            foreach (var d in DriveInfo.GetDrives()) { try { if (d.IsReady) list.Add(DriveItem(d)); } catch { } }
+            foreach (var d in DriveInfo.GetDrives()) { try { if (DriveReady(d)) list.Add(DriveItem(d)); } catch { } }
             return list;
         }
         var ex = AppSettings.Current.Explorer;
@@ -312,13 +351,26 @@ public sealed class ExplorerTab : ObservableObject
         return list;
     }
 
+    /// <summary>A drive to list: present (a sleeping disk counts, asked without waking it) or ready.</summary>
+    public static bool DriveReady(DriveInfo d) => DriveState.IsAsleep(d.Name) || d.IsReady;
+
+    private static readonly Dictionary<string, (string Label, string Space)> DriveCache = new(StringComparer.OrdinalIgnoreCase);
+
     private static FileItem DriveItem(DriveInfo d)
     {
         string root = d.RootDirectory.FullName;
         string sub;
-        try { sub = $"{SizeRange.Format(d.AvailableFreeSpace)} free of {SizeRange.Format(d.TotalSize)}"; } catch { sub = d.DriveType.ToString(); }
+        if (DriveState.IsAsleep(root)) { lock (DriveCache) sub = "Asleep" + (DriveCache.TryGetValue(root, out var c) && c.Space.Length > 0 ? " · " + c.Space : ""); }
+        else
+        {
+            try { sub = $"{SizeRange.Format(d.AvailableFreeSpace)} free of {SizeRange.Format(d.TotalSize)}"; } catch { sub = d.DriveType.ToString(); }
+            lock (DriveCache) DriveCache[root] = (DriveCache.TryGetValue(root, out var c) ? c.Label : "", sub);
+        }
         return FileItem.DriveVirtual(DriveLabel(root), root, sub);
     }
+
+    /// <summary>A folder exists: from the index while its drive sleeps (no wake-up), else from the disk.</summary>
+    public static bool FolderExists(string path) => DriveState.IsAsleep(path) ? App.Index.Index.FindDirectory(path) >= 0 : Directory.Exists(path);
 
     // ------------------------------------------------------------------ sorting / view
 
@@ -500,7 +552,7 @@ public sealed class ExplorerTab : ObservableObject
     {
         if (string.Equals(path, _watched, StringComparison.OrdinalIgnoreCase) && _watcher != null) return;
         StopWatching();
-        if (IsVirtual || IsSearch || !System.IO.Directory.Exists(path)) return;
+        if (IsVirtual || IsSearch || DriveState.IsAsleep(path) || !System.IO.Directory.Exists(path)) return;
         _changed ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), System.Windows.Threading.DispatcherPriority.Background,
             (_, _) => { _changed!.Stop(); if (_watcher != null && string.Equals(_watched, _path, StringComparison.OrdinalIgnoreCase) && !IsSearch) Refresh(); },
             System.Windows.Threading.Dispatcher.CurrentDispatcher);
@@ -575,6 +627,22 @@ public sealed class NavNode : ObservableObject
             var dirs = new List<NavNode>();
             try
             {
+                // a sleeping hard drive's folders from the index, so it stays asleep (awake drives read the disk: excluded folders aren't in the index)
+                var index = App.Index.Index;
+                int id = index.FindDirectory(path);
+                if (id >= 0 && DriveState.IsAsleep(path) && (index[id].Attributes & FileAttributes.ReparsePoint) == 0)
+                {
+                    bool hidden = AppSettings.Current.Explorer.ShowHidden;
+                    foreach (int c in index.Children(id))
+                    {
+                        ref var e = ref index[c];
+                        if (e.IsDeleted || !e.IsDirectory || (e.Attributes & FileAttributes.System) != 0 || !hidden && (e.Attributes & FileAttributes.Hidden) != 0) continue;
+                        dirs.Add(new NavNode { Name = index.NameOf(c), Path = index.PathOf(c) });
+                    }
+                    dirs.Sort((a, b) => SearchEngine.CompareNames(a.Name, b.Name));
+                    App.Current.Dispatcher.BeginInvoke(() => { Children.Clear(); foreach (var d in dirs) { d.AddPlaceholder(); Children.Add(d); } });
+                    return;
+                }
                 var skip = FileAttributes.Hidden | FileAttributes.System;
                 if (AppSettings.Current.Explorer.ShowHidden) skip &= ~FileAttributes.Hidden;
                 foreach (var d in new DirectoryInfo(path).EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = skip, IgnoreInaccessible = true }))

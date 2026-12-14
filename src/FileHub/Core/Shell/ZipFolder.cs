@@ -4,18 +4,27 @@ using System.IO.Compression;
 namespace FileHub.Core.Shell;
 
 /// <summary>
-/// Browsing inside .zip files like folders: a path such as C:\a\photos.zip\2024\x.jpg names an entry in photos.zip.
+/// Browsing inside archives like folders: a path such as C:\a\photos.zip\2024\x.jpg names an entry in photos.zip.
 /// Listing reads the zip's directory only; opening, copying or dragging an entry extracts it to a temporary folder first.
-/// shortcut: .zip only (System.IO.Compression); 7z/rar would need 7-Zip's library.
+/// .zip is read by .NET; .7z, .rar, .tar, .iso… by 7-Zip's 7z.exe once it's in the library (Hub → Dependencies).
 /// </summary>
 public static class ZipFolder
 {
+    private static readonly string[] SevenZipExts = { ".7z", ".rar", ".tar", ".tgz", ".iso", ".cab", ".wim" };
+
+    /// <summary>An archive FileHub can open as a folder now (.zip always, the rest with 7-Zip in the library).</summary>
+    public static bool CanBrowse(string path) => path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+        || Library.SevenZip.Installed && SevenZipExts.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+    private static bool MentionsArchive(string path) => path.Contains(".zip", StringComparison.OrdinalIgnoreCase)
+        || SevenZipExts.Any(e => path.Contains(e, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>For a path that doesn't exist on disk: the .zip file it is inside and the entry path within it ("" = the zip's top).</summary>
     public static bool TrySplit(string path, out string zip, out string inner)
     {
         zip = inner = "";
         for (string? p = path.TrimEnd('\\'); p != null && p.Length > 3; p = Path.GetDirectoryName(p))
-            if (p.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && File.Exists(p))
+            if (CanBrowse(p) && File.Exists(p))
             {
                 zip = p;
                 inner = path.TrimEnd('\\')[p.Length..].Trim('\\').Replace('\\', '/');
@@ -25,7 +34,8 @@ public static class ZipFolder
     }
 
     /// <summary>True for a path inside a zip (never for a real file or folder).</summary>
-    public static bool IsInside(string path) => !path.StartsWith("::") && !Directory.Exists(path) && !File.Exists(path) && TrySplit(path, out _, out _);
+    public static bool IsInside(string path) => MentionsArchive(path)   // no disk access for every other path (a sleeping drive stays asleep)
+        && !path.StartsWith("::") && !Directory.Exists(path) && !File.Exists(path) && TrySplit(path, out _, out _);
 
     public readonly record struct Item(string Name, string FullPath, bool IsDirectory, long Size, DateTime ModifiedUtc);
 
@@ -36,26 +46,76 @@ public static class ZipFolder
         var dirs = new Dictionary<string, (long Size, DateTime Modified)>(StringComparer.OrdinalIgnoreCase);
         var files = new List<Item>();
         bool any = prefix.Length == 0;
-        using var archive = ZipFile.OpenRead(zip);
-        foreach (var e in archive.Entries)
+        foreach (var e in Entries(zip))
         {
-            string name = e.FullName.Replace('\\', '/');
+            string name = e.Name;
             if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
             any = true;
             string rest = name[prefix.Length..];
             if (rest.Length == 0) continue;
             int slash = rest.IndexOf('/');
-            DateTime when = e.LastWriteTime.UtcDateTime;
+            DateTime when = e.Modified;
             if (slash >= 0)
             {
                 string d = rest[..slash];
                 dirs.TryGetValue(d, out var t);
-                dirs[d] = (t.Size + e.Length, when > t.Modified ? when : t.Modified);
+                dirs[d] = (t.Size + e.Size, when > t.Modified ? when : t.Modified);
             }
-            else files.Add(new Item(rest, Path.Combine(zip, (prefix + rest).Replace('/', '\\')), false, e.Length, when));
+            else if (e.IsFolder) dirs.TryAdd(rest, (0, when));
+            else files.Add(new Item(rest, Path.Combine(zip, (prefix + rest).Replace('/', '\\')), false, e.Size, when));
         }
         if (!any) throw new DirectoryNotFoundException($"{inner.Replace('/', '\\')} isn't in {Path.GetFileName(zip)}");
         return dirs.Select(d => new Item(d.Key, Path.Combine(zip, (prefix + d.Key).Replace('/', '\\')), true, d.Value.Size, d.Value.Modified)).Concat(files).ToList();
+    }
+
+    private readonly record struct Entry(string Name, long Size, DateTime Modified, bool IsFolder);
+
+    private static readonly Dictionary<string, (DateTime Stamp, List<Entry> Entries)> Listings = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every entry of the archive, names with '/'; 7-Zip's listing is kept until the archive changes, so moving
+    /// between its folders doesn't run 7z.exe again.</summary>
+    private static List<Entry> Entries(string archive)
+    {
+        if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            using var z = ZipFile.OpenRead(archive);
+            return z.Entries.Select(e => new Entry(e.FullName.Replace('\\', '/'), e.Length, e.LastWriteTime.UtcDateTime, e.FullName.EndsWith('/'))).ToList();
+        }
+        var stamp = File.GetLastWriteTimeUtc(archive);
+        lock (Listings) if (Listings.TryGetValue(archive, out var c) && c.Stamp == stamp) return c.Entries;
+        var list = new List<Entry>();
+        string? name = null; long size = 0; DateTime mod = default; bool folder = false;
+        void Flush() { if (name != null) list.Add(new Entry(name.Replace('\\', '/'), size, mod, folder)); name = null; size = 0; mod = default; folder = false; }
+        foreach (var line in SevenZip($"l -slt -ba -sccUTF-8 -p- \"{archive}\"", 60_000).Split('\n'))
+        {
+            string l = line.TrimEnd('\r');
+            if (l.StartsWith("Path = ")) { Flush(); name = l[7..]; }
+            else if (l.StartsWith("Size = ") && long.TryParse(l[7..], out long n)) size = n;
+            else if (l.StartsWith("Modified = ") && DateTime.TryParse(l[11..], out var m)) mod = m.ToUniversalTime();
+            else if (l.StartsWith("Folder = ")) folder = l.EndsWith('+');
+            else if (l.StartsWith("Attributes = ") && l.Contains('D')) folder = true;
+        }
+        Flush();
+        lock (Listings) Listings[archive] = (stamp, list);
+        return list;
+    }
+
+    /// <summary>Runs 7z.exe from the library and returns what it printed; throws with its message when it fails.</summary>
+    private static string SevenZip(string args, int timeoutMs)
+    {
+        var exe = Library.SevenZip.MainPath ?? throw new InvalidOperationException("7-Zip isn't in FileHub's library (Hub → Dependencies)");
+        var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+        };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        p.StandardInput.Close();   // a password prompt reads nothing and fails instead of waiting
+        var err = p.StandardError.ReadToEndAsync();
+        string output = p.StandardOutput.ReadToEnd();
+        if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } throw new TimeoutException("7-Zip took too long"); }
+        if (p.ExitCode > 1) throw new IOException("7-Zip: " + (err.Result.Trim() is { Length: > 0 } e ? e.Split('\n').Last().Trim() : "error " + p.ExitCode));
+        return output;
     }
 
     private static bool _cleaned;
@@ -87,6 +147,20 @@ public static class ZipFolder
         foreach (var group in paths.GroupBy(p => TrySplit(p, out var z, out _) ? z : ""))
         {
             if (group.Key.Length == 0) continue;
+            if (!group.Key.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                // 7-Zip keeps each entry's path below its own folder: temp\1\sub\x.jpg, handed back as that
+                int k = 0;
+                foreach (var path in group)
+                {
+                    TrySplit(path, out _, out string inner);
+                    string into = Path.Combine(temp, (++k).ToString());
+                    SevenZip($"x -y -sccUTF-8 -p- -o\"{into}\" \"{group.Key}\" -- \"{inner.Replace('/', '\\')}\"", 30 * 60_000);
+                    string top = Path.Combine(into, inner.Replace('/', '\\'));
+                    if (File.Exists(top) || Directory.Exists(top)) result.Add(top);
+                }
+                continue;
+            }
             using var archive = ZipFile.OpenRead(group.Key);
             foreach (var path in group)
             {

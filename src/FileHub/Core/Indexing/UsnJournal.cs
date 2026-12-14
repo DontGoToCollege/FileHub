@@ -55,7 +55,7 @@ public static class UsnJournal
     /// The paths created, deleted, renamed or written on <paramref name="root"/> since <paramref name="since"/>, oldest
     /// first, each once; null when the journal can't account for that whole time.
     /// </summary>
-    public static List<string>? ChangedSince(string root, Mark since, CancellationToken ct)
+    public static (List<string> Paths, List<(string From, string To)> Moves)? ChangedSince(string root, Mark since, CancellationToken ct)
     {
         using var vol = OpenVolume(root);
         var j = Query(vol);
@@ -64,6 +64,8 @@ public static class UsnJournal
 
         var seen = new HashSet<(ulong, string)>();
         var order = new List<(ulong Parent, string Name)>();
+        var renamedFrom = new Dictionary<ulong, (ulong Parent, string Name)>();   // file id → its name before a rename
+        var renames = new List<((ulong Parent, string Name) From, (ulong Parent, string Name) To)>();
         var input = new READ_USN_JOURNAL_DATA_V0
         {
             StartUsn = since.NextUsn, UsnJournalID = j.UsnJournalID,
@@ -87,6 +89,10 @@ public static class UsnJournal
                     int nameLen = BitConverter.ToUInt16(buf, off + 56), nameOff = BitConverter.ToUInt16(buf, off + 58);
                     string name = System.Text.Encoding.Unicode.GetString(buf, off + nameOff, nameLen);
                     if (seen.Add((parent, name))) order.Add((parent, name));
+                    ulong frn = BitConverter.ToUInt64(buf, off + 8);
+                    uint reason = BitConverter.ToUInt32(buf, off + 40);
+                    if ((reason & 0x1000) != 0) renamedFrom.TryAdd(frn, (parent, name));   // RENAME_OLD_NAME: the first old name counts
+                    else if ((reason & 0x2000) != 0 && renamedFrom.Remove(frn, out var was)) renames.Add((was, (parent, name)));
                     if (order.Count > MaxPaths) { Log.Info($"Over {MaxPaths:N0} changes on {root} since the last save: rebuilding instead"); return null; }
                 }
                 off += len;
@@ -113,7 +119,10 @@ public static class UsnJournal
         var paths = new List<string>(order.Count);
         foreach (var (parent, name) in order)
             if (FolderPath(parent) is { } dir) paths.Add(Path.Combine(dir, name));
-        return paths;
+        var moves = new List<(string, string)>();
+        foreach (var (from, to) in renames)
+            if (FolderPath(from.Parent) is { } a && FolderPath(to.Parent) is { } b) moves.Add((Path.Combine(a, from.Name), Path.Combine(b, to.Name)));
+        return (paths, moves);
     }
 
     private static bool IsNtfs(string root)

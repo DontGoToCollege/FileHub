@@ -50,6 +50,34 @@ public sealed class ShellImaging
 
     public ShellImaging(ThumbDb thumbs) => _thumbs = thumbs;
 
+    /// <summary>The saved 256 px thumbnail of a file as stored (null when there's none, or the file has none).</summary>
+    public byte[]? StoredThumb(string path, long modifiedTicks) => _thumbs.Get(path, modifiedTicks) is { Length: > 1 } b ? b : null;
+
+    /// <summary>
+    /// A 64-bit difference hash of a picture (from its thumbnail's bytes): shrunk to 9×8 greys, one bit per neighbour
+    /// pair. Resized, re-saved or lightly edited copies differ in a few bits; different pictures in about half.
+    /// </summary>
+    public static ulong? DHash(byte[] image)
+    {
+        try
+        {
+            var bi = new BitmapImage();
+            bi.BeginInit();
+            bi.StreamSource = new MemoryStream(image); bi.DecodePixelWidth = 9; bi.DecodePixelHeight = 8; bi.CacheOption = BitmapCacheOption.OnLoad;
+            bi.EndInit();
+            var gray = new FormatConvertedBitmap(bi, PixelFormats.Gray8, null, 0);
+            if (gray.PixelWidth != 9 || gray.PixelHeight != 8) return null;
+            var px = new byte[72];
+            gray.CopyPixels(px, 9, 0);
+            ulong h = 0;
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 8; x++)
+                    h = h << 1 | (px[y * 9 + x] < px[y * 9 + x + 1] ? 1UL : 0);
+            return h;
+        }
+        catch { return null; }
+    }
+
     /// <summary>Cache key for an item: generic per-extension for ordinary files, per-path for folders, executables, shortcuts and
     /// thumbnails. A file's own picture carries its modified time, so a file saved again never shows its old picture.</summary>
     public static string KeyFor(string path, bool isDirectory, int size, bool thumbnail, long modified)
@@ -105,6 +133,9 @@ public sealed class ShellImaging
             if (stored.Length == 0) isThumbKey = false;
             else if (stored.Length > 1 && FromStream(new MemoryStream(stored), size, upright: false) is { } bmp) { Put(key, bmp); return bmp; }
         }
+
+        // a sleeping hard drive: its file type's icon, from Windows' icon cache, without reading the file (or waking the drive)
+        if (DriveState.IsAsleep(path)) return TypeIcon(path, isDirectory, size);
 
         BitmapSource? result = null;
         if (isThumbKey)
@@ -441,6 +472,48 @@ public sealed class ShellImaging
             return bi;
         }
         catch { return null; }
+    }
+
+    private static readonly Dictionary<string, BitmapSource?> TypeIcons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The icon Windows shows for this kind of item (by extension, or a plain folder), with no access to the item itself.</summary>
+    public static BitmapSource? TypeIcon(string path, bool isDirectory, int size)
+    {
+        int list = size <= 16 ? 1 /* SHIL_SMALL */ : size <= 32 ? 0 /* SHIL_LARGE */ : size <= 48 ? 2 /* SHIL_EXTRALARGE */ : 4 /* SHIL_JUMBO */;
+        string ext = isDirectory ? "" : FileTypes.ExtensionOf(path);
+        string key = list + "|" + (isDirectory ? "<dir>" : ext);
+        lock (TypeIcons) if (TypeIcons.TryGetValue(key, out var known)) return known;
+        BitmapSource? bmp = null;
+        try
+        {
+            var info = new Native.SHFILEINFO();
+            Native.SHGetFileInfoW(isDirectory ? "folder" : "x." + ext, isDirectory ? Native.FILE_ATTRIBUTE_DIRECTORY : Native.FILE_ATTRIBUTE_NORMAL, ref info,
+                (uint)Marshal.SizeOf<Native.SHFILEINFO>(), 0x4000 /* SHGFI_SYSICONINDEX */ | Native.SHGFI_USEFILEATTRIBUTES);
+            var iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
+            if (SHGetImageList(list, ref iid, out var images) == 0 && images.GetIcon(info.iIcon, 1 /* ILD_TRANSPARENT */, out IntPtr hicon) == 0 && hicon != IntPtr.Zero)
+            {
+                try { bmp = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(hicon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); bmp.Freeze(); }
+                finally { Native.DestroyIcon(hicon); }
+            }
+        }
+        catch (Exception e) { Log.Warn($"Type icon for {key}: {e.Message}"); }
+        lock (TypeIcons) TypeIcons[key] = bmp;
+        return bmp;
+    }
+
+    [DllImport("shell32.dll")] private static extern int SHGetImageList(int list, ref Guid iid, out IImageList images);
+
+    [ComImport, Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IImageList
+    {
+        [PreserveSig] int Add(IntPtr image, IntPtr mask, out int index);
+        [PreserveSig] int ReplaceIcon(int i, IntPtr icon, out int index);
+        [PreserveSig] int SetOverlayImage(int image, int overlay);
+        [PreserveSig] int Replace(int i, IntPtr image, IntPtr mask);
+        [PreserveSig] int AddMasked(IntPtr image, int mask, out int index);
+        [PreserveSig] int Draw(IntPtr p);
+        [PreserveSig] int Remove(int i);
+        [PreserveSig] int GetIcon(int i, int flags, out IntPtr icon);
     }
 
     public static BitmapSource? FromShell(string path, int size, int flags)

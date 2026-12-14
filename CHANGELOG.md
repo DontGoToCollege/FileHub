@@ -2,6 +2,29 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.140
+
+### Added
+- **Sleeping hard drives stay asleep while you browse.** FileHub asks Windows whether a drive's disk is spun down
+  (without waking it) and, while it is, lists its folders, the navigation tree, drive names and the address bar from the
+  index, shows each file's type icon or saved thumbnail, and leaves the preview to what the index knows. Opening,
+  copying, pasting, deleting, renaming or Properties wakes the drive first in the background ("Waking F: to open…" in the
+  status bar) and then runs, so the window no longer hangs while the disk spins up. Folders that scripts open with
+  `FileHub.exe "<path>"` are answered from the index too.
+- **Similar pictures** in Find duplicates (Find: Similar pictures): resized, re-saved or lightly edited copies, compared
+  from the thumbnails FileHub already keeps (nothing is read from the pictures). Rows show a thumbnail; "Tick all but the
+  largest" keeps the best copy.
+- **.7z, .rar, .tar, .iso and .cab open like folders** with 7-Zip, which FileHub now gets like FFmpeg and PDFium
+  (Hub → Dependencies; from 7-Zip's GitHub release, checked against its SHA-256, unpacked without installing anything).
+- **Tags in the navigation pane**: one entry per colour with how many items carry it; it lists them from the index.
+- Colour tags now follow renames and moves made by **any** program while FileHub runs (and while it was closed, with the
+  change journal option on).
+
+### Fixed
+- Two of the freezes at start: the taskbar's pinned-app icons load after the bar shows (4.5 s once), and the tray
+  icon's menu is built at its first right-click (5 s once, waiting on Windows' fonts).
+- Opening a folder from a script no longer reads the disk just to check whether it is inside a zip.
+
 ## 0.3.139
 
 ### Fixed

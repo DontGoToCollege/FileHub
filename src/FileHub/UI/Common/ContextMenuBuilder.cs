@@ -412,7 +412,12 @@ public static class ContextMenuBuilder
     }
 
     /// <summary>The item's drive answers within a quarter second (a sleeping hard drive takes seconds to spin up).</summary>
-    private static bool Responds(string path) => Task.Run(() => File.Exists(path) || Directory.Exists(path)).Wait(250);
+    private static bool Responds(string path)
+    {
+        // a sleeping disk: start waking it (the menu's FileHub entries work meanwhile) without waiting the 250 ms
+        if (Platform.DriveState.IsAsleep(path)) { _ = Task.Run(() => Directory.Exists(path)); return false; }
+        return Task.Run(() => File.Exists(path) || Directory.Exists(path)).Wait(250);
+    }
 
     private static bool IsDuplicate(ShellMenuEntry e, List<string> hidden)
     {

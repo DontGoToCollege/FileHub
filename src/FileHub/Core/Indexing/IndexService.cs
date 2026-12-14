@@ -130,18 +130,21 @@ public sealed class IndexService : IDisposable
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var marks = UsnJournal.Load();
         var all = new List<string>();
+        var moves = new List<(string From, string To)>();
         foreach (var root in GetRoots())
         {
             if (!marks.TryGetValue(root, out var mark)) { Log.Info($"No change journal position saved for {root}: the timed rebuild applies"); return false; }
             try
             {
-                var paths = UsnJournal.ChangedSince(root, mark, _lifetime.Token);
-                if (paths == null) return false;
-                all.AddRange(paths);
+                var changed = UsnJournal.ChangedSince(root, mark, _lifetime.Token);
+                if (changed == null) return false;
+                all.AddRange(changed.Value.Paths);
+                moves.AddRange(changed.Value.Moves);
             }
             catch (Exception e) { Log.Info($"Change journal of {root}: {e.Message}; the timed rebuild applies"); return false; }
         }
         foreach (var p in all) _monitor.Inject(new FsChange(ExistsOnDisk(p) ? FsChangeKind.Changed : FsChangeKind.Deleted, p));
+        if (moves.Count > 0) Core.Shell.Tags.Moved(moves);
         Log.Info($"Caught up from the change journals: {all.Count:N0} changed paths in {sw.ElapsedMilliseconds} ms");
         return true;
     }
@@ -547,6 +550,7 @@ public sealed class IndexService : IDisposable
                         AddPath(index, c.Path);
                     }
                     FileChanged?.Invoke(c.Path, isDir);
+                    Core.Shell.Tags.Moved(new[] { (c.OldPath!, c.Path) });   // a rename or move by any program keeps its colour tag
                 }
                 else AddPath(index, c.Path);
                 // drop the old path's content rows (and a folder's children); skip case-only renames, which would re-add the old casing

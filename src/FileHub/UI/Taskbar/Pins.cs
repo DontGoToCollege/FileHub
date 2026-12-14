@@ -23,7 +23,19 @@ public static class Pins
     public static void Load()
     {
         if (S.Pins == null) { S.Pins = ImportFromWindows(); AppSettings.Current.Save(); Log.Info($"Taskbar: {S.Pins.Count} pins copied from Windows' taskbar"); }
-        All = S.Pins.Select(Make).Where(p => p != null).Select(p => p!).ToList();
+        All = S.Pins.Select(p => Make(p, icon: false)).Where(p => p != null).Select(p => p!).ToList();
+        // icons after the bar is up: the shell took 4.5 s for them once at sign-in, with the whole window waiting (0.3.140)
+        var pins = All;
+        var t = new Thread(() =>
+        {
+            foreach (var pin in pins)
+            {
+                var img = ShellImaging.FromShell(pin.PinPath!, 32, Native.SIIGBF_ICONONLY);
+                if (img != null) System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => pin.Icon = img);
+            }
+        }) { IsBackground = true, Name = "FileHub.PinIcons" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
     }
 
     /// <summary>Windows' pinned shortcuts: the ones its Taskband\Favorites list names, in that order (the pinned folder
@@ -48,7 +60,9 @@ public static class Pins
     }
 
     /// <summary>A pin button for a shortcut, program or shell:AppsFolder entry; null if it's gone.</summary>
-    private static TaskItem? Make(string path)
+    private static TaskItem? Make(string path) => Make(path, icon: true);
+
+    private static TaskItem? Make(string path, bool icon)
     {
         try
         {
@@ -75,7 +89,7 @@ public static class Pins
                 finally { Marshal.ReleaseComObject(link); }
             }
             else name = AppName(path);
-            return new TaskItem { IsPin = true, PinPath = path, Title = name, Exe = exe, AppId = appId, Icon = ShellImaging.FromShell(path, 32, Native.SIIGBF_ICONONLY) };
+            return new TaskItem { IsPin = true, PinPath = path, Title = name, Exe = exe, AppId = appId, Icon = icon ? ShellImaging.FromShell(path, 32, Native.SIIGBF_ICONONLY) : null };
         }
         catch (Exception e) { Log.Warn($"Taskbar pin {path}: {e.Message}"); return null; }
     }

@@ -155,6 +155,7 @@ public partial class App : Application
                     any = true; break;
                 // the Explorer right-click tools, for scripts and test runs
                 case "--duplicates": Present(new FileHub.UI.Tools.DuplicatesWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null)); any = true; break;
+                case "--similar": Present(new FileHub.UI.Tools.DuplicatesWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null, similar: true)); any = true; break;
                 case "--spacemap" when i + 1 < args.Length: Present(new FileHub.UI.Tools.SpaceMapWindow(args[++i])); any = true; break;
                 case "--checksums" when i + 1 < args.Length: Present(new FileHub.UI.Tools.ChecksumWindow(args[(i + 1)..].TakeWhile(x => !x.StartsWith("--")).ToList())); i = args.Length; any = true; break;
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
@@ -226,7 +227,7 @@ public partial class App : Application
                     if (RecycleBin.IsBinName(target)) { ShowExplorer(RecycleBin.Path, nw); break; }   // shell:RecycleBinFolder, ::{645FF040-â€¦}
                     if (ShellPaths.Resolve(target) is { } path)
                     {
-                        if (Directory.Exists(path) && !select) ShowExplorer(path, nw);
+                        if (ExplorerTab.FolderExists(path) && !select) ShowExplorer(path, nw);
                         else ShowExplorer(Path.GetDirectoryName(path) ?? path, nw, selectPath: path);
                     }
                     else if (ShellPaths.IsShellName(target)) StartMenuWindow.Launch("explorer.exe", "\"" + target + "\"");   // Control Panel and other places with nothing on disk

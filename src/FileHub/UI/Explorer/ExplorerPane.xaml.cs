@@ -1,3 +1,4 @@
+using FileHub.Platform;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -60,6 +61,8 @@ public partial class ExplorerPane : UserControl
             OnIndexStatus(); SyncIndexToggles();
         };
         Unloaded += (_, _) => App.IndexControlChanged -= SyncIndexToggles;
+        Loaded += (_, _) => { Tags.Changed -= RefreshTags; Tags.Changed += RefreshTags; };
+        Unloaded += (_, _) => Tags.Changed -= RefreshTags;
         Loaded += (_, _) => { App.SavedSearchesChanged -= RefreshSavedSearches; App.SavedSearchesChanged += RefreshSavedSearches; RefreshSavedSearches(); };
         Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
@@ -229,7 +232,7 @@ public partial class ExplorerPane : UserControl
         if (text.Equals("This PC", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(ExplorerTab.ThisPcPath); return; }
         if (text.Equals("Network", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(NetworkPlaces.NetworkPath); return; }
         string expanded = Environment.ExpandEnvironmentVariables(text);
-        if (Directory.Exists(expanded) || NetworkPlaces.IsServer(expanded.TrimEnd('\\')) || ZipFolder.IsInside(expanded)) { Tab.Navigate(expanded); FileList.FocusList(); }
+        if (ExplorerTab.FolderExists(expanded) || NetworkPlaces.IsServer(expanded.TrimEnd('\\')) || ZipFolder.IsInside(expanded)) { Tab.Navigate(expanded); FileList.FocusList(); }
         else if (File.Exists(expanded)) ShellUtil.Open(expanded, Hwnd);
         else
         {
@@ -379,8 +382,8 @@ public partial class ExplorerPane : UserControl
         var fh = new MenuItem { Header = "Open folders in FileHub instead of Windows Explorer", IsCheckable = true, IsChecked = x.OpenFoldersInFileHub };
         fh.Click += (_, _) => { x.OpenFoldersInFileHub = fh.IsChecked; AppSettings.Current.Save(); App.ApplySettings(); };
         menu.Items.Add(fh);
-        var zf = new MenuItem { Header = "Open .zip files as folders", IsCheckable = true, IsChecked = x.OpenZipAsFolder,
-                                ToolTip = "Double-click a .zip to look inside it here. Off: its default program opens it." };
+        var zf = new MenuItem { Header = "Open archives (.zip, .7z, .rar…) as folders", IsCheckable = true, IsChecked = x.OpenZipAsFolder,
+                                ToolTip = "Double-click an archive to look inside it here (.7z, .rar, .tar, .iso and .cab need 7-Zip from Hub → Dependencies). Off: its default program opens it." };
         zf.Click += (_, _) => { x.OpenZipAsFolder = zf.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Add(zf);
         menu.Items.Add(new Separator());
@@ -468,10 +471,11 @@ public partial class ExplorerPane : UserControl
         }
         foreach (var p in AppSettings.Current.Explorer.QuickAccess)
         {
-            if (!Directory.Exists(p)) continue;
+            if (!ExplorerTab.FolderExists(p)) continue;
             var n = new NavNode { Name = Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } nm ? nm : p, Path = p }; n.AddPlaceholder(); _navRoots.Add(n);
         }
         if (SavedSearchesNode() is { } saved) _navRoots.Add(saved);
+        if (TagsNode() is { } tags) _navRoots.Add(tags);
         if (NetworkPlaces.Libraries() is { Count: > 0 } libs)
         {
             var lib = new NavNode { Name = "Libraries", Glyph = "\uE8F1", HasChildrenOnDisk = false };
@@ -488,7 +492,7 @@ public partial class ExplorerPane : UserControl
         {
             try
             {
-                if (!d.IsReady) continue;
+                if (!ExplorerTab.DriveReady(d)) continue;
                 var n = new NavNode { Name = ExplorerTab.DriveLabel(d.RootDirectory.FullName), Path = d.RootDirectory.FullName }; n.AddPlaceholder(); pc.Children.Add(n);
             }
             catch { }
@@ -505,6 +509,28 @@ public partial class ExplorerPane : UserControl
         foreach (var sv in AppSettings.Current.Search.Saved)
             saved.Children.Add(new NavNode { Name = sv.Name, Path = SavedSearchPrefix + sv.Query, Glyph = "\uE721", HasChildrenOnDisk = false });
         return saved;
+    }
+
+    private static NavNode? TagsNode()
+    {
+        var counts = Tags.Counts();
+        if (counts.Count == 0) return null;
+        var node = new NavNode { Name = "Tags", Glyph = "\uE8EC", HasChildrenOnDisk = false, IsExpanded = true };
+        foreach (var (name, count) in counts)
+            node.Children.Add(new NavNode { Name = $"{name} ({count})", Path = Tags.PlacePrefix + name, Glyph = "\uE8EC", HasChildrenOnDisk = false });
+        return node;
+    }
+
+    /// <summary>Swaps in a fresh "Tags" node after a tag changes, keeping its place (just above Libraries / This PC when new).</summary>
+    private void RefreshTags()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshTags); return; }
+        int i = -1;
+        for (int k = 0; k < _navRoots.Count; k++) if (_navRoots[k].Path.Length == 0 && _navRoots[k].Name == "Tags") i = k;
+        if (i >= 0) _navRoots.RemoveAt(i);
+        else { i = _navRoots.Count - 1; while (i > 0 && _navRoots[i].Path != ExplorerTab.ThisPcPath && _navRoots[i].Name != "Libraries") i--; }
+        if (TagsNode() is { } t) _navRoots.Insert(i, t);
+        if (Tab.Path.StartsWith(Tags.PlacePrefix)) Tab.Refresh();
     }
 
     /// <summary>Swaps in a fresh "Saved searches" node (just above This PC), leaving the rest of the tree as it is.</summary>
@@ -663,8 +689,8 @@ public partial class ExplorerPane : UserControl
             else Tab.Navigate(item.FullPath);
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
-        else if (item.Extension.Equals("zip", StringComparison.OrdinalIgnoreCase) && AppSettings.Current.Explorer.OpenZipAsFolder) Tab.Navigate(item.FullPath);
-        else ShellUtil.Open(item.FullPath, Hwnd);
+        else if (AppSettings.Current.Explorer.OpenZipAsFolder && ZipFolder.CanBrowse(item.FullPath) && !DriveState.IsAsleep(item.FullPath)) Tab.Navigate(item.FullPath);
+        else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
     }
 
     private bool InBin => Tab.Path == RecycleBin.Path;
@@ -697,9 +723,18 @@ public partial class ExplorerPane : UserControl
         menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 
+    /// <summary>Runs an action that reads or writes files; a sleeping drive is woken first, off the window's thread, with a note
+    /// in the status bar, so the window never hangs while the disk spins up.</summary>
+    private void WakeThen(IReadOnlyCollection<string> paths, string what, Action action)
+    {
+        string waking = DriveState.WhenAwake(paths, Dispatcher, () => { if (StatusText.Text.StartsWith("Waking")) StatusText.Text = ""; action(); });
+        if (waking.Length > 0) StatusText.Text = $"Waking {waking} to {what}…";
+    }
+
     private void OnRename(FileItem item, string newName)
     {
         if (item.InArchive) return;
+        if (DriveState.IsAsleep(item.FullPath)) { WakeThen(new[] { item.FullPath }, "rename", () => OnRename(item, newName)); return; }
         if (FileOperations.Rename(Hwnd, item.FullPath, newName))
         {
             string newPath = Path.Combine(Path.GetDirectoryName(item.FullPath) ?? "", newName);
@@ -778,6 +813,14 @@ public partial class ExplorerPane : UserControl
     {
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
+        // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
+        if (cmd is "open" or "openwith" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
+            && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
+            && !(cmd == "open" && sel.All(i => i.IsDirectory)))
+        {
+            WakeThen(touched, cmd switch { "delete" or "permanentdelete" => "delete", "paste" or "pasteinto" => "paste", "properties" => "show properties", _ => cmd == "open" ? "open" : "run that" }, () => ExecuteFor(cmd, sel));
+            return;
+        }
         if (InZip)
         {
             switch (cmd)

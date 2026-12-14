@@ -15,6 +15,16 @@ public sealed class TrayIcon : IDisposable
         try { _icon.Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application; }
         catch (Exception ex) { Log.Warn("Tray icon load failed: " + ex.Message); _icon.Icon = SystemIcons.Application; }
 
+        // the menu is built at the first right-click (before the button comes up): its font once took 5 s at startup
+        // while Windows' font cache was busy, with every FileHub window waiting; the fonts are warmed meanwhile
+        _icon.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right && _icon.ContextMenuStrip == null) _icon.ContextMenuStrip = BuildMenu(); };
+        _icon.DoubleClick += (_, _) => App.ShowExplorer();
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) App.ShowExplorer(); };
+        Task.Run(() => { try { using var f = SystemFonts.MenuFont; } catch { } });
+    }
+
+    private static ContextMenuStrip BuildMenu()
+    {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Explorer", null, (_, _) => App.ShowExplorer());
         menu.Items.Add("Open File Hub", null, (_, _) => App.ShowHub());
@@ -25,9 +35,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add("Settings", null, (_, _) => App.ShowHub(null, "general"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => App.ExitApp());
-        _icon.ContextMenuStrip = menu;
-        _icon.DoubleClick += (_, _) => App.ShowExplorer();
-        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) App.ShowExplorer(); };
+        return menu;
     }
 
     public bool Visible { get => _icon.Visible; set => _icon.Visible = value; }

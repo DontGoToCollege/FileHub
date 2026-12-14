@@ -1,3 +1,4 @@
+using FileHub.Platform;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -42,6 +43,7 @@ public static class ShellPaths
         }
         if (p.Length == 2 && p[1] == ':') p += "\\";
         try { p = Path.GetFullPath(p); } catch { return null; }
+        if (DriveState.IsAsleep(p)) return App.Index.Index.FindByPath(p) >= 0 ? p : null;   // a sleeping drive: the index answers, the disk stays asleep
         return Directory.Exists(p) || File.Exists(p) ? p : null;
     }
 
