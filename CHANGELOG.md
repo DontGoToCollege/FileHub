@@ -2,6 +2,21 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.137
+
+### Added
+- **Compact thumbnails (WebP), a manual option in Hub → Index & database.** Pick drives (or all of them) and a WebP
+  quality, and FileHub remakes those drives' saved thumbnails from the original files as WebP, in the background.
+  Your files are only read, never changed. A grid shows, for every drive, its thumbnails, the space they take now,
+  the estimated space after, what that saves, and roughly how long it takes; the quality note says how big that
+  quality comes out (from 360 of this PC's thumbnails: 80 takes 61% of today's space and measured sharper than JPEG 85)
+  and that a WebP thumbnail takes about 2.5 ms to show the first time instead of about 0.3 ms. It can be paused (the
+  Thumbnails pause), stopped, and carries on where it stopped after a restart; the status shows on every screen.
+  New thumbnails are still saved as JPEG (Windows can't write WebP). Off by default: nothing changes until you start it.
+
+### Changed
+- The word-start lists are now a grid like the drives list, with how fast each choice indexes against the lists in use.
+
 ## 0.3.136
 
 ### Added

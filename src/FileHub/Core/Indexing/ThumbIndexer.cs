@@ -36,6 +36,11 @@ public sealed class ThumbIndexer : IDisposable
     public bool WaitingForContent { get; private set; }
     private (char drive, int total, int start, int end)[] _driveRanges = [];
 
+    /// <summary>Per drive, from the latest pass: how many of the files to cover are pictures and videos (the rest PDFs and such).</summary>
+    public IReadOnlyDictionary<char, (int pictures, int videos)> DriveMix { get; private set; } = new Dictionary<char, (int, int)>();
+    /// <summary>The compact job's drive under way and how far it is (thumbnails).</summary>
+    public (string drive, long done, long total) Compacting { get; private set; }
+
     /// <summary>Per drive, from the latest pass: pictures, videos and PDFs to cover (done or not) and how many are left.</summary>
     public IReadOnlyList<(char drive, int total, int left)> DriveProgress() => ContentIndexer.Progress(_driveRanges, Processed);
 
@@ -84,6 +89,13 @@ public sealed class ThumbIndexer : IDisposable
                     _db.Maintain();
                     continue;
                 }
+                if (passedOnce && _settings.Index.CompactDrives.Count > 0 && _index.State == IndexState.Ready)
+                {
+                    Native.FullSpeed(true);
+                    try { Compact(ct); } finally { Native.FullSpeed(false); IsRunning = false; }
+                    _db.Maintain();   // the smaller thumbnails leave free pages: give them back to the disk
+                    continue;
+                }
                 Thread.Sleep(1000);
             }
             catch (OperationCanceledException) { return; }
@@ -121,6 +133,7 @@ public sealed class ThumbIndexer : IDisposable
         var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // every picture/video/PDF still there, for pruning
         var todo = new List<(int id, long modified, int drive)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass
         var totals = new Dictionary<char, int>();   // per drive: files to cover, done or not
+        var mix = new Dictionary<char, (int pictures, int videos)>();
         var entries = index.Entries; int count = index.Count;
         Span<char> nameBuf = stackalloc char[256];
         for (int i = 0; i < count; i++)
@@ -133,6 +146,9 @@ public sealed class ThumbIndexer : IDisposable
             if (SearchEngine.PlaceTier(path) == 2) continue;
             char letter = ContentIndexer.DriveLetter(path);
             totals[letter] = totals.GetValueOrDefault(letter) + 1;
+            string ext = FileTypes.ExtensionOf(path);
+            var (pics, vids) = mix.GetValueOrDefault(letter);
+            mix[letter] = (pics + (FileTypes.IsIn("picture", ext) ? 1 : 0), vids + (FileTypes.IsIn("video", ext) ? 1 : 0));
             if (have.Contains(path + "|" + e.Modified)) continue;
             todo.Add((i, e.Modified, ContentIndexer.DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31)));
         }
@@ -140,6 +156,7 @@ public sealed class ThumbIndexer : IDisposable
         int pruned = _db.Prune(p => exists.Contains(p) || index.FindDirectory(p) >= 0 || !roots.Any(r => p.StartsWith(r, StringComparison.OrdinalIgnoreCase)));
         if (pruned > 0) Log.Info($"Thumbnails: dropped {pruned:N0} of files that are gone");
         exists.Clear(); exists.TrimExcess(); have = null;
+        DriveMix = mix;
         Native.ReleaseMemorySoon("the thumbnail scan");
         todo.Sort((a, b) => a.drive != b.drive ? a.drive.CompareTo(b.drive) : a.id.CompareTo(b.id));   // index order keeps a folder's files together
         Processed = 0;
@@ -189,6 +206,66 @@ public sealed class ThumbIndexer : IDisposable
         Status(_paused ? $"Thumbnails paused at {Processed:N0} / {Candidates:N0}" : $"Thumbnails up to date ({_db.Count():N0})");
     }
 
+    /// <summary>
+    /// The manual "Compact thumbnails" job (Hub → Index &amp; database): remakes every stored thumbnail of each drive in
+    /// Index.CompactDrives from the original file, as WebP, 200 at a time in path order. Where it is lives in the settings
+    /// (CompactCursor), so a pause, a full pass, a restart or a lost drive just resumes it later. A file that can't be read
+    /// keeps its old thumbnail; folders keep theirs (FileHub draws them).
+    /// </summary>
+    private void Compact(CancellationToken ct)
+    {
+        var s = _settings.Index;
+        IsRunning = true;
+        DateTime saved = DateTime.UtcNow;
+        while (s.CompactDrives.Count > 0 && !_paused && !_fullPassRequested && !ct.IsCancellationRequested)
+        {
+            string root = s.CompactDrives[0]; int q = s.CompactQuality;
+            if (Library.FFmpeg.MainPath == null) { Status("Thumbnails: compacting waits for FFmpeg (Hub → Dependencies)"); Thread.Sleep(5000); return; }
+            if (!Directory.Exists(root)) { Status($"Thumbnails: compacting waits for {root.TrimEnd('\\')} to be plugged in"); Thread.Sleep(5000); return; }
+            // the list and cursor are replaced, never changed in place, from either thread: a cursor left from another drive
+            // (the job was restarted meanwhile) counts as none
+            string after = s.CompactCursor.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? s.CompactCursor : "";
+            if (Compacting.drive != root) Compacting = (root, after.Length > 0 ? _db.CountUnder(root, after) : 0, _db.CountUnder(root));
+            var page = _db.PageUnder(root, after, 200);
+            if (page.Count == 0)
+            {
+                s.WebpDrives[root] = q; s.CompactDrives = s.CompactDrives.Where(d => !d.Equals(root, StringComparison.OrdinalIgnoreCase)).ToList();
+                s.CompactCursor = ""; Compacting = default;
+                Log.Info($"Thumbnails: {root.TrimEnd('\\')} compacted to WebP {q}");
+                SaveSettings(); saved = DateTime.UtcNow;
+                continue;
+            }
+            while (_content.IsRunning && ContentIndexer.DriveOf(root).oneAtATime && !_paused && !_fullPassRequested && !ct.IsCancellationRequested)
+            { Status($"Thumbnails: compacting {Where(root)} waits for content indexing ({_content.Processed:N0} / {_content.Candidates:N0})"); Thread.Sleep(2000); }
+            if (_paused || _fullPassRequested) break;
+            DrainChanged(ct);
+            Status($"Thumbnails: compacting {Where(root)} to WebP {q}, {Compacting.done:N0} / {Compacting.total:N0}" +
+                   (s.CompactDrives.Count > 1 ? $" (then {string.Join(", ", s.CompactDrives.Skip(1).Select(d => d.TrimEnd('\\')))})" : ""));
+            var index = _index.Index;
+            var files = page.Where(f => index.FindDirectory(f.path) < 0).ToList();
+            var webp = ShellImaging.ToWebp(Make(files, ct, lossless: true).Where(r => r.img.Length > 1).ToList(), q);
+            ct.ThrowIfCancellationRequested();
+            if (webp.Count > 0 && !ShellImaging.CanShow(webp[0].img))
+            {
+                // never store pictures this PC can't show: the job ends and the old thumbnails stay
+                Log.Warn("Thumbnails: Windows here can't show WebP pictures; compacting stopped");
+                s.CompactDrives = new(); s.CompactCursor = ""; Compacting = default; SaveSettings();
+                Status("Thumbnails: compacting stopped, this PC can't show WebP pictures (Microsoft's WebP Image Extensions add it)");
+                return;
+            }
+            _db.Put(webp);
+            if (s.CompactDrives.FirstOrDefault() is { } first && first.Equals(root, StringComparison.OrdinalIgnoreCase)) s.CompactCursor = page[^1].path;
+            Compacting = (root, Compacting.done + page.Count, Compacting.total);
+            if ((DateTime.UtcNow - saved).TotalSeconds > 30) { SaveSettings(); saved = DateTime.UtcNow; }
+        }
+        SaveSettings();
+        if (s.CompactDrives.Count == 0) Status($"Thumbnails up to date ({_db.Count():N0}), compacted");
+        else if (_paused) Status($"Thumbnails paused, compacting at {Compacting.done:N0} / {Compacting.total:N0}");
+    }
+
+    /// <summary>Settings are saved on the UI thread (their Saved handlers touch windows).</summary>
+    private void SaveSettings() => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => _settings.Save());
+
     /// <summary>"C:" (or a network stand-in) from a to-do entry's drive sort key, for the drive helpers that read a path's start.</summary>
     private static string RootOf(int drive) => drive % 32 == 31 ? "\\\\" : (char)('A' + drive % 32) + ":";
 
@@ -203,7 +280,7 @@ public sealed class ThumbIndexer : IDisposable
     /// the other took twice as long, 2026-12-11), then videos and the rest on four lanes with FFmpeg (two through Windows' thumbnailer). Both give way to a
     /// folder being viewed on that drive. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
     /// </summary>
-    private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct, ManualResetEventSlim? started = null)
+    private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct, ManualResetEventSlim? started = null, bool lossless = false)
     {
         var done = new ConcurrentBag<(string, long, byte[])>();
         int notStarted = files.Count;   // <paramref name="started"/> is set once every file is under way, so the next batch can begin
@@ -212,7 +289,7 @@ public sealed class ThumbIndexer : IDisposable
         {
             if (Interlocked.Decrement(ref notStarted) == 0) started?.Set();
             busy[Environment.CurrentManagedThreadId] = (f.path, f.modified, Environment.TickCount64);
-            try { var b = data != null ? ShellImaging.MakeThumb(f.path, data) : ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b))); }
+            try { var b = data != null ? ShellImaging.MakeThumb(f.path, data) : ShellImaging.MakeThumb(f.path, false); done.Add((f.path, f.modified, b == null ? ThumbDb.Failed : ShellImaging.Encode(b, lossless))); }
             catch (Exception ex) { Log.Warn("Thumbnail failed for " + f.path + ": " + ex.Message); }
             finally { busy.TryRemove(Environment.CurrentManagedThreadId, out _); }
         }

@@ -90,6 +90,16 @@ public sealed class IndexSettings : SettingsBase
     private bool _memCacheBySize = true;
     /// <summary>JPEG quality (30-100) of thumbnails stored in thumbs.db from now on; see-through ones stay PNG.</summary>
     public int ThumbQuality { get => _thumbQuality; set => Set(ref _thumbQuality, Math.Clamp(value, 30, 100)); }
+    private int _webpQuality = 80;
+    /// <summary>WebP quality (50-100) the manual "Compact thumbnails" job remakes thumbnails at; see-through ones are lossless.</summary>
+    public int WebpQuality { get => _webpQuality; set => Set(ref _webpQuality, Math.Clamp(value, 50, 100)); }
+    /// <summary>The compact job, kept so it resumes after a restart: drive roots ("F:\") still to do (the first one is under
+    /// way, done up to path CompactCursor), at quality CompactQuality. Empty = no job.</summary>
+    public List<string> CompactDrives { get; set; } = new();
+    public string CompactCursor { get; set; } = "";
+    public int CompactQuality { get; set; } = 80;
+    /// <summary>Drive roots whose thumbnails were compacted, and at what WebP quality (thumbnails made since are JPEG).</summary>
+    public Dictionary<string, int> WebpDrives { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Thumbnails and icons kept in RAM: limited by total size (MemCacheMB) or by how many (MemCacheCount).</summary>
     public bool MemCacheBySize { get => _memCacheBySize; set => Set(ref _memCacheBySize, value); }
     public int MemCacheCount { get => _memCacheCount; set => Set(ref _memCacheCount, Math.Max(50, value)); }

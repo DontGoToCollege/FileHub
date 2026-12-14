@@ -253,8 +253,9 @@ public sealed class ShellImaging
         return t;
     }
 
-    /// <summary>For thumbs.db: JPEG at the chosen quality (photos: 14 KB against 88 KB as PNG), or PNG when the image has see-through pixels.</summary>
-    public static byte[] Encode(BitmapSource b)
+    /// <summary>For thumbs.db: JPEG at the chosen quality (photos: 14 KB against 88 KB as PNG), or PNG when the image has see-through pixels.
+    /// <paramref name="lossless"/>: always PNG, colour type RGB when opaque and RGBA when see-through (for <see cref="ToWebp"/>).</summary>
+    public static byte[] Encode(BitmapSource b, bool lossless = false)
     {
         var bgra = b.Format == PixelFormats.Bgra32 || b.Format == PixelFormats.Pbgra32 ? b : new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0);
         int stride = bgra.PixelWidth * 4;
@@ -266,12 +267,52 @@ public sealed class ShellImaging
         // shortcut: Windows' JPEG encoder makes quality 75 about a third bigger than 74 or 76 (measured 2026-12-13), so 75 is
         // written as 74; recheck if the encoder changes
         if (q == 75) q = 74;
-        BitmapEncoder enc = clear ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = q };
+        BitmapEncoder enc = clear || lossless ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = q };
         enc.Frames.Add(BitmapFrame.Create(clear ? b : new FormatConvertedBitmap(b, PixelFormats.Bgr24, null, 0)));
         using var ms = new MemoryStream();
         enc.Save(ms);
         return ms.ToArray();
     }
+
+    /// <summary>
+    /// Thumbnails made with <c>Encode(b, lossless: true)</c> turned into WebP by one FFmpeg process per 100 (one each cost
+    /// ~60 ms to start; batched ~5 ms each, 2026-12-13): opaque ones lossy at <paramref name="quality"/>, see-through ones
+    /// lossless. Windows can't write WebP but reads it. Rows FFmpeg couldn't convert are left out.
+    /// </summary>
+    public static List<(string path, long modified, byte[] img)> ToWebp(List<(string path, long modified, byte[] img)> rows, int quality)
+    {
+        var done = new List<(string, long, byte[])>();
+        if (Library.FFmpeg.MainPath is not { } ffmpeg) return done;
+        string dir = Path.Combine(Path.GetTempPath(), $"FileHub-webp-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            for (int from = 0; from < rows.Count; from += 100)
+            {
+                int n = Math.Min(100, rows.Count - from);
+                // names relative to the working folder keep 100 of them far below the 32K command line
+                var args = new List<string> { "-y", "-loglevel", "error", "-nostdin" };
+                for (int k = 0; k < n; k++) { File.WriteAllBytes(Path.Combine(dir, $"{k}.png"), rows[from + k].img); args.Add("-i"); args.Add($"{k}.png"); }
+                for (int k = 0; k < n; k++)
+                {
+                    bool clear = rows[from + k].img.Length > 25 && rows[from + k].img[25] == 6;   // PNG colour type 6 = RGBA
+                    args.AddRange(new[] { "-map", $"{k}", "-c:v", "libwebp", "-lossless", clear ? "1" : "0", "-quality", clear ? "75" : $"{quality}", $"{k}.webp" });
+                }
+                var (_, err) = Run(ffmpeg, args, 120_000, dir);
+                for (int k = 0; k < n; k++)
+                {
+                    var f = Path.Combine(dir, $"{k}.webp");
+                    if (File.Exists(f)) { done.Add((rows[from + k].path, rows[from + k].modified, File.ReadAllBytes(f))); File.Delete(f); }
+                }
+                if (done.Count == 0 && err.Length > 0) Log.Warn("WebP conversion failed: " + err);
+            }
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+        return done;
+    }
+
+    /// <summary>True when Windows can show a WebP thumbnail (its WebP codec; part of Windows 11, an add-on before).</summary>
+    public static bool CanShow(byte[] webp) => FromStream(new MemoryStream(webp), 16, upright: false) != null;
 
     private static readonly HashSet<string> WicExts = new(StringComparer.OrdinalIgnoreCase) { "jpg", "jpeg", "jpe", "jfif", "png", "bmp", "gif", "tif", "tiff", "webp" };
 
@@ -363,9 +404,9 @@ public sealed class ShellImaging
     }
 
     /// <summary>Runs a console program hidden, below normal priority; its output, or null if it failed or ran past the limit.</summary>
-    private static (byte[]? output, string error) Run(string exe, IEnumerable<string> args, int limitMs)
+    private static (byte[]? output, string error) Run(string exe, IEnumerable<string> args, int limitMs, string? workDir = null)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = workDir ?? "" };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = System.Diagnostics.Process.Start(psi)!;
         try { p.PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; Native.AllowEfficiencyMode(p.Handle, false); } catch { }

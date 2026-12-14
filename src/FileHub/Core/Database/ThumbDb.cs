@@ -206,19 +206,41 @@ public sealed class ThumbDb : IDisposable
         return true;
     }, false);
 
-    /// <summary>Bytes of stored thumbnails per drive ("F:" or a parked "::key\"); null until <see cref="EnsureSizeIndex"/> has run.</summary>
-    public Dictionary<string, long>? BytesByDrive() => Guard(() =>
+    /// <summary>Thumbnails (with a picture) and their bytes per drive ("F:" or a parked "::key\"); null until <see cref="EnsureSizeIndex"/> has run.</summary>
+    public Dictionary<string, (long count, long bytes)>? BytesByDrive() => Guard(() =>
     {
         using var c = Open(); using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='thumbs_bytes'";
         if (Convert.ToInt64(cmd.ExecuteScalar()) == 0) return null;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        cmd.CommandText = $"SELECT {MetaDb.DriveKeySql} k, sum(length(img)) FROM thumbs INDEXED BY thumbs_bytes GROUP BY k";
-        var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        using (var r = cmd.ExecuteReader()) while (r.Read()) if (!r.IsDBNull(0)) d[r.GetString(0)] = r.GetInt64(1);
+        cmd.CommandText = $"SELECT {MetaDb.DriveKeySql} k, sum(length(img) > 1), sum(length(img)) FROM thumbs INDEXED BY thumbs_bytes GROUP BY k";
+        var d = new Dictionary<string, (long, long)>(StringComparer.OrdinalIgnoreCase);
+        using (var r = cmd.ExecuteReader()) while (r.Read()) if (!r.IsDBNull(0)) d[r.GetString(0)] = (r.GetInt64(1), r.GetInt64(2));
         Log.Info($"thumbs.db: sizes by drive in {sw.ElapsedMilliseconds} ms");
         return d;
     }, null);
+
+    /// <summary>Thumbnails with a picture under <paramref name="root"/> ("F:\\"), all or only those up to <paramref name="upTo"/> (from the size index).</summary>
+    public long CountUnder(string root, string upTo = "") => Guard(() =>
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT count(*) FROM thumbs INDEXED BY thumbs_bytes WHERE path >= $r AND path < $e AND length(img) > 1" + (upTo.Length > 0 ? " AND path <= $u" : "");
+        cmd.Parameters.AddWithValue("$r", root); cmd.Parameters.AddWithValue("$e", root[..^1] + (char)(root[^1] + 1)); cmd.Parameters.AddWithValue("$u", upTo);
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+    }, 0L);
+
+    /// <summary>The next <paramref name="n"/> thumbnails with a picture under <paramref name="root"/> after path <paramref name="after"/>, in path order.</summary>
+    public List<(string path, long modified)> PageUnder(string root, string after, int n) => Guard(() =>
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT path, modified FROM thumbs WHERE path >= $r AND path < $e AND path > $a AND length(img) > 1 ORDER BY path LIMIT $n";
+        cmd.Parameters.AddWithValue("$r", root); cmd.Parameters.AddWithValue("$e", root[..^1] + (char)(root[^1] + 1));
+        cmd.Parameters.AddWithValue("$a", after); cmd.Parameters.AddWithValue("$n", n);
+        var list = new List<(string, long)>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add((r.GetString(0), r.GetInt64(1)));
+        return list;
+    }, new List<(string, long)>());
 
     public long Count() => Guard(() =>
     {
