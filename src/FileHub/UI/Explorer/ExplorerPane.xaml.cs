@@ -375,8 +375,8 @@ public partial class ExplorerPane : UserControl
     {
         var x = AppSettings.Current.Explorer;
         var menu = new ContextMenu();
-        var nw = new MenuItem { Header = "Open folders from other programs in a new window", IsCheckable = true, IsChecked = x.OpenFoldersInNewWindow,
-                                ToolTip = "Scripts, shortcuts and folders opened in Windows each get their own window. Off: they open as a tab in the last window." };
+        var nw = new MenuItem { Header = "Open folders from the Start menu and other programs in a new window", IsCheckable = true, IsChecked = x.OpenFoldersInNewWindow,
+                                ToolTip = "The Start menu, scripts, shortcuts and folders opened in Windows each get their own window. Off: they open as a tab in the last window." };
         nw.Click += (_, _) => { x.OpenFoldersInNewWindow = nw.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Add(nw);
         var own = new MenuItem { Header = "Open folders in a new window", IsCheckable = true, IsChecked = x.OpenEachFolderInNewWindow,

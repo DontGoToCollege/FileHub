@@ -338,6 +338,10 @@ public partial class App : Application
         if ((ex & Native.WS_EX_NOACTIVATE) == 0) Native.SetWindowLongPtr(h, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_NOACTIVATE));
     }
 
+    /// <summary>A folder opened from outside Explorer (the Start menu, like other programs): a window of its own while
+    /// "Open folders from the Start menu and other programs in a new window" is on, else a tab in the last window.</summary>
+    public static void OpenFolderWindow(string? path = null, string? selectPath = null) => ShowExplorer(path, Settings.Explorer.OpenFoldersInNewWindow, selectPath);
+
     public static void ShowExplorer(string? path = null, bool newWindow = false, string? selectPath = null)
     {
         var app = Instance;

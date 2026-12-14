@@ -486,7 +486,7 @@ public partial class ClassicStartMenu : Window
         if (t.StartsWith(WebPrefix)) { StartMenuWindow.Launch(AppSettings.Current.StartMenu.WebSearchUrl.Replace("%s", Uri.EscapeDataString(t[WebPrefix.Length..])), ""); return; }
         if (t.StartsWith(HubPrefix)) { App.ShowHub(t[HubPrefix.Length..]); return; }
         if (t.StartsWith("::")) { StartMenuWindow.Launch(t, ""); return; }   // ::Hub, ::Explorer pins
-        if (Directory.Exists(t)) { App.ShowExplorer(t); return; }
+        if (Directory.Exists(t)) { App.OpenFolderWindow(t); return; }
         if (app.IsStoreApp || Path.GetExtension(t).ToLowerInvariant() is ".exe" or ".lnk" or ".url" or ".appref-ms") StartMenuWindow.RememberApp(t, app.Name);
         if (app.Detail != null && !app.IsStoreApp && !admin) { ShellUtil.Open(t); return; }   // a file from the index: FileHub's open-with rules
         app.Launch(admin);
@@ -608,7 +608,7 @@ public partial class ClassicStartMenu : Window
     {
         if (_menuTarget == null || _menuTarget.IsStoreApp) return;
         HideMenu();
-        App.ShowExplorer(Path.GetDirectoryName(_menuTarget.Target), selectPath: _menuTarget.Target);
+        App.OpenFolderWindow(Path.GetDirectoryName(_menuTarget.Target), selectPath: _menuTarget.Target);
     }
 
     // ------------------------------------------------------------------ places and power

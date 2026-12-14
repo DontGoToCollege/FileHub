@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.145
+
+### Fixed
+- Folders opened from the Start menu (Downloads, Documents, a pinned folder…) opened as a tab in the last Explorer window. They now follow "Open folders from the Start menu and other programs in a new window" (on by default) and get a window of their own.
+
+### Changed
+- "Open folders in a new window" (double-clicking a folder inside FileHub) stays off unless you turn it on.
+
 ## 0.3.144
 
 ### Fixed

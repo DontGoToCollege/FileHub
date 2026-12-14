@@ -380,7 +380,7 @@ public partial class StartMenuWindow : Window
             switch (cmd)
             {
                 case "open": OpenItem(item); break;
-                case "openfolder": case "showinexplorer": App.ShowExplorer(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); break;
+                case "openfolder": case "showinexplorer": App.OpenFolderWindow(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); break;
                 case "openwith": ShellUtil.OpenWith(item.FullPath); HideMenu(); break;
                 case "properties": ShellUtil.ShowProperties(item.FullPath); break;
                 case "copypath": FileOperations.CopyText(item.FullPath); break;
@@ -388,7 +388,7 @@ public partial class StartMenuWindow : Window
                 case "openterminal": ShellUtil.OpenTerminal(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath) ?? item.FullPath); HideMenu(); break;
             }
         });
-        var of = new MenuItem { Header = "Open file location" }; of.Click += (_, _) => { App.ShowExplorer(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); };
+        var of = new MenuItem { Header = "Open file location" }; of.Click += (_, _) => { App.OpenFolderWindow(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); };
         menu.Items.Insert(1, of);
         menu.Closed += (_, _) => { _ignoreDeactivate = false; Activate(); };
         menu.PlacementTarget = ResultsList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
@@ -408,7 +408,7 @@ public partial class StartMenuWindow : Window
             return;
         }
         if (!item.IsDirectory && IsAppPath(item.FullPath)) RememberApp(item.FullPath, Path.GetFileNameWithoutExtension(item.Name));
-        if (item.IsDirectory) App.ShowExplorer(item.FullPath); else ShellUtil.Open(item.FullPath);
+        if (item.IsDirectory) App.OpenFolderWindow(item.FullPath); else ShellUtil.Open(item.FullPath);
     }
 
     private void More_Click(object sender, RoutedEventArgs e)
@@ -445,7 +445,7 @@ public partial class StartMenuWindow : Window
             menu.Items.Add(mi);
         }
         Add("Open", () => { HideMenu(); Launch(tile.Path, tile.Arguments); });
-        if (tile.Exists) Add("Open file location", () => { HideMenu(); App.ShowExplorer(Path.GetDirectoryName(tile.Path.TrimEnd('\\')) ?? tile.Path, selectPath: tile.Path); });
+        if (tile.Exists) Add("Open file location", () => { HideMenu(); App.OpenFolderWindow(Path.GetDirectoryName(tile.Path.TrimEnd('\\')) ?? tile.Path, selectPath: tile.Path); });
         menu.Items.Add(new Separator());
         Add("Move to front", () => MovePin(index, 0), index > 0);
         Add("Move earlier", () => MovePin(index, index - 1), index > 0);
@@ -524,22 +524,22 @@ public partial class StartMenuWindow : Window
         switch (path)
         {
             case "::Hub": App.ShowHub(); return;
-            case "::Explorer": App.ShowExplorer(); return;
-            case "::ThisPC": App.ShowExplorer("::ThisPC"); return;
-            case "::Home": App.ShowExplorer("::Home"); return;
+            case "::Explorer": App.OpenFolderWindow(); return;
+            case "::ThisPC": App.OpenFolderWindow("::ThisPC"); return;
+            case "::Home": App.OpenFolderWindow("::Home"); return;
         }
         if (AppEntry.IsStoreId(path)) { try { System.Diagnostics.Process.Start("explorer.exe", @"shell:AppsFolder\" + path); } catch (Exception ex) { Log.Warn("Launch failed for " + path + ": " + ex.Message); } return; }   // a Store app pinned from the Classic style
         // off the UI thread: on a sleeping hard drive the check and the launch wait for it to spin up
         var ui = Application.Current.Dispatcher;
         Task.Run(() =>
         {
-            if (Directory.Exists(path)) { ui.BeginInvoke(() => App.ShowExplorer(path)); return; }
+            if (Directory.Exists(path)) { ui.BeginInvoke(() => App.OpenFolderWindow(path)); return; }
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ExpandEnvironmentVariables(path), args) { UseShellExecute = true }); }   // .NET runs ShellExecute on its own STA thread
             catch (Exception ex) { Log.Warn("Launch failed for " + path + ": " + ex.Message); }
         });
     }
 
-    private void User_Click(object sender, RoutedEventArgs e) { HideMenu(); if (KnownFolders.Profile is { } p) App.ShowExplorer(p); }
+    private void User_Click(object sender, RoutedEventArgs e) { HideMenu(); if (KnownFolders.Profile is { } p) App.OpenFolderWindow(p); }
     private void Settings_Click(object sender, RoutedEventArgs e) { HideMenu(); App.ShowHub(null, "general"); }
 
     private void Power_Click(object sender, RoutedEventArgs e)
