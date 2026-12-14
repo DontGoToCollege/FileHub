@@ -613,6 +613,10 @@ public sealed class NavNode : ObservableObject
 
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
 
+    private bool _asleep;
+    /// <summary>A drive whose disk is spun down: a moon beside it in the navigation pane (the pane refreshes it).</summary>
+    public bool Asleep { get => _asleep; set => Set(ref _asleep, value); }
+
     public void AddPlaceholder() { if (HasChildrenOnDisk && !Path.StartsWith("::")) Children.Add(new NavNode { Name = "…", Path = "", IsHeader = true, HasChildrenOnDisk = false }); }
 
     public void EnsureLoaded()

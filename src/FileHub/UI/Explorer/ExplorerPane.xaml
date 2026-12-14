@@ -100,6 +100,8 @@
                             <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Width="20" Margin="0,0,6,0" Visibility="{Binding Glyph, Converter={StaticResource NullToVis}}" Foreground="{DynamicResource AccentBrush}"/>
                             <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,8,0" Visibility="{Binding Glyph, Converter={StaticResource NullToVisInv}}" RenderOptions.BitmapScalingMode="HighQuality"/>
                             <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="&#xE708;" Style="{StaticResource Glyph}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Visibility="{Binding Asleep, Converter={StaticResource BoolToVis}}" ToolTip="Asleep: FileHub browses it from the index and wakes it only to open or change files"/>
                         </StackPanel>
                     </HierarchicalDataTemplate>
                 </TreeView.Resources>

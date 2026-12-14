@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.151
+
+### Added
+- Drives whose disk is asleep show a small moon beside them in the Explorer navigation pane (checked every few seconds without waking them). FileHub browses a sleeping drive from its index and wakes it only to open or change files.
+
 ## 0.3.150
 
 ### Added

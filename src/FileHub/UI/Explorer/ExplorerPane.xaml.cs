@@ -68,6 +68,9 @@ public partial class ExplorerPane : UserControl
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
         Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane) { PreviewToggle.IsChecked = true; TogglePreview(true); } if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnIndexStatus);
+        _sleepTimer.Tick += (_, _) => RefreshDriveSleep();
+        Loaded += (_, _) => { RefreshDriveSleep(); _sleepTimer.Start(); };
+        Unloaded += (_, _) => _sleepTimer.Stop();
     }
 
     private void OnIndexStatus()
@@ -468,6 +471,17 @@ public partial class ExplorerPane : UserControl
     // ------------------------------------------------------------------ nav tree
 
     private const string SavedSearchPrefix = "::search:";
+
+    // drives whose disk is spun down get a moon in the navigation pane; asked without waking them, off the window's thread
+    private readonly DispatcherTimer _sleepTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private void RefreshDriveSleep()
+    {
+        var drives = _navRoots.Where(r => r.Path == ExplorerTab.ThisPcPath).SelectMany(r => r.Children).ToList();
+        Task.Run(() => drives.Select(d => DriveState.IsAsleep(d.Path)).ToList()).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully) for (int i = 0; i < drives.Count; i++) drives[i].Asleep = t.Result[i];
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
 
     private void BuildNavTree()
     {
