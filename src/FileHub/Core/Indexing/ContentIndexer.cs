@@ -244,6 +244,8 @@ public sealed class ContentIndexer : IDisposable
         Processed = 0;
         _driveRanges = DriveRanges(totals, todo.Count, k => LetterOf(todo[k]));
         Candidates = todo.Count;
+        haveContent.Clear(); haveContent.TrimExcess(); haveProps.Clear(); haveProps.TrimExcess();
+        Native.ReleaseMemorySoon("the content scan");
         Status($"Indexing content 0 / {Candidates:N0}");
 
         // the next chunk is read while the previous one is written (the write is the slow part). Chunks of up to 2,000 files

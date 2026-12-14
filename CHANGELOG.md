@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.135
+
+### Changed
+- **Memory goes back to Windows after the startup passes.** The content and thumbnail passes' first scan builds big
+  lookup lists of everything already indexed, and .NET kept that memory until its next full collection, which can be
+  hours later: FileHub sat at about 1 GB right after starting when only about 455 MB was in use. Now one compacting
+  cleanup runs 10 seconds after the last scan ends and hands the free memory back at once; the log says what it freed
+  and how long it paused.
+
+## 0.3.134
+
+Archived, never released: its cleanup ran once per scan while the other scan's lists were still in use, so it freed
+little and paused for up to 172 ms.
+
 ## 0.3.133
 
 ### Changed

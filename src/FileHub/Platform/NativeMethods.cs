@@ -463,6 +463,32 @@ internal static class Native
     private static int _fullSpeed;
     /// <summary>Keeps FileHub out of efficiency mode while any background pass works (contents, thumbnails), counted so
     /// one pass finishing doesn't hand the other back to Windows.</summary>
+    private static Timer? _release;
+    private static string _releaseAfter = "";
+
+    /// <summary>
+    /// One compacting GC 10 s after the last pass scan ends, so the memory the scans' lookup sets and path strings took goes
+    /// back to Windows now, not at the GC's next full collection hours later (FileHub sat at ~1 GB after start with ~455 MB
+    /// in use). Waiting for quiet keeps it to one collection when the content and thumbnail scans end together at start,
+    /// and runs it after both of their sets are garbage (0.3.134).
+    /// </summary>
+    public static void ReleaseMemorySoon(string after)
+    {
+        _releaseAfter = after;
+        (_release ??= new Timer(_ => ReleaseMemory(), null, Timeout.Infinite, Timeout.Infinite)).Change(10_000, Timeout.Infinite);
+    }
+
+    private static void ReleaseMemory()
+    {
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        long before = me.PrivateMemorySize64;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);   // Aggressive: decommit what's free now
+        long pause = sw.ElapsedMilliseconds;
+        me.Refresh();
+        Log.Info($"Memory released after {_releaseAfter}: private {before >> 20:N0} → {me.PrivateMemorySize64 >> 20:N0} MB, GC {pause} ms");
+    }
+
     public static void FullSpeed(bool on)
     {
         int n = on ? Interlocked.Increment(ref _fullSpeed) : Interlocked.Decrement(ref _fullSpeed);

@@ -140,6 +140,7 @@ public sealed class ThumbIndexer : IDisposable
         int pruned = _db.Prune(p => exists.Contains(p) || index.FindDirectory(p) >= 0 || !roots.Any(r => p.StartsWith(r, StringComparison.OrdinalIgnoreCase)));
         if (pruned > 0) Log.Info($"Thumbnails: dropped {pruned:N0} of files that are gone");
         exists.Clear(); exists.TrimExcess(); have = null;
+        Native.ReleaseMemorySoon("the thumbnail scan");
         todo.Sort((a, b) => a.drive != b.drive ? a.drive.CompareTo(b.drive) : a.id.CompareTo(b.id));   // index order keeps a folder's files together
         Processed = 0;
         _driveRanges = ContentIndexer.DriveRanges(totals, todo.Count, k => ContentIndexer.DriveLetter(RootOf(todo[k].drive)));
