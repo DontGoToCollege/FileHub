@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.157
+
+### Fixed
+- A folder opened with a file to select (show in folder, `/select`) could lose the selection: if its first listing didn't have the file yet, FileHub gave up. It now keeps trying until the folder has finished loading.
+- The log now names files other programs ask FileHub to select, and the command lines of launches from other programs.
+
 ## 0.3.156
 
 ### Fixed

@@ -122,7 +122,7 @@ public partial class App : Application
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, PrewarmStartMenu);
         });
 
-        _single.ArgsReceived += a => Dispatcher.BeginInvoke(() => HandleArgs(a, false));
+        _single.ArgsReceived += a => Dispatcher.BeginInvoke(() => { Log.Info("Launched by another program: " + string.Join(" ", a)); HandleArgs(a, false); });
         _single.QueryHandler = q => q == "selected"
             ? Dispatcher.Invoke(() => ExplorerWindow.Front?.ActivePane is { } p ? string.Join("\r\n", p.SelectedPaths) : "\0")   // \0: no window
             : "";

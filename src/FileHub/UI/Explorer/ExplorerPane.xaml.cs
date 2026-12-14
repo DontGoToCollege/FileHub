@@ -99,10 +99,17 @@ public partial class ExplorerPane : UserControl
                 FileList.ShowLocationColumn = Tab.IsSearch;
                 FileList.RecycleBinView = InBin;
                 UpdateSelectionStatus();
-                if (_pendingSelect != null) { FileList.SelectPath(_pendingSelect); _pendingSelect = null; }
+                // a listing can arrive in parts (index first, then the disk): keep trying until the file is there or loading ends
+                if (_pendingSelect != null && FileList.SelectPath(_pendingSelect)) _pendingSelect = null;
                 break;
             case nameof(ExplorerTab.IsLoading):
-                Busy.Visibility = Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed; break;
+                Busy.Visibility = Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
+                if (!Tab.IsLoading && _pendingSelect != null)
+                {
+                    if (!FileList.SelectPath(_pendingSelect)) Log.Info("Couldn't select " + _pendingSelect + ": not in the folder's listing");
+                    _pendingSelect = null;
+                }
+                break;
             case nameof(ExplorerTab.Status):
                 StatusText.Text = Tab.Status; break;
             case nameof(ExplorerTab.View):

@@ -219,6 +219,7 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
         const uint SVSI_SELECT = 1, SVSI_DESELECTOTHERS = 4;
         if ((uFlags & SVSI_SELECT) == 0) return E_NOTIMPL;   // deselecting, renaming: still read-only
         var path = ItemPath(pidlItem);
+        Log.Info($"Shell Windows: another program selects {path}");
         return path != null && Ui(() => Pane?.FileList.SelectPath(path, add: (uFlags & SVSI_DESELECTOTHERS) == 0)) == true ? S_OK : E_FAIL;
     }
 
