@@ -44,7 +44,7 @@
                     <CheckBox x:Name="ShowSystem" Content="Show protected operating system files"/>
                     <CheckBox x:Name="ShowExt" Content="Show file name extensions"/>
                     <CheckBox x:Name="RestoreTabs" Content="Reopen the last tabs when Explorer opens (Ctrl+Shift+T reopens a closed tab)"/>
-                    <CheckBox x:Name="OwnWindow" Content="Open folders in a new window (double-clicking a folder opens it in a window of its own)"/>
+                    <CheckBox x:Name="OwnTab" Content="Open folders in a new tab (double-clicking a folder opens it in a new tab)"/>
                     <CheckBox x:Name="CopyAcross" Content="Copy files when moved to another drive (like Windows; hold Shift to move)"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <TextBlock Text="Terminal command" VerticalAlignment="Center" Margin="0,0,8,0"/>

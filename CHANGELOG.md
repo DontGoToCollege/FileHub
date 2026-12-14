@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.148
+
+### Changed
+- "Open folders in a new window" (Explorer → Settings, Hub → Folder views) is now **Open folders in a new tab**, off by default: when on, double-clicking a folder opens it in a new tab.
+- Back as it was: "Open folders from the Start menu and other programs in a new window" (0.3.147 had turned it into a new-tab toggle by mistake).
+
 ## 0.3.147
 
 ### Changed

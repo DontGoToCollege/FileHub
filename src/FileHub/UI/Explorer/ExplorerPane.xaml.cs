@@ -375,14 +375,13 @@ public partial class ExplorerPane : UserControl
     {
         var x = AppSettings.Current.Explorer;
         var menu = new ContextMenu();
-        // shown the other way round from the setting it stores (OpenFoldersInNewWindow): a window each is the usual, a tab the option
-        var nw = new MenuItem { Header = "Open folders from the Start menu and other programs in a new tab", IsCheckable = true, IsChecked = !x.OpenFoldersInNewWindow,
-                                ToolTip = "The Start menu, scripts, shortcuts and folders opened in Windows open as a tab in the last window. Off: each gets a window of its own." };
-        nw.Click += (_, _) => { x.OpenFoldersInNewWindow = !nw.IsChecked; AppSettings.Current.Save(); };
+        var nw = new MenuItem { Header = "Open folders from the Start menu and other programs in a new window", IsCheckable = true, IsChecked = x.OpenFoldersInNewWindow,
+                                ToolTip = "The Start menu, scripts, shortcuts and folders opened in Windows each get their own window. Off: they open as a tab in the last window." };
+        nw.Click += (_, _) => { x.OpenFoldersInNewWindow = nw.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Add(nw);
-        var own = new MenuItem { Header = "Open folders in a new window", IsCheckable = true, IsChecked = x.OpenEachFolderInNewWindow,
-                                 ToolTip = "Double-clicking a folder here opens it in a window of its own. Off: it opens in the same window." };
-        own.Click += (_, _) => { x.OpenEachFolderInNewWindow = own.IsChecked; AppSettings.Current.Save(); };
+        var own = new MenuItem { Header = "Open folders in a new tab", IsCheckable = true, IsChecked = x.OpenEachFolderInNewTab,
+                                 ToolTip = "Double-clicking a folder here opens it in a new tab. Off: it opens in the same tab." };
+        own.Click += (_, _) => { x.OpenEachFolderInNewTab = own.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Insert(0, own);
         var cd = new MenuItem { Header = "Copy files when moved to another drive", IsCheckable = true, IsChecked = x.CopyAcrossDrives,
                                 ToolTip = "Like Windows: dragging files to another drive copies them and leaves the originals (hold Shift to move). Off: they move." };
@@ -683,8 +682,7 @@ public partial class ExplorerPane : UserControl
     {
         if (item.IsDirectory)
         {
-            if (Keyboard.Modifiers == ModifierKeys.Control && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
-            else if (AppSettings.Current.Explorer.OpenEachFolderInNewWindow) App.ShowExplorer(item.FullPath, newWindow: true);
+            if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
             else Tab.Navigate(item.FullPath);
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
