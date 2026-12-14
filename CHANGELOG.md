@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.139
+
+### Fixed
+- **Tray icons missing after FileHub restarts** (its own taskbar): when Explorer's taskbar was still in front for a moment
+  at start, FileHub took the front a few seconds later but never asked programs to re-add their icons, so only icons that
+  changed (Discord) came back. It now asks as soon as its tray is in front.
+
 ## 0.3.138
 
 ### Added

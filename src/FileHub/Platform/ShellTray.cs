@@ -77,12 +77,25 @@ internal sealed class ShellTray : IDisposable
     }
 
     /// <summary>Puts this window above Explorer's so FindWindow finds it; then asks every program to re-add its icons.</summary>
+    private bool _announceOwed;
+
     private void BeFirst(bool announce)
     {
         SetWindowPos(_hwnd, (IntPtr)(-1), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // HWND_TOPMOST: top of the topmost band
-        if (Native.FindWindowW("Shell_TrayWnd", null) != _hwnd) { if (!_warned) Log.Warn("Tray: Explorer's taskbar is still found first"); _warned = true; return; }
+        if (Native.FindWindowW("Shell_TrayWnd", null) != _hwnd)
+        {
+            if (!_warned) Log.Warn("Tray: Explorer's taskbar is still found first; retrying every 2 s");
+            _warned = true;
+            _announceOwed |= announce;   // programs re-add their icons only when asked: ask once this window is found first
+            return;
+        }
         _warned = false;
-        if (announce) SendNotifyMessageW((IntPtr)0xFFFF, TaskbarCreated, IntPtr.Zero, IntPtr.Zero);   // HWND_BROADCAST
+        if (announce || _announceOwed)
+        {
+            if (_announceOwed) Log.Info("Tray: found first now; asking programs to re-add their icons");
+            _announceOwed = false;
+            SendNotifyMessageW((IntPtr)0xFFFF, TaskbarCreated, IntPtr.Zero, IntPtr.Zero);   // HWND_BROADCAST
+        }
     }
 
     private IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
