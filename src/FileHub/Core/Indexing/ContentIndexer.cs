@@ -100,10 +100,10 @@ public sealed class ContentIndexer : IDisposable
     public Dictionary<string, string> Durations(IReadOnlyList<string> paths) => _db.GetPropValues(paths, "Duration");
 
     /// <summary>Empties the content index (seconds to minutes on a big one, so it says so) and starts reading every file again.</summary>
-    public void ClearAndRebuild()
+    public void ClearAndRebuild(bool metadataToo = true)
     {
         Status("Clearing the content index…");
-        _db.ClearContent();   // also ends a schema-2 upgrade in progress: it checks the version every batch
+        _db.ClearContent(metadataToo);   // also ends a schema-2 upgrade in progress: it checks the version every batch
         Status("Content index cleared; rebuilding…");
         RequestFullPass();
     }

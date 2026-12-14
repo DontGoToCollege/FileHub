@@ -68,6 +68,11 @@ public sealed class IndexSettings : SettingsBase
     public int RebuildIntervalHours { get => _rebuildIntervalHours; set => Set(ref _rebuildIntervalHours, value); }
     public bool ContentIndexing { get => _contentIndexing; set => Set(ref _contentIndexing, value); }
     public int ContentMaxMB { get => _contentMaxMB; set => Set(ref _contentMaxMB, value); }
+    private string _contentPrefix = "3 4";
+    /// <summary>Word starts the content index keeps ready-made lists for ("3 4" = 3- and 4-letter starts; "" none). Used
+    /// when the content index is next made; Hub → Index &amp; database applies a change by re-reading every document.
+    /// Only the digits 2-4 are kept: it goes into the table's SQL.</summary>
+    public string ContentPrefix { get => _contentPrefix; set => Set(ref _contentPrefix, string.Join(" ", (value ?? "").Where(ch => ch is >= '2' and <= '4').Distinct().Order())); }
     public List<string> ContentExtensions { get; set; } = new()
     {
         "txt","md","log","json","xml","yaml","yml","ini","cfg","conf","toml","csv","rtf","html","htm","css","js","ts","jsx","tsx",

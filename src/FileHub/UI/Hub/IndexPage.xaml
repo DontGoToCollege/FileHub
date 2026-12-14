@@ -89,6 +89,26 @@
                     </StackPanel>
                     <TextBlock Text="Extensions" Style="{StaticResource Caption}" Margin="0,8,0,4"/>
                     <TextBox x:Name="ContentExtBox" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="50"/>
+                    <TextBlock Text="Word-start lists (how fast part-word searches are, and how big the index is)" Style="{StaticResource Caption}" Margin="0,12,0,4"/>
+                    <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"
+                               Text="A search for part of a word (&quot;conf&quot; finds config, confirm…) can be answered from ready-made lists of 2-, 3- or 4-letter word starts instead of checking every word that starts that way. Each list makes searches of that length faster and the index bigger, and indexing slower (in a sample, 3-letter lists alone wrote twice as fast as 3 and 4, Off three times). Starts of 5 letters or more are always checked word by word (about 50 ms). Times are for finding the matches in a 5 GB content index; a smaller one is faster."/>
+                    <RadioButton x:Name="PrefixOff" GroupName="Prefix" Tag="" Checked="Prefix_Changed" Margin="0,4,0,0">
+                        <StackPanel><TextBlock Text="Off"/><TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"/></StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="Prefix3" GroupName="Prefix" Tag="3" Checked="Prefix_Changed" Margin="0,4,0,0">
+                        <StackPanel><TextBlock Text="3-letter starts"/><TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"/></StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="Prefix34" GroupName="Prefix" Tag="3 4" Checked="Prefix_Changed" Margin="0,4,0,0">
+                        <StackPanel><TextBlock Text="3- and 4-letter starts (default)"/><TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"/></StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="Prefix23" GroupName="Prefix" Tag="2 3" Checked="Prefix_Changed" Margin="0,4,0,0">
+                        <StackPanel><TextBlock Text="2- and 3-letter starts"/><TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"/></StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="Prefix234" GroupName="Prefix" Tag="2 3 4" Checked="Prefix_Changed" Margin="0,4,0,0">
+                        <StackPanel><TextBlock Text="2-, 3- and 4-letter starts"/><TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap"/></StackPanel>
+                    </RadioButton>
+                    <TextBlock x:Name="PrefixNow" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <Button x:Name="PrefixApply" Content="Apply and re-read every document…" Click="PrefixApply_Click" IsEnabled="False" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                 </StackPanel>
             </Border>
 

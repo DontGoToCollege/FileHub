@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.136
+
+### Added
+- **Choose the content index's word-start lists (Hub → Index & database → File contents).** A search for part of a
+  word ("conf") is answered from ready-made lists of 2-, 3- or 4-letter word starts; each list makes those searches
+  faster and the index bigger. Five choices (Off, 3, 3 and 4 as before, 2 and 3, 2, 3 and 4) each show the index size
+  they'd give, worked out from your index's real size, and how long finding the matches takes for 2-, 3- and
+  4-letter starts (measured on a 5 GB content index). Nothing changes until you press Apply: it empties the content
+  index and reads every document again in the background (hours on a big index); metadata is kept. On this PC
+  3-letter lists alone would take the 4.95 GB content index to about 3.7 GB, with 4-letter searches going from about
+  10 ms to about 60 ms.
+
 ## 0.3.135
 
 ### Changed

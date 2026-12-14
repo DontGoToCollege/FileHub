@@ -97,10 +97,52 @@ public sealed class MetaDb : IDisposable
 
     /// <summary>
     /// Schema 2 content table: only the search index (FileHub never reads the text back; that stored copy was most of
-    /// the 5 GB database) plus prefix indexes for 3- and 4-letter word starts, so as-you-type searches like "con" don't
-    /// expand into every word that starts that way. contentless_delete keeps rowid DELETEs working.
+    /// the 5 GB database) plus prefix indexes for the word starts in Index.ContentPrefix (3- and 4-letter by default), so
+    /// as-you-type searches like "con" don't expand into every word that starts that way. contentless_delete keeps rowid
+    /// DELETEs working. The setting only shapes a new table: a contentless one can't be rebuilt from itself.
     /// </summary>
-    private const string ContentFtsDef = "fts5(body, content='', contentless_delete=1, prefix='3 4', tokenize='unicode61 remove_diacritics 2')";
+    private static string ContentFtsDef => $"fts5(body, content='', contentless_delete=1, prefix='{Core.Settings.AppSettings.Current.Index.ContentPrefix}', tokenize='unicode61 remove_diacritics 2')";
+
+    /// <summary>The word starts the content table was made with ("3 4", "" for none).</summary>
+    public string ContentPrefixInUse()
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT sql FROM sqlite_master WHERE name='content_fts'";
+        var m = System.Text.RegularExpressions.Regex.Match(cmd.ExecuteScalar() as string ?? "", @"prefix='([^']*)'");
+        return m.Success ? m.Groups[1].Value : "";
+    }
+
+    /// <summary>
+    /// Bytes the content search index takes, read instantly from FTS5's structure record (row 10: every segment's first
+    /// and last leaf page; each leaf is one database page). Matched the file size within 1% on samples. -1 if unreadable.
+    /// </summary>
+    public long ContentIndexBytes()
+    {
+        try
+        {
+            using var c = Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT block FROM content_fts_data WHERE id=10";
+            if (cmd.ExecuteScalar() is not byte[] d) return -1;
+            int i = 4;
+            bool v2 = d.Length > 8 && d[4] == 0xFF && d[5] == 0 && d[6] == 0 && d[7] == 1;   // contentless_delete's structure format
+            if (v2) i += 4;
+            long V()   // SQLite varint
+            {
+                ulong r = 0;
+                for (int k = 0; k < 9; k++) { byte b = d[i++]; if (k == 8) return (long)((r << 8) | b); r = (r << 7) | (uint)(b & 0x7F); if (b < 0x80) break; }
+                return (long)r;
+            }
+            long levels = V(); V(); V();   // levels, segments, write counter
+            long pages = 0;
+            for (long l = 0; l < levels; l++)
+            {
+                V(); long segs = V();   // merge count, segments on this level
+                for (long s = 0; s < segs; s++) { V(); long first = V(), last = V(); pages += last - first + 1; if (v2) { V(); V(); V(); V(); V(); } }
+            }
+            return pages * Scalar(c, "PRAGMA page_size");
+        }
+        catch (Exception ex) when (ex is IndexOutOfRangeException or SqliteException) { return -1; }
+    }
 
     private static long Scalar(SqliteConnection c, string sql, SqliteTransaction? tx = null, long cursor = 0)
     {
@@ -545,7 +587,8 @@ public sealed class MetaDb : IDisposable
         return r.Read() ? (r.GetInt64(0), r.GetInt64(1)) : (0, 0);
     }
 
-    public void ClearContent()
+    /// <summary>Empties the content index (made again with the current ContentPrefix); metadataToo = false keeps the metadata.</summary>
+    public void ClearContent(bool metadataToo = true)
     {
         lock (_writeLock)
         {
@@ -554,8 +597,9 @@ public sealed class MetaDb : IDisposable
             Exec(c, $"""
                 DROP TABLE IF EXISTS content_fts_v2; DROP TABLE content_fts; CREATE VIRTUAL TABLE content_fts USING {ContentFtsDef};
                 DELETE FROM kv WHERE key='fts_v2_cursor'; PRAGMA user_version = 2;
-                DELETE FROM content_meta; DELETE FROM props_fts; DELETE FROM props;
+                DELETE FROM content_meta;
                 """);
+            if (metadataToo) Exec(c, "DELETE FROM props_fts; DELETE FROM props;");
         }
     }
 

@@ -29,6 +29,79 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnStatus);
         RefreshPage();
         RefreshSizes();
+        LoadPrefix();
+    }
+
+    // ------------------------------------------------------------------ word-start lists (FTS5 prefix indexes)
+
+    private string? _prefixInUse;
+    private long _contentBytes = -1, _contentDocs;
+    private RadioButton[] PrefixRadios => new[] { PrefixOff, Prefix3, Prefix34, Prefix23, Prefix234 };
+    private static string Label(RadioButton r) => ((TextBlock)((StackPanel)r.Content).Children[0]).Text;
+    private string? ChosenPrefix => PrefixRadios.FirstOrDefault(r => r.IsChecked == true)?.Tag as string;
+
+    private void LoadPrefix() => Task.Run(() =>
+    {
+        try
+        {
+            string inUse = App.Db.ContentPrefixInUse(); long bytes = App.Db.ContentIndexBytes(), docs = App.Db.Stats().contentRows;
+            Dispatcher.BeginInvoke(() =>
+            {
+                _prefixInUse = inUse; _contentBytes = bytes; _contentDocs = docs;
+                foreach (var r in PrefixRadios) r.IsChecked = (string)r.Tag == inUse;   // one hand-set in settings.json and not listed ticks none
+                ShowPrefix();
+            });
+        }
+        catch (Exception ex) { Log.Warn("Content index word starts: " + ex.Message); }
+    });
+
+    // index size against no lists, from two samples of real text (2026-12-13): Off .47, 3 .75, 3+4 1.0, 2+3 1.05, 2+3+4 1.32
+    private static double PrefixSize(string p) => .47 + (p.Contains('2') ? .30 : 0) + (p.Contains('3') ? .28 : 0) + (p.Contains('4') ? .25 : 0);
+
+    // count of matches on this PC's 5 GB content index (2026-12-13): with a list measured, except 2 letters (estimated from
+    // 3); without one 2 and 5 letters measured, 3 and 4 estimated from how many words start that way (~8 µs a word)
+    private static string Speed(int letters, string p) => (letters, p.Contains((char)('0' + letters))) switch
+    {
+        (2, true) => "~50 ms", (2, false) => "0.5-1 s",
+        (3, true) => "~35 ms", (3, false) => "~120-250 ms",
+        (_, true) => "~10 ms", (_, false) => "~60 ms",
+    };
+
+    private void Prefix_Changed(object sender, RoutedEventArgs e) => ShowPrefix();
+
+    private void ShowPrefix()
+    {
+        if (_prefixInUse == null || PrefixNow == null) return;
+        static string F(double b) => Core.Search.SizeRange.Format((long)b);
+        foreach (var r in PrefixRadios)
+        {
+            string p = (string)r.Tag;
+            double est = _contentBytes * PrefixSize(p) / PrefixSize(_prefixInUse);
+            string size = _contentBytes < 0 ? "" : p == _prefixInUse ? $"{F(_contentBytes)} now · "
+                : $"≈ {F(est)} ({F(Math.Abs(est - _contentBytes))} {(est < _contentBytes ? "smaller" : "bigger")}) · ";
+            ((TextBlock)((StackPanel)r.Content).Children[1]).Text = size + $"2 letters {Speed(2, p)}, 3 letters {Speed(3, p)}, 4 letters {Speed(4, p)}";
+        }
+        var inUse = PrefixRadios.FirstOrDefault(r => (string)r.Tag == _prefixInUse);
+        string chosen = ChosenPrefix ?? _prefixInUse;
+        PrefixApply.IsEnabled = chosen != _prefixInUse;
+        PrefixNow.Text = $"In use: {(inUse != null ? Label(inUse) : $"'{_prefixInUse}'")}" + (_contentBytes >= 0 ? $", content index {F(_contentBytes)}." : ".") +
+            (chosen == _prefixInUse ? "" : $" Applying empties the content index and reads all {_contentDocs:N0} documents again in the background " +
+                                            "(hours on a big index); content: searches find only what's been read again until then. Metadata is kept.");
+    }
+
+    private void PrefixApply_Click(object sender, RoutedEventArgs e)
+    {
+        string? chosen = ChosenPrefix;
+        if (chosen == null || _prefixInUse == null || chosen == _prefixInUse) return;
+        // no dialog in --test: it would open on the owner's screen (--click drives this button there)
+        if (!App.TestMode && MessageBox.Show($"Make the content index again with {Label(PrefixRadios.First(r => (string)r.Tag == chosen)).ToLowerInvariant()}?\n\n" +
+                $"All {_contentDocs:N0} documents are read again in the background, which can take hours. Until then content: searches " +
+                "find only what has been read again. Metadata is kept.", "FileHub", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        Log.Info($"Content index word starts: '{_prefixInUse}' → '{chosen}'; re-reading every document");
+        AppSettings.Current.Index.ContentPrefix = chosen;
+        AppSettings.Current.Save();
+        PrefixApply.IsEnabled = false;
+        Task.Run(() => App.Content.ClearAndRebuild(metadataToo: false)).ContinueWith(_ => { LoadPrefix(); Dispatcher.BeginInvoke(RefreshPage); });
     }
 
     private void OnStatus() => Dispatcher.BeginInvoke(RefreshPage);
@@ -54,7 +127,12 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
             {
                 var st = App.Db.Stats(); long thumbs = App.Thumbs.Count(); string thumbSize = Core.Search.SizeRange.Format(App.Thumbs.FileSize);
                 var dbSize = new FileInfo(Paths.MetaDbFile) is { Exists: true } f ? Core.Search.SizeRange.Format(f.Length) : "0";
-                Dispatcher.BeginInvoke(() => ThumbStats.Text = $"{thumbs:N0} thumbnails ({thumbSize}) · {st.contentRows:N0} documents · {st.propsRows:N0} metadata rows · database {dbSize}");
+                long contentBytes = App.Db.ContentIndexBytes();   // instant: one row
+                Dispatcher.BeginInvoke(() =>
+                {
+                    ThumbStats.Text = $"{thumbs:N0} thumbnails ({thumbSize}) · {st.contentRows:N0} documents · {st.propsRows:N0} metadata rows · database {dbSize}";
+                    _contentBytes = contentBytes; _contentDocs = st.contentRows; ShowPrefix();   // grows while documents are read again
+                });
             }
             catch { }
         });
@@ -315,6 +393,6 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
     private void ClearContent_Click(object sender, RoutedEventArgs e)
     {
         if (MessageBox.Show("Delete all indexed file contents and metadata? They will be re-indexed in the background.", "FileHub", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        Task.Run(App.Content.ClearAndRebuild).ContinueWith(_ => Dispatcher.BeginInvoke(RefreshPage));
+        Task.Run(() => App.Content.ClearAndRebuild()).ContinueWith(_ => Dispatcher.BeginInvoke(RefreshPage));
     }
 }
