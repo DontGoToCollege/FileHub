@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.155
+
+### Added
+- With "Open folders in FileHub" on, a Windows Explorer window that opens on a folder is swapped for a FileHub window on the same folder with the same file selected. Other programs' "show in folder" (GlassHouse, browsers' downloads) and `explorer.exe /select` now land in FileHub with the file selected, instead of FileHub showing the folder and Explorer turning up late. Home, This PC, Control Panel and the Recycle Bin stay in Explorer, and FileHub's own "Open in Windows Explorer" still opens Explorer.
+
 ## 0.3.154
 
 ### Added

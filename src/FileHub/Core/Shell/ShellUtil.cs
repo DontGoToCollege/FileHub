@@ -82,6 +82,7 @@ public static class ShellUtil
 
     public static void OpenInWindowsExplorer(string path)
     {
+        Platform.ExplorerTakeover.LetNextOpen();
         try
         {
             if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true });

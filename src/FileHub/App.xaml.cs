@@ -53,6 +53,7 @@ public partial class App : Application
         var args = e.Args;
         TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase);
         FileHub.UI.Taskbar.TaskbarManager.TestTray = TestMode && args.Contains("--test-tray", StringComparer.OrdinalIgnoreCase);
+        Platform.ExplorerTakeover.TestTakeover = TestMode && args.Contains("--test-takeover", StringComparer.OrdinalIgnoreCase);
 
         _single = new SingleInstance();
         // --restart: the old instance is still shutting down (saving the index), so wait for it instead of forwarding
@@ -493,6 +494,7 @@ public partial class App : Application
         var s = Settings;
         ThemeManager.Apply(s.General.Theme);
         if (!TestMode) { ShellPaths.SetFolderHandler(s.Explorer.OpenFoldersInFileHub); ShellPaths.PutOnPath(); }   // also refreshes the exe path after a move
+        if (!TestMode || Platform.ExplorerTakeover.TestTakeover) Platform.ExplorerTakeover.Set(s.Explorer.OpenFoldersInFileHub);   // "show in folder" from other programs
         // The Hub hotkey is captured by the low-level hook so it wins over apps that registered the
         // same combination (e.g. Claude desktop owns Ctrl+Alt+Space). RegisterHotKey is only a fallback.
         // Hub → Shortcuts rebinds all three; the Start menu's "Win" is a tap of the key, anything else a combination like the others.
