@@ -135,7 +135,7 @@ public sealed class FileItem : ObservableObject
     public static FileItem FromEntry(FileIndex index, int id)
     {
         ref var e = ref index[id];
-        string name = e.Name ?? "";
+        string name = index.NameOf(id);
         return new FileItem
         {
             Name = name, FullPath = index.PathOf(id), IsDirectory = e.IsDirectory,

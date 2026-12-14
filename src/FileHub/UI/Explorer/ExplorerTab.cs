@@ -224,7 +224,7 @@ public sealed class ExplorerTab : ObservableObject
             foreach (int id in index.Children(dir))
             {
                 ref var e = ref index[id];
-                if (e.Name is null) continue;
+                if (e.IsDeleted) continue;
                 if (!ex.ShowHidden && (e.Attributes & FileAttributes.Hidden) != 0) continue;
                 if (!ex.ShowSystem && (e.Attributes & FileAttributes.System) != 0) continue;
                 list.Add(FileItem.FromEntry(index, id));

@@ -209,11 +209,12 @@ public sealed class ContentIndexer : IDisposable
         var todo = new List<ToRead>();
         var totals = new Dictionary<char, int>();   // per drive: files to read, done or not
         var entries = index.Entries; int count = index.Count;
+        Span<char> nameBuf = stackalloc char[256];
         for (int i = 0; i < count; i++)
         {
             ref var e = ref entries[i];
-            if (e.Name is null || e.IsDirectory) continue;
-            string ext = FileTypes.ExtensionOf(e.Name);
+            if (e.IsDeleted || e.IsDirectory) continue;
+            string ext = new string(FileTypes.ExtensionSpan(index.Name(in e, nameBuf)));
             if (ext.Length == 0) continue;
             bool wantContent = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, e.Size, maxBytes);
             bool wantMeta = _settings.Index.MetadataIndexing && metaExts.Contains(ext);
@@ -374,7 +375,7 @@ public sealed class ContentIndexer : IDisposable
             {
                 if (path == null)
                 {
-                    if (index == null || index[t.id].Name is null) return;   // deleted since the scan
+                    if (index == null || index[t.id].IsDeleted) return;   // deleted since the scan
                     path = index.PathOf(t.id);
                 }
                 // a PDF read before PDFium is there isn't stored, so the next pass reads it again

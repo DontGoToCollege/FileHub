@@ -36,7 +36,7 @@ public sealed class SearchOptions
 
 public abstract class QueryNode
 {
-    public abstract bool Match(FileIndex index, int id, ref Entry e, ref string? path);
+    public abstract bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path);
     public virtual bool NeedsPath => false;
     public virtual bool IsMatchAll => false;
 }
@@ -44,7 +44,7 @@ public abstract class QueryNode
 public sealed class TrueNode : QueryNode
 {
     public static readonly TrueNode Instance = new();
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => true;
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => true;
     public override bool IsMatchAll => true;
 }
 
@@ -52,9 +52,9 @@ public sealed class AndNode : QueryNode
 {
     public readonly QueryNode[] Children;
     public AndNode(IEnumerable<QueryNode> children) => Children = children.ToArray();
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
-        foreach (var c in Children) if (!c.Match(index, id, ref e, ref path)) return false;
+        foreach (var c in Children) if (!c.Match(index, id, ref e, name, ref path)) return false;
         return true;
     }
     public override bool NeedsPath => Children.Any(c => c.NeedsPath);
@@ -65,9 +65,9 @@ public sealed class OrNode : QueryNode
 {
     public readonly QueryNode[] Children;
     public OrNode(IEnumerable<QueryNode> children) => Children = children.ToArray();
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
-        foreach (var c in Children) if (c.Match(index, id, ref e, ref path)) return true;
+        foreach (var c in Children) if (c.Match(index, id, ref e, name, ref path)) return true;
         return false;
     }
     public override bool NeedsPath => Children.Any(c => c.NeedsPath);
@@ -77,7 +77,7 @@ public sealed class NotNode : QueryNode
 {
     public readonly QueryNode Child;
     public NotNode(QueryNode child) => Child = child;
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => !Child.Match(index, id, ref e, ref path);
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => !Child.Match(index, id, ref e, name, ref path);
     public override bool NeedsPath => Child.NeedsPath;
 }
 
@@ -87,10 +87,10 @@ public sealed class ContainsNode : QueryNode
     private readonly string _text; private readonly StringComparison _cmp; private readonly bool _onPath;
     public ContainsNode(string text, bool matchCase, bool onPath) { _text = text; _cmp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; _onPath = onPath; }
     public override bool NeedsPath => _onPath;
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
         if (_onPath) { path ??= index.PathOf(id); return path.Contains(_text, _cmp); }
-        return e.Name!.Contains(_text, _cmp);
+        return name.Contains(_text, _cmp);
     }
 }
 
@@ -98,14 +98,14 @@ public sealed class StartsWithNode : QueryNode
 {
     private readonly string _text; private readonly StringComparison _cmp;
     public StartsWithNode(string text, bool matchCase) { _text = text; _cmp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => e.Name!.StartsWith(_text, _cmp);
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => name.StartsWith(_text, _cmp);
 }
 
 public sealed class EndsWithNode : QueryNode
 {
     private readonly string _text; private readonly StringComparison _cmp;
     public EndsWithNode(string text, bool matchCase) { _text = text; _cmp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => e.Name!.EndsWith(_text, _cmp);
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => name.EndsWith(_text, _cmp);
 }
 
 public sealed class RegexNode : QueryNode
@@ -113,37 +113,55 @@ public sealed class RegexNode : QueryNode
     private readonly Regex _regex; private readonly bool _onPath;
     public RegexNode(Regex regex, bool onPath) { _regex = regex; _onPath = onPath; }
     public override bool NeedsPath => _onPath;
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
         if (_onPath) { path ??= index.PathOf(id); return _regex.IsMatch(path); }
-        return _regex.IsMatch(e.Name!);
+        return _regex.IsMatch(name);
     }
 }
 
 public sealed class ExtNode : QueryNode
 {
-    private readonly HashSet<string> _exts;
-    public ExtNode(IEnumerable<string> exts) => _exts = new HashSet<string>(exts.Select(x => x.TrimStart('.')), StringComparer.OrdinalIgnoreCase);
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    private readonly ExtSet _exts;
+    public ExtNode(IEnumerable<string> exts) => _exts = new ExtSet(exts.Select(x => x.TrimStart('.')));
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
         if (e.IsDirectory) return false;
-        var name = e.Name!;
         int dot = name.LastIndexOf('.');
-        if (dot < 0) return _exts.Contains(string.Empty);
-        return _exts.Contains(name[(dot + 1)..]);
+        return _exts.Contains(dot < 0 ? default : name[(dot + 1)..]);
+    }
+}
+
+/// <summary>
+/// A set of extensions looked up by a view into a name, so matching 2.6M names copies none of them (a HashSet&lt;string&gt;
+/// needs a string; its span lookup only came in .NET 9). Grouped by length, compared ignoring case like the old set.
+/// </summary>
+public sealed class ExtSet
+{
+    private readonly string[][] _byLength;
+    public ExtSet(IEnumerable<string> exts)
+    {
+        var distinct = exts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _byLength = new string[(distinct.Length == 0 ? 0 : distinct.Max(x => x.Length)) + 1][];
+        for (int len = 0; len < _byLength.Length; len++) _byLength[len] = distinct.Where(x => x.Length == len).ToArray();
+    }
+    public bool Contains(ReadOnlySpan<char> ext)
+    {
+        if (ext.Length >= _byLength.Length) return false;
+        foreach (var x in _byLength[ext.Length]) if (ext.Equals(x, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 }
 
 public sealed class TypeNode : QueryNode
 {
-    private readonly string _group; private readonly HashSet<string>? _set;
-    public TypeNode(string group) { _group = group; FileTypes.Groups.TryGetValue(group, out _set); }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    private readonly string _group; private readonly ExtSet? _set;
+    public TypeNode(string group) { _group = group; if (FileTypes.Groups.TryGetValue(group, out var set)) _set = new ExtSet(set); }
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
         if (_group == "folder") return e.IsDirectory;
         if (_group == "file") return !e.IsDirectory;
         if (e.IsDirectory || _set == null) return false;
-        var name = e.Name!;
         int dot = name.LastIndexOf('.');
         return dot >= 0 && _set.Contains(name[(dot + 1)..]);
     }
@@ -153,14 +171,14 @@ public sealed class SizeNode : QueryNode
 {
     private readonly long _min, _max;
     public SizeNode(long min, long max) { _min = min; _max = max; }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => !e.IsDirectory && e.Size >= _min && e.Size <= _max;
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => !e.IsDirectory && e.Size >= _min && e.Size <= _max;
 }
 
 public sealed class DateNode : QueryNode
 {
     private readonly bool _created; private readonly long _min, _max;
     public DateNode(bool created, long minTicks, long maxTicks) { _created = created; _min = minTicks; _max = maxTicks; }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
         long t = _created ? e.Created : e.Modified;
         return t >= _min && t <= _max;
@@ -171,22 +189,23 @@ public sealed class AttrNode : QueryNode
 {
     private readonly FileAttributes _must;
     public AttrNode(FileAttributes must) => _must = must;
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => (e.Attributes & _must) == _must;
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => (e.Attributes & _must) == _must;
 }
 
 public sealed class InFolderNode : QueryNode
 {
     private readonly int _dirId; private readonly bool _recursive;
     public InFolderNode(int dirId, bool recursive) { _dirId = dirId; _recursive = recursive; }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
         => _dirId >= 0 && (_recursive ? index.IsDescendantOf(id, _dirId) : e.Parent == _dirId);
 }
 
 public sealed class PathSetNode : QueryNode
 {
     // keyed by parent folder id + name: the folder lookup is a dictionary hit, whereas FindByPath's first visit to each
-    // folder scans the whole index (a content search touching ~1,000 folders took 27 s)
-    private readonly Dictionary<int, HashSet<string>> _byParent = new();
+    // folder scans the whole index (a content search touching ~1,000 folders took 27 s). The names are found by their
+    // case-blind hash, so a name read from the pool needs no string.
+    private readonly Dictionary<(int parent, int hash), List<string>> _byParent = new();
     public PathSetNode(FileIndex index, IEnumerable<string> paths)
     {
         foreach (var p in paths)
@@ -195,17 +214,23 @@ public sealed class PathSetNode : QueryNode
             if (sep <= 0 || sep == p.Length - 1) continue;
             int dir = index.FindDirectory(sep == 2 && p[1] == ':' ? p[..3] : p[..sep]);
             if (dir < 0) continue;
-            if (!_byParent.TryGetValue(dir, out var names)) _byParent[dir] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            names.Add(p[(sep + 1)..]);
+            var file = p[(sep + 1)..];
+            var key = (dir, string.GetHashCode(file, StringComparison.OrdinalIgnoreCase));
+            if (!_byParent.TryGetValue(key, out var names)) _byParent[key] = names = new List<string>(1);
+            names.Add(file);
         }
     }
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path)
-        => e.Name != null && _byParent.TryGetValue(e.Parent, out var names) && names.Contains(e.Name);
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
+    {
+        if (e.IsDeleted || !_byParent.TryGetValue((e.Parent, string.GetHashCode(name, StringComparison.OrdinalIgnoreCase)), out var names)) return false;
+        foreach (var n in names) if (name.Equals(n, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 }
 
 public sealed class EmptyNode : QueryNode
 {
-    public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => !e.IsDirectory && e.Size == 0;
+    public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => !e.IsDirectory && e.Size == 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -387,13 +412,13 @@ public static class QueryParser
             if (term.Length == 0) return TrueNode.Instance;
             bool onPath = matchPath || term.Contains('\\') || term.Contains('/');
             var ro = matchCase ? RegexOptions.None : RegexOptions.IgnoreCase;
-            if (regex) return new RegexNode(new Regex(term, ro | RegexOptions.CultureInvariant), onPath);
-            if (wholeWord) return new RegexNode(new Regex(@"\b" + Regex.Escape(term) + @"\b", ro | RegexOptions.CultureInvariant), onPath);
+            if (regex) return new RegexNode(new Regex(term, ro | RegexOptions.CultureInvariant | RegexOptions.Compiled), onPath);
+            if (wholeWord) return new RegexNode(new Regex(@"\b" + Regex.Escape(term) + @"\b", ro | RegexOptions.CultureInvariant | RegexOptions.Compiled), onPath);
             if (term.IndexOfAny(new[] { '*', '?' }) >= 0)
             {
                 string pattern = "^" + Regex.Escape(term).Replace(@"\*", ".*").Replace(@"\?", ".") + "$";
                 if (onPath) pattern = Regex.Escape(term).Replace(@"\*", ".*").Replace(@"\?", ".");
-                return new RegexNode(new Regex(pattern, ro | RegexOptions.CultureInvariant), onPath);
+                return new RegexNode(new Regex(pattern, ro | RegexOptions.CultureInvariant | RegexOptions.Compiled), onPath);
             }
             return new ContainsNode(term.Replace('/', '\\'), matchCase, onPath);
         }
@@ -428,7 +453,7 @@ public static class QueryParser
                 case "parent":
                     return new InFolderNode(_index.FindDirectory(value.Trim('"')), false);
                 case "regex": case "re":
-                    return new RegexNode(new Regex(value, (_o.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant), _o.MatchPath || value.Contains(@"\\"));
+                    return new RegexNode(new Regex(value, (_o.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant | RegexOptions.Compiled), _o.MatchPath || value.Contains(@"\\"));
                 case "startwith": case "sw":
                     return new StartsWithNode(value, _o.MatchCase);
                 case "endwith": case "ew":
@@ -477,7 +502,7 @@ public static class QueryParser
     {
         private readonly int _min, _max;
         public LenNode(int min, int max) { _min = min; _max = max; }
-        public override bool Match(FileIndex index, int id, ref Entry e, ref string? path) => e.Name!.Length >= _min && e.Name.Length <= _max;
+        public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path) => name.Length >= _min && name.Length <= _max;
     }
 }
 

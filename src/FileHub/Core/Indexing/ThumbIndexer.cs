@@ -122,10 +122,11 @@ public sealed class ThumbIndexer : IDisposable
         var todo = new List<(int id, long modified, int drive)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass
         var totals = new Dictionary<char, int>();   // per drive: files to cover, done or not
         var entries = index.Entries; int count = index.Count;
+        Span<char> nameBuf = stackalloc char[256];
         for (int i = 0; i < count; i++)
         {
             ref var e = ref entries[i];
-            if (e.Name is null || e.IsDirectory || !FileTypes.HasThumbnail(FileTypes.ExtensionOf(e.Name))) continue;
+            if (e.IsDeleted || e.IsDirectory || !FileTypes.HasThumbnail(new string(FileTypes.ExtensionSpan(index.Name(in e, nameBuf))))) continue;
             string path;
             try { path = index.PathOf(i); } catch { continue; }
             exists.Add(path);
@@ -162,7 +163,7 @@ public sealed class ThumbIndexer : IDisposable
             // runs alongside content indexing, except on a hard drive: two passes reading one at once would send its head
             // back and forth and slow both, so its thumbnails wait for the content pass. A pause or a new pass stops this
             // one (done thumbnails are kept)
-            var files = todo.GetRange(from, Math.Min(chunk, todo.Count - from)).Where(t => index[t.id].Name is not null)
+            var files = todo.GetRange(from, Math.Min(chunk, todo.Count - from)).Where(t => !index[t.id].IsDeleted)
                 .Select(t => (path: index.PathOf(t.id), t.modified)).ToList();
             if (files.Count == 0) { Processed = Math.Min(todo.Count, from + chunk); continue; }
             while (_content.IsRunning && files.Any(f => ContentIndexer.DriveOf(f.path).oneAtATime) && !_paused && !_fullPassRequested && !ct.IsCancellationRequested)

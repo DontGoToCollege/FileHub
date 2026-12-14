@@ -77,17 +77,7 @@ public sealed class SearchEngine
             {
                 int start = b * chunk, end = Math.Min(count, start + chunk);
                 if (start >= end) { buckets[b] = new List<int>(0); return; }
-                var list = new List<int>(matchAll ? end - start : 256);
-                string? path = null;
-                for (int i = start; i < end; i++)
-                {
-                    ref var e = ref entries[i];
-                    if (e.Name is null) continue;
-                    path = null;
-                    if (matchAll || root.Match(index, i, ref e, ref path)) list.Add(i);
-                    if ((i & 0xFFFF) == 0) ct.ThrowIfCancellationRequested();
-                }
-                buckets[b] = list;
+                buckets[b] = Scan(index, entries, start, end, root, matchAll, ct);
             });
         }
         catch (OperationCanceledException) { throw; }
@@ -124,7 +114,7 @@ public sealed class SearchEngine
             Parallel.For(0, all.Length, k =>
             {
                 string? p = null;
-                if (nameRoot != null && nameRoot.Match(index, all[k], ref entries[all[k]], ref p)) { key[k] = k; return; }
+                if (nameRoot != null && nameRoot.Match(index, all[k], ref entries[all[k]], index.Name(in entries[all[k]], stackalloc char[256]), ref p)) { key[k] = k; return; }
                 p ??= index.PathOf(all[k]);
                 // within each place: documents (txt, md, docx, pdf…) before source code
                 int group = PlaceTier(p) * 2 + (FileTypes.IsIn("document", FileTypes.ExtensionOf(p)) ? 0 : 1);
@@ -179,6 +169,68 @@ public sealed class SearchEngine
         return top;
     }
 
+    /// <summary>One worker's share of the index: each name is read from the pool once and handed to the query.</summary>
+    [System.Runtime.CompilerServices.SkipLocalsInit]
+    private static List<int> Scan(FileIndex index, Entry[] entries, int start, int end, QueryNode root, bool matchAll, CancellationToken ct)
+    {
+        var list = new List<int>(matchAll ? end - start : 256);
+        Span<char> buf = stackalloc char[256];
+        string? path = null;
+        for (int i = start; i < end; i++)
+        {
+            ref var e = ref entries[i];
+            if (e.IsDeleted) continue;
+            path = null;
+            if (matchAll || root.Match(index, i, ref e, index.Name(in e, buf), ref path)) list.Add(i);
+            if ((i & 0xFFFF) == 0) ct.ThrowIfCancellationRequested();
+        }
+        return list;
+    }
+
+    [System.Runtime.CompilerServices.SkipLocalsInit]
+    private static ulong NameKeyOf(FileIndex index, Entry[] entries, int id) => NameKey(index.Name(in entries[id], stackalloc char[8], 8));
+
+    /// <summary><see cref="CompareNames"/> of two entries, read from the name pool (a deleted one compares as ""): straight
+    /// on the stored bytes when both are 1-byte names (nearly always), so a big sort decodes nothing.</summary>
+    [System.Runtime.CompilerServices.SkipLocalsInit]
+    private static int CompareNameIds(FileIndex index, Entry[] entries, int a, int b)
+        => index.TryLatin1(in entries[a], out var x) && index.TryLatin1(in entries[b], out var y)
+            ? CompareNamesCore(x, y)
+            : CompareNames(index.Name(in entries[a], stackalloc char[256]), index.Name(in entries[b], stackalloc char[256]));
+
+    /// <summary>Two entries' names ignoring case, as string.Compare OrdinalIgnoreCase orders them.</summary>
+    [System.Runtime.CompilerServices.SkipLocalsInit]
+    private static int CompareNamesIgnoreCase(FileIndex index, Entry[] entries, int a, int b)
+        => index.TryLatin1(in entries[a], out var x) && index.TryLatin1(in entries[b], out var y)
+            ? CompareIgnoreCaseLatin1(x, y)
+            : index.Name(in entries[a], stackalloc char[256]).CompareTo(index.Name(in entries[b], stackalloc char[256]), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Extensions of two entries compared ignoring case, like <see cref="FileTypes.ExtensionOf"/> but without copies.</summary>
+    [System.Runtime.CompilerServices.SkipLocalsInit]
+    private static int CompareExtIds(FileIndex index, Entry[] entries, int a, int b)
+    {
+        if (index.TryLatin1(in entries[a], out var x) && index.TryLatin1(in entries[b], out var y))
+            return CompareIgnoreCaseLatin1(ExtLatin1(x), ExtLatin1(y));
+        return index.Extension(in entries[a], stackalloc char[256]).CompareTo(index.Extension(in entries[b], stackalloc char[256]), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ReadOnlySpan<byte> ExtLatin1(ReadOnlySpan<byte> name)
+    {
+        int dot = name.LastIndexOf((byte)'.');
+        return dot < 0 || dot == name.Length - 1 ? default : name[(dot + 1)..];
+    }
+
+    /// <summary>OrdinalIgnoreCase order of two Latin-1 names: the same upper-casing of each character, then length.</summary>
+    private static int CompareIgnoreCaseLatin1(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        for (int i = a.CommonPrefixLength(b); i < a.Length && i < b.Length; i++)
+        {
+            int r = char.ToUpperInvariant((char)a[i]).CompareTo(char.ToUpperInvariant((char)b[i]));
+            if (r != 0) return r;
+        }
+        return a.Length.CompareTo(b.Length);
+    }
+
     /// <summary>
     /// Name sort of a big result set: comparing two names mostly waits on memory (two strings scattered among a million),
     /// so each result carries its name's first 8 letters packed in a number, side by side, and the names themselves are
@@ -188,12 +240,12 @@ public sealed class SearchEngine
     {
         var entries = index.Entries;
         var keyed = new (ulong key, int id)[ids.Length];
-        Parallel.For(0, ids.Length, i => keyed[i] = (NameKey(entries[ids[i]].Name ?? ""), ids[i]));
+        Parallel.For(0, ids.Length, i => keyed[i] = (NameKeyOf(index, entries, ids[i]), ids[i]));
         int sign = desc ? -1 : 1;
         var cmp = Comparer<(ulong key, int id)>.Create((a, b) =>
         {
             int r = CompareNameKeys(a.key, b.key);
-            if (r == 0) r = CompareNames(entries[a.id].Name ?? "", entries[b.id].Name ?? "");
+            if (r == 0) r = CompareNameIds(index, entries, a.id, b.id);
             return r != 0 ? sign * r : a.id.CompareTo(b.id);
         });
         if (ids.Length > max * 8) keyed = SmallestSorted(keyed, cmp, max); else Array.Sort(keyed, cmp);
@@ -206,7 +258,7 @@ public sealed class SearchEngine
     /// whole name) or non-ASCII character: 0xFE, after every ASCII one (é, 한, Ж…), or 0xFF "can't tell" for the few
     /// that upper-case to ASCII (ı → I) or are digits (٣).
     /// </summary>
-    public static ulong NameKey(string s)
+    public static ulong NameKey(ReadOnlySpan<char> s)
     {
         ulong key = 0;
         for (int i = 0; i < 8; i++)
@@ -234,7 +286,7 @@ public sealed class SearchEngine
     /// building both paths for every comparison: sorting 100k results by path took 2.8 s.
     /// </summary>
     [System.Runtime.CompilerServices.SkipLocalsInit]   // the chains are written before they are read; zeroing 4 KB per comparison was a third of its time
-    private static int ComparePaths(Entry[] entries, int a, int b)
+    private static int ComparePaths(FileIndex index, Entry[] entries, int a, int b)
     {
         Span<int> ca = stackalloc int[512], cb = stackalloc int[512];
         int na = 0, nb = 0;
@@ -243,17 +295,9 @@ public sealed class SearchEngine
         for (int i = 1; i <= Math.Min(na, nb); i++)   // chains are leaf first: compare from the drive down
         {
             int x = ca[na - i], y = cb[nb - i];
-            if (x != y) return string.Compare(entries[x].Name, entries[y].Name, StringComparison.OrdinalIgnoreCase);
+            if (x != y) return CompareNamesIgnoreCase(index, entries, x, y);
         }
         return na.CompareTo(nb);   // a folder before what is inside it
-    }
-
-    /// <summary><see cref="FileTypes.ExtensionOf"/> as a view into the name: sorting by type no longer copies two extensions per comparison.</summary>
-    private static ReadOnlySpan<char> Ext(string? name)
-    {
-        if (name is null) return default;
-        int dot = name.LastIndexOf('.');
-        return dot < 0 || dot == name.Length - 1 ? default : name.AsSpan(dot + 1);
     }
 
     public static IComparer<int> MakeComparer(FileIndex index, SortKey key, bool desc, IReadOnlyList<(SortKey Key, bool Descending)>? thenBy = null)
@@ -279,39 +323,42 @@ public sealed class SearchEngine
         var entries = index.Entries;
         return key switch
         {
-            SortKey.Name => (a, b) => CompareNames(entries[a].Name ?? "", entries[b].Name ?? ""),
+            SortKey.Name => (a, b) => CompareNameIds(index, entries, a, b),
             SortKey.Size => (a, b) => entries[a].Size.CompareTo(entries[b].Size),
             SortKey.Modified => (a, b) => entries[a].Modified.CompareTo(entries[b].Modified),
             SortKey.Created => (a, b) => entries[a].Created.CompareTo(entries[b].Created),
-            SortKey.Extension => (a, b) => Ext(entries[a].Name).CompareTo(Ext(entries[b].Name), StringComparison.OrdinalIgnoreCase),
+            SortKey.Extension => (a, b) => CompareExtIds(index, entries, a, b),
             SortKey.Type => (a, b) =>
             {
                 int d = entries[b].IsDirectory.CompareTo(entries[a].IsDirectory);
-                return d != 0 ? d : Ext(entries[a].Name).CompareTo(Ext(entries[b].Name), StringComparison.OrdinalIgnoreCase);
+                return d != 0 ? d : CompareExtIds(index, entries, a, b);
             },
-            SortKey.Path => (a, b) => ComparePaths(entries, a, b),
+            SortKey.Path => (a, b) => ComparePaths(index, entries, a, b),
             _ => (a, b) => a.CompareTo(b),
         };
     }
 
     /// <summary>Natural ("logical") string comparison like Explorer: file2 &lt; file10.</summary>
-    public static int CompareNames(string a, string b)
+    public static int CompareNames(ReadOnlySpan<char> a, ReadOnlySpan<char> b) => CompareNamesCore(a, b);
+
+    /// <summary><see cref="CompareNames"/> on characters or on Latin-1 bytes (the JIT makes one copy of each, no checks left).</summary>
+    private static int CompareNamesCore<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>, IComparable<T>
     {
         // skip the identical start in one vectorised step (sibling names often share 50+ characters), backing up to the
         // start of a number it cuts through so "file9" vs "file10" still compare by value. Sorting 81k names: 2 s → 0.3 s
-        int ia = a.AsSpan().CommonPrefixLength(b);
-        while (ia > 0 && char.IsDigit(a[ia - 1])) ia--;
+        int ia = a.CommonPrefixLength(b);
+        while (ia > 0 && char.IsDigit(C(a[ia - 1]))) ia--;
         int ib = ia;
         while (ia < a.Length && ib < b.Length)
         {
-            char ca = a[ia], cb = b[ib];
+            char ca = C(a[ia]), cb = C(b[ib]);
             if (char.IsDigit(ca) && char.IsDigit(cb))
             {
                 int sa = ia, sb = ib;
-                while (ia < a.Length && char.IsDigit(a[ia])) ia++;
-                while (ib < b.Length && char.IsDigit(b[ib])) ib++;
-                var na = a.AsSpan(sa, ia - sa).TrimStart('0');
-                var nb = b.AsSpan(sb, ib - sb).TrimStart('0');
+                while (ia < a.Length && char.IsDigit(C(a[ia]))) ia++;
+                while (ib < b.Length && char.IsDigit(C(b[ib]))) ib++;
+                var na = a.Slice(sa, ia - sa).TrimStart(Zero<T>.Value);
+                var nb = b.Slice(sb, ib - sb).TrimStart(Zero<T>.Value);
                 if (na.Length != nb.Length) return na.Length.CompareTo(nb.Length);
                 int r = na.SequenceCompareTo(nb);
                 if (r != 0) return r;
@@ -322,6 +369,13 @@ public sealed class SearchEngine
             ia++; ib++;
         }
         return (a.Length - ia).CompareTo(b.Length - ib);
+    }
+
+    private static char C<T>(T x) where T : unmanaged => typeof(T) == typeof(byte) ? (char)System.Runtime.CompilerServices.Unsafe.As<T, byte>(ref x) : System.Runtime.CompilerServices.Unsafe.As<T, char>(ref x);
+
+    private static class Zero<T> where T : unmanaged
+    {
+        public static readonly T Value = typeof(T) == typeof(byte) ? (T)(object)(byte)'0' : (T)(object)'0';
     }
 
     /// <summary>Ranks a capped result set for the Start-menu style quick search: apps and exact/prefix name matches first.</summary>
@@ -336,7 +390,8 @@ public sealed class SearchEngine
         {
             int id = result.Ids[i];
             ref var e = ref entries[id];
-            if (e.Name is not string name) continue; // deleted since the search ran
+            if (e.IsDeleted) continue; // deleted since the search ran
+            string name = index.NameOf(id);
             int score = 0;
             string ext = FileTypes.ExtensionOf(name);
             bool isApp = ext.Equals("lnk", StringComparison.OrdinalIgnoreCase) || ext.Equals("exe", StringComparison.OrdinalIgnoreCase) || ext.Equals("url", StringComparison.OrdinalIgnoreCase);

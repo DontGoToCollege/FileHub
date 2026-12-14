@@ -127,7 +127,7 @@ public static class IndexBuilder
                 _curDirId = id;
             }
             long size = entry.IsDirectory ? 0 : entry.Length;
-            int newId = _index.AppendRaw(entry.FileName.ToString(), _curDirId, size, entry.LastWriteTimeUtc.UtcTicks, entry.CreationTimeUtc.UtcTicks, entry.Attributes);
+            int newId = _index.AppendRaw(entry.FileName, _curDirId, size, entry.LastWriteTimeUtc.UtcTicks, entry.CreationTimeUtc.UtcTicks, entry.Attributes);
             if (entry.IsDirectory)
             {
                 _index.RegisterDirectory(entry.ToFullPath(), newId);

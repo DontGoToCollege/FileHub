@@ -23,7 +23,6 @@ public static class IndexStore
 
     public static void Save(FileIndex index, string path)
     {
-        var compact = index.Compact();
         string tmp = path + ".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using (var fs = OpenForWrite(tmp))
@@ -31,19 +30,7 @@ public static class IndexStore
         {
             bw.Write(Magic);
             bw.Write(Version);
-            bw.Write(compact.BuiltUtc.Ticks);
-            bw.Write(compact.Count);
-            var entries = compact.Entries;
-            for (int i = 0; i < compact.Count; i++)
-            {
-                ref var e = ref entries[i];
-                bw.Write(e.Name ?? string.Empty);
-                bw.Write(e.Parent);
-                bw.Write(e.Size);
-                bw.Write(e.Modified);
-                bw.Write(e.Created);
-                bw.Write((int)e.Attributes);
-            }
+            index.WriteCompact(bw);
         }
         File.Move(tmp, path, true);
     }
@@ -61,15 +48,19 @@ public static class IndexStore
             long built = br.ReadInt64();
             int count = br.ReadInt32();
             var index = new FileIndex(count + 1024) { BuiltUtc = new DateTime(built, DateTimeKind.Utc) };
+            var bytes = new byte[1024]; var chars = new char[1024];   // names go straight into the pool, no string each
             for (int i = 0; i < count; i++)
             {
-                string name = br.ReadString();
+                int n = br.Read7BitEncodedInt();
+                if (n > bytes.Length) { bytes = new byte[n]; chars = new char[n]; }
+                br.BaseStream.ReadExactly(bytes, 0, n);
+                var name = chars.AsSpan(0, Encoding.UTF8.GetChars(bytes.AsSpan(0, n), chars));
                 int parent = br.ReadInt32();
                 long size = br.ReadInt64();
                 long modified = br.ReadInt64();
                 long created = br.ReadInt64();
                 var attrs = (FileAttributes)br.ReadInt32();
-                if (parent < 0) index.AddRoot(name);
+                if (parent < 0) index.AddRoot(name.ToString());
                 else
                 {
                     int id = index.AppendRaw(name, parent, size, modified, created, attrs);

@@ -41,12 +41,13 @@ public partial class FileTypesPage : UserControl, ISavablePage, IRefreshablePage
         {
             var index = App.Index.Index;
             var entries = index.Entries; int count = index.Count;
+            var nameBuf = new char[256];
             var counts = new Dictionary<string, (long n, long size)>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < count; i++)
             {
                 ref var e = ref entries[i];
-                if (e.Name is null || e.IsDirectory) continue;
-                string ext = FileTypes.ExtensionOf(e.Name).ToLowerInvariant();
+                if (e.IsDeleted || e.IsDirectory) continue;
+                string ext = new string(FileTypes.ExtensionSpan(index.Name(in e, nameBuf))).ToLowerInvariant();
                 if (ext.Length == 0 || ext.Length > 12) continue;
                 counts.TryGetValue(ext, out var c);
                 counts[ext] = (c.n + 1, c.size + e.Size);

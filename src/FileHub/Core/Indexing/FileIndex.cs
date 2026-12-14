@@ -1,11 +1,16 @@
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Text;
 
 namespace FileHub.Core.Indexing;
 
-/// <summary>One indexed file or directory. Kept as a compact struct in a flat array (Everything-style).</summary>
+/// <summary>One indexed file or directory. Kept as a compact struct in a flat array (Everything-style); its name lives in
+/// the index's name pool (<see cref="FileIndex.Name"/>, <see cref="FileIndex.NameOf"/>).</summary>
 public struct Entry
 {
-    public string? Name;        // null == deleted (tombstone)
+    internal long NameRef;      // where the name is in the pool (FileIndex.Pack), -1 == deleted (tombstone); one 8-byte write, so never torn
     public int Parent;          // index of parent entry, -1 for volume roots
     public long Size;
     public long Modified;       // DateTime UTC ticks
@@ -13,7 +18,7 @@ public struct Entry
     public FileAttributes Attributes;
 
     public readonly bool IsDirectory => (Attributes & FileAttributes.Directory) != 0;
-    public readonly bool IsDeleted => Name is null;
+    public readonly bool IsDeleted => NameRef < 0;
 }
 
 /// <summary>
@@ -29,11 +34,123 @@ public sealed class FileIndex
     private readonly Dictionary<string, int> _dirs;              // full path -> id (directories only)
     private readonly Dictionary<int, List<int>> _childrenCache = new();   // parent id -> live child ids, kept up to date incrementally
 
+    // Names, Everything-style: one pool of 4 MB chunks instead of a string per entry (2.6M strings were ~300 MB of the heap
+    // and 2.6M objects for the GC to walk). A name whose characters all fit in a byte (Latin-1: nearly all) takes 1 byte
+    // a character, any other 2 (UTF-16, kept at an even offset). Chunks are only ever added, never moved, so a reader holding
+    // an old chunk array still finds every name it can see. Renamed and deleted names stay in the pool until the next
+    // rebuild or start (a few MB a day).
+    private const int ChunkBits = 22, ChunkSize = 1 << ChunkBits;
+    private const int MaxNameLength = 0xFFFF;
+    private byte[][] _chunks;
+    private int _chunkUsed;   // bytes used in the last chunk
+
     public FileIndex(int capacity = 1 << 16)
     {
         _entries = new Entry[Math.Max(16, capacity)];
         _dirs = new Dictionary<string, int>(Math.Max(16, capacity / 8), StringComparer.OrdinalIgnoreCase);
+        _chunks = new[] { new byte[(int)Math.Clamp(capacity * 24L, 4096, ChunkSize)] };   // a small part-index gets a small pool
     }
+
+    // packed name reference: length bits 0-15, 2-byte characters bit 16, offset bits 17-38, chunk bits 39-62
+    private static long Pack(int chunk, int offset, int length, bool wide) => (long)chunk << 39 | (long)offset << 17 | (wide ? 1L << 16 : 0) | (uint)length;
+
+    /// <summary>Copies a name into the pool and returns its reference; caller holds the lock.</summary>
+    private long StoreName(ReadOnlySpan<char> name)
+    {
+        if (name.Length > MaxNameLength) name = name[..MaxNameLength];   // NTFS names stop at 255; only an odd root path could get near
+        bool wide = name.IndexOfAnyExceptInRange((char)0, (char)0xFF) >= 0;
+        int bytes = wide ? name.Length * 2 : name.Length;
+        var chunk = _chunks[^1];
+        int at = wide ? (_chunkUsed + 1) & ~1 : _chunkUsed;
+        if (at + bytes > chunk.Length)
+        {
+            chunk = new byte[Math.Max(ChunkSize, bytes)];
+            var grown = new byte[_chunks.Length + 1][];
+            _chunks.CopyTo(grown, 0);
+            grown[^1] = chunk;
+            Volatile.Write(ref _chunks, grown);   // published before any entry points into it
+            at = 0;
+        }
+        if (wide) MemoryMarshal.AsBytes(name).CopyTo(chunk.AsSpan(at));
+        else Encoding.Latin1.GetBytes(name, chunk.AsSpan(at));
+        _chunkUsed = at + bytes;
+        return Pack(_chunks.Length - 1, at, name.Length, wide);
+    }
+
+    /// <summary>
+    /// An entry's name, without allocating: a view into the pool, or (for 1-byte names, nearly all) decoded into
+    /// <paramref name="buffer"/> (256 characters covers every NTFS name; a longer root path gets an array of its own).
+    /// Empty for a deleted entry.
+    /// </summary>
+    /// <param name="max">only the first this many characters (the name-sort key needs 8)</param>
+    public ReadOnlySpan<char> Name(in Entry e, Span<char> buffer, int max = int.MaxValue)
+    {
+        long r = e.NameRef;   // one aligned 8-byte read: never half of an old reference and half of a new one
+        if (r < 0) return default;
+        int length = Math.Min((int)(r & 0xFFFF), max), offset = (int)((r >> 17) & (ChunkSize - 1)), chunk = (int)(r >> 39);
+        var bytes = Volatile.Read(ref _chunks)[chunk];
+        if ((r & 1L << 16) != 0) return MemoryMarshal.Cast<byte, char>(bytes.AsSpan(offset, length * 2));
+        if (length > buffer.Length) buffer = new char[length];
+        Widen(bytes.AsSpan(offset, length), buffer);
+        return buffer[..length];
+    }
+
+    /// <summary>The name as its stored Latin-1 bytes, without decoding (nearly every name); false for a 2-byte name or a
+    /// deleted entry. Lets sorting compare two names without turning either into characters.</summary>
+    public bool TryLatin1(in Entry e, out ReadOnlySpan<byte> name)
+    {
+        long r = e.NameRef;
+        if (r < 0 || (r & 1L << 16) != 0) { name = default; return false; }
+        name = Volatile.Read(ref _chunks)[(int)(r >> 39)].AsSpan((int)((r >> 17) & (ChunkSize - 1)), (int)(r & 0xFFFF));
+        return true;
+    }
+
+    /// <summary>The extension (after the last dot, like <see cref="Search.FileTypes.ExtensionSpan"/>), decoding only that part.</summary>
+    public ReadOnlySpan<char> Extension(in Entry e, Span<char> buffer)
+    {
+        long r = e.NameRef;
+        if (r < 0) return default;
+        int length = (int)(r & 0xFFFF), offset = (int)((r >> 17) & (ChunkSize - 1)), chunk = (int)(r >> 39);
+        var bytes = Volatile.Read(ref _chunks)[chunk];
+        if ((r & 1L << 16) != 0) return Search.FileTypes.ExtensionSpan(MemoryMarshal.Cast<byte, char>(bytes.AsSpan(offset, length * 2)));
+        var name = bytes.AsSpan(offset, length);
+        int dot = name.LastIndexOf((byte)'.');
+        if (dot < 0 || dot == length - 1) return default;
+        var ext = name[(dot + 1)..];
+        if (ext.Length > buffer.Length) buffer = new char[ext.Length];
+        Widen(ext, buffer);
+        return buffer[..ext.Length];
+    }
+
+    /// <summary>Latin-1 bytes to UTF-16, 16 at a time (Encoding.Latin1.GetChars's checks cost more than a short name's copy:
+    /// searches over 2.6M names ran up to twice as slow with it).</summary>
+    private static void Widen(ReadOnlySpan<byte> src, Span<char> dst)
+    {
+        ref byte s = ref MemoryMarshal.GetReference(src);
+        ref ushort d = ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(dst));
+        int i = 0, n = src.Length;
+        if (Vector128.IsHardwareAccelerated)
+            for (; i + 16 <= n; i += 16)
+            {
+                var (lo, hi) = Vector128.Widen(Vector128.LoadUnsafe(ref s, (nuint)i));
+                lo.StoreUnsafe(ref d, (nuint)i);
+                hi.StoreUnsafe(ref d, (nuint)i + 8);
+            }
+        for (; i < n; i++) Unsafe.Add(ref d, i) = Unsafe.Add(ref s, i);
+    }
+
+    public ReadOnlySpan<char> Name(int id, Span<char> buffer) => Name(in _entries[id], buffer);
+
+    /// <summary>An entry's name as a string (allocates): for display and the few callers that keep it. Empty when deleted.</summary>
+    [SkipLocalsInit]
+    public string NameOf(int id)
+    {
+        if (id < 0 || id >= _count) return string.Empty;
+        return new string(Name(in _entries[id], stackalloc char[256]));
+    }
+
+    /// <summary>Pool bytes in use, for the Hub and the bench.</summary>
+    public long NameBytes { get { var c = Volatile.Read(ref _chunks); return (long)(c.Length - 1) * ChunkSize + _chunkUsed; } }
 
     public int Count => Volatile.Read(ref _count);
     public int DeletedCount => Volatile.Read(ref _deleted);
@@ -61,7 +178,7 @@ public sealed class FileIndex
         }
     }
 
-    public int Add(string name, int parent, long size, long modified, long created, FileAttributes attrs)
+    public int Add(ReadOnlySpan<char> name, int parent, long size, long modified, long created, FileAttributes attrs)
     {
         lock (_lock)
         {
@@ -72,7 +189,7 @@ public sealed class FileIndex
     }
 
     /// <summary>Fast append used by the crawler; caller guarantees the directory dictionary is kept in sync via <see cref="RegisterDirectory"/>.</summary>
-    public int AppendRaw(string name, int parent, long size, long modified, long created, FileAttributes attrs)
+    public int AppendRaw(ReadOnlySpan<char> name, int parent, long size, long modified, long created, FileAttributes attrs)
     {
         lock (_lock) return AppendNoLock(name, parent, size, modified, created, attrs);
     }
@@ -82,13 +199,13 @@ public sealed class FileIndex
         lock (_lock) _dirs[NormalizeDir(fullPath)] = id;
     }
 
-    private int AppendNoLock(string name, int parent, long size, long modified, long created, FileAttributes attrs)
+    private int AppendNoLock(ReadOnlySpan<char> name, int parent, long size, long modified, long created, FileAttributes attrs)
     {
         // a big index grows by an eighth: built or loaded at its exact size, doubling on the first few new files left
         // half of a 2.5M-entry array (~100 MB) empty
         if (_count == _entries.Length) Array.Resize(ref _entries, _entries.Length < 1 << 20 ? _entries.Length * 2 : _entries.Length + (_entries.Length >> 3));
         int id = _count;
-        _entries[id] = new Entry { Name = name, Parent = parent, Size = size, Modified = modified, Created = created, Attributes = attrs };
+        _entries[id] = new Entry { NameRef = StoreName(name), Parent = parent, Size = size, Modified = modified, Created = created, Attributes = attrs };
         Volatile.Write(ref _count, id + 1);
         _changes++;
         if (parent >= 0 && _childrenCache.Count > 0 && _childrenCache.TryGetValue(parent, out var siblings)) siblings.Add(id);
@@ -99,7 +216,7 @@ public sealed class FileIndex
     {
         lock (_lock)
         {
-            if (id < 0 || id >= _count || _entries[id].Name is null) return;
+            if (id < 0 || id >= _count || _entries[id].IsDeleted) return;
             RemoveNoLock(id);
         }
     }
@@ -107,10 +224,10 @@ public sealed class FileIndex
     private void RemoveNoLock(int id)
     {
         ref var e = ref _entries[id];
-        if (e.Name is null) return;
+        if (e.IsDeleted) return;
         _changes++;
         if (_childrenCache.TryGetValue(e.Parent, out var siblings)) siblings.Remove(id);
-        if (!e.IsDirectory) { e.Name = null; _deleted++; return; }
+        if (!e.IsDirectory) { Volatile.Write(ref e.NameRef, -1); _deleted++; return; }
         // a folder: find its whole subtree in one forward pass (a child's id is always above its parent's, since entries
         // are only appended and moves are remove + add), not one full-index scan per subfolder
         var entries = _entries; int count = _count;
@@ -120,21 +237,22 @@ public sealed class FileIndex
         for (int i = id + 1; i < count; i++)
         {
             int p = entries[i].Parent;
-            if (p >= id && entries[i].Name is not null && inTree[p - id]) { inTree[i - id] = true; gone.Add(i); }
+            if (p >= id && !entries[i].IsDeleted && inTree[p - id]) { inTree[i - id] = true; gone.Add(i); }
         }
         foreach (int i in gone)
             if (entries[i].IsDirectory) { _dirs.Remove(PathOf(i)); _childrenCache.Remove(i); }   // paths read before any name is cleared
-        foreach (int i in gone) entries[i].Name = null;
+        foreach (int i in gone) Volatile.Write(ref entries[i].NameRef, -1);
         _deleted += gone.Count;
     }
 
     /// <summary>Drops a root and its whole tree (a drive unplugged or set aside).</summary>
     public void RemoveRoot(int rootId)
     {
-        lock (_lock) { if (rootId >= 0 && rootId < _count && _entries[rootId].Name is not null) RemoveNoLock(rootId); _roots.Remove(rootId); }
+        lock (_lock) { if (rootId >= 0 && rootId < _count && !_entries[rootId].IsDeleted) RemoveNoLock(rootId); _roots.Remove(rootId); }
     }
 
     /// <summary>A copy of one root's tree as an index of its own (a drive set aside while it's unplugged).</summary>
+    [SkipLocalsInit]
     public FileIndex ExtractRoot(int rootId)
     {
         lock (_lock)
@@ -143,12 +261,13 @@ public sealed class FileIndex
             var part = new FileIndex(1 << 16) { BuiltUtc = BuiltUtc };
             var map = new int[count - rootId];   // a child's id is always above its parent's (see RemoveNoLock)
             Array.Fill(map, -1);
-            map[0] = part.AddRoot(entries[rootId].Name!);
+            Span<char> buf = stackalloc char[256];
+            map[0] = part.AddRoot(NameOf(rootId));
             for (int i = rootId + 1; i < count; i++)
             {
                 ref var e = ref entries[i];
-                if (e.Name is null || e.Parent < rootId || map[e.Parent - rootId] < 0) continue;
-                int id = map[i - rootId] = part.AppendRaw(e.Name, map[e.Parent - rootId], e.Size, e.Modified, e.Created, e.Attributes);
+                if (e.IsDeleted || e.Parent < rootId || map[e.Parent - rootId] < 0) continue;
+                int id = map[i - rootId] = part.AppendRaw(Name(in e, buf), map[e.Parent - rootId], e.Size, e.Modified, e.Created, e.Attributes);
                 if (e.IsDirectory) part.RegisterDirectory(part.PathOf(id), id);
             }
             return part;
@@ -156,18 +275,20 @@ public sealed class FileIndex
     }
 
     /// <summary>Adds another index's trees; <paramref name="rootName"/> renames its root (a drive back under another letter).</summary>
+    [SkipLocalsInit]
     public void Merge(FileIndex part, string? rootName = null)
     {
         var map = new int[part.Count];
         var entries = part.Entries;
+        Span<char> buf = stackalloc char[256];
         for (int i = 0; i < part.Count; i++)
         {
             ref var e = ref entries[i];
-            if (e.Name is null || (e.Parent >= 0 && map[e.Parent] < 0)) { map[i] = -1; continue; }
-            if (e.Parent < 0) map[i] = AddRoot(rootName ?? e.Name);
+            if (e.IsDeleted || (e.Parent >= 0 && map[e.Parent] < 0)) { map[i] = -1; continue; }
+            if (e.Parent < 0) map[i] = AddRoot(rootName ?? part.NameOf(i));
             else
             {
-                map[i] = AppendRaw(e.Name, map[e.Parent], e.Size, e.Modified, e.Created, e.Attributes);
+                map[i] = AppendRaw(part.Name(in e, buf), map[e.Parent], e.Size, e.Modified, e.Created, e.Attributes);
                 if (e.IsDirectory) RegisterDirectory(PathOf(map[i]), map[i]);
             }
         }
@@ -179,7 +300,7 @@ public sealed class FileIndex
         {
             if (id < 0 || id >= _count) return;
             ref var e = ref _entries[id];
-            if (e.Name is null) return;
+            if (e.IsDeleted) return;
             if (e.IsDirectory)
             {
                 string oldPath = PathOf(id);
@@ -187,10 +308,10 @@ public sealed class FileIndex
                 var affected = _dirs.Where(kv => kv.Key.Length >= oldPath.Length && kv.Key.StartsWith(oldPath, StringComparison.OrdinalIgnoreCase)
                                                  && (kv.Key.Length == oldPath.Length || kv.Key[oldPath.Length] == '\\')).ToList();
                 foreach (var kv in affected) _dirs.Remove(kv.Key);
-                e.Name = newName;
+                Volatile.Write(ref e.NameRef, StoreName(newName));
                 foreach (var kv in affected) _dirs[PathOf(kv.Value)] = kv.Value;
             }
-            else e.Name = newName;
+            else Volatile.Write(ref e.NameRef, StoreName(newName));
         }
     }
 
@@ -200,7 +321,7 @@ public sealed class FileIndex
         {
             if (id < 0 || id >= _count) return;
             ref var e = ref _entries[id];
-            if (e.Name is null) return;
+            if (e.IsDeleted) return;
             e.Size = size; e.Modified = modified; e.Attributes = attrs;
             _changes++;
         }
@@ -223,7 +344,7 @@ public sealed class FileIndex
                 for (int i = _count - 1; i >= 0; i--)
                 {
                     ref var e = ref _entries[i];
-                    if (e.Name is null) continue;
+                    if (e.IsDeleted) continue;
                     if (!e.IsDirectory) t[i] = e.Size;
                     if (e.Parent >= 0 && e.Parent < i) t[e.Parent] += t[i];
                 }
@@ -235,8 +356,8 @@ public sealed class FileIndex
 
     // ------------------------------------------------------------------ queries
 
-    [ThreadStatic] private static System.Text.StringBuilder? _pathBuilder;
-
+    /// <summary>The full path, each name decoded straight into the path being built.</summary>
+    [SkipLocalsInit]
     public string PathOf(int id)
     {
         var entries = _entries;
@@ -249,15 +370,27 @@ public sealed class FileIndex
             chain[depth++] = cur;
             cur = entries[cur].Parent;
         }
-        var sb = _pathBuilder ??= new System.Text.StringBuilder(260);
-        sb.Clear();
+        Span<char> buf = stackalloc char[1024];
+        int len = 0;
+        var chunks = Volatile.Read(ref _chunks);
         for (int i = depth - 1; i >= 0; i--)
         {
-            var name = entries[chain[i]].Name ?? string.Empty;
-            if (sb.Length > 0 && sb[^1] != '\\') sb.Append('\\');
-            sb.Append(name);
+            long r = entries[chain[i]].NameRef;
+            if (r < 0) continue;
+            int n = (int)(r & 0xFFFF), offset = (int)((r >> 17) & (ChunkSize - 1));
+            if (len + 1 + n > buf.Length)
+            {
+                var bigger = new char[Math.Max(buf.Length * 2, len + 1 + n)];
+                buf[..len].CopyTo(bigger);
+                buf = bigger;
+            }
+            if (len > 0 && buf[len - 1] != '\\') buf[len++] = '\\';
+            var bytes = chunks[(int)(r >> 39)];
+            if ((r & 1L << 16) != 0) MemoryMarshal.Cast<byte, char>(bytes.AsSpan(offset, n * 2)).CopyTo(buf[len..]);
+            else Widen(bytes.AsSpan(offset, n), buf[len..]);
+            len += n;
         }
-        return sb.ToString();
+        return new string(buf[..len]);
     }
 
     public string ParentPathOf(int id)
@@ -271,13 +404,15 @@ public sealed class FileIndex
         lock (_lock) return _dirs.TryGetValue(NormalizeDir(path), out int id) ? id : -1;
     }
 
+    [SkipLocalsInit]
     public int FindChild(int parent, string name)
     {
         lock (_lock)
         {
             var entries = _entries;
+            Span<char> buf = stackalloc char[256];
             foreach (int i in ChildListNoLock(parent))
-                if (entries[i].Name is { } n && string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return i;
+                if (!entries[i].IsDeleted && Name(in entries[i], buf).Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
         }
         return -1;
     }
@@ -309,7 +444,7 @@ public sealed class FileIndex
         var list = new List<int>();
         var entries = _entries; int count = _count;
         for (int i = 0; i < count; i++)
-            if (entries[i].Parent == parent && entries[i].Name is not null) list.Add(i);
+            if (entries[i].Parent == parent && !entries[i].IsDeleted) list.Add(i);
         if (_childrenCache.Count > 4096) _childrenCache.Clear();
         _childrenCache[parent] = list;
         return list;
@@ -340,27 +475,41 @@ public sealed class FileIndex
         return path.TrimEnd('\\');
     }
 
-    /// <summary>Copies live entries into a new compacted index with remapped ids.</summary>
-    public FileIndex Compact()
+    /// <summary>
+    /// Writes the live entries for the snapshot (index.fhdb format 1: built ticks, count, then per entry the name as
+    /// BinaryWriter writes a string, parent, size, modified, created, attributes), ids renumbered without deleted and
+    /// orphaned ones. Copies the entry array under the lock (~30 ms) and writes outside it; the names stay put in the pool.
+    /// </summary>
+    [SkipLocalsInit]
+    public void WriteCompact(BinaryWriter bw)
     {
-        lock (_lock)
+        Entry[] copy; int count;
+        lock (_lock) { count = _count; copy = new Entry[count]; Array.Copy(_entries, copy, count); }
+        var map = new int[count];
+        int live = 0;
+        for (int i = 0; i < count; i++)
         {
-            var map = new int[_count];
-            var result = new FileIndex(LiveCount + 1024) { BuiltUtc = BuiltUtc };
-            for (int i = 0; i < _count; i++)
-            {
-                ref var e = ref _entries[i];
-                if (e.Name is null) { map[i] = -1; continue; }
-                int parent = e.Parent < 0 ? -1 : map[e.Parent];
-                if (e.Parent >= 0 && parent < 0) { map[i] = -1; continue; } // orphan
-                if (parent < 0) map[i] = result.AddRoot(e.Name);
-                else
-                {
-                    map[i] = result.AppendRaw(e.Name, parent, e.Size, e.Modified, e.Created, e.Attributes);
-                    if (e.IsDirectory) result.RegisterDirectory(result.PathOf(map[i]), map[i]);
-                }
-            }
-            return result;
+            ref var e = ref copy[i];
+            map[i] = e.IsDeleted || (e.Parent >= 0 && map[e.Parent] < 0) ? -1 : live++;   // orphans go too
+        }
+        bw.Write(BuiltUtc.Ticks);
+        bw.Write(live);
+        Span<char> chars = stackalloc char[256];
+        Span<byte> utf8 = stackalloc byte[256 * 3];
+        for (int i = 0; i < count; i++)
+        {
+            if (map[i] < 0) continue;
+            ref var e = ref copy[i];
+            var name = Name(in e, chars);
+            var bytes = name.Length * 3 <= utf8.Length ? utf8 : new byte[name.Length * 3];
+            int n = Encoding.UTF8.GetBytes(name, bytes);
+            bw.Write7BitEncodedInt(n);
+            bw.Write(bytes[..n]);
+            bw.Write(e.Parent < 0 ? -1 : map[e.Parent]);
+            bw.Write(e.Size);
+            bw.Write(e.Modified);
+            bw.Write(e.Created);
+            bw.Write((int)e.Attributes);
         }
     }
 }

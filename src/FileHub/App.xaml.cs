@@ -180,6 +180,11 @@ public partial class App : Application
                 case "--click" when TestMode && i + 1 < args.Length:
                     // raises a named button's Click without focusing or activating anything ("TitlePart:Name" picks the window)
                     ClickTestButton(args[i + 1]); i += 1; any = true; break;
+                case "--search-bench" when TestMode && i + 1 < args.Length:   // times name searches and GC on the real index (SearchBench)
+                    var benchOut = args[++i];
+                    SetPassPaused(false, true); SetPassPaused(true, true);   // the background passes would skew the timings
+                    _ = Task.Run(() => { while (Index.State != IndexState.Ready) Thread.Sleep(500); SearchBench.Run(benchOut); });
+                    any = true; break;
                 case "--query-selftest" when TestMode:   // logs what the Query builder makes for every kind of line, and what the search makes of it
                     QueryBuilderWindow.SelfTest(); any = true; break;
                 case "--set-text" when TestMode && i + 2 < args.Length:

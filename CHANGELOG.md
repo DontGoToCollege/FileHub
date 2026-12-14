@@ -2,6 +2,23 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.133
+
+### Changed
+- **File names share one block of memory.** The index kept each of its 2.6 million file names as a separate string.
+  They now live in one shared pool, 1 byte a character for names that fit (nearly all), the way Everything does it.
+  Measured on this PC's index: the process uses about 105 MB less after loading (459 → 351 MB), and a full .NET
+  cleanup pause is 3-4x shorter (about 52 → 15 ms), which is the pause that also holds up FileHub's keyboard and mouse
+  hooks. Every search and sort gives exactly the same results as before (checked on 17 queries against the old build).
+  Speed is about the same overall: name and extension sorts and simple searches are a little faster; sorting by path
+  is about 8% slower and regex/wildcard searches about 15% slower (now compiled, which won back part of it).
+- The index snapshot saves faster (no full copy of the index first) and loads faster (names go straight into the
+  pool): about 0.4-0.6 s → 0.3 s to save and 0.9 → 0.7 s to load.
+
+### Added
+- `--test --search-bench <file>`: times 17 name searches and sorts on the real index, measures a full GC pause, checks
+  the name pool and a snapshot round trip, and writes it all to a file (for comparing builds).
+
 ## 0.3.132
 
 ### Added

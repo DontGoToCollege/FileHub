@@ -38,6 +38,13 @@ public static class FileTypes
 
     public static bool HasThumbnail(string ext) => IsIn("picture", ext) || IsIn("video", ext) || ext.Equals("pdf", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary><see cref="ExtensionOf"/> as a view into the name (no copy).</summary>
+    public static ReadOnlySpan<char> ExtensionSpan(ReadOnlySpan<char> name)
+    {
+        int dot = name.LastIndexOf('.');
+        return dot < 0 || dot == name.Length - 1 ? default : name[(dot + 1)..];
+    }
+
     public static string ExtensionOf(string name)
     {
         int dot = name.LastIndexOf('.');

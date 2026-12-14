@@ -394,8 +394,8 @@ public partial class SearchPage : UserControl
                 foreach (int id in result.Ids)
                 {
                     ref var e = ref index[id];
-                    if (e.Name is null || e.IsDirectory || e.Size <= 0) continue;
-                    var key = (byContent ? "" : e.Name.ToLowerInvariant(), e.Size);
+                    if (e.IsDeleted || e.IsDirectory || e.Size <= 0) continue;
+                    var key = (byContent ? "" : index.NameOf(id).ToLowerInvariant(), e.Size);
                     if (!groups.TryGetValue(key, out var l)) groups[key] = l = new List<int>(2);
                     l.Add(id);
                 }
