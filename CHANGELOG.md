@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.143
+
+### Added
+- **Find a setting.** A search box at the top of the Hub's sidebar filters every settings page (Taskbar sections included) by the words you type; pick a result to open its page with the setting outlined for a moment.
+- **Copy files when moved to another drive** (Explorer → Settings, and Hub → Folder views; on by default): dragging files to another drive copies them like Windows does (hold Shift to move, Ctrl to copy). Off: they move.
+
+### Changed
+- Hub → Taskbar shows the taskbar settings as a page in the Hub instead of opening a separate window (the taskbar's right-click menu and the tray icon still open the window).
+- The drag picture is drawn from FileHub's saved thumbnails (up to three stacked, with a count), so it's instant and the same every time.
+
+### Fixed
+- Dragging files to another drive moved them: a drop always used the source's allowed effects instead of deciding copy or move again.
+- The drag picture vanished after a moment and then stopped showing for later drags: FileHub lost track of a drag that ended outside its windows.
+
 ## 0.3.142
 
 ### Added

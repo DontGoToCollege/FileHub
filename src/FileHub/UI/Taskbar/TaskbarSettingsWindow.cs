@@ -8,17 +8,11 @@ using Screen = System.Windows.Forms.Screen;
 
 namespace FileHub.UI.Taskbar;
 
-/// <summary>The full taskbar settings, in sections down the left. Every change applies at once (and is saved).
-/// The bar's right-click menu has the everyday ones.</summary>
+/// <summary>The taskbar settings in a window of their own: opened from the bar, the tray icon and --taskbar-settings
+/// (inside FileHub's Hub they are a page: TaskbarSettingsPanel).</summary>
 public sealed class TaskbarSettingsWindow : Window
 {
     public static TaskbarSettingsWindow? Current { get; private set; }
-    private static TaskbarSettings S => AppSettings.Current.Taskbar;
-    private readonly ListBox _nav = new() { Width = 180, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(8) };
-    private readonly ContentControl _page = new();
-    private readonly Dictionary<string, Func<UIElement>> _sections = new();
-    private StackPanel? _trayList;
-    private bool _filling;
 
     public static void Open()
     {
@@ -34,6 +28,28 @@ public sealed class TaskbarSettingsWindow : Window
         SetResourceReference(ForegroundProperty, "TextBrush");
         SetResourceReference(FontFamilyProperty, "UIFont");
         FontSize = 13;
+        Content = new TaskbarSettingsPanel();
+        Closed += (_, _) => Current = null;
+    }
+}
+
+/// <summary>The full taskbar settings, in sections down the left. Every change applies at once (and is saved).
+/// The bar's right-click menu has the everyday ones.</summary>
+public sealed class TaskbarSettingsPanel : DockPanel
+{
+    /// <summary>The panels on screen (the window's, the Hub page's), for redraws after changes made elsewhere.</summary>
+    public static readonly HashSet<TaskbarSettingsPanel> Live = new();
+    private static TaskbarSettings S => AppSettings.Current.Taskbar;
+    private readonly ListBox _nav = new() { Width = 180, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(8) };
+    private readonly ContentControl _page = new();
+    private readonly Dictionary<string, Func<UIElement>> _sections = new();
+    private StackPanel? _trayList;
+    private bool _filling;
+
+    public TaskbarSettingsPanel()
+    {
+        Loaded += (_, _) => Live.Add(this);
+        Unloaded += (_, _) => Live.Remove(this);
         _sections["General"] = General;
         _sections["Window buttons"] = Buttons;
         _sections["Tray"] = Tray;
@@ -42,13 +58,10 @@ public sealed class TaskbarSettingsWindow : Window
         _sections["Monitors"] = Monitors;
         foreach (var k in _sections.Keys) _nav.Items.Add(new ListBoxItem { Content = k, Padding = new Thickness(10, 7, 10, 7) });
         _nav.SelectionChanged += (_, _) => Refresh();
-        var root = new DockPanel();
         DockPanel.SetDock(_nav, Dock.Left);
-        root.Children.Add(_nav);
-        root.Children.Add(new ScrollViewer { Content = _page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Content = root;
+        Children.Add(_nav);
+        Children.Add(new ScrollViewer { Content = _page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         _nav.SelectedIndex = 0;
-        Closed += (_, _) => Current = null;
     }
 
     /// <summary>Redraws the section shown (after a change made elsewhere, such as the bar's menu).</summary>
@@ -62,6 +75,14 @@ public sealed class TaskbarSettingsWindow : Window
         panel.Children.Add(_sections[name]());
         _page.Content = panel;
         _filling = false;
+    }
+
+    /// <summary>Every section, built fresh (the Hub's settings search reads their words).</summary>
+    public IEnumerable<(string Section, UIElement Content)> AllSections() => _sections.Select(k => (k.Key, k.Value())).ToList();
+
+    public void ShowSection(string name)
+    {
+        foreach (ListBoxItem it in _nav.Items) if (it.Content as string == name) { _nav.SelectedItem = it; break; }
     }
 
     public void RefreshTrayList() { if (_trayList != null) FillTrayList(_trayList); }

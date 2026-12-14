@@ -19,6 +19,25 @@
                         <TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
                         <TextBlock Text="File Hub" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
+                    <!-- find a setting: every page's settings filtered by the words typed (like Discord's or ChatGPT's settings search) -->
+                    <Grid Margin="10,0,10,8">
+                        <TextBox x:Name="SettingsSearch" Padding="6,5" TextChanged="SettingsSearch_TextChanged" PreviewKeyDown="SettingsSearch_PreviewKeyDown"
+                                 AutomationProperties.Name="Find a setting" ToolTip="Find a setting: type words from its name"/>
+                        <TextBlock x:Name="SettingsSearchHint" Text="Find a setting" Margin="9,0,0,0" VerticalAlignment="Center" Opacity="0.55" IsHitTestVisible="False"/>
+                    </Grid>
+                    <ListBox x:Name="SettingsResults" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="4,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="520" MouseUp="SettingsResults_MouseUp" KeyDown="SettingsResults_KeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,3">
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Where}" Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="SettingsNone" Text="No setting matches." Style="{StaticResource Caption}" Margin="16,4" Visibility="Collapsed"/>
+                    <StackPanel x:Name="NavButtons">
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="search" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Search"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="index" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Index &amp; database"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="contextmenu" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8FD;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Context menu"/></StackPanel></ToggleButton>
@@ -27,11 +46,11 @@
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="dependencies" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Dependencies"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="folders" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Folder views"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="startmenu" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7E8;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Start menu"/></StackPanel></ToggleButton>
-                    <!-- opens the Taskbar settings window (its own window, the owner's choice), not a page -->
-                    <ToggleButton Style="{StaticResource NavRailButton}" Click="Taskbar_Click" IsChecked="False"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7C4;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Taskbar"/></StackPanel></ToggleButton>
+                    <ToggleButton Style="{StaticResource NavRailButton}" Tag="taskbar" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7C4;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Taskbar"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="general" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Settings"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="help" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE897;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Search syntax"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="shortcuts" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE765;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Shortcuts"/></StackPanel></ToggleButton>
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Margin="12,0,12,4">
                     <Button Content="Open Explorer" Click="OpenExplorer_Click" Margin="0,0,0,8"/>

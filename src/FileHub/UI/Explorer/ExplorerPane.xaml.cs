@@ -383,6 +383,10 @@ public partial class ExplorerPane : UserControl
                                  ToolTip = "Double-clicking a folder here opens it in a window of its own. Off: it opens in the same window." };
         own.Click += (_, _) => { x.OpenEachFolderInNewWindow = own.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Insert(0, own);
+        var cd = new MenuItem { Header = "Copy files when moved to another drive", IsCheckable = true, IsChecked = x.CopyAcrossDrives,
+                                ToolTip = "Like Windows: dragging files to another drive copies them and leaves the originals (hold Shift to move). Off: they move." };
+        cd.Click += (_, _) => { x.CopyAcrossDrives = cd.IsChecked; AppSettings.Current.Save(); };
+        menu.Items.Insert(1, cd);
         var fh = new MenuItem { Header = "Open folders in FileHub instead of Windows Explorer", IsCheckable = true, IsChecked = x.OpenFoldersInFileHub };
         fh.Click += (_, _) => { x.OpenFoldersInFileHub = fh.IsChecked; AppSettings.Current.Save(); App.ApplySettings(); };
         menu.Items.Add(fh);
@@ -628,7 +632,7 @@ public partial class ExplorerPane : UserControl
         e.Effects = DragDropEffects.None;
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.OriginalSource is DependencyObject d && FindAncestor<TreeViewItem>(d)?.DataContext is NavNode n && !n.Path.StartsWith("::") && n.Path.Length > 0
             && !FileOperations.TargetInsideSource((string[])e.Data.GetData(DataFormats.FileDrop), n.Path))
-            e.Effects = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) ? DragDropEffects.Copy : DragDropEffects.Move;
+            e.Effects = FileOperations.DropEffect((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e.KeyStates);
         DropHighlight.Show(e.Effects == DragDropEffects.None ? null : FindAncestor<TreeViewItem>((DependencyObject)e.OriginalSource));
         e.Handled = true;
     }
@@ -641,7 +645,7 @@ public partial class ExplorerPane : UserControl
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.OriginalSource is not DependencyObject d || FindAncestor<TreeViewItem>(d)?.DataContext is not NavNode n || n.Path.StartsWith("::")) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         if (FileOperations.TargetInsideSource(files, n.Path)) return;
-        OnFilesDropped(files, n.Path, !e.KeyStates.HasFlag(DragDropKeyStates.ControlKey));
+        OnFilesDropped(files, n.Path, FileOperations.DropMoves(files, n.Path, e.KeyStates));
         e.Handled = true;
     }
 
@@ -653,7 +657,7 @@ public partial class ExplorerPane : UserControl
             || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || FileOperations.TargetInsideSource(files, target)
             || files.All(f => string.Equals(Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)))   // already there
             return DragDropEffects.None;
-        return e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !FileOperations.SameVolume(files[0], target) ? DragDropEffects.Copy : DragDropEffects.Move;
+        return FileOperations.DropEffect(files, target, e.KeyStates);
     }
 
     private void Crumb_DragOver(object sender, DragEventArgs e)

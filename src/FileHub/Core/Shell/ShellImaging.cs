@@ -162,6 +162,22 @@ public sealed class ShellImaging
         return result;
     }
 
+    /// <summary>What is already made for this item: the memory cache, else thumbs.db, else its type's icon. Nothing is read
+    /// from the file (drag pictures: instant, and a sleeping drive stays asleep).</summary>
+    public BitmapSource? Stored(string path, bool isDirectory, int size, long modifiedTicks)
+    {
+        string key = KeyFor(path, isDirectory, size, true, modifiedTicks);
+        if (isDirectory) modifiedTicks ^= 1;
+        if (TryGetCached(key) is { } cached) return cached;
+        try
+        {
+            if (DiskCacheEnabled && _thumbs.Get(path, modifiedTicks) is { Length: > 1 } stored && FromStream(new MemoryStream(stored), size, upright: false) is { } bmp)
+                return bmp;
+        }
+        catch (Exception e) { Log.Warn("Stored thumbnail: " + e.Message); }
+        return TypeIcon(path, isDirectory, size);
+    }
+
     /// <summary>Written in the last 2 minutes, so it may still be being written. Read from the file itself: while a program
     /// holds it open, the folder listing's time (the item's) lags behind.</summary>
     private static bool WrittenJustNow(string path)

@@ -541,7 +541,8 @@ public partial class FileListControl : UserControl
         var effects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
         // shortcut: extracts before the drag starts, so a big entry holds the window for a moment; a delayed-render IDataObject would avoid that
         try { if (Core.Shell.ZipFolder.Extract(paths) is { } extracted) { paths = extracted; effects = DragDropEffects.Copy; } } catch (Exception ex) { Platform.Log.Warn("Zip drag: " + ex.Message); return; }
-        if (Platform.ShellDrag.DoDragDrop(List, paths, effects)) return;   // Windows' own drag picture
+        var picture = Platform.ShellDrag.Picture(SelectedItems.Where(i => !i.IsVirtual).Select(i => (i.FullPath, i.IsDirectory, i.ModifiedUtc.Ticks)).ToList());
+        if (Platform.ShellDrag.DoDragDrop(List, paths, effects, picture)) return;   // a picture like Explorer's, from saved thumbnails
         var data = new DataObject(DataFormats.FileDrop, paths);
         try { DragDrop.DoDragDrop(List, data, effects); } catch { }
     }
@@ -682,9 +683,8 @@ public partial class FileListControl : UserControl
         }
         var target = DropTarget(e);
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
-        bool sameVolume = files.Length > 0 && FileOperations.SameVolume(files[0], target);
         bool ctrl = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey);
-        e.Effects = ctrl ? DragDropEffects.Copy : sameVolume ? DragDropEffects.Move : DragDropEffects.Copy;
+        e.Effects = FileOperations.DropEffect(files, target, e.KeyStates);
         // dropping into the folder it came from is a no-op
         if (files.Any(f => string.Equals(Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)) && !ctrl) e.Effects = DragDropEffects.None;
         if (FileOperations.TargetInsideSource(files, target)) e.Effects = DragDropEffects.None;
@@ -714,7 +714,8 @@ public partial class FileListControl : UserControl
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || CurrentFolder == null) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         string target = DropTarget(e);
-        bool move = e.Effects.HasFlag(DragDropEffects.Move) && !e.KeyStates.HasFlag(DragDropKeyStates.ControlKey);
+        // decided again here: WPF hands Drop the source's allowed effects, not what DragOver chose (so a drag to another drive moved)
+        bool move = FileOperations.DropMoves(files, target, e.KeyStates);
         if (e.Effects == DragDropEffects.None || FileOperations.TargetInsideSource(files, target)) return;
         FilesDropped?.Invoke(files, target, move);
         e.Handled = true;

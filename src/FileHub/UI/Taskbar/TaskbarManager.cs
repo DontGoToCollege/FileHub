@@ -39,7 +39,7 @@ internal static class TaskbarManager
         else if (!s.Enabled && _running) Stop();
         else if (!s.Enabled && !App.TestMode) GiveBackIfHidden();
         if (_running) SyncBars();
-        if (_running && TaskbarSettingsWindow.Current is { } w) w.Refresh();
+        if (_running) foreach (var w in TaskbarSettingsPanel.Live) w.Refresh();
     }
 
     private static void Start()
@@ -293,7 +293,7 @@ internal static class TaskbarManager
     {
         foreach (var b in _bars) b.RefreshTray();
         Flyout.Current<TrayOverflowFlyout>()?.Rebuild();
-        TaskbarSettingsWindow.Current?.RefreshTrayList();
+        foreach (var w in TaskbarSettingsPanel.Live) w.RefreshTrayList();
     }
 
     // ------------------------------------------------------------------ Windows' taskbars

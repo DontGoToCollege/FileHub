@@ -216,6 +216,18 @@ public static class FileOperations
     public static bool SameVolume(string a, string b)
         => string.Equals(Path.GetPathRoot(a), Path.GetPathRoot(b), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether dropping these files on target moves them, like Windows: Ctrl copies, Shift moves, otherwise the same
+    /// drive moves and another drive copies (unless Explorer's "Copy files when moved to another drive" is off).</summary>
+    public static bool DropMoves(IReadOnlyList<string> files, string target, DragDropKeyStates keys)
+    {
+        if (keys.HasFlag(DragDropKeyStates.ControlKey)) return false;
+        if (keys.HasFlag(DragDropKeyStates.ShiftKey)) return true;
+        return files.Count == 0 || SameVolume(files[0], target) || !FileHub.Core.Settings.AppSettings.Current.Explorer.CopyAcrossDrives;
+    }
+
+    public static DragDropEffects DropEffect(IReadOnlyList<string> files, string target, DragDropKeyStates keys)
+        => DropMoves(files, target, keys) ? DragDropEffects.Move : DragDropEffects.Copy;
+
     /// <summary>True when the drop target is one of the dragged folders or inside one (Windows would refuse: "destination is a subfolder of the source").</summary>
     public static bool TargetInsideSource(IEnumerable<string> sources, string target)
     {

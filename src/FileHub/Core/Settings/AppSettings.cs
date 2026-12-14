@@ -211,6 +211,9 @@ public sealed class ExplorerSettings : SettingsBase
     public List<string> QuickAccess { get; set; } = new();
     private bool _restoreTabs = true;
     private bool _openEachFolderInNewWindow;
+    private bool _copyAcrossDrives = true;
+    /// <summary>Dragging files to another drive copies them, as Windows does (Shift still moves); off: it moves them.</summary>
+    public bool CopyAcrossDrives { get => _copyAcrossDrives; set => Set(ref _copyAcrossDrives, value); }
     /// <summary>Opening a folder inside FileHub (double-click, Enter) gives it a window of its own, like Explorer's "Open each folder in its own window".</summary>
     public bool OpenEachFolderInNewWindow { get => _openEachFolderInNewWindow; set => Set(ref _openEachFolderInNewWindow, value); }
     /// <summary>A new Explorer window (with no folder asked for) reopens the tabs the last one closed with.</summary>

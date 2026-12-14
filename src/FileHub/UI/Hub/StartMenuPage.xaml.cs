@@ -196,5 +196,5 @@ public partial class StartMenuPage : UserControl, ISavablePage
         foreach (var p in sel) Grid.SelectedItems.Add(p);
         Grid.ScrollIntoView(dir < 0 ? sel.MinBy(_pins.IndexOf)! : sel.MaxBy(_pins.IndexOf)!);
     }
-    private void TaskbarSettings_Click(object sender, RoutedEventArgs e) => FileHub.UI.Taskbar.TaskbarSettingsWindow.Open();
+    private void TaskbarSettings_Click(object sender, RoutedEventArgs e) => App.ShowHub(null, "taskbar");
 }
