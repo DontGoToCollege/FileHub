@@ -1,15 +1,13 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Xml.Linq;
 using FileHub.Platform;
 
 namespace FileHub.Core.Shell;
 
-/// <summary>The navigation pane's Network (computers Windows' Network folder finds, and their shared folders) and Libraries.</summary>
+/// <summary>The navigation pane's Network: computers Windows' Network folder finds, and their shared folders.</summary>
 public static class NetworkPlaces
 {
     public const string NetworkPath = "::Network";
-    public const string LibraryPrefix = "::lib:";
 
     /// <summary>"\\NAME" for a computer (no share), else null.</summary>
     public static bool IsServer(string path) => path.StartsWith(@"\\") && path.Length > 2 && path.IndexOf('\\', 2) < 0;
@@ -57,36 +55,6 @@ public static class NetworkPlaces
         finally { if (buf != IntPtr.Zero) NetApiBufferFree(buf); }
         result.Sort(StringComparer.OrdinalIgnoreCase);
         return result;
-    }
-
-    /// <summary>The user's libraries (Documents, Music…): name, .library-ms file, and the folders in it.</summary>
-    public static List<(string Name, string File, List<string> Folders)> Libraries()
-    {
-        var list = new List<(string, string, List<string>)>();
-        try
-        {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Libraries");
-            foreach (var f in Directory.EnumerateFiles(dir, "*.library-ms"))
-                list.Add((Path.GetFileNameWithoutExtension(f), f, LibraryFolders(f)));
-        }
-        catch (Exception e) { Log.Warn("Libraries: " + e.Message); }
-        return list.OrderBy(l => l.Item1, StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    /// <summary>The folders a .library-ms lists (its &lt;url&gt;s: a path, or knownfolder:{GUID}).</summary>
-    public static List<string> LibraryFolders(string file)
-    {
-        var folders = new List<string>();
-        try
-        {
-            foreach (var url in XDocument.Load(file).Descendants().Where(e => e.Name.LocalName == "url").Select(e => e.Value.Trim()))
-            {
-                string? path = url.StartsWith("knownfolder:", StringComparison.OrdinalIgnoreCase) && Guid.TryParse(url[12..], out var id) ? Native.GetKnownFolder(id) : url;
-                if (path != null && Directory.Exists(path) && !folders.Contains(path, StringComparer.OrdinalIgnoreCase)) folders.Add(path);
-            }
-        }
-        catch (Exception e) { Log.Warn($"Library {file}: {e.Message}"); }
-        return folders;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

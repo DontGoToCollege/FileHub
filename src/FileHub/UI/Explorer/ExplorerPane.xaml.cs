@@ -484,17 +484,6 @@ public partial class ExplorerPane : UserControl
         }
         if (SavedSearchesNode() is { } saved) _navRoots.Add(saved);
         if (TagsNode() is { } tags) _navRoots.Add(tags);
-        if (NetworkPlaces.Libraries() is { Count: > 0 } libs)
-        {
-            var lib = new NavNode { Name = "Libraries", Glyph = "\uE8F1", HasChildrenOnDisk = false };
-            foreach (var (name, file, folders) in libs)
-            {
-                var ln = new NavNode { Name = name, Path = NetworkPlaces.LibraryPrefix + file, Glyph = "\uE8F1" };
-                foreach (var f in folders) { var fn = new NavNode { Name = Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } nm ? nm : f, Path = f }; fn.AddPlaceholder(); ln.Children.Add(fn); }
-                lib.Children.Add(ln);
-            }
-            _navRoots.Add(lib);
-        }
         var pc = new NavNode { Name = "This PC", Path = ExplorerTab.ThisPcPath, Glyph = "" };
         foreach (var d in DriveInfo.GetDrives())
         {
@@ -529,14 +518,14 @@ public partial class ExplorerPane : UserControl
         return node;
     }
 
-    /// <summary>Swaps in a fresh "Tags" node after a tag changes, keeping its place (just above Libraries / This PC when new).</summary>
+    /// <summary>Swaps in a fresh "Tags" node after a tag changes, keeping its place (just above This PC when new).</summary>
     private void RefreshTags()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshTags); return; }
         int i = -1;
         for (int k = 0; k < _navRoots.Count; k++) if (_navRoots[k].Path.Length == 0 && _navRoots[k].Name == "Tags") i = k;
         if (i >= 0) _navRoots.RemoveAt(i);
-        else { i = _navRoots.Count - 1; while (i > 0 && _navRoots[i].Path != ExplorerTab.ThisPcPath && _navRoots[i].Name != "Libraries") i--; }
+        else { i = _navRoots.Count - 1; while (i > 0 && _navRoots[i].Path != ExplorerTab.ThisPcPath) i--; }
         if (TagsNode() is { } t) _navRoots.Insert(i, t);
         if (Tab.Path.StartsWith(Tags.PlacePrefix)) Tab.Refresh();
     }
@@ -548,7 +537,7 @@ public partial class ExplorerPane : UserControl
         int i = -1;
         for (int k = 0; k < _navRoots.Count; k++) if (_navRoots[k].Path.Length == 0 && _navRoots[k].Name == "Saved searches") i = k;
         if (i >= 0) _navRoots.RemoveAt(i);
-        else { i = _navRoots.Count - 1; while (i > 0 && _navRoots[i].Path != ExplorerTab.ThisPcPath && _navRoots[i].Name != "Libraries") i--; }   // above Libraries / This PC
+        else { i = _navRoots.Count - 1; while (i > 0 && _navRoots[i].Path != ExplorerTab.ThisPcPath) i--; }   // above Libraries / This PC
         if (SavedSearchesNode() is { } saved) _navRoots.Insert(i, saved);
     }
 

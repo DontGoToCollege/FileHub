@@ -134,7 +134,6 @@ public sealed class ExplorerTab : ObservableObject
         RecycleBin.Path => "Recycle Bin",
         NetworkPlaces.NetworkPath => "Network",
         _ when path.StartsWith(Tags.PlacePrefix) => path[Tags.PlacePrefix.Length..] + " tag",
-        _ when path.StartsWith(NetworkPlaces.LibraryPrefix) => System.IO.Path.GetFileNameWithoutExtension(path[NetworkPlaces.LibraryPrefix.Length..]),
         _ when NetworkPlaces.IsServer(path) => path[2..],
         _ => path.Length <= 3 ? DriveLabel(path) : System.IO.Path.GetFileName(path),
     };
@@ -327,8 +326,6 @@ public sealed class ExplorerTab : ObservableObject
         }
         if (path == NetworkPlaces.NetworkPath)
             return NetworkPlaces.Computers().Select(c => FileItem.Virtual(c.Name, c.Path, "Computer", glyph: "\uE7F8")).ToList();
-        if (path.StartsWith(NetworkPlaces.LibraryPrefix))
-            return NetworkPlaces.LibraryFolders(path[NetworkPlaces.LibraryPrefix.Length..]).Select(f => FileItem.FromInfo(new DirectoryInfo(f))).ToList();
         if (NetworkPlaces.IsServer(path)) return NetworkPlaces.Shares(path).Select(f => FileItem.FromInfo(new DirectoryInfo(f))).ToList();
         if (path == ThisPcPath)
         {
