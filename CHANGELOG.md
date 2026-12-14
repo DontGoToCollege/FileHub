@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.144
+
+### Fixed
+- Dropping files back into the folder they came from (or anywhere a drop is refused) left the drag picture stuck on screen.
+
 ## 0.3.143
 
 ### Added

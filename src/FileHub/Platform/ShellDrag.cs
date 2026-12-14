@@ -147,6 +147,7 @@ public static class ShellDrag
     {
         IDropTargetHelper? helper = null;
         bool entered = false, hidden = false;
+        int seen = 0;   // counts drag events: a leave that nothing follows is the drag really leaving (or a refused drop)
         object? current = null;   // WPF wraps each drag's data once: a different one is a new drag (an old one may have ended unseen)
         IntPtr Hwnd() => (PresentationSource.FromVisual(root) as HwndSource)?.Handle ?? IntPtr.Zero;
         Native.POINT Cursor() { var c = Native.CursorScreen(); return new Native.POINT((int)c.X, (int)c.Y); }
@@ -158,6 +159,7 @@ public static class ShellDrag
         void Over(object _, DragEventArgs e)
         {
             if (e.Data is not IComDataObject data) return;
+            seen++;
             var pt = Cursor();
             if (!entered || !ReferenceEquals(current, e.Data))
             {
@@ -174,10 +176,12 @@ public static class ShellDrag
         root.AddHandler(UIElement.DragLeaveEvent, new DragEventHandler((_, _) =>
         {
             if (!entered) return;
-            // moving between two drop areas of this window leaves one and enters the next: hide, don't end
-            var p = root.PointFromScreen(Native.CursorScreen());
-            if (p.X >= 0 && p.Y >= 0 && p.X < root.RenderSize.Width && p.Y < root.RenderSize.Height) { hidden = true; Run(h => h.Show(false)); }
-            else { entered = false; current = null; Run(h => h.DragLeave()); }
+            // moving between two drop areas leaves one and enters the next in the same breath: hide now, and end the
+            // picture once nothing followed (the drag left the window, or the drop was refused: Windows sends a leave then)
+            hidden = true; Run(h => h.Show(false));
+            int at = seen;
+            root.Dispatcher.BeginInvoke(() => { if (entered && seen == at) { entered = false; hidden = false; current = null; Run(h => h.DragLeave()); } },
+                System.Windows.Threading.DispatcherPriority.Input);
         }), true);
         root.AddHandler(UIElement.DropEvent, new DragEventHandler((_, e) =>
         {
