@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.154
+
+### Added
+- Other programs' "show in folder" (GlassHouse and others that ask the open folder window) now selects the file in a FileHub window showing its folder, opening its group if it's closed, instead of opening Windows' Explorer.
+
 ## 0.3.153
 
 ### Fixed

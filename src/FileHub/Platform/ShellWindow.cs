@@ -8,7 +8,8 @@ namespace FileHub.Platform;
 /// <summary>
 /// Puts a FileHub Explorer window on Windows' Shell Windows list and answers what other programs ask an Explorer
 /// window (its folder, the items in view order, the selection, the sort column), so an image viewer's "use Explorer's
-/// sort order" walks the folder in FileHub's order. Read-only: anything that would drive the window answers E_NOTIMPL.
+/// sort order" walks the folder in FileHub's order. Read-only apart from selecting a file ("show in folder"): anything
+/// else that would drive the window answers E_NOTIMPL.
 /// Registered without a location (no OnNavigate), so Windows' own lookups by folder (explorer.exe reusing a window,
 /// "show in folder") never pick a FileHub window.
 /// </summary>
@@ -212,7 +213,28 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
     public int GetCurrentInfo(IntPtr pfs) => E_NOTIMPL;
     public int AddPropertySheetPages(uint dwReserved, IntPtr pfn, IntPtr lparam) => E_NOTIMPL;
     public int SaveViewState() => E_NOTIMPL;
-    public int SelectItem(IntPtr pidlItem, uint uFlags) => E_NOTIMPL;
+    /// <summary>"Show in folder" from other programs: selects the file if this window shows its folder.</summary>
+    public int SelectItem(IntPtr pidlItem, uint uFlags)
+    {
+        const uint SVSI_SELECT = 1, SVSI_DESELECTOTHERS = 4;
+        if ((uFlags & SVSI_SELECT) == 0) return E_NOTIMPL;   // deselecting, renaming: still read-only
+        var path = ItemPath(pidlItem);
+        return path != null && Ui(() => Pane?.FileList.SelectPath(path, add: (uFlags & SVSI_DESELECTOTHERS) == 0)) == true ? S_OK : E_FAIL;
+    }
+
+    /// <summary>A child PIDL (relative to the folder shown, as SelectItem gets it) or a full one, as a file system path.</summary>
+    private string? ItemPath(IntPtr pidl)
+    {
+        if (pidl == IntPtr.Zero) return null;
+        ushort cb = (ushort)Marshal.ReadInt16(pidl);
+        bool child = cb > 0 && Marshal.ReadInt16(pidl, cb) == 0;
+        var folder = child ? Pidl(FolderPath) : IntPtr.Zero;
+        if (child && folder == IntPtr.Zero) return null;
+        var full = child ? ILCombine(folder, pidl) : pidl;
+        try { return SHGetNameFromIDList(full, 0x80058000 /*SIGDN_FILESYSPATH*/, out var name) == 0 ? Take(name) : null; }
+        finally { if (child) { Marshal.FreeCoTaskMem(full); Marshal.FreeCoTaskMem(folder); } }
+        static string? Take(IntPtr p) { try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); } }
+    }
     public int GetItemObject(uint uItem, ref Guid riid, out IntPtr ppv)
     {
         if ((uItem & SVGIO_TYPE_MASK) == SVGIO_BACKGROUND)
@@ -437,6 +459,8 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int RegisterWindowMessageW(string name);
     [DllImport("shell32.dll")] private static extern IntPtr ILFindLastID(IntPtr pidl);
     [DllImport("shell32.dll")] private static extern IntPtr ILClone(IntPtr pidl);
+    [DllImport("shell32.dll")] private static extern IntPtr ILCombine(IntPtr pidl1, IntPtr pidl2);
+    [DllImport("shell32.dll")] private static extern int SHGetNameFromIDList(IntPtr pidl, uint sigdn, out IntPtr ppszName);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SHSimpleIDListFromPath(string path);
     [DllImport("shell32.dll")] private static extern int SHCreateItemFromIDList(IntPtr pidl, ref Guid riid, out IntPtr ppv);
     [DllImport("shell32.dll")] private static extern int SHBindToObject(IntPtr psf, IntPtr pidl, IntPtr pbc, ref Guid riid, out IntPtr ppv);

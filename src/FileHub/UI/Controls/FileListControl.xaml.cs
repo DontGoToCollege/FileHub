@@ -269,17 +269,24 @@ public partial class FileListControl : UserControl
         if (scroll) List.ScrollIntoView(item);
     }
 
-    public void SelectPath(string path)
+    /// <summary>Selects the file (alone, or added to the selection), opening its group if that is closed. False if it isn't in the list.</summary>
+    public bool SelectPath(string path, bool add = false)
     {
         var item = _items?.FirstOrDefault(i => string.Equals(i.FullPath, path, StringComparison.OrdinalIgnoreCase));
-        if (item != null) { SelectItem(item); FocusItem(item); }
+        if (item == null) return false;
+        if (_hidden.Contains(item)) { _collapsed.Remove(_grouping!(item).Label); Regroup(); }
+        if (add) { List.SelectedItems.Add(item); List.ScrollIntoView(item); } else SelectItem(item);
+        FocusItem(item);
+        return true;
     }
 
     private void FocusItem(FileItem item)
     {
         Dispatcher.BeginInvoke(() =>
         {
-            if (List.ItemContainerGenerator.ContainerFromItem(item) is ListViewItem c) c.Focus();
+            if (List.ItemContainerGenerator.ContainerFromItem(item) is not ListViewItem c) return;
+            // a window in the background (another program's "show in folder") gets the focus it restores when activated: Focus() would activate it
+            if (Window.GetWindow(this) is { IsActive: false } w) FocusManager.SetFocusedElement(w, c); else c.Focus();
         }, DispatcherPriority.Loaded);
     }
 
