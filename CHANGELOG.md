@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.156
+
+### Fixed
+- "Show in folder" taken over from Explorer: FileHub selected the folder's first file when the Explorer window came up in front, and further clicks waited about 10 seconds. FileHub now makes the Explorer window see-through instead of hiding it (a hidden one held up Windows) and waits for its selection to settle before swapping it.
+
 ## 0.3.155
 
 ### Added
