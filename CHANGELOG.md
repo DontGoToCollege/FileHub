@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.153
+
+### Fixed
+- Group by: a selection box over a group's header now highlights the header, and over a closed group it selects that group's files (before, closed groups gave nothing and headers never showed as selected). Select all and closing or opening a group keep closed groups selected too.
+
 ## 0.3.152
 
 ### Added

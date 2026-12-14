@@ -95,7 +95,7 @@ public partial class FileListControl : UserControl
         ShowItems();
         EmptyText.Visibility = value.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (selected.Count > 0)
-            foreach (var it in value) if (selected.Contains(it.FullPath) && !_hidden.Contains(it)) List.SelectedItems.Add(it);
+            Reselect(it => selected.Contains(it.FullPath));
         if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
     }
 
@@ -218,12 +218,29 @@ public partial class FileListControl : UserControl
         var sv = FindScrollViewer(List);
         double offset = sv?.VerticalOffset ?? 0;
         ShowItems();
-        foreach (var it in selected) if (!_hidden.Contains(it)) List.SelectedItems.Add(it);
+        var was = new HashSet<FileItem>(selected);
+        Reselect(was.Contains);
         if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
     }
 
-    public IReadOnlyList<FileItem> SelectedItems => List.SelectedItems.OfType<FileItem>().ToList();
-    public FileItem? SelectedItem => List.SelectedItem as FileItem;
+    /// <summary>Selects the shown files that were selected, and the header of a closed group whose files all were.</summary>
+    private void Reselect(Func<FileItem, bool> wasSelected)
+    {
+        foreach (var it in _items!) if (wasSelected(it) && !_hidden.Contains(it)) List.SelectedItems.Add(it);
+        foreach (var (h, files) in _groupItems) if (h.Collapsed && files.All(wasSelected)) List.SelectedItems.Add(h);
+    }
+
+    /// <summary>Selected files; a selected closed group's header stands for all its files.</summary>
+    public IReadOnlyList<FileItem> SelectedItems
+    {
+        get
+        {
+            var list = List.SelectedItems.OfType<FileItem>().ToList();
+            foreach (var h in List.SelectedItems.OfType<GroupHeader>()) if (h.Collapsed && _groupItems.TryGetValue(h, out var files)) list.AddRange(files);
+            return list;
+        }
+    }
+    public FileItem? SelectedItem => List.SelectedItem as FileItem ?? SelectedItems.FirstOrDefault();   // a closed group's header may come first
     public int Count => _items?.Count ?? 0;
 
     /// <summary>
@@ -495,7 +512,7 @@ public partial class FileListControl : UserControl
     private Point _marqueeAnchor;                 // in content coordinates (scroll offset included)
     private FileItem? _marqueeRowItem;            // details view: press started on this row's blank area
     private GroupHeader? _marqueeHeader;          // press started on a group's header
-    private HashSet<FileItem> _marqueeBase = new(); // selection kept from before the drag (Ctrl/Shift)
+    private HashSet<object> _marqueeBase = new();   // selection kept from before the drag (Ctrl/Shift), headers included
     private readonly DispatcherTimer _marqueeScroll = new() { Interval = TimeSpan.FromMilliseconds(40) };
 
     private bool IsDetails => _viewMode is ViewMode.Details or ViewMode.List;
@@ -526,7 +543,7 @@ public partial class FileListControl : UserControl
         if (panel == null) return false;
         _marqueeAnchor = e.GetPosition(panel) + ScrollOffset(panel);
         _marqueeBase = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)
-            ? new HashSet<FileItem>(SelectedItems) : new();
+            ? new HashSet<object>(List.SelectedItems.Cast<object>()) : new();
         _marqueeRowItem = rowItem;
         _marquee = true; _marqueeMoved = false;
         List.Focus();
@@ -549,7 +566,7 @@ public partial class FileListControl : UserControl
         var r = new Rect(_marqueeAnchor, cur);
 
         // items under the rectangle, by layout position
-        var hits = new HashSet<FileItem>();
+        var hits = new HashSet<object>();
         int n = List.Items.Count;
         if (IsDetails)
         {
@@ -561,11 +578,11 @@ public partial class FileListControl : UserControl
             foreach (int i in wp.ItemsIn(r)) if (i < n) AddHit(hits, List.Items[i]);
 
         // Ctrl toggles against the earlier selection, Shift adds to it, no modifier replaces it
-        var want = new HashSet<FileItem>(_marqueeBase);
+        var want = new HashSet<object>(_marqueeBase);
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) want.SymmetricExceptWith(hits); else want.UnionWith(hits);
         var sel = List.SelectedItems;
-        for (int i = sel.Count - 1; i >= 0; i--) if (!want.Contains((FileItem)sel[i]!)) sel.RemoveAt(i);
-        var have = new HashSet<FileItem>(sel.Cast<FileItem>());
+        for (int i = sel.Count - 1; i >= 0; i--) if (!want.Contains(sel[i]!)) sel.RemoveAt(i);
+        var have = new HashSet<object>(sel.Cast<object>());
         foreach (var it in want) if (!have.Contains(it)) sel.Add(it);
 
         // draw the rectangle (viewport coordinates, clipped to the item area)
@@ -577,11 +594,11 @@ public partial class FileListControl : UserControl
         MarqueeRect.Visibility = Visibility.Visible;
     }
 
-    /// <summary>A file the box touches, or every shown file of a group whose header it touches.</summary>
-    private void AddHit(HashSet<FileItem> hits, object? row)
+    /// <summary>A file the box touches, or a group's header and its shown files (a closed group's header stands for its files).</summary>
+    private void AddHit(HashSet<object> hits, object? row)
     {
         if (row is FileItem it) hits.Add(it);
-        else if (row is GroupHeader h && _groupItems.TryGetValue(h, out var files)) foreach (var f in files) if (!_hidden.Contains(f)) hits.Add(f);
+        else if (row is GroupHeader h && _groupItems.TryGetValue(h, out var files)) { hits.Add(h); foreach (var f in files) if (!_hidden.Contains(f)) hits.Add(f); }
     }
 
     /// <summary>Scrolls while the pointer is held above or below the list during a drag-select.</summary>
@@ -655,7 +672,6 @@ public partial class FileListControl : UserControl
 
     private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        foreach (var h in e.AddedItems.OfType<GroupHeader>()) List.SelectedItems.Remove(h);   // Ctrl+A, Shift+click across a header
         SelectionChanged?.Invoke();
     }
 
@@ -672,7 +688,7 @@ public partial class FileListControl : UserControl
         if (cmd == "uplist") cmd = "up";
         e.Handled = true;
         if (cmd == "open") { if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); return; }
-        if (cmd == "rename" && List.SelectedItems.Count <= 1) { BeginRename(SelectedItem); return; }   // several: the page's batch rename
+        if (cmd == "rename" && SelectedItems.Count <= 1) { BeginRename(SelectedItem); return; }   // several: the page's batch rename
         if (cmd == "selectall") { SelectAll(); return; }
         CommandRequested?.Invoke(cmd);
     }
