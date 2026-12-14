@@ -35,13 +35,14 @@ public partial class ExplorerWindow : Window
     public ExplorerPane? ActivePane => _active?.Pane;
     private readonly Stack<string> _closed = new();   // Ctrl+Shift+T
 
-    public ExplorerWindow(string? path = null, bool restoreTabs = false)
+    public ExplorerWindow(string? path = null, bool restoreTabs = false, TabEntry? adopt = null)
     {
         InitializeComponent();
         DataContext = this;
         ThemeManager.ApplyToWindow(this);
         CaptionPrefix.Text = App.TitlePrefix;
         Activated += (_, _) => _lastUsed = this;
+        Platform.ShellDrag.ShowImagesOver(this);
         // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
         // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
         void FitMaximized()
@@ -55,7 +56,8 @@ public partial class ExplorerWindow : Window
         var ex = AppSettings.Current.Explorer;
         var last = restoreTabs && path == null && ex.RestoreTabs
             ? ex.LastTabs.Where(p => p.StartsWith("::") || ExplorerTab.FolderExists(p)).ToList() : new List<string>();
-        if (last.Count == 0) OpenTab(path);
+        if (adopt != null) { Tabs.Add(adopt); Activate(adopt); }
+        else if (last.Count == 0) OpenTab(path);
         else
         {
             foreach (var p in last) OpenTab(p, activate: false);
@@ -64,8 +66,11 @@ public partial class ExplorerWindow : Window
         Closing += (_, _) =>
         {
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
-            ex.LastTabs = Tabs.Select(t => t.Tab.Path).ToList();
-            ex.LastActiveTab = _active == null ? 0 : Tabs.IndexOf(_active);
+            if (Tabs.Count > 0)   // a window whose last tab was dragged into another one leaves the saved tabs alone
+            {
+                ex.LastTabs = Tabs.Select(t => t.Tab.Path).ToList();
+                ex.LastActiveTab = _active == null ? 0 : Tabs.IndexOf(_active);
+            }
             if (!App.TestMode)   // test windows sit off-screen
             {
                 var b = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
@@ -174,14 +179,20 @@ public partial class ExplorerWindow : Window
         if ((right ? _right : _left) is { } t && t != _active) SetActive(t);
     }
 
-    private void CloseTab(TabEntry entry)
+    /// <summary>Closes a tab, or with moving: hands it over to another window (its folder and history go with it).</summary>
+    private void CloseTab(TabEntry entry, bool moving = false)
     {
         int idx = Tabs.IndexOf(entry);
         if (idx < 0) return;
         entry.Pane.PersistColumns();
-        entry.Tab.CancelLoads();
-        _closed.Push(entry.Tab.Path);
+        if (!moving) { entry.Tab.CancelLoads(); _closed.Push(entry.Tab.Path); }
         Tabs.Remove(entry);
+        if (moving)   // a pane can only have one parent
+        {
+            entry.IsActive = false;
+            if (Host.Content == entry.Pane) Host.Content = null;
+            if (Host2.Content == entry.Pane) Host2.Content = null;
+        }
         if (Tabs.Count == 0) { Close(); return; }
         if (_dual && Tabs.Count < 2) SetDual(false);
         if (_dual && (entry == _left || entry == _right))
@@ -198,7 +209,101 @@ public partial class ExplorerWindow : Window
 
     private void Tab_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement f && f.Tag is TabEntry t) Activate(t);
+        if (sender is FrameworkElement f && f.Tag is TabEntry t) { Activate(t); _dragTab = t; _dragFrom = e.GetPosition(TabStrip); }
+    }
+
+    // ------------------------------------------------------------------ dragging tabs, like Windows 11's Explorer:
+    // along the strip reorders, off it tears the tab into a window of its own that follows the mouse, and letting go
+    // over another window's tabs puts it there. A window's only tab drags the whole window.
+
+    private TabEntry? _dragTab;
+    private Point _dragFrom;
+    private bool _tabDragging;
+
+    private void Tab_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragTab == null || _tabDragging || e.LeftButton != MouseButtonState.Pressed) return;
+        var p = e.GetPosition(TabStrip);
+        if (Math.Abs(p.X - _dragFrom.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(p.Y - _dragFrom.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _tabDragging = TabStrip.CaptureMouse();   // the strip, not the tab: a moved tab's container can be remade
+    }
+
+    private void TabStrip_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_tabDragging || _dragTab is not { } t) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { EndTabDrag(); return; }
+        var p = e.GetPosition(TabStrip);
+        if (p.Y < -24 || p.Y > TabStrip.ActualHeight + 24) { EndTabDrag(); TearOff(t); return; }
+        int from = Tabs.IndexOf(t), to = TabIndexAt(p.X);
+        if (to < 0 || to == from || Container(from) is not { } dragged || Container(to) is not { } target) return;
+        // only when the pointer would still be over the dragged tab once it moves (tabs differ in width: no swapping back and forth)
+        double left = target.TranslatePoint(default, TabStrip).X, w = dragged.ActualWidth;
+        double newLeft = to > from ? left + target.ActualWidth - w : left;
+        if (p.X >= newLeft && p.X < newLeft + w) Tabs.Move(from, to);
+    }
+
+    private void TabStrip_MouseUp(object sender, MouseButtonEventArgs e) { if (_tabDragging) EndTabDrag(); _dragTab = null; }
+    private void TabStrip_LostMouseCapture(object sender, MouseEventArgs e) { _tabDragging = false; _dragTab = null; }
+
+    private void EndTabDrag()
+    {
+        _tabDragging = false; _dragTab = null;
+        if (TabStrip.IsMouseCaptured) TabStrip.ReleaseMouseCapture();
+    }
+
+    private FrameworkElement? Container(int i) => TabStrip.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement;
+
+    /// <summary>The tab under x (strip coordinates): left of the first is the first, right of the last is the last.</summary>
+    private int TabIndexAt(double x)
+    {
+        if (Tabs.Count == 0) return -1;
+        if (x < 0) return 0;
+        for (int i = 0; i < Tabs.Count; i++)
+            if (Container(i) is { } c && x < c.TranslatePoint(default, TabStrip).X + c.ActualWidth) return i;
+        return Tabs.Count - 1;
+    }
+
+    private void TearOff(TabEntry t)
+    {
+        var win = this;
+        if (Tabs.Count > 1)
+        {
+            var cursor = PresentationSource.FromVisual(this)?.CompositionTarget.TransformFromDevice.Transform(Platform.Native.CursorScreen()) ?? default;
+            CloseTab(t, moving: true);
+            win = new ExplorerWindow(adopt: t);
+            if (WindowState == WindowState.Normal) { win.Width = ActualWidth; win.Height = ActualHeight; }
+            win.WindowState = WindowState.Normal;
+            win.WindowStartupLocation = WindowStartupLocation.Manual;
+            win.Left = cursor.X - 90; win.Top = cursor.Y - 50;   // the pointer lands on the new window's tab
+            App.AddExplorer(win);
+        }
+        if (App.TestMode) return;   // test windows stay off-screen
+        // the window follows the mouse (Windows' own move loop) until the button comes up, then may join another window
+        win.Dispatcher.BeginInvoke(() =>
+        {
+            if (Mouse.LeftButton == MouseButtonState.Pressed) try { win.DragMove(); } catch (InvalidOperationException) { }
+            win.JoinWindowUnderMouse();
+        }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    /// <summary>After a one-tab window was dragged: let go over another Explorer window's tabs, the tab moves in there.</summary>
+    private void JoinWindowUnderMouse()
+    {
+        if (Tabs.Count != 1) return;
+        var screen = Platform.Native.CursorScreen();
+        foreach (var w in Application.Current.Windows.OfType<ExplorerWindow>())
+        {
+            if (w == this || !w.IsLoaded || w.WindowState == WindowState.Minimized) continue;
+            var p = w.TabRow.PointFromScreen(screen);
+            if (p.X < 0 || p.Y < 0 || p.X > w.TabRow.ActualWidth || p.Y > w.TabRow.ActualHeight) continue;
+            var t = Tabs[0];
+            int at = w.TabIndexAt(w.TabRow.TranslatePoint(p, w.TabStrip).X);
+            CloseTab(t, moving: true);   // closes this window
+            w.Tabs.Insert(Math.Clamp(at < 0 ? w.Tabs.Count : at, 0, w.Tabs.Count), t);
+            w.Activate(t);
+            w.Activate();
+            return;
+        }
     }
 
     private void Tab_MiddleClick(object sender, MouseButtonEventArgs e)
@@ -236,27 +341,15 @@ public partial class ExplorerWindow : Window
         // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
         bool inText = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
         var mods = Keyboard.Modifiers;
-        bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
+        bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24 or Key.BrowserBack or Key.BrowserForward) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
         string? bound = typing ? null
             : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "dual", "newfolder",
-                "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up");
+                "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up",
+                "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
+                "address2", "search2", "undo2", "back2", "forward2", "help");
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
         else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
-        // Explorer's view keys: Ctrl+Shift+1 extra large icons … Ctrl+Shift+6 details (before Ctrl+1…9, which switches tabs)
-        else if (ctrl && shift && key >= Key.D1 && key <= Key.D6) { pane?.Execute("view:" + ContextMenuBuilder.ViewModes[key - Key.D1].Mode); e.Handled = true; }
-        else if (alt && !ctrl && !shift && key == Key.Z) { pane?.Execute("undo"); e.Handled = true; }   // Explorer's second undo key
-        else if (ctrl && key >= Key.D1 && key <= Key.D9)
-        {
-            int n = key - Key.D1;
-            if (n < Tabs.Count) Activate(Tabs[n]);
-            e.Handled = true;
-        }
-        else if (alt && key == Key.D) { pane?.BeginAddressEdit(); e.Handled = true; }   // Explorer's second address-bar key
-        else if (ctrl && key == Key.E) { pane?.FocusSearch(); e.Handled = true; }      // Explorer's second search key
-        else if (key == Key.F1) { App.ShowHub(null, "help"); e.Handled = true; }
-        else if (key == Key.BrowserBack) { pane?.Execute("back"); e.Handled = true; }
-        else if (key == Key.BrowserForward) { pane?.Execute("forward"); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
 
@@ -275,6 +368,14 @@ public partial class ExplorerWindow : Window
                 }
                 break;
             case "dual": ToggleDual(); break;
+            case ['t', 'a', 'b', var d] when char.IsDigit(d): if (d - '1' < Tabs.Count) Activate(Tabs[d - '1']); break;
+            case ['v', 'i', 'e', 'w', var v] when char.IsDigit(v): pane?.Execute("view:" + ContextMenuBuilder.ViewModes[v - '1'].Mode); break;
+            case "address2": pane?.BeginAddressEdit(); break;
+            case "search2": pane?.FocusSearch(); break;
+            case "undo2": pane?.Execute("undo"); break;
+            case "back2": pane?.Execute("back"); break;
+            case "forward2": pane?.Execute("forward"); break;
+            case "help": App.ShowHub(null, "help"); break;
             case "newwindow": App.ShowExplorer(_active?.Tab.Path, newWindow: true); break;
             case "address": pane?.BeginAddressEdit(); break;
             case "search": pane?.FocusSearch(); break;

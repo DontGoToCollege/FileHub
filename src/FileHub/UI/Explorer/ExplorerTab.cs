@@ -228,7 +228,8 @@ public sealed class ExplorerTab : ObservableObject
             var items = await Task.Run(() => { var l = Enumerate(path, cts.Token); Prepare(l, sortBy, desc); return l; }, cts.Token);
             if (cts.IsCancellationRequested) return;
             long diskMs = sw.ElapsedMilliseconds;
-            if (!(shownQuick && SameListing(_items, items)))
+            // a reload that finds the same files (the folder watcher after FileHub's own delete) leaves the list alone
+            if (!((shownQuick || !navigating) && SameListing(_items, items)))
             {
                 IsInPlaceUpdate = shownQuick || !navigating;
                 try { Items = items; } finally { IsInPlaceUpdate = false; }

@@ -32,6 +32,8 @@ public sealed class KeyboardHook : IDisposable
     // settings (written by UI thread, read by hook thread)
     private volatile bool _replaceStart;
     private volatile (uint Mods, uint Vk, Action Raise)[] _chords = Array.Empty<(uint, uint, Action)>();
+    private volatile (uint Mods, uint Vk)[] _appKeys = Array.Empty<(uint, uint)>();
+    private const uint WM_FRONT = 0x8001;           // WM_APP + 1: re-install the hook now
 
     // key state (hook thread only)
     private bool _winDown;          // physical Win is held
@@ -41,6 +43,8 @@ public sealed class KeyboardHook : IDisposable
     private ushort _winVk, _winScan;
     private uint _lastWinTime;
     private uint _swallowUpVk;      // key-up to swallow because we consumed its key-down
+    private uint _appUpVk;          // key-up of a FileHub shortcut taken from the chain and posted to FileHub's window
+    private static readonly uint OwnPid = (uint)Environment.ProcessId;
     private bool _recWin, _recChord; // recording: Win held / another key pressed with it
 
     /// <summary>A bare Win tap opens FileHub's Start menu.</summary>
@@ -62,6 +66,13 @@ public sealed class KeyboardHook : IDisposable
 
     /// <summary>Key combinations the hook takes before any other program (RegisterHotKey-style modifiers), with what each raises on the UI thread.</summary>
     public void SetChords(IEnumerable<(uint Mods, uint Vk, Action Raise)> chords) => _chords = chords.ToArray();
+
+    /// <summary>FileHub's own shortcuts: while one of its windows is in front, each is taken before any other program
+    /// (AutoHotkey, PeaceKeys, RegisterHotKey owners) can see it and posted straight to that window, which handles it as typed.</summary>
+    public void SetAppKeys(IEnumerable<(uint Mods, uint Vk)> keys) => _appKeys = keys.ToArray();
+
+    /// <summary>Goes to the front of Windows' hook chain now (a FileHub window just came to the front).</summary>
+    public void MoveToFront() { if (_thread != null) Native.PostThreadMessageW(_threadId, WM_FRONT, IntPtr.Zero, IntPtr.Zero); }
 
     public void Install()
     {
@@ -93,7 +104,7 @@ public sealed class KeyboardHook : IDisposable
         {
             while (Native.GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0)
             {
-                if (msg.message == Native.WM_TIMER && msg.hwnd == IntPtr.Zero) { Reinstall(); continue; }
+                if ((msg.message == Native.WM_TIMER || msg.message == WM_FRONT) && msg.hwnd == IntPtr.Zero) { Reinstall(); continue; }
                 Native.TranslateMessage(ref msg);
                 Native.DispatchMessageW(ref msg);
             }
@@ -220,6 +231,25 @@ public sealed class KeyboardHook : IDisposable
                 return (IntPtr)1;
             }
 
+            // ---------------------------------------------------------- FileHub's own shortcuts while it is in front
+            if (up && _appUpVk != 0 && vk == _appUpVk)
+            {
+                _appUpVk = 0;
+                if (OwnForeground(out var fgUp)) Native.PostMessageW(fgUp, (uint)msg, (IntPtr)vk, KeyLParam(info, msg, true));
+                return (IntPtr)1;
+            }
+            if (down && !_winDown && _appKeys.Length > 0 && OwnForeground(out var fg))
+            {
+                bool winHeldApp = Native.IsKeyDown(Native.VK_LWIN) || Native.IsKeyDown(Native.VK_RWIN);
+                foreach (var k in _appKeys)
+                {
+                    if (vk != k.Vk || !ModifiersMatch(k.Mods, winHeldApp)) continue;
+                    _appUpVk = vk;
+                    Native.PostMessageW(fg, (uint)msg, (IntPtr)vk, KeyLParam(info, msg, false));
+                    return (IntPtr)1;
+                }
+            }
+
             // ---------------------------------------------------------- key-up of a key we consumed
             if (up && _swallowUpVk != 0 && vk == _swallowUpVk)
             {
@@ -264,6 +294,37 @@ public sealed class KeyboardHook : IDisposable
         }
         catch { }
         return Native.CallNextHookEx(_hook, nCode, wParam, lParam);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GUITHREADINFO { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public int l, t, r, b; }
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder name, int max);
+
+    /// <summary>A FileHub window (WPF's own, not a shell dialog FileHub opened, like Properties) is in front;
+    /// hwnd is where its keys go (the focused child, such as a preview handler, else the window).</summary>
+    private static bool OwnForeground(out IntPtr hwnd)
+    {
+        hwnd = Native.GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return false;
+        uint thread = Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        if (thread == 0 || pid != OwnPid) return false;
+        var cls = new System.Text.StringBuilder(32);
+        GetClassNameW(hwnd, cls, cls.Capacity);
+        if (!cls.ToString().StartsWith("HwndWrapper", StringComparison.Ordinal)) return false;
+        var gui = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
+        if (GetGUIThreadInfo(thread, ref gui) && gui.hwndFocus != IntPtr.Zero) hwnd = gui.hwndFocus;
+        return true;
+    }
+
+    /// <summary>The lParam Windows gives a key message: repeat 1, scan code, extended key, Alt held, and up/down bits.</summary>
+    private static IntPtr KeyLParam(Native.KBDLLHOOKSTRUCT info, int msg, bool up)
+    {
+        long l = 1 | ((long)(info.scanCode & 0xFF) << 16);
+        if ((info.flags & Native.LLKHF_EXTENDED) != 0) l |= 1L << 24;
+        if (msg == Native.WM_SYSKEYDOWN || msg == Native.WM_SYSKEYUP) l |= 1L << 29;
+        if (up) l |= (1L << 30) | (1L << 31);
+        return (IntPtr)l;
     }
 
     private static bool ModifiersMatch(uint mods, bool winHeld)

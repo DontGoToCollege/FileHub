@@ -47,11 +47,12 @@ public static class ContextMenuBuilder
     }
 
     /// <summary>The Explorer view hotkeys (Ctrl+Shift+1…6), in View menu order.</summary>
-    public static readonly (string Label, ViewMode Mode, string Gesture)[] ViewModes =
+    /// <summary>The views, with the Hub → Shortcuts id of each one's key.</summary>
+    public static readonly (string Label, ViewMode Mode, string ShortcutId)[] ViewModes =
     {
-        ("Extra large icons", ViewMode.ExtraLargeIcons, "Ctrl+Shift+1"), ("Large icons", ViewMode.LargeIcons, "Ctrl+Shift+2"),
-        ("Medium icons", ViewMode.MediumIcons, "Ctrl+Shift+3"), ("Small icons", ViewMode.SmallIcons, "Ctrl+Shift+4"),
-        ("List", ViewMode.List, "Ctrl+Shift+5"), ("Details", ViewMode.Details, "Ctrl+Shift+6"),
+        ("Extra large icons", ViewMode.ExtraLargeIcons, "view1"), ("Large icons", ViewMode.LargeIcons, "view2"),
+        ("Medium icons", ViewMode.MediumIcons, "view3"), ("Small icons", ViewMode.SmallIcons, "view4"),
+        ("List", ViewMode.List, "view5"), ("Details", ViewMode.Details, "view6"),
     };
 
     /// <summary>"Sort options" submenu: the sorts-and-hotkeys window, and whether sort changes stick to this folder or apply to all folders.</summary>
@@ -119,8 +120,8 @@ public static class ContextMenuBuilder
         if (background)
         {
             var view = new MenuItem { Header = "View" };
-            foreach (var (label, mode, gesture) in ViewModes)
-            { var mi = new MenuItem { Header = label, InputGestureText = gesture }; mi.Click += (_, _) => command("view:" + mode); view.Items.Add(mi); }
+            foreach (var (label, mode, id) in ViewModes)
+            { var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id) }; mi.Click += (_, _) => command("view:" + mode); view.Items.Add(mi); }
             menu.Items.Add(view);
             if (realFolder != null) menu.Items.Add(ViewTreeMenu());
             var sort = new MenuItem { Header = "Sort by" };
@@ -147,7 +148,7 @@ public static class ContextMenuBuilder
             if (single && items[0].IsDirectory)
             {
                 Add("Open", "open", "Enter", bold: true);
-                if (!anyVirtual) Add("Open in new tab", "newtab");
+                if (!anyVirtual) { Add("Open in new tab", "newtab"); Add("Open in new window", "newwindow"); }
                 if (!anyVirtual && realFolder != null) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
             }
             else if (single)

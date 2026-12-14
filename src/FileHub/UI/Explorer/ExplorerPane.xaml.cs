@@ -379,6 +379,10 @@ public partial class ExplorerPane : UserControl
                                 ToolTip = "Scripts, shortcuts and folders opened in Windows each get their own window. Off: they open as a tab in the last window." };
         nw.Click += (_, _) => { x.OpenFoldersInNewWindow = nw.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Add(nw);
+        var own = new MenuItem { Header = "Open folders in a new window", IsCheckable = true, IsChecked = x.OpenEachFolderInNewWindow,
+                                 ToolTip = "Double-clicking a folder here opens it in a window of its own. Off: it opens in the same window." };
+        own.Click += (_, _) => { x.OpenEachFolderInNewWindow = own.IsChecked; AppSettings.Current.Save(); };
+        menu.Items.Insert(0, own);
         var fh = new MenuItem { Header = "Open folders in FileHub instead of Windows Explorer", IsCheckable = true, IsChecked = x.OpenFoldersInFileHub };
         fh.Click += (_, _) => { x.OpenFoldersInFileHub = fh.IsChecked; AppSettings.Current.Save(); App.ApplySettings(); };
         menu.Items.Add(fh);
@@ -396,9 +400,9 @@ public partial class ExplorerPane : UserControl
     private void View_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        foreach (var (label, mode, gesture) in ContextMenuBuilder.ViewModes)
+        foreach (var (label, mode, id) in ContextMenuBuilder.ViewModes)
         {
-            var mi = new MenuItem { Header = label, InputGestureText = gesture, IsChecked = Tab.View == mode }; var m = mode; mi.Click += (_, _) => Tab.SetView(m); menu.Items.Add(mi);
+            var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id), IsChecked = Tab.View == mode }; var m = mode; mi.Click += (_, _) => Tab.SetView(m); menu.Items.Add(mi);
         }
         menu.Items.Add(new Separator());
         var cols = new MenuItem { Header = "Columns" };
@@ -686,6 +690,7 @@ public partial class ExplorerPane : UserControl
         if (item.IsDirectory)
         {
             if (Keyboard.Modifiers == ModifierKeys.Control && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
+            else if (AppSettings.Current.Explorer.OpenEachFolderInNewWindow) App.ShowExplorer(item.FullPath, newWindow: true);
             else Tab.Navigate(item.FullPath);
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
@@ -844,6 +849,7 @@ public partial class ExplorerPane : UserControl
             case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
             case "openwith": if (paths.Count > 0) ShellUtil.OpenWith(paths[0], Hwnd); break;
             case "newtab": if (sel.Count > 0 && sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(sel[0].FullPath); break;
+            case "newwindow": if (sel.Count > 0 && sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
             case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;
             case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
             case "paste": if (folder != null && FileOperations.Paste(Hwnd, folder)) Tab.Refresh(); break;

@@ -68,9 +68,10 @@ public partial class FileListControl : UserControl
         get => _items;
         set
         {
-            _items = value;
+            // an observable copy, so a newer listing of the same folder can be patched in (ReplaceItems)
+            _items = value == null ? null : new System.Collections.ObjectModel.ObservableCollection<FileItem>(value);
             ApplyIconSize();
-            List.ItemsSource = value;
+            List.ItemsSource = _items;
             EmptyText.Visibility = value == null || value.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (List.Items.Count > 0) List.ScrollIntoView(List.Items[0]);
         }
@@ -79,16 +80,46 @@ public partial class FileListControl : UserControl
     /// <summary>Swaps in a newer listing of the same folder without losing the selection or scroll position.</summary>
     public void ReplaceItems(IList<FileItem> value)
     {
+        // a few files changed (a delete, a download landing): patch the rows in place, so nothing is rebuilt or reloaded
+        if (_items is System.Collections.ObjectModel.ObservableCollection<FileItem> shown && Patch(shown, value))
+        {
+            ApplyIconSize();
+            EmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
         var selected = new HashSet<string>(List.SelectedItems.Cast<FileItem>().Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
         var sv = FindScrollViewer(List);
         double offset = sv?.VerticalOffset ?? 0;
-        _items = value;
+        _items = new System.Collections.ObjectModel.ObservableCollection<FileItem>(value);
         ApplyIconSize();
-        List.ItemsSource = value;
+        List.ItemsSource = _items;
         EmptyText.Visibility = value.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (selected.Count > 0)
             foreach (var it in value) if (selected.Contains(it.FullPath)) List.SelectedItems.Add(it);
         if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Makes shown match next (same order), keeping the rows of unchanged files; false (nothing touched) when
+    /// so much changed that one swap is cheaper than many single-row updates.</summary>
+    private static bool Patch(System.Collections.ObjectModel.ObservableCollection<FileItem> shown, IList<FileItem> next)
+    {
+        var fresh = new Dictionary<string, FileItem>(next.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var n in next) fresh[n.FullPath] = n;
+        static bool Same(FileItem a, FileItem b) => a.Size == b.Size && a.ModifiedUtc == b.ModifiedUtc && a.Attributes == b.Attributes && string.Equals(a.Name, b.Name, StringComparison.Ordinal);
+        int gone = shown.Count(s => !fresh.TryGetValue(s.FullPath, out var n) || !Same(s, n));
+        if (gone + Math.Abs(next.Count - (shown.Count - gone)) > 200) return false;
+        for (int i = shown.Count - 1; i >= 0; i--)
+            if (!fresh.TryGetValue(shown[i].FullPath, out var n) || !Same(shown[i], n)) shown.RemoveAt(i);
+        for (int i = 0; i < next.Count; i++)
+        {
+            if (i < shown.Count && string.Equals(shown[i].FullPath, next[i].FullPath, StringComparison.OrdinalIgnoreCase)) continue;
+            // a kept row further down (something before it went or came): move it up rather than rebuild it
+            int at = -1;
+            for (int j = i + 1; j < shown.Count; j++) if (string.Equals(shown[j].FullPath, next[i].FullPath, StringComparison.OrdinalIgnoreCase)) { at = j; break; }
+            if (at > 0) shown.Move(at, i); else shown.Insert(i, next[i]);
+        }
+        while (shown.Count > next.Count) shown.RemoveAt(shown.Count - 1);
+        return true;
     }
 
     /// <summary>
@@ -510,6 +541,7 @@ public partial class FileListControl : UserControl
         var effects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
         // shortcut: extracts before the drag starts, so a big entry holds the window for a moment; a delayed-render IDataObject would avoid that
         try { if (Core.Shell.ZipFolder.Extract(paths) is { } extracted) { paths = extracted; effects = DragDropEffects.Copy; } } catch (Exception ex) { Platform.Log.Warn("Zip drag: " + ex.Message); return; }
+        if (Platform.ShellDrag.DoDragDrop(List, paths, effects)) return;   // Windows' own drag picture
         var data = new DataObject(DataFormats.FileDrop, paths);
         try { DragDrop.DoDragDrop(List, data, effects); } catch { }
     }

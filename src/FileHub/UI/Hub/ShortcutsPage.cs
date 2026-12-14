@@ -62,22 +62,9 @@ public sealed class ShortcutsPage : UserControl
             root.Children.Add(header); root.Children.Add(card);
         }
 
-        var fixedHeader = new TextBlock { Text = "Fixed keys", Margin = new Thickness(0, 14, 0, 6) };
-        fixedHeader.SetResourceReference(StyleProperty, "SectionHeader");
-        var fixedText = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap, LineHeight = 20,
-            Text = "Ctrl+1…9  go to tab 1…9      Ctrl+Shift+1…6  icon size / view      Ctrl+Wheel  change icon size\n" +
-                   "Alt+D  address bar      Ctrl+E  search box      Alt+Z  undo      F1  search syntax\n" +
-                   "Shift+Right-click  extended Windows menu      Mouse back / forward buttons  back / forward\n" +
-                   "Sort keys (Ctrl+Alt+1…6, Ctrl+Alt+PageUp/PageDown) are set in Folder views.",
-        };
-        fixedText.SetResourceReference(StyleProperty, "Secondary");
-        var fixedCard = new Border { Child = fixedText };
-        fixedCard.SetResourceReference(StyleProperty, "Card");
         var resetAll = new Button { Content = "Reset all to defaults", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
         resetAll.Click += (_, _) => { foreach (var d in Shortcuts.All) Shortcuts.Set(d.Id, d.Default); Saved(global: true); };
-        root.Children.Add(fixedHeader); root.Children.Add(fixedCard); root.Children.Add(resetAll);
+        root.Children.Add(resetAll);
 
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Unloaded += (_, _) => StopRecording();

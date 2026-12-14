@@ -22,13 +22,14 @@
         </TextBlock>
 
         <!-- tab strip -->
-        <Border Grid.Row="1" Background="{DynamicResource TabBackgroundBrush}" Padding="8,6,8,0">
+        <Border x:Name="TabRow" Grid.Row="1" Background="{DynamicResource TabBackgroundBrush}" Padding="8,6,8,0">
             <DockPanel LastChildFill="False">
-                <ItemsControl x:Name="TabStrip" DockPanel.Dock="Left" ItemsSource="{Binding Tabs}">
+                <ItemsControl x:Name="TabStrip" DockPanel.Dock="Left" ItemsSource="{Binding Tabs}"
+                              MouseMove="TabStrip_MouseMove" MouseLeftButtonUp="TabStrip_MouseUp" LostMouseCapture="TabStrip_LostMouseCapture">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="bd" CornerRadius="6,6,0,0" MinWidth="140" MaxWidth="240" Margin="0,0,2,0" Padding="10,6" Background="Transparent" MouseLeftButtonDown="Tab_MouseDown" MouseDown="Tab_MiddleClick" Tag="{Binding}">
+                            <Border x:Name="bd" CornerRadius="6,6,0,0" MinWidth="140" MaxWidth="240" Margin="0,0,2,0" Padding="10,6" Background="Transparent" MouseLeftButtonDown="Tab_MouseDown" MouseMove="Tab_MouseMove" MouseDown="Tab_MiddleClick" Tag="{Binding}">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0,8,0"/>

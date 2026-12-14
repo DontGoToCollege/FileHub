@@ -2,6 +2,22 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.142
+
+### Added
+- **Drag tabs like Windows 11.** Drag a tab along the tab strip to reorder it; pull it off the strip and it becomes a window of its own that follows the mouse; let go over another Explorer window's tabs and it joins that window. A window's only tab drags the whole window.
+- **Windows' own drag picture.** Dragging files shows the see-through picture Explorer shows (thumbnail and count), over Explorer, the desktop and FileHub's own windows.
+- **Open folders in a new window** (Explorer → Settings): double-clicking a folder opens it in a window of its own.
+- **Open in new window** in a folder's right-click menu (Explorer and Hub results).
+- **FileHub's shortcuts come first.** While a FileHub window is in front, its shortcuts reach it before AutoHotkey, PeaceKeys or any program that registered the same keys.
+
+### Changed
+- **No more fixed keys.** Ctrl+1…9 (tabs), Ctrl+Shift+1…6 (views), Alt+D, Ctrl+E, Alt+Z, F1 and the keyboard's Back/Forward keys are now in Hub → Shortcuts and can be changed like the rest.
+- All Programs in the Classic Start menu highlights the row under the mouse, like the rest of the menu.
+
+### Fixed
+- Deleting a file (or any change in the open folder) no longer makes the list flicker: changed rows are patched in place instead of the whole list being rebuilt twice, and a reload that finds nothing new leaves the list alone.
+
 ## 0.3.141
 
 ### Fixed

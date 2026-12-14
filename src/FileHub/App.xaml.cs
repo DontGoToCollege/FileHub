@@ -329,6 +329,7 @@ public partial class App : Application
         else if (!Instance._hookWanted) hook.Uninstall();
     }
     private bool _hookWanted;
+    private void HookToFront(object? sender, EventArgs e) => _hook?.MoveToFront();
 
     public static void MakeNoActivate(Window w)
     {
@@ -354,14 +355,21 @@ public partial class App : Application
         {
             win = new ExplorerWindow(path, restoreTabs: app._explorers.Count == 0 && !newWindow);
             tab = win.Tabs.FirstOrDefault()?.Tab;
-            app._explorers.Add(win);
-            win.Closed += (_, _) => { app._explorers.Remove(win); app.MaybeExit(); };
-            Present(win);
+            AddExplorer(win);
         }
         if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
         Present(win);
         if (selectPath != null && tab != null) tab.RequestSelect(selectPath);
         LogSlowOpen("Explorer window", sw);
+    }
+
+    /// <summary>Shows a new Explorer window and keeps track of it (also for a tab dragged out into a window of its own).</summary>
+    public static void AddExplorer(ExplorerWindow win)
+    {
+        var app = Instance;
+        app._explorers.Add(win);
+        win.Closed += (_, _) => { app._explorers.Remove(win); app.MaybeExit(); };
+        Present(win);
     }
 
     public static void ShowHub(string? query = null, string? page = null)
@@ -487,7 +495,12 @@ public partial class App : Application
         {
             app._hook.ReplaceStartMenu = startTap;
             app._hook.SetChords(chords);
-            app._hookWanted = startTap || chords.Count > 0;
+            // FileHub's own shortcuts beat every other program while a FileHub window is in front (owner's rule, 2026-12-14)
+            var appKeys = Shortcuts.All.Where(d => d.Group != Shortcuts.Global).Select(d => Shortcuts.Get(d.Id)).Concat(s.Explorer.SortHotkeys.Values)
+                .Select(g => HotkeyManager.TryParse(g, out uint m, out uint v) ? (m, v) : (0u, 0u)).Where(k => k.Item2 != 0).Distinct().ToList();
+            app._hook.SetAppKeys(appKeys);
+            app.Activated -= app.HookToFront; app.Activated += app.HookToFront;
+            app._hookWanted = startTap || chords.Count > 0 || appKeys.Count > 0;
             if (app._hookWanted || app._hook.Record != null) app._hook.Install(); else app._hook.Uninstall();
             hookActive = app._hook.IsInstalled;
         }

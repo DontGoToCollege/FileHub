@@ -254,6 +254,7 @@ public partial class SearchPage : UserControl
             case "openfolder": if (sel.Count > 0) App.ShowExplorer(sel[0].IsDirectory ? sel[0].FullPath : Path.GetDirectoryName(sel[0].FullPath), selectPath: sel[0].FullPath); break;
             case "openwith": if (paths.Count > 0) ShellUtil.OpenWith(paths[0], Hwnd); break;
             case "newtab": if (sel.Count > 0) App.ShowExplorer(sel[0].FullPath); break;
+            case "newwindow": if (sel.Count > 0) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
             case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;
             case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
             case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory) FileOperations.Paste(Hwnd, sel[0].FullPath); break;
