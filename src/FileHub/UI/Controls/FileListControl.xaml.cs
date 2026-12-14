@@ -507,8 +507,11 @@ public partial class FileListControl : UserControl
         var paths = SelectedItems.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToArray();
         _pressedItem = null; _deferredSelect = false;
         if (paths.Length == 0) return;
+        var effects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
+        // shortcut: extracts before the drag starts, so a big entry holds the window for a moment; a delayed-render IDataObject would avoid that
+        try { if (Core.Shell.ZipFolder.Extract(paths) is { } extracted) { paths = extracted; effects = DragDropEffects.Copy; } } catch (Exception ex) { Platform.Log.Warn("Zip drag: " + ex.Message); return; }
         var data = new DataObject(DataFormats.FileDrop, paths);
-        try { DragDrop.DoDragDrop(List, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link); } catch { }
+        try { DragDrop.DoDragDrop(List, data, effects); } catch { }
     }
 
     private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)

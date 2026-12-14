@@ -153,6 +153,10 @@ public partial class App : Application
                     foreach (var ti in FileHub.UI.Taskbar.TaskbarManager.Tray?.Items ?? [])
                         Log.Info($"Tray icon {ti.Key} {ti.Exe} hidden={ti.Hidden} promoted={ti.Promoted} v{ti.Version} '{ti.Tip.Replace('\n', ' ')}'");
                     any = true; break;
+                // the Explorer right-click tools, for scripts and test runs
+                case "--duplicates": Present(new FileHub.UI.Tools.DuplicatesWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null)); any = true; break;
+                case "--spacemap" when i + 1 < args.Length: Present(new FileHub.UI.Tools.SpaceMapWindow(args[++i])); any = true; break;
+                case "--checksums" when i + 1 < args.Length: Present(new FileHub.UI.Tools.ChecksumWindow(args[(i + 1)..].TakeWhile(x => !x.StartsWith("--")).ToList())); i = args.Length; any = true; break;
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--defaults-selftest" when TestMode:   // checks the UserChoice checksum and a set on a made-up type, then removes it
                 {
@@ -218,6 +222,7 @@ public partial class App : Application
                             if (Opens(joined)) { target = joined; i = j; break; }
                         }
                     if (ShellPaths.IsThisPc(target)) { ShowExplorer(ExplorerTab.ThisPcPath, nw); break; }
+                    if (ZipFolder.IsInside(target) || NetworkPlaces.IsServer(target.TrimEnd('\\'))) { ShowExplorer(target.TrimEnd('\\'), nw); break; }   // inside a zip, or a computer's shares
                     if (RecycleBin.IsBinName(target)) { ShowExplorer(RecycleBin.Path, nw); break; }   // shell:RecycleBinFolder, ::{645FF040-â€¦}
                     if (ShellPaths.Resolve(target) is { } path)
                     {

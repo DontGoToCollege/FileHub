@@ -139,6 +139,7 @@ public static class ContextMenuBuilder
                 if (s.ShowOpenTerminal) Add("Open in Terminal", "openterminal");
                 if (s.ShowOpenInHub) Add("Search this folder in Hub", "openhub");
                 if (s.ShowCopyPath) Add("Copy folder path", "copypath");
+                AddTools(menu, owner, realFolder, null);
             }
         }
         else
@@ -179,6 +180,8 @@ public static class ContextMenuBuilder
                     pin.Click += (_, _) => { if (pinned) App.UnpinFromStart(p); else App.PinToStart(p); };
                     menu.Items.Add(pin);
                 }
+                menu.Items.Add(TagMenu(items, paths));
+                AddTools(menu, owner, single && allDirs ? paths[0] : null, items.Any(i => i.IsDirectory) ? null : paths);
             }
         }
 
@@ -262,6 +265,41 @@ public static class ContextMenuBuilder
         edit.Click += (_, _) => EditLayout(owner, scopes, full, Sources(full, fullItems, paths, background ? realFolder : null));
         menu.Items.Add(edit);
         return menu;
+    }
+
+    /// <summary>"Colour tag": a dot per colour, ticked when every selected item has it, and No tag.</summary>
+    private static MenuItem TagMenu(IReadOnlyList<FileItem> items, List<string> paths)
+    {
+        var m = new MenuItem { Header = "Colour tag" };
+        var current = paths.Select(Tags.Of).Distinct().ToList();
+        void Set(string? tag) { Tags.Set(paths, tag); foreach (var i in items) i.RefreshTag(); }
+        foreach (var (name, color) in Tags.Colors)
+        {
+            var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)! };
+            var mi = new MenuItem { Header = name, Icon = dot, IsChecked = current.Count == 1 && current[0] == name };
+            var n = name; mi.Click += (_, _) => Set(n); m.Items.Add(mi);
+        }
+        m.Items.Add(new Separator());
+        var none = new MenuItem { Header = "No tag", IsEnabled = current.Any(c => c != null) }; none.Click += (_, _) => Set(null); m.Items.Add(none);
+        var find = new MenuItem { Header = "Show everything with a tag" }; find.Click += (_, _) => App.ShowHub("tag:any "); m.Items.Add(find);
+        return m;
+    }
+
+    /// <summary>Find duplicates / Space map for a folder, Checksums for files.</summary>
+    private static void AddTools(ContextMenu menu, FrameworkElement owner, string? folder, List<string>? files)
+    {
+        void Add(string header, Func<Window> make)
+        {
+            var mi = new MenuItem { Header = header };
+            mi.Click += (_, _) => { var w = make(); if (!w.ShowInTaskbar) w.Owner = Window.GetWindow(owner); App.Present(w); };
+            menu.Items.Add(mi);
+        }
+        if (folder != null)
+        {
+            Add("Find duplicates…", () => new UI.Tools.DuplicatesWindow(folder));
+            Add("Space map", () => new UI.Tools.SpaceMapWindow(folder));
+        }
+        if (files is { Count: > 0 and <= 20 }) Add(files.Count == 2 ? "Checksums and compare…" : "Checksums…", () => new UI.Tools.ChecksumWindow(files));
     }
 
     // ---------------------------------------------------------------- owner's menu layouts

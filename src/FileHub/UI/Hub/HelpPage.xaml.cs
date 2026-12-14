@@ -29,6 +29,7 @@ public partial class HelpPage : UserControl
         ("ww:log", "whole word"),
         ("content:\"quarterly revenue\"", "full-text search inside indexed documents, PDFs included"),
         ("meta:canon   meta:\"Taylor\"", "extracted properties (camera, artist, title, author, tags…)"),
+        ("tag:red   tag:any", "colour tags you set in FileHub Explorer (right-click → Colour tag)"),
         ("attrib:h   attrib:rs", "attributes (h s r a c e l)"),
         ("empty:", "empty files"),
         ("len:>60", "name length"),

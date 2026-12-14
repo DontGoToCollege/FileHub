@@ -227,8 +227,9 @@ public partial class ExplorerPane : UserControl
         if (text.Length == 0) return;
         if (text.Equals("Home", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(ExplorerTab.HomePath); return; }
         if (text.Equals("This PC", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(ExplorerTab.ThisPcPath); return; }
+        if (text.Equals("Network", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(NetworkPlaces.NetworkPath); return; }
         string expanded = Environment.ExpandEnvironmentVariables(text);
-        if (Directory.Exists(expanded)) { Tab.Navigate(expanded); FileList.FocusList(); }
+        if (Directory.Exists(expanded) || NetworkPlaces.IsServer(expanded.TrimEnd('\\')) || ZipFolder.IsInside(expanded)) { Tab.Navigate(expanded); FileList.FocusList(); }
         else if (File.Exists(expanded)) ShellUtil.Open(expanded, Hwnd);
         else
         {
@@ -378,6 +379,10 @@ public partial class ExplorerPane : UserControl
         var fh = new MenuItem { Header = "Open folders in FileHub instead of Windows Explorer", IsCheckable = true, IsChecked = x.OpenFoldersInFileHub };
         fh.Click += (_, _) => { x.OpenFoldersInFileHub = fh.IsChecked; AppSettings.Current.Save(); App.ApplySettings(); };
         menu.Items.Add(fh);
+        var zf = new MenuItem { Header = "Open .zip files as folders", IsCheckable = true, IsChecked = x.OpenZipAsFolder,
+                                ToolTip = "Double-click a .zip to look inside it here. Off: its default program opens it." };
+        zf.Click += (_, _) => { x.OpenZipAsFolder = zf.IsChecked; AppSettings.Current.Save(); };
+        menu.Items.Add(zf);
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = "All settings…" };
         all.Click += (_, _) => App.ShowHub(null, "general");
@@ -467,6 +472,17 @@ public partial class ExplorerPane : UserControl
             var n = new NavNode { Name = Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } nm ? nm : p, Path = p }; n.AddPlaceholder(); _navRoots.Add(n);
         }
         if (SavedSearchesNode() is { } saved) _navRoots.Add(saved);
+        if (NetworkPlaces.Libraries() is { Count: > 0 } libs)
+        {
+            var lib = new NavNode { Name = "Libraries", Glyph = "\uE8F1", HasChildrenOnDisk = false };
+            foreach (var (name, file, folders) in libs)
+            {
+                var ln = new NavNode { Name = name, Path = NetworkPlaces.LibraryPrefix + file, Glyph = "\uE8F1" };
+                foreach (var f in folders) { var fn = new NavNode { Name = Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } nm ? nm : f, Path = f }; fn.AddPlaceholder(); ln.Children.Add(fn); }
+                lib.Children.Add(ln);
+            }
+            _navRoots.Add(lib);
+        }
         var pc = new NavNode { Name = "This PC", Path = ExplorerTab.ThisPcPath, Glyph = "" };
         foreach (var d in DriveInfo.GetDrives())
         {
@@ -479,6 +495,7 @@ public partial class ExplorerPane : UserControl
         }
         pc.IsExpanded = true;
         _navRoots.Add(pc);
+        _navRoots.Add(new NavNode { Name = "Network", Path = NetworkPlaces.NetworkPath, Glyph = "\uE968", HasChildrenOnDisk = false });
     }
 
     private static NavNode? SavedSearchesNode()
@@ -496,7 +513,8 @@ public partial class ExplorerPane : UserControl
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(RefreshSavedSearches); return; }
         int i = -1;
         for (int k = 0; k < _navRoots.Count; k++) if (_navRoots[k].Path.Length == 0 && _navRoots[k].Name == "Saved searches") i = k;
-        if (i >= 0) _navRoots.RemoveAt(i); else i = Math.Max(0, _navRoots.Count - 1);
+        if (i >= 0) _navRoots.RemoveAt(i);
+        else { i = _navRoots.Count - 1; while (i > 0 && _navRoots[i].Path != ExplorerTab.ThisPcPath && _navRoots[i].Name != "Libraries") i--; }   // above Libraries / This PC
         if (SavedSearchesNode() is { } saved) _navRoots.Insert(i, saved);
     }
 
@@ -644,6 +662,8 @@ public partial class ExplorerPane : UserControl
             if (Keyboard.Modifiers == ModifierKeys.Control && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
             else Tab.Navigate(item.FullPath);
         }
+        else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
+        else if (item.Extension.Equals("zip", StringComparison.OrdinalIgnoreCase) && AppSettings.Current.Explorer.OpenZipAsFolder) Tab.Navigate(item.FullPath);
         else ShellUtil.Open(item.FullPath, Hwnd);
     }
 
@@ -662,12 +682,24 @@ public partial class ExplorerPane : UserControl
             bin.PlacementTarget = FileList; bin.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; bin.IsOpen = true;
             return;
         }
+        if (InZip)   // nothing here is on disk: Windows' menu and the file commands don't apply
+        {
+            var zm = new ContextMenu();
+            void Add(string header, string cmd) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => ExecuteFor(cmd, sel); zm.Items.Add(mi); }
+            if (sel.Count > 0) { Add("Open", "open"); Add("Copy", "copy"); }
+            Add($"Extract {(sel.Count > 0 ? "selected" : "all")} to \"{ZipExtractFolderName()}\"", "zipextract");
+            zm.Items.Add(new Separator());
+            Add("Refresh", "refresh");
+            zm.PlacementTarget = FileList; zm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; zm.IsOpen = true;
+            return;
+        }
         var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending);
         menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 
     private void OnRename(FileItem item, string newName)
     {
+        if (item.InArchive) return;
         if (FileOperations.Rename(Hwnd, item.FullPath, newName))
         {
             string newPath = Path.Combine(Path.GetDirectoryName(item.FullPath) ?? "", newName);
@@ -678,6 +710,7 @@ public partial class ExplorerPane : UserControl
 
     private void OnFilesDropped(string[] files, string target, bool move)
     {
+        if (ZipFolder.IsInside(target)) { StatusText.Text = "Adding files to a zip isn't supported."; return; }
         if (move) FileOperations.Move(Hwnd, files, target); else FileOperations.Copy(Hwnd, files, target);
         Tab.Refresh();
     }
@@ -730,10 +763,39 @@ public partial class ExplorerPane : UserControl
         });
     }
 
+    private bool InZip => !Tab.IsVirtual && !Tab.IsSearch && (Tab.Items.Count > 0 ? Tab.Items[0].InArchive : ZipFolder.IsInside(Tab.Path));
+
+    /// <summary>The folder "Extract to" makes beside the zip: the zip's name without .zip.</summary>
+    private string ZipExtractFolderName() => ZipFolder.TrySplit(Tab.Path, out var zip, out _) ? Path.GetFileNameWithoutExtension(zip) : "";
+
+    private string[]? ExtractOrSay(IReadOnlyList<FileItem> items)
+    {
+        try { return ZipFolder.Extract(items.Select(i => i.FullPath).ToList()); }
+        catch (Exception e) { StatusText.Text = "Couldn't extract: " + e.Message; return null; }
+    }
+
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel)
     {
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
+        if (InZip)
+        {
+            switch (cmd)
+            {
+                case "copy": if (sel.Count > 0 && ExtractOrSay(sel) is { Length: > 0 } copied) FileOperations.CopyToClipboard(copied, false); return;
+                case "zipextract":
+                    if (ZipFolder.TrySplit(Tab.Path, out var zip, out _) && ExtractOrSay(sel.Count > 0 ? sel : Tab.Items) is { Length: > 0 } all)
+                    {
+                        string dest = Path.Combine(Path.GetDirectoryName(zip)!, Path.GetFileNameWithoutExtension(zip));
+                        Directory.CreateDirectory(dest);
+                        if (FileOperations.Copy(Hwnd, all, dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
+                    }
+                    return;
+                case "cut" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "rename" or "newfolder" or "newfile" or "properties"
+                    or "openterminal" or "showinexplorer" or "openwith" or "copypath" or "undo":
+                    return;
+            }
+        }
         switch (cmd)
         {
             case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;

@@ -16,7 +16,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         AllFixed.IsChecked = s.IndexAllFixedDrives; Removable.IsChecked = s.IndexRemovableDrives;
         RootsBox.Text = string.Join(Environment.NewLine, s.Roots);
         ExcludesBox.Text = string.Join(Environment.NewLine, s.Excludes);
-        RebuildStartup.IsChecked = s.RebuildOnStartup; IntervalBox.Text = s.RebuildIntervalHours.ToString();
+        RebuildStartup.IsChecked = s.RebuildOnStartup; UseJournal.IsChecked = s.UseChangeJournal; IntervalBox.Text = s.RebuildIntervalHours.ToString();
         ContentOn.IsChecked = s.ContentIndexing; MaxMbBox.Text = s.ContentMaxMB.ToString();
         ContentExtBox.Text = string.Join(" ", s.ContentExtensions);
         MetaOn.IsChecked = s.MetadataIndexing; MetaExtBox.Text = string.Join(" ", s.MetadataExtensions);
@@ -429,6 +429,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         s.IndexAllFixedDrives = AllFixed.IsChecked == true; s.IndexRemovableDrives = Removable.IsChecked == true;
         s.Roots = Lines(RootsBox.Text); s.Excludes = Lines(ExcludesBox.Text);
         s.RebuildOnStartup = RebuildStartup.IsChecked == true;
+        s.UseChangeJournal = UseJournal.IsChecked == true;
         if (int.TryParse(IntervalBox.Text, out int h)) s.RebuildIntervalHours = Math.Max(1, h);
         s.ContentIndexing = ContentOn.IsChecked == true;
         if (int.TryParse(MaxMbBox.Text, out int mb)) s.ContentMaxMB = Math.Max(1, mb);

@@ -246,14 +246,14 @@ public sealed class EmptyNode : QueryNode
 ///   size:&gt;10mb  size:1mb..5mb  size:empty|tiny|small|medium|large|huge|gigantic
 ///   dm:today|yesterday|thisweek|lastweek|thismonth|lastmonth|thisyear|2024|2024-05|2024-05-01|&gt;2024-01-01|a..b   (dc: created)
 ///   path:text  infolder:C:\dir  parent:C:\dir  regex:pattern  startwith:  endwith:  case:term  ww:term
-///   attrib:h|s|r|a   empty:   content:text (full-text)  meta:text (extracted properties)
+///   attrib:h|s|r|a   empty:   content:text (full-text)  meta:text (extracted properties)  tag:red|any (colour tags)
 /// </summary>
 public static class QueryParser
 {
     private static readonly HashSet<string> Keys = new(StringComparer.OrdinalIgnoreCase)
     {
         "name","file","folder","ext","type","size","dm","dc","datemodified","datecreated","path","infolder","parent","regex","re",
-        "content","meta","startwith","sw","endwith","ew","case","nocase","wholeword","ww","attrib","attr","empty","wildcard","wfn","len"
+        "content","meta","tag","startwith","sw","endwith","ew","case","nocase","wholeword","ww","attrib","attr","empty","wildcard","wfn","len"
     };
 
     public sealed class ParseResult
@@ -480,6 +480,8 @@ public static class QueryParser
                     if (SizeRange.TryParse(value, out long lmin, out long lmax)) return new LenNode((int)Math.Min(int.MaxValue, lmin), (int)Math.Min(int.MaxValue, lmax));
                     throw new FormatException("Bad len: " + value);
                 }
+                case "tag":
+                    return new PathSetNode(_index, Core.Shell.Tags.PathsWith(value.Trim('"')));
                 case "content": case "meta":
                 {
                     HasContent = true;

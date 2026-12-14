@@ -74,6 +74,8 @@
                         <TextBox x:Name="IntervalBox" Width="50" MinHeight="26" Padding="4,2"/>
                         <TextBlock Text="hours (changes are tracked live in between)" VerticalAlignment="Center" Margin="6,0,0,0" Style="{StaticResource Secondary}"/>
                     </StackPanel>
+                    <CheckBox x:Name="UseJournal" Margin="0,8,0,0" Content="Catch up from NTFS's change journal at start instead of the timed rebuild (needs admin rights)"
+                              ToolTip="What changed while FileHub was closed is read from each NTFS drive's change journal in seconds. A drive that can't be read that way still gets the full rebuild."/>
                     <TextBlock Text="Changes to roots/excludes take effect on the next rebuild." Style="{StaticResource Caption}" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>

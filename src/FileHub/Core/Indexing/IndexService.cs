@@ -111,15 +111,39 @@ public sealed class IndexService : IDisposable
             if (RealTime) _monitor.Watch(GetRoots());
             _ = Task.Run(ConsumeChangesAsync);
 
+            bool caughtUp = loaded != null && _settings.Index.UseChangeJournal && !_settings.Index.RebuildOnStartup && CatchUpFromJournal();
             bool stale = loaded == null
                          || _settings.Index.RebuildOnStartup
-                         || (DateTime.UtcNow - loaded.BuiltUtc).TotalHours >= Math.Max(1, _settings.Index.RebuildIntervalHours);
+                         || !caughtUp && (DateTime.UtcNow - loaded.BuiltUtc).TotalHours >= Math.Max(1, _settings.Index.RebuildIntervalHours);
             await SyncDrivesAsync(crawl: !stale);   // a full rebuild follows anyway: no need to crawl new drives first
             _driveMask = string.Join("", Environment.GetLogicalDrives());
             _drivePoll = new Timer(_ => PollDrives(), null, 3000, 3000);
             if (stale) await RebuildAsync();
             else SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
         });
+    }
+
+    /// <summary>Replays what changed on every indexed drive since the last snapshot save, from the NTFS change journals;
+    /// false (nothing replayed) unless every drive could account for that whole time.</summary>
+    private bool CatchUpFromJournal()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var marks = UsnJournal.Load();
+        var all = new List<string>();
+        foreach (var root in GetRoots())
+        {
+            if (!marks.TryGetValue(root, out var mark)) { Log.Info($"No change journal position saved for {root}: the timed rebuild applies"); return false; }
+            try
+            {
+                var paths = UsnJournal.ChangedSince(root, mark, _lifetime.Token);
+                if (paths == null) return false;
+                all.AddRange(paths);
+            }
+            catch (Exception e) { Log.Info($"Change journal of {root}: {e.Message}; the timed rebuild applies"); return false; }
+        }
+        foreach (var p in all) _monitor.Inject(new FsChange(ExistsOnDisk(p) ? FsChangeKind.Changed : FsChangeKind.Deleted, p));
+        Log.Info($"Caught up from the change journals: {all.Count:N0} changed paths in {sw.ElapsedMilliseconds} ms");
+        return true;
     }
 
     // ------------------------------------------------------------------ drives
@@ -400,7 +424,10 @@ public sealed class IndexService : IDisposable
             }
             _dirty = false;
             var sw = System.Diagnostics.Stopwatch.StartNew();
+            // where each journal is now, read before the snapshot is written: the next start replays from here
+            var marks = _settings.Index.UseChangeJournal ? UsnJournal.Read(GetRoots()) : null;
             IndexStore.Save(Index, Paths.IndexFile);
+            if (marks != null) UsnJournal.Save(marks);
             _lastSave = DateTime.UtcNow;
             _goodCount = live;
             Log.Info($"Index snapshot saved in {sw.ElapsedMilliseconds} ms");

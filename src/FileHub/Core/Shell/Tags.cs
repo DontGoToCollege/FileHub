@@ -1,0 +1,92 @@
+using System.IO;
+using System.Text.Json;
+using FileHub.Platform;
+
+namespace FileHub.Core.Shell;
+
+/// <summary>Colour tags on files and folders (`tag:red` in searches), kept in FileHub-Data\tags.json by full path.
+/// shortcut: a tag follows renames made in FileHub only; a move or a rename in another program drops it. Keep them by NTFS file id if that matters.</summary>
+public static class Tags
+{
+    public static readonly (string Name, string Color)[] Colors =
+    {
+        ("Red", "#E5484D"), ("Orange", "#F76B15"), ("Yellow", "#E2B400"), ("Green", "#30A46C"),
+        ("Blue", "#3E8EED"), ("Purple", "#8E4EC6"), ("Grey", "#8B8D98"),
+    };
+
+    private static readonly object Lock = new();
+    private static Dictionary<string, string>? _tags;
+    private static string FilePath => Path.Combine(Paths.DataDir, "tags.json");
+
+    public static event Action? Changed;
+
+    private static Dictionary<string, string> All()
+    {
+        if (_tags != null) return _tags;
+        lock (Lock)
+        {
+            if (_tags != null) return _tags;
+            Dictionary<string, string>? read = null;
+            try { if (File.Exists(FilePath)) read = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)); }
+            catch (Exception e) { Log.Warn("tags.json unreadable: " + e.Message); }
+            return _tags = new Dictionary<string, string>(read ?? new(), StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>The tag's colour name ("Red"…) or null.</summary>
+    public static string? Of(string path) { var t = All(); lock (Lock) return t.TryGetValue(path, out var c) ? c : null; }
+
+    public static string? ColorOf(string? tag) => tag == null ? null : Colors.FirstOrDefault(c => c.Name.Equals(tag, StringComparison.OrdinalIgnoreCase)).Color;
+
+    /// <summary>Sets (or with null clears) the tag of each path.</summary>
+    public static void Set(IEnumerable<string> paths, string? tag)
+    {
+        var t = All();
+        lock (Lock) foreach (var p in paths) { if (tag == null) t.Remove(p); else t[p] = tag; }
+        Save();
+    }
+
+    /// <summary>Paths tagged with this colour (for `tag:`); "any" or "*" lists every tagged path.</summary>
+    public static List<string> PathsWith(string tag)
+    {
+        var t = All();
+        bool any = tag is "*" or "any";
+        lock (Lock) return t.Where(kv => any || kv.Value.Equals(tag, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToList();
+    }
+
+    /// <summary>Carries tags along after FileHub renamed or moved items (a folder's tagged contents too).</summary>
+    public static void Moved(IEnumerable<(string From, string To)> moves)
+    {
+        var t = All();
+        bool any = false;
+        lock (Lock)
+        {
+            if (t.Count == 0) return;
+            foreach (var (from, to) in moves)
+            {
+                string prefix = from.TrimEnd('\\') + "\\";
+                foreach (var key in t.Keys.Where(k => k.Equals(from, StringComparison.OrdinalIgnoreCase) || k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    t[to.TrimEnd('\\') + key[from.TrimEnd('\\').Length..]] = t[key];
+                    t.Remove(key);
+                    any = true;
+                }
+            }
+        }
+        if (any) Save();
+    }
+
+    private static void Save()
+    {
+        string json;
+        lock (Lock) json = JsonSerializer.Serialize(_tags);
+        try
+        {
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, FilePath, true);   // never a half-written file
+        }
+        catch (Exception e) { Log.Warn("tags.json not saved: " + e.Message); }
+        Changed?.Invoke();
+    }
+}

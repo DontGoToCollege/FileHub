@@ -2,6 +2,26 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.138
+
+### Added
+- **Find duplicates** (right-click a folder or empty space → Find duplicates…, or `FileHub.exe --duplicates [folder]`).
+  Files of the same size come straight from the index, then their first and last 64 KB are compared, then whole files.
+  The biggest sets show first, as they're confirmed. Tick the copies to remove (or "Tick all but the newest/oldest") and
+  they go to the Recycle Bin as one action you can undo; a set always keeps at least one copy.
+- **Space map** (right-click a folder → Space map, or `--spacemap <folder>`): nested blocks sized by what each folder and
+  file takes, coloured by type, from the index (no disk reads). Click a folder's block to go into it; right-click to open it.
+- **Checksums** (right-click files → Checksums…, or `--checksums <files>`): MD5, SHA-1 and SHA-256 in one read, a box to
+  check against a pasted checksum, and for two files whether their contents are the same.
+- **Colour tags** (right-click → Colour tag): a coloured dot by the name in every view, `tag:red` / `tag:any` in searches.
+  Tags follow renames and moves made in FileHub; they're kept in `FileHub-Data\tags.json`.
+- **Zip files open like folders**: double-click a .zip to look inside, open files from it, copy or drag them out, or
+  "Extract … to <zip name>". Off in Explorer's settings menu (Open .zip files as folders) to have its program open it.
+- **Network and Libraries in the navigation pane.** Network lists the computers Windows finds; a computer lists its shared
+  folders (`\\NAME` in the address bar works too). Libraries lists your libraries and their folders.
+- **Catch up from the NTFS change journal** (Hub → Index & database, off by default, needs admin rights): what changed
+  while FileHub was closed is read from each drive's change journal at start instead of waiting for the timed rebuild.
+
 ## 0.3.137
 
 ### Added

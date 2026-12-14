@@ -31,6 +31,7 @@ or `dotnet build src\FileHub\FileHub.csproj` for a debug build.
 | **File Hub window** (`UI/Hub`) | Big search: filter chips, regex/case/word/path toggles, sort, thumbnail grids, preview pane, syntax help. Settings pages: Index & database, Context menu (custom items + shell-menu mode), File types & open-with overrides, Folder views & Explorer defaults, Start menu, General. |
 | **Start menu** (`UI/Start`) | Win-key tap opens FileHub's start menu (low-level keyboard hook; Win+shortcuts keep working), Win+E opens FileHub Explorer. Search box with ranked quick results (apps first) and "See more results in File Hub"; pinned shortcuts and Windows folders are user-configurable; power buttons. Styles: Classic (default; the Windows 7 style menu from [Springboard](https://github.com/DontGoToCollege/Springboard), with themes and All Programs incl. Store apps), Tiles and List. A click on the taskbar's Start button opens it too. Settings also hold Windows' own taskbar tweaks (combine buttons, small buttons, Start on the left, classic right-click menus). |
 | **Explorer helper** (`src/FileHubHook`, `Platform/ExplorerHelper.cs`) | Optional (off by default), from Springboard: a small C++ DLL loaded into Explorer and unloaded when FileHub exits; groundwork for taskbar features, nothing visible yet. Building it needs the Visual Studio Build Tools with the C++ workload. |
+| **Tools** (`UI/Tools`) | Right-click: **Find duplicates** (same size from the index, then compared by contents; extras to the Recycle Bin), **Space map** (a treemap of what takes the space, from the index), **Checksums** (MD5/SHA-1/SHA-256, check or compare), **Colour tags** (`tag:red` in searches). Zip files open like folders; the navigation pane has Libraries and Network. |
 | **Background** | Tray icon, single instance (second launch forwards its arguments), global hotkey for the Hub (default `Ctrl+Alt+Space`), optional start with Windows, light/dark theme following Windows. |
 
 ## Command line
@@ -43,6 +44,9 @@ FileHub.exe --start         toggle the start menu
 FileHub.exe --tray          start in the background only
 FileHub.exe --rebuild       rebuild the index
 FileHub.exe --exit          stop the running instance
+FileHub.exe --duplicates [folder]   find duplicate files
+FileHub.exe --spacemap <folder>     show what takes the space
+FileHub.exe --checksums <files>     checksums (and compare two files)
 ```
 
 ## Data locations
@@ -60,10 +64,10 @@ FileHub downloads any that are missing when it starts (about 80 MB) and checks e
 
 ## Known limitations of this first shell
 
-* Index crawling uses directory enumeration (parallel per volume) rather than the NTFS MFT/USN journal, so a full rebuild of a large drive takes seconds to a minute or two instead of a second. The snapshot makes startup instant; live changes are tracked with watchers.
+* Index crawling uses directory enumeration (parallel per volume) rather than reading the NTFS MFT, so a full rebuild of a large drive takes seconds to a minute or two instead of a second. The snapshot makes startup instant; live changes are tracked with watchers, and with "Catch up from NTFS's change journal" (needs admin rights) changes made while FileHub was closed are read at start instead of waiting for the timed rebuild.
 * Content indexing covers plain text, code and Office XML (docx/xlsx/pptx). PDF text is not extracted yet (PDF metadata is).
 * The shell context menu shows Windows' menu items as text (no icons); owner-drawn items appear by verb name.
-* The nav pane does not yet show network locations or libraries.
+* Zip browsing covers .zip only (not 7z or rar), and is read-only: files can be opened, copied and dragged out, not added.
 
 ## Download
 

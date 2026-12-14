@@ -65,6 +65,9 @@ public sealed class IndexSettings : SettingsBase
     /// <summary>Folder names (e.g. "node_modules") or full paths to skip.</summary>
     public List<string> Excludes { get; set; } = new() { "$Recycle.Bin", "System Volume Information" };
     public bool RebuildOnStartup { get => _rebuildOnStartup; set => Set(ref _rebuildOnStartup, value); }
+    private bool _useChangeJournal;
+    /// <summary>At start, catch up on changes made while FileHub was closed from NTFS's change journal (needs admin rights) instead of a timed full rebuild.</summary>
+    public bool UseChangeJournal { get => _useChangeJournal; set => Set(ref _useChangeJournal, value); }
     public int RebuildIntervalHours { get => _rebuildIntervalHours; set => Set(ref _rebuildIntervalHours, value); }
     public bool ContentIndexing { get => _contentIndexing; set => Set(ref _contentIndexing, value); }
     public int ContentMaxMB { get => _contentMaxMB; set => Set(ref _contentMaxMB, value); }
@@ -211,6 +214,9 @@ public sealed class ExplorerSettings : SettingsBase
     public bool RestoreTabs { get => _restoreTabs; set => Set(ref _restoreTabs, value); }
     public List<string> LastTabs { get; set; } = new();
     public int LastActiveTab { get; set; }
+    private bool _openZipAsFolder = true;
+    /// <summary>Double-clicking a .zip browses inside it like a folder (off: its default program opens it).</summary>
+    public bool OpenZipAsFolder { get => _openZipAsFolder; set => Set(ref _openZipAsFolder, value); }
     /// <summary>Where and how big the last Explorer window was when it closed; new windows open the same way (null: the default).</summary>
     public SavedWindow? LastWindow { get; set; }
     /// <summary>How many file actions the History menu keeps (and Alt+Z can undo), 1-100.</summary>

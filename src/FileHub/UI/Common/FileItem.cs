@@ -50,6 +50,27 @@ public sealed class FileItem : ObservableObject
     public double Opacity => IsHidden ? 0.55 : 1.0;
     public int IconPx => _iconPx;
 
+    private static readonly Dictionary<string, Brush> TagBrushes = new(StringComparer.OrdinalIgnoreCase);
+    private bool _tagRead;
+    private Brush? _tagBrush;
+
+    /// <summary>The colour tag's dot (null when untagged); read once, again after <see cref="RefreshTag"/>.</summary>
+    public Brush? TagBrush
+    {
+        get
+        {
+            if (_tagRead || IsVirtual) return _tagBrush;
+            _tagRead = true;
+            if (Tags.ColorOf(Tags.Of(FullPath)) is { } hex)
+                lock (TagBrushes)
+                    if (!TagBrushes.TryGetValue(hex, out _tagBrush)) { var b = (Brush)new BrushConverter().ConvertFromString(hex)!; b.Freeze(); TagBrushes[hex] = _tagBrush = b; }
+            return _tagBrush;
+        }
+    }
+    public double TagWidth => TagBrush == null ? 0 : 8;
+
+    public void RefreshTag() { _tagRead = false; _tagBrush = null; OnPropertyChanged(nameof(TagBrush)); OnPropertyChanged(nameof(TagWidth)); }
+
     public ImageSource? Icon
     {
         get
@@ -124,6 +145,15 @@ public sealed class FileItem : ObservableObject
             Attributes = dir ? FileAttributes.Directory : FileAttributes.Normal,
         };
     }
+
+    /// <summary>Something inside a .zip (its path runs through the zip file; nothing on disk until it's extracted).</summary>
+    public bool InArchive { get; private init; }
+
+    public static FileItem FromZip(ZipFolder.Item z) => new()
+    {
+        Name = z.Name, FullPath = z.FullPath, IsDirectory = z.IsDirectory, Extension = z.IsDirectory ? "" : FileTypes.ExtensionOf(z.Name),
+        Size = z.Size, ModifiedUtc = z.ModifiedUtc, Attributes = z.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal, InArchive = true,
+    };
 
     public static FileItem FromPath(string path)
     {

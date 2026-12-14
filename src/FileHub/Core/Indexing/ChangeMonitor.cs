@@ -44,6 +44,9 @@ public sealed class ChangeMonitor : IDisposable
 
     private static readonly string OwnDataDir = Paths.DataDir.TrimEnd('\\') + "\\";
 
+    /// <summary>Queues a change found another way (the change journal at start) behind the watchers' own.</summary>
+    public void Inject(FsChange c) => Post(c);
+
     private void Post(FsChange c)
     {
         // FileHub's own database / thumbnail cache / log writes would otherwise feed back into the indexer

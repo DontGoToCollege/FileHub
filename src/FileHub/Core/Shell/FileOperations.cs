@@ -103,7 +103,7 @@ public static class FileOperations
         };
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
-        if (ok) ActionHistory.Add($"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", PutBack(moved));
+        if (ok) { ActionHistory.Add($"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", PutBack(moved)); Tags.Moved(moved); }
         return ok;
     }
 
@@ -127,6 +127,7 @@ public static class FileOperations
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok) ActionHistory.Add($"Renamed \"{ActionHistory.Names(new[] { path }, 60)}\" to \"{ActionHistory.Names(new[] { dest }, 60)}\" in {ActionHistory.Where(dir)}", PutBack(new() { (path, dest) }));
+        if (ok) Tags.Moved(new[] { (path, dest) });
         return ok;
     }
 
@@ -141,6 +142,7 @@ public static class FileOperations
         };
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
+        if (ok) Tags.Moved(renames);
         if (ok && remember)
             ActionHistory.Add($"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}", PutBack(renames.ToList()));
         return ok;

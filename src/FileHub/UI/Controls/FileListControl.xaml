@@ -16,6 +16,7 @@
         <DataTemplate x:Key="NameCell" DataType="{x:Type common:FileItem}">
             <StackPanel Orientation="Horizontal">
                 <Image Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Ellipse Fill="{Binding TagBrush}" Width="{Binding TagWidth}" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"/>
                 <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </DataTemplate>
@@ -28,6 +29,7 @@
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <Image Source="{Binding Badge}" Width="{Binding BadgePx}" Height="{Binding BadgePx}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,2" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Ellipse Fill="{Binding TagBrush}" Width="{Binding TagWidth}" Height="{Binding TagWidth}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" Stroke="White" StrokeThickness="1"/>
                     </Grid>
                 </Grid>
                 <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxHeight="{Binding NameHeight, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}" Margin="4,0" LineHeight="17" LineStackingStrategy="BlockLineHeight" ToolTip="{Binding FullPath}"/>

@@ -99,7 +99,9 @@ public sealed class ExplorerTab : ObservableObject
     {
         if (_path == ThisPcPath) { Navigate(HomePath); return; }
         if (IsVirtual) return;
+        if (NetworkPlaces.IsServer(_path)) { Navigate(NetworkPlaces.NetworkPath); return; }
         var parent = System.IO.Path.GetDirectoryName(_path.TrimEnd('\\'));
+        if (parent == null && _path.StartsWith(@"\\")) parent = _path[..(_path.IndexOf('\\', 2) is > 2 and var k ? k : _path.Length)];   // a share's computer
         string child = _path;
         Navigate(parent ?? ThisPcPath);
         SelectAfterLoad?.Invoke(child);
@@ -130,6 +132,9 @@ public sealed class ExplorerTab : ObservableObject
         HomePath => "Home",
         ThisPcPath => "This PC",
         RecycleBin.Path => "Recycle Bin",
+        NetworkPlaces.NetworkPath => "Network",
+        _ when path.StartsWith(NetworkPlaces.LibraryPrefix) => System.IO.Path.GetFileNameWithoutExtension(path[NetworkPlaces.LibraryPrefix.Length..]),
+        _ when NetworkPlaces.IsServer(path) => path[2..],
         _ => path.Length <= 3 ? DriveLabel(path) : System.IO.Path.GetFileName(path),
     };
 
@@ -198,6 +203,7 @@ public sealed class ExplorerTab : ObservableObject
                 try { Items = items; } finally { IsInPlaceUpdate = false; }
             }
             Status = IsVirtual ? $"{items.Count} items" : $"{items.Count:N0} items";
+            if (path == NetworkPlaces.NetworkPath && items.Count == 0) Status = @"No computers found (Windows' network discovery may be off). Type \\NAME in the address bar to open one.";
             WatchFolder(path);
             if (diskMs > 400)
                 Log.Info($"Slow folder load: {diskMs} ms for {items.Count:N0} items (index preview: {(shownQuick ? quickMs + " ms" : "none")}) {path}");
@@ -279,6 +285,11 @@ public sealed class ExplorerTab : ObservableObject
             return list;
         }
         if (path == RecycleBin.Path) return RecycleBin.Items().Select(FileItem.FromBin).ToList();
+        if (path == NetworkPlaces.NetworkPath)
+            return NetworkPlaces.Computers().Select(c => FileItem.Virtual(c.Name, c.Path, "Computer", glyph: "\uE7F8")).ToList();
+        if (path.StartsWith(NetworkPlaces.LibraryPrefix))
+            return NetworkPlaces.LibraryFolders(path[NetworkPlaces.LibraryPrefix.Length..]).Select(f => FileItem.FromInfo(new DirectoryInfo(f))).ToList();
+        if (NetworkPlaces.IsServer(path)) return NetworkPlaces.Shares(path).Select(f => FileItem.FromInfo(new DirectoryInfo(f))).ToList();
         if (path == ThisPcPath)
         {
             foreach (var d in DriveInfo.GetDrives()) { try { if (d.IsReady) list.Add(DriveItem(d)); } catch { } }
@@ -290,6 +301,7 @@ public sealed class ExplorerTab : ObservableObject
         if (!ex.ShowSystem) skip |= FileAttributes.System;
         var options = new EnumerationOptions { AttributesToSkip = skip, IgnoreInaccessible = true, ReturnSpecialDirectories = false };
         var dir = new DirectoryInfo(path);
+        if (!dir.Exists && ZipFolder.TrySplit(path, out var zip, out var inner)) return ZipFolder.List(zip, inner).Select(FileItem.FromZip).ToList();
         if (!dir.Exists) throw new DirectoryNotFoundException($"Folder not found: {path}");
         int n = 0;
         foreach (var info in dir.EnumerateFileSystemInfos("*", options))
