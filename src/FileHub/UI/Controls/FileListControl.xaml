@@ -20,6 +20,30 @@
                 <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </DataTemplate>
+        <!-- a group's header row (Group by): click to open or close it; never focused or selected -->
+        <Style x:Key="GroupHeaderStyle" TargetType="ListViewItem">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="4" Margin="4,0" Padding="6,0" SnapsToDevicePixels="True">
+                            <DockPanel VerticalAlignment="Center">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Chevron}" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Rectangle Height="1" Fill="{DynamicResource DividerBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="TextCell"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DataTemplate>
 
         <DataTemplate x:Key="TileTemplate" DataType="{x:Type common:FileItem}">
@@ -39,7 +63,6 @@
 
     <Grid>
         <ListView x:Name="List" SelectionMode="Extended"
-                  ItemContainerStyle="{StaticResource DetailsItemStyle}"
                   ItemsPanel="{StaticResource DetailsPanel}"
                   AllowDrop="True"
                   SelectionChanged="List_SelectionChanged"

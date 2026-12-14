@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.152
+
+### Added
+- **Group by** in Explorer: Sort → Group by, or right-click empty space → Group by. Group by Name, Date modified, Date created, Type, Size or Extension; each folder remembers its choice. Click a group's header to close or open it. Drag a box from or across headers to select files; a box touching a header selects that group's files.
+- **Collapse all / Expand all groups** in one click: two buttons right after the trash can while a folder is grouped, or Ctrl+Shift+Up / Ctrl+Shift+Down (change them in Hub → Shortcuts). Closed groups stay closed when you leave a folder and come back, for as long as FileHub runs.
+
+### Fixed
+- Typing in the Classic Start menu's search no longer wakes a sleeping hard drive: results on a drive that's asleep show the icon for their file type, read from Windows' type list instead of the file. The recently-used apps list checks the index for them too.
+
 ## 0.3.151
 
 ### Added

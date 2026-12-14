@@ -182,6 +182,15 @@ public partial class App : Application
                 case "--snap" when TestMode && i + 2 < args.Length:
                     // PrintWindow comes back blank while the session isn't composing (locked, screen off); WPF can always render itself
                     SnapTestWindow(args[i + 1], args[i + 2]); i += 2; any = true; break;
+                case "--pane-command" when TestMode && i + 1 < args.Length:
+                {
+                    // runs a menu command (group:Type, view:LargeIcons, collapsegroups…) in the newest Explorer window, as tests can't open menus;
+                    // logs how long it took until the window was idle again
+                    string paneCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
+                    UI.Explorer.ExplorerWindow.Front?.ActivePane?.Execute(paneCmd);
+                    Dispatcher.BeginInvoke(() => Log.Info($"Test pane command {paneCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    any = true; break;
+                }
                 case "--click" when TestMode && i + 1 < args.Length:
                     // raises a named button's Click without focusing or activating anything ("TitlePart:Name" picks the window)
                     ClickTestButton(args[i + 1]); i += 1; any = true; break;

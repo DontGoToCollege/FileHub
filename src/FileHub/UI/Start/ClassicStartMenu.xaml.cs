@@ -373,7 +373,7 @@ public partial class ClassicStartMenu : Window
         var list = new System.Collections.ObjectModel.ObservableCollection<AppEntry>(s.Pinned.Select(p => Entry(ShellUtil.TerminalTarget(p.Path), p.Label)));
         if (s.ShowRecentApps)
             foreach (var r in s.RecentApps)
-                if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && (File.Exists(r.Path) || AppEntry.IsStoreId(r.Path))) list.Add(Entry(r.Path, r.Label));
+                if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && (AppEntry.IsStoreId(r.Path) || (DriveState.IsAsleep(r.Path) ? App.Index.Index.FindByPath(r.Path) >= 0 : File.Exists(r.Path)))) list.Add(Entry(r.Path, r.Label));
         PinnedList.ItemsSource = list;
         if (Current == View.Pinned) ShowView(View.Pinned);
     }

@@ -54,6 +54,8 @@ public static class Shortcuts
         new("back2", Window, "Back (keyboard Back key)", "BrowserBack"),
         new("forward2", Window, "Forward (keyboard Forward key)", "BrowserForward"),
         new("help", Window, "Search syntax help", "F1"),
+        new("collapsegroups", Window, "Collapse all groups", "Ctrl+Shift+Up"),
+        new("expandgroups", Window, "Expand all groups", "Ctrl+Shift+Down"),
         new("open", List, "Open", "Enter"),
         new("properties", List, "Properties", "Alt+Enter"),
         new("uplist", List, "Up one folder (in the list)", "Backspace"),

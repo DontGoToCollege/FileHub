@@ -350,7 +350,7 @@ public partial class ExplorerWindow : Window
             : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "dual", "newfolder",
                 "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up",
                 "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
-                "address2", "search2", "undo2", "back2", "forward2", "help");
+                "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
         else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
@@ -384,7 +384,7 @@ public partial class ExplorerWindow : Window
             case "address": pane?.BeginAddressEdit(); break;
             case "search": pane?.FocusSearch(); break;
             case "preview": pane?.TogglePreview(); break;
-            default: pane?.Execute(id); break;   // undo, newfolder, copypath, refresh, back, forward, up
+            default: pane?.Execute(id); break;   // undo, newfolder, copypath, refresh, back, forward, up, collapse/expand groups
         }
     }
 

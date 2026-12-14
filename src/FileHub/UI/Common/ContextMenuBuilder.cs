@@ -55,6 +55,25 @@ public static class ContextMenuBuilder
         ("List", ViewMode.List, "view5"), ("Details", ViewMode.Details, "view6"),
     };
 
+    /// <summary>Explorer's "Group by": none or a key, and opening or closing every group at once.</summary>
+    public static MenuItem GroupByMenu(Action<string> command, string? groupBy)
+    {
+        var menu = new MenuItem { Header = "Group by" };
+        foreach (var (key, label) in new[] { ("", "(None)") }.Concat(FileGroups.All))
+        {
+            var mi = new MenuItem { Header = label, IsChecked = string.Equals(key, groupBy ?? "", StringComparison.OrdinalIgnoreCase) };
+            mi.Click += (_, _) => command("group:" + key); menu.Items.Add(mi);
+        }
+        menu.Items.Add(new Separator());
+        bool grouped = FileGroups.IsKnown(groupBy);
+        foreach (var (label, id) in new[] { ("Collapse all groups", "collapsegroups"), ("Expand all groups", "expandgroups") })
+        {
+            var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id), IsEnabled = grouped };
+            mi.Click += (_, _) => command(id); menu.Items.Add(mi);
+        }
+        return menu;
+    }
+
     /// <summary>"Sort options" submenu: the sorts-and-hotkeys window, and whether sort changes stick to this folder or apply to all folders.</summary>
     public static MenuItem SortOptionsMenu(Action<string> command)
     {
@@ -70,7 +89,7 @@ public static class ContextMenuBuilder
     }
 
     public static ContextMenu Build(FrameworkElement owner, IReadOnlyList<FileItem> items, string? folder, Action<string> command,
-        IReadOnlyCollection<string>? sortChoices = null, string? sortBy = null, bool sortDesc = false)
+        IReadOnlyCollection<string>? sortChoices = null, string? sortBy = null, bool sortDesc = false, string? groupBy = null)
     {
         var s = AppSettings.Current.ContextMenu;
         var menu = new ContextMenu();
@@ -127,6 +146,7 @@ public static class ContextMenuBuilder
             var sort = new MenuItem { Header = "Sort by" };
             FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, sortBy, sortDesc);
             menu.Items.Add(sort);
+            if (groupBy != null) menu.Items.Add(GroupByMenu(command, groupBy));
             if (realFolder != null) menu.Items.Add(SortTreeMenu());
             Add("Refresh", "refresh", "F5");
             menu.Items.Add(new Separator());

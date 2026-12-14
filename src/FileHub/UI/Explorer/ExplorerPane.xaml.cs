@@ -43,7 +43,7 @@ public partial class ExplorerPane : UserControl
         FileList.CommandRequested += Execute;
 
         Tab.PropertyChanged += Tab_PropertyChanged;
-        Tab.Navigated += () => { UpdateCrumbs(); UpdateNavSelection(); };
+        Tab.Navigated += () => { UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); };
         Tab.SelectAfterLoad += p => _pendingSelect = p;
 
         BuildNavTree();
@@ -112,6 +112,8 @@ public partial class ExplorerPane : UserControl
             case nameof(ExplorerTab.SortBy):
             case nameof(ExplorerTab.SortDescending):
                 FileList.SetSort(Tab.SortBy, Tab.SortDescending); break;
+            case nameof(ExplorerTab.GroupBy):
+                ApplyGrouping(); break;
             case nameof(ExplorerTab.IsSearch):
                 FileList.ShowLocationColumn = Tab.IsSearch;
                 FileList.EmptyMessage = Tab.IsSearch ? "No results." : "This folder is empty.";
@@ -120,8 +122,27 @@ public partial class ExplorerPane : UserControl
         }
     }
 
+    // closed groups per folder and grouping, for as long as FileHub runs: coming back (Alt+Left) finds them as you left them
+    private static readonly Dictionary<string, HashSet<string>> CollapsedByFolder = new(StringComparer.OrdinalIgnoreCase);
+
+    private HashSet<string> CollapsedHere()
+    {
+        if (Tab.GroupBy.Length == 0) return new();
+        string key = Tab.Path + "|" + Tab.GroupBy;
+        if (!CollapsedByFolder.TryGetValue(key, out var set)) CollapsedByFolder[key] = set = new(StringComparer.Ordinal);
+        return set;
+    }
+
+    private void ApplyGrouping()
+    {
+        FileList.SetCollapsedGroups(CollapsedHere());
+        FileList.Grouping = FileGroups.For(Tab.GroupBy);
+        GroupButtons.Visibility = FileList.Grouping != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ApplyTabState()
     {
+        ApplyGrouping();
         FileList.ViewMode = Tab.View;
         FileList.Columns = Tab.Columns;
         FileList.SetSort(Tab.SortBy, Tab.SortDescending);
@@ -280,6 +301,8 @@ public partial class ExplorerPane : UserControl
     {
         var menu = new ContextMenu();
         ContextMenuBuilder.FillSortMenu(menu, Execute, Tab.SortChoices, Tab.SortBy, Tab.SortDescending);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(ContextMenuBuilder.GroupByMenu(Execute, Tab.GroupBy));
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 
@@ -730,7 +753,7 @@ public partial class ExplorerPane : UserControl
             zm.PlacementTarget = FileList; zm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; zm.IsOpen = true;
             return;
         }
-        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending);
+        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending, Tab.GroupBy);
         menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 
@@ -908,10 +931,13 @@ public partial class ExplorerPane : UserControl
                 App.ShowHub(dir != null ? $"infolder:\"{dir}\" " : null);
                 break;
             }
+            case "collapsegroups": FileList.CollapseAll(); break;
+            case "expandgroups": FileList.ExpandAll(); break;
             case "zoomin": ZoomView(1); break;
             case "zoomout": ZoomView(-1); break;
             default:
                 if (cmd.StartsWith("view:") && Enum.TryParse<ViewMode>(cmd[5..], out var vm)) Tab.SetView(vm);
+                else if (cmd.StartsWith("group:")) Tab.SetGroupBy(cmd[6..]);
                 else if (cmd.StartsWith("viewtree:") && Enum.TryParse<ViewMode>(cmd[9..], out var tv))
                     SetViewForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, tv);
                 else if (cmd.StartsWith("sorttree:"))

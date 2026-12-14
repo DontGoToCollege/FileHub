@@ -160,6 +160,8 @@ public sealed class FolderView
     public List<ColumnSpec> Columns { get; set; } = new();
     /// <summary>This folder's own Sort by list; null = the default list.</summary>
     public List<string>? SortChoices { get; set; }
+    /// <summary>Group by (a FileGroups key); "" = no groups.</summary>
+    public string GroupBy { get; set; } = "";
 }
 
 public sealed class ExplorerSettings : SettingsBase

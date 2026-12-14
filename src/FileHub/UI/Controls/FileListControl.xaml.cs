@@ -71,7 +71,7 @@ public partial class FileListControl : UserControl
             // an observable copy, so a newer listing of the same folder can be patched in (ReplaceItems)
             _items = value == null ? null : new System.Collections.ObjectModel.ObservableCollection<FileItem>(value);
             ApplyIconSize();
-            List.ItemsSource = _items;
+            ShowItems();
             EmptyText.Visibility = value == null || value.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (List.Items.Count > 0) List.ScrollIntoView(List.Items[0]);
         }
@@ -81,21 +81,21 @@ public partial class FileListControl : UserControl
     public void ReplaceItems(IList<FileItem> value)
     {
         // a few files changed (a delete, a download landing): patch the rows in place, so nothing is rebuilt or reloaded
-        if (_items is System.Collections.ObjectModel.ObservableCollection<FileItem> shown && Patch(shown, value))
+        if (_grouping == null && _items is System.Collections.ObjectModel.ObservableCollection<FileItem> shown && Patch(shown, value))
         {
             ApplyIconSize();
             EmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             return;
         }
-        var selected = new HashSet<string>(List.SelectedItems.Cast<FileItem>().Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
+        var selected = new HashSet<string>(SelectedItems.Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
         var sv = FindScrollViewer(List);
         double offset = sv?.VerticalOffset ?? 0;
         _items = new System.Collections.ObjectModel.ObservableCollection<FileItem>(value);
         ApplyIconSize();
-        List.ItemsSource = _items;
+        ShowItems();
         EmptyText.Visibility = value.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (selected.Count > 0)
-            foreach (var it in value) if (selected.Contains(it.FullPath)) List.SelectedItems.Add(it);
+            foreach (var it in value) if (selected.Contains(it.FullPath) && !_hidden.Contains(it)) List.SelectedItems.Add(it);
         if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
     }
 
@@ -150,9 +150,81 @@ public partial class FileListControl : UserControl
 
     public string EmptyMessage { set => EmptyText.Text = value; }
 
-    public IReadOnlyList<FileItem> SelectedItems => List.SelectedItems.Cast<FileItem>().ToList();
+    // ---------------------------------------------------------------- groups (Explorer's Group by)
+    // Header rows sit in the list itself, so the tile panel keeps virtualizing; Items and SelectedItems only ever hold files.
+
+    private Func<FileItem, (int Rank, string Label)>? _grouping;
+    private HashSet<string> _collapsed = new(StringComparer.Ordinal);
+    private HashSet<FileItem> _hidden = new();
+    private Dictionary<GroupHeader, List<FileItem>> _groupItems = new();
+
+    /// <summary>Which group each file is in (null = no groups).</summary>
+    public Func<FileItem, (int Rank, string Label)>? Grouping
+    {
+        get => _grouping;
+        set { _grouping = value; Regroup(); }
+    }
+
+    /// <summary>The closed groups' labels; the caller keeps one set per folder, so they stay closed when you come back.</summary>
+    public void SetCollapsedGroups(HashSet<string> labels) => _collapsed = labels;
+
+    public void CollapseAll()
+    {
+        if (_grouping == null || _items == null) return;
+        foreach (var it in _items) _collapsed.Add(_grouping(it).Label);
+        Regroup();
+    }
+
+    public void ExpandAll() { if (_collapsed.Count == 0) return; _collapsed.Clear(); Regroup(); }
+
+    private void ToggleGroup(GroupHeader h)
+    {
+        if (!_collapsed.Remove(h.Label)) _collapsed.Add(h.Label);
+        Regroup();
+    }
+
+    /// <summary>Shows _items; grouped, they're put in group order under a header row each, leaving out collapsed groups' files.</summary>
+    private void ShowItems()
+    {
+        _hidden = new(); _groupItems = new();
+        if (_items == null || _grouping == null) { List.ItemsSource = _items; return; }
+        var groups = new Dictionary<(int Rank, string Label), List<FileItem>>();
+        foreach (var it in _items)
+        {
+            var g = _grouping(it);
+            if (!groups.TryGetValue(g, out var list)) groups[g] = list = new();
+            list.Add(it);   // keeps the tab's sort inside each group
+        }
+        var ordered = new List<FileItem>(_items.Count);
+        var shown = new List<object>(_items.Count + groups.Count);
+        foreach (var (g, list) in groups.OrderBy(kv => kv.Key.Rank).ThenBy(kv => kv.Key.Label, StringComparer.CurrentCultureIgnoreCase))
+        {
+            bool collapsed = _collapsed.Contains(g.Label);
+            var header = new GroupHeader(g.Label, list.Count, collapsed);
+            _groupItems[header] = list;
+            shown.Add(header);
+            ordered.AddRange(list);
+            if (collapsed) _hidden.UnionWith(list); else shown.AddRange(list);
+        }
+        _items = new System.Collections.ObjectModel.ObservableCollection<FileItem>(ordered);   // Items = the order on screen (Shell Windows reads it)
+        List.ItemsSource = shown;
+    }
+
+    /// <summary>Shows the groups again (one opened or closed, or grouping changed), keeping the selection and scroll position.</summary>
+    private void Regroup()
+    {
+        if (_items == null) return;
+        var selected = SelectedItems;
+        var sv = FindScrollViewer(List);
+        double offset = sv?.VerticalOffset ?? 0;
+        ShowItems();
+        foreach (var it in selected) if (!_hidden.Contains(it)) List.SelectedItems.Add(it);
+        if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
+    }
+
+    public IReadOnlyList<FileItem> SelectedItems => List.SelectedItems.OfType<FileItem>().ToList();
     public FileItem? SelectedItem => List.SelectedItem as FileItem;
-    public int Count => List.Items.Count;
+    public int Count => _items?.Count ?? 0;
 
     /// <summary>
     /// Makes <paramref name="item"/> the only selected item. Setting SelectedItem alone does nothing when the item is
@@ -170,7 +242,7 @@ public partial class FileListControl : UserControl
     public void FocusList()
     {
         List.Focus();
-        if (List.SelectedItem == null && List.Items.Count > 0) { List.SelectedIndex = 0; }
+        if (List.SelectedItem == null && List.Items.OfType<FileItem>().FirstOrDefault() is { } first) List.SelectedItem = first;   // not a group header
         if (List.SelectedItem != null && List.ItemContainerGenerator.ContainerFromItem(List.SelectedItem) is ListViewItem c) c.Focus();
     }
 
@@ -255,7 +327,7 @@ public partial class FileListControl : UserControl
         {
             List.View = Grid;
             List.ItemTemplate = null;
-            List.ItemContainerStyle = (Style)FindResource("DetailsItemStyle");
+            List.ItemContainerStyleSelector = new RowStyles((Style)FindResource("DetailsItemStyle"), (Style)FindResource("GroupHeaderStyle"));
             List.ItemsPanel = (ItemsPanelTemplate)FindResource("DetailsPanel");
             ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Auto);
             BuildColumns();
@@ -263,7 +335,7 @@ public partial class FileListControl : UserControl
         else
         {
             List.View = null;
-            List.ItemContainerStyle = (Style)FindResource("TileItemStyle");
+            List.ItemContainerStyleSelector = new RowStyles((Style)FindResource("TileItemStyle"), (Style)FindResource("GroupHeaderStyle"));
             List.ItemTemplate = (DataTemplate)FindResource("TileTemplate");
             List.ItemsPanel = (ItemsPanelTemplate)FindResource("TilePanel");
             ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Disabled);
@@ -348,9 +420,19 @@ public partial class FileListControl : UserControl
         return row.DataContext as FileItem;
     }
 
+    private GroupHeader? HeaderAt(Point p)
+    {
+        var hit = List.InputHitTest(p) as DependencyObject;
+        while (hit != null && hit is not ListViewItem && hit != List) hit = VisualTreeHelper.GetParent(hit);
+        return (hit as ListViewItem)?.DataContext as GroupHeader;
+    }
+
     private void List_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (RenamePopup.IsOpen) CommitRename();
+        // a header: a click opens or closes its group (on release), a drag draws a selection box from it
+        _marqueeHeader = HeaderAt(e.GetPosition(List));
+        if (_marqueeHeader != null) { StartMarquee(e, null); e.Handled = true; return; }
         _dragStart = e.GetPosition(List);
         _pressedItem = ItemAt(_dragStart);
         _deferredSelect = false;
@@ -389,8 +471,10 @@ public partial class FileListControl : UserControl
         if (_marquee)
         {
             var rowItem = _marqueeMoved ? null : _marqueeRowItem;
+            var header = _marqueeMoved ? null : _marqueeHeader;
             EndMarquee();
             if (rowItem != null) { SelectOnly(rowItem); FocusItem(rowItem); }   // plain click on a row's blank area
+            if (header != null) ToggleGroup(header);
             e.Handled = true;
             return;
         }
@@ -410,6 +494,7 @@ public partial class FileListControl : UserControl
     private bool _marquee, _marqueeMoved;
     private Point _marqueeAnchor;                 // in content coordinates (scroll offset included)
     private FileItem? _marqueeRowItem;            // details view: press started on this row's blank area
+    private GroupHeader? _marqueeHeader;          // press started on a group's header
     private HashSet<FileItem> _marqueeBase = new(); // selection kept from before the drag (Ctrl/Shift)
     private readonly DispatcherTimer _marqueeScroll = new() { Interval = TimeSpan.FromMilliseconds(40) };
 
@@ -428,7 +513,7 @@ public partial class FileListControl : UserControl
         return null;
     }
 
-    private static double RowHeight(Panel panel) => panel.Children.OfType<ListViewItem>().FirstOrDefault()?.ActualHeight is > 0 and var h ? h : 28;
+    private static double RowHeight(Panel panel) => panel.Children.OfType<ListViewItem>().FirstOrDefault(r => r.DataContext is FileItem)?.ActualHeight is > 0 and var h ? h : 28;
 
     /// <summary>Scroll position in pixels. Details view scrolls by item, so its vertical offset is rows × row height.</summary>
     private Vector ScrollOffset(Panel panel) => panel is IScrollInfo si
@@ -441,7 +526,7 @@ public partial class FileListControl : UserControl
         if (panel == null) return false;
         _marqueeAnchor = e.GetPosition(panel) + ScrollOffset(panel);
         _marqueeBase = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)
-            ? new HashSet<FileItem>(List.SelectedItems.Cast<FileItem>()) : new();
+            ? new HashSet<FileItem>(SelectedItems) : new();
         _marqueeRowItem = rowItem;
         _marquee = true; _marqueeMoved = false;
         List.Focus();
@@ -470,21 +555,10 @@ public partial class FileListControl : UserControl
         {
             double rh = RowHeight(panel);
             int a = Math.Max(0, (int)Math.Floor(r.Top / rh)), b = Math.Min(n - 1, (int)Math.Floor(r.Bottom / rh));
-            for (int i = a; i <= b; i++) if (List.Items[i] is FileItem it) hits.Add(it);
+            for (int i = a; i <= b; i++) AddHit(hits, List.Items[i]);
         }
-        else if (panel is VirtualizingWrapPanel wp && wp.ItemWidth > 0 && wp.ItemHeight > 0)
-        {
-            int cols = Math.Max(1, (int)(panel.ActualWidth / wp.ItemWidth));
-            int r0 = Math.Max(0, (int)Math.Floor(r.Top / wp.ItemHeight)), r1 = (int)Math.Floor(r.Bottom / wp.ItemHeight);
-            int c0 = Math.Max(0, (int)Math.Floor((r.Left - wp.LeftMargin) / wp.ItemWidth)), c1 = Math.Min(cols - 1, (int)Math.Floor((r.Right - wp.LeftMargin) / wp.ItemWidth));
-            if (r.Right < wp.LeftMargin) c1 = -1;   // the band is all in the empty strip on the left
-            for (int row = r0; row <= r1; row++)
-                for (int col = c0; col <= c1; col++)
-                {
-                    int i = row * cols + col;
-                    if (i < n && List.Items[i] is FileItem it) hits.Add(it);
-                }
-        }
+        else if (panel is VirtualizingWrapPanel wp)
+            foreach (int i in wp.ItemsIn(r)) if (i < n) AddHit(hits, List.Items[i]);
 
         // Ctrl toggles against the earlier selection, Shift adds to it, no modifier replaces it
         var want = new HashSet<FileItem>(_marqueeBase);
@@ -501,6 +575,13 @@ public partial class FileListControl : UserControl
         Canvas.SetLeft(MarqueeRect, tl.X); Canvas.SetTop(MarqueeRect, tl.Y);
         MarqueeRect.Width = view.Width; MarqueeRect.Height = view.Height;
         MarqueeRect.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>A file the box touches, or every shown file of a group whose header it touches.</summary>
+    private void AddHit(HashSet<FileItem> hits, object? row)
+    {
+        if (row is FileItem it) hits.Add(it);
+        else if (row is GroupHeader h && _groupItems.TryGetValue(h, out var files)) foreach (var f in files) if (!_hidden.Contains(f)) hits.Add(f);
     }
 
     /// <summary>Scrolls while the pointer is held above or below the list during a drag-select.</summary>
@@ -572,7 +653,11 @@ public partial class FileListControl : UserControl
         e.Handled = true;
     }
 
-    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => SelectionChanged?.Invoke();
+    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        foreach (var h in e.AddedItems.OfType<GroupHeader>()) List.SelectedItems.Remove(h);   // Ctrl+A, Shift+click across a header
+        SelectionChanged?.Invoke();
+    }
 
     // ---------------------------------------------------------------- keyboard
 
@@ -599,11 +684,11 @@ public partial class FileListControl : UserControl
         _typeAheadAt = DateTime.UtcNow;
         _typeAhead.Append(e.Text);
         string prefix = _typeAhead.ToString();
-        int start = _typeAhead.Length == 1 ? List.SelectedIndex + 1 : 0;
+        int start = _typeAhead.Length == 1 && SelectedItem is { } cur ? _items.IndexOf(cur) + 1 : 0;
         for (int n = 0; n < _items.Count; n++)
         {
             int i = (start + n) % _items.Count;
-            if (_items[i].DisplayName.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
+            if (!_hidden.Contains(_items[i]) && _items[i].DisplayName.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
             {
                 SelectOnly(_items[i]); List.ScrollIntoView(_items[i]); FocusItem(_items[i]);
                 break;
@@ -731,4 +816,20 @@ public partial class FileListControl : UserControl
         }
         base.OnPreviewMouseWheel(e);
     }
+}
+
+/// <summary>A group's header row in a grouped file list.</summary>
+public sealed class GroupHeader(string label, int count, bool collapsed)
+{
+    public string Label { get; } = label;
+    public string Title { get; } = $"{label} ({count})";
+    public bool Collapsed { get; } = collapsed;
+    public string Chevron => Collapsed ? "\uE76C" : "\uE70D";
+    public double Opacity => 1;   // the row styles bind it
+}
+
+/// <summary>Header rows get their own style; files get the view's.</summary>
+internal sealed class RowStyles(Style item, Style header) : StyleSelector
+{
+    public override Style SelectStyle(object item1, DependencyObject container) => item1 is GroupHeader ? header : item;
 }

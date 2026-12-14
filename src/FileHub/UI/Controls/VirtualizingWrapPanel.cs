@@ -25,16 +25,52 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private Point _offset;
     private int _perRow = 1;
 
+    /// <summary>A group header (FileListControl's grouped view) takes a full-width row of this height and starts a new row.</summary>
+    public const double HeaderHeight = 32;
+
+    // per-item position (top, and left within the grid; -1 = a header), rebuilt when the items, width or tile size change
+    private double[] _top = [], _left = [];
+    private bool _layoutDirty = true;
+    private int _layoutCount = -1, _layoutPerRow;
+    private double _layoutIw, _layoutIh, _layoutHeight;
+
     // ---------------------------------------------------------------- layout
 
-    private int ItemCount
+    private ItemCollection? Items => ItemsControl.GetItemsOwner(this)?.Items;
+    private int ItemCount => Items?.Count ?? 0;
+
+    private void EnsureLayout(int count, int perRow, double iw, double ih)
     {
-        get
+        if (!_layoutDirty && count == _layoutCount && perRow == _layoutPerRow && iw == _layoutIw && ih == _layoutIh) return;
+        var items = Items;
+        if (_top.Length < count) { _top = new double[count]; _left = new double[count]; }
+        double y = 0; int col = 0;
+        for (int i = 0; i < count; i++)
         {
-            var owner = ItemsControl.GetItemsOwner(this);
-            return owner?.Items.Count ?? 0;
+            if (items![i] is GroupHeader)
+            {
+                if (col > 0) { y += ih; col = 0; }
+                _top[i] = y; _left[i] = -1; y += HeaderHeight;
+            }
+            else
+            {
+                _top[i] = y; _left[i] = col * iw;
+                if (++col == perRow) { col = 0; y += ih; }
+            }
         }
+        _layoutHeight = y + (col > 0 ? ih : 0);
+        _layoutDirty = false; _layoutCount = count; _layoutPerRow = perRow; _layoutIw = iw; _layoutIh = ih;
     }
+
+    /// <summary>The first index whose top is at or below y (binary search: tops never go up).</summary>
+    private int FirstAtOrBelow(double y)
+    {
+        int lo = 0, hi = _layoutCount;
+        while (lo < hi) { int mid = (lo + hi) >> 1; if (_top[mid] < y) lo = mid + 1; else hi = mid; }
+        return lo;
+    }
+
+    private bool IsHeader(int i) => _left[i] < 0;
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -43,8 +79,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         double width = double.IsInfinity(availableSize.Width) ? Math.Max(ItemWidth, 800) : availableSize.Width;
         double iw = Math.Max(1, ItemWidth), ih = Math.Max(1, ItemHeight);
         _perRow = Math.Max(1, (int)(width / iw));
-        int rows = (count + _perRow - 1) / _perRow;
-        var extent = new Size(width, rows * ih);
+        EnsureLayout(count, _perRow, iw, ih);
+        var extent = new Size(width, _layoutHeight);
         var viewport = new Size(width, double.IsInfinity(availableSize.Height) ? extent.Height : availableSize.Height);
         bool changed = extent != _extent || viewport != _viewport;
         _extent = extent; _viewport = viewport;
@@ -58,11 +94,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             return new Size(width, Math.Min(viewport.Height, extent.Height));
         }
 
-        int firstRow = (int)(_offset.Y / ih);
-        int lastRow = (int)((_offset.Y + _viewport.Height) / ih);
-        int first = Math.Max(0, firstRow * _perRow);
-        int last = Math.Min(count - 1, (lastRow + 1) * _perRow - 1);
-        if (first > last) first = last;
+        int first = Math.Min(count - 1, FirstAtOrBelow(_offset.Y - Math.Max(ih, HeaderHeight) + 0.5));
+        int last = Math.Max(first, Math.Min(count - 1, FirstAtOrBelow(_offset.Y + _viewport.Height) - 1));
 
         var generator = ItemContainerGenerator;
         var startPos = generator.GeneratorPositionFromIndex(first);
@@ -77,7 +110,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                     if (childIndex >= children.Count) AddInternalChild(child); else InsertInternalChild(childIndex, child);
                     generator.PrepareItemContainer(child);
                 }
-                child.Measure(new Size(iw, ih));
+                child.Measure(IsHeader(i) ? new Size(width, HeaderHeight) : new Size(iw, ih));
             }
         }
         CleanUp(first, last);
@@ -104,20 +137,34 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         var generator = ItemContainerGenerator;
         double iw = Math.Max(1, ItemWidth), ih = Math.Max(1, ItemHeight);
         int perRow = Math.Max(1, (int)(finalSize.Width / iw));
+        EnsureLayout(ItemCount, perRow, iw, ih);
         // the room a row doesn't use is split left and right, so the grid sits in the middle (owner's call, 0.3.90)
         LeftMargin = Math.Floor(Math.Max(0, finalSize.Width - perRow * iw) / 2);
         for (int i = 0; i < InternalChildren.Count; i++)
         {
             int idx = generator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0));
-            if (idx < 0) continue;
-            int row = idx / perRow, col = idx % perRow;
-            InternalChildren[i].Arrange(new Rect(LeftMargin + col * iw, row * ih - _offset.Y, iw, ih));
+            if (idx < 0 || idx >= _layoutCount) continue;
+            InternalChildren[i].Arrange(IsHeader(idx)
+                ? new Rect(LeftMargin, _top[idx] - _offset.Y, Math.Max(iw, finalSize.Width - 2 * LeftMargin), HeaderHeight)
+                : new Rect(LeftMargin + _left[idx], _top[idx] - _offset.Y, iw, ih));
         }
         return finalSize;
     }
 
+    /// <summary>Indices of the tiles and headers a rectangle in content coordinates touches (drag-select).</summary>
+    public IEnumerable<int> ItemsIn(Rect r)
+    {
+        double iw = Math.Max(1, ItemWidth), ih = Math.Max(1, ItemHeight);
+        for (int i = FirstAtOrBelow(r.Top - Math.Max(ih, HeaderHeight)); i < _layoutCount && _top[i] < r.Bottom; i++)
+        {
+            var box = IsHeader(i) ? new Rect(LeftMargin, _top[i], Math.Max(iw, ActualWidth - 2 * LeftMargin), HeaderHeight) : new Rect(LeftMargin + _left[i], _top[i], iw, ih);
+            if (box.IntersectsWith(r)) yield return i;
+        }
+    }
+
     protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
     {
+        _layoutDirty = true;
         switch (args.Action)
         {
             case System.Collections.Specialized.NotifyCollectionChangedAction.Remove:
@@ -135,10 +182,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
     protected override void BringIndexIntoView(int index)
     {
-        if (index < 0) return;
-        double ih = Math.Max(1, ItemHeight);
-        int row = index / Math.Max(1, _perRow);
-        double top = row * ih, bottom = top + ih;
+        if (index < 0 || index >= _layoutCount) return;
+        double top = _top[index], bottom = top + (IsHeader(index) ? HeaderHeight : Math.Max(1, ItemHeight));
         if (top < _offset.Y) SetVerticalOffset(top);
         else if (bottom > _offset.Y + _viewport.Height) SetVerticalOffset(bottom - _viewport.Height);
         UpdateLayout();

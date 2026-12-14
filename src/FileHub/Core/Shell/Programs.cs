@@ -132,6 +132,8 @@ public static class Programs
     /// <summary>The shell's icon for a file path or shell: path (Store apps included).</summary>
     public static ImageSource? IconFor(string shellPath)
     {
+        // a sleeping drive: the icon for its type, so a search result never spins the disk up
+        if (DriveState.IsAsleep(shellPath)) return ShellImaging.TypeIcon(shellPath, App.Index.Index.FindDirectory(shellPath) >= 0, 32);
         if (SHParseDisplayName(shellPath, IntPtr.Zero, out var pidl, 0, out _) != 0) return null;
         try
         {

@@ -41,6 +41,9 @@ public sealed class ExplorerTab : ObservableObject
     public ViewMode View { get => _view; private set => Set(ref _view, value); }
     public string SortBy { get => _sortBy; private set => Set(ref _sortBy, value); }
     public bool SortDescending { get => _sortDesc; private set => Set(ref _sortDesc, value); }
+    private string _groupBy = "";
+    /// <summary>Group by key (FileGroups), "" = no groups; kept per folder like the view.</summary>
+    public string GroupBy { get => _groupBy; private set => Set(ref _groupBy, value); }
     public List<ColumnSpec> Columns { get => _columns; private set => Set(ref _columns, value); }
     public bool IsSearch { get => _isSearch; private set => Set(ref _isSearch, value); }
     public string SearchText { get => _searchText; set => Set(ref _searchText, value); }
@@ -425,6 +428,8 @@ public sealed class ExplorerTab : ObservableObject
 
     public void SetView(ViewMode mode) { View = mode; PersistView(); }
 
+    public void SetGroupBy(string key) { GroupBy = UI.Common.FileGroups.IsKnown(key) ? key : ""; PersistView(); }
+
     private List<string>? _sortChoices;   // this folder's own Sort by list (null = the default list)
 
     /// <summary>The sorts Sort by shows here: the folder's own list, or the default list when there is none or one sort applies to all folders.</summary>
@@ -477,6 +482,7 @@ public sealed class ExplorerTab : ObservableObject
         _sortBy = fv?.SortBy ?? ex.DefaultSortBy;
         _sortDesc = fv?.SortDescending ?? ex.DefaultSortDescending;
         _sortChoices = fv?.SortChoices;
+        GroupBy = fv?.GroupBy ?? "";
         var cols = fv != null && fv.Columns.Count > 0 ? fv.Columns : ex.DefaultColumns.Select(c => new ColumnSpec { Key = c.Key, Width = c.Width }).ToList();
         // only raise Columns when they actually differ: rebuilding the grid columns re-templates every row
         if (_columns.Count != cols.Count || _columns.Zip(cols).Any(p => p.First.Key != p.Second.Key || Math.Abs(p.First.Width - p.Second.Width) > 0.5)) Columns = cols;
@@ -486,7 +492,7 @@ public sealed class ExplorerTab : ObservableObject
     private void PersistView()
     {
         if (IsVirtual) return;
-        var fv = new FolderView { View = _view, SortBy = _sortBy, SortDescending = _sortDesc, Columns = _columns, SortChoices = _sortChoices };
+        var fv = new FolderView { View = _view, SortBy = _sortBy, SortDescending = _sortDesc, Columns = _columns, SortChoices = _sortChoices, GroupBy = _groupBy };
         string path = _path;
         Task.Run(() => { try { App.Db.SetFolderView(path, JsonSerializer.Serialize(fv)); } catch (Exception e) { Log.Warn("Folder view save failed: " + e.Message); } });
     }
