@@ -33,6 +33,9 @@ public partial class ExplorerWindow : Window
     public static ExplorerWindow? Front => Application.Current.Windows.OfType<ExplorerWindow>().FirstOrDefault(w => w.IsActive) ?? (_lastUsed?.IsLoaded == true ? _lastUsed : null)
                                          ?? Application.Current.Windows.OfType<ExplorerWindow>().LastOrDefault(w => w.IsLoaded);
     public ExplorerPane? ActivePane => _active?.Pane;
+    private Platform.ShellWindow? _shellWindow;
+    /// <summary>A pane went to another folder: Windows' window list follows the active one.</summary>
+    public void PaneNavigated(ExplorerPane pane) { if (pane == ActivePane) _shellWindow?.Located(); }
     private readonly Stack<string> _closed = new();   // Ctrl+Shift+T
 
     public ExplorerWindow(string? path = null, bool restoreTabs = false, TabEntry? adopt = null)
@@ -44,9 +47,8 @@ public partial class ExplorerWindow : Window
         Activated += (_, _) => _lastUsed = this;
         Platform.ShellDrag.ShowImagesOver(this);
         // on Windows' list of open Explorer windows, so other programs' "Explorer sort order" follows this one
-        Platform.ShellWindow? shellWindow = null;
-        SourceInitialized += (_, _) => shellWindow = Platform.ShellWindow.Register(this);
-        Closed += (_, _) => shellWindow?.Revoke();
+        SourceInitialized += (_, _) => _shellWindow = Platform.ShellWindow.Register(this);
+        Closed += (_, _) => _shellWindow?.Revoke();
         // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
         // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
         void FitMaximized()
@@ -137,6 +139,7 @@ public partial class ExplorerWindow : Window
         _active = entry;
         entry.IsActive = true;
         Title = entry.Tab.WindowTitle;
+        _shellWindow?.Located();
     }
 
     private void ShowPanes()

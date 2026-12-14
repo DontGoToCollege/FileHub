@@ -43,7 +43,7 @@ public partial class ExplorerPane : UserControl
         FileList.CommandRequested += Execute;
 
         Tab.PropertyChanged += Tab_PropertyChanged;
-        Tab.Navigated += () => { UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); };
+        Tab.Navigated += () => { UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
         Tab.SelectAfterLoad += p => _pendingSelect = p;
 
         BuildNavTree();

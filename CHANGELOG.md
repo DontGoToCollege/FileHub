@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.158
+
+### Fixed
+- Other programs' "show in folder" (GlassHouse, browsers' downloads and anything else using Windows' "open folder and select item") now opens the folder in FileHub with the file selected, in about a third of a second. With "Open folders in FileHub" on, Windows used to hand FileHub only the folder and then wait 20 seconds for a window it could select the file in. FileHub's windows now register the way Windows looks for them.
+
 ## 0.3.157
 
 ### Fixed

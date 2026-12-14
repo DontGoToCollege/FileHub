@@ -10,8 +10,9 @@ namespace FileHub.Platform;
 /// window (its folder, the items in view order, the selection, the sort column), so an image viewer's "use Explorer's
 /// sort order" walks the folder in FileHub's order. Read-only apart from selecting a file ("show in folder"): anything
 /// else that would drive the window answers E_NOTIMPL.
-/// Registered without a location (no OnNavigate), so Windows' own lookups by folder (explorer.exe reusing a window,
-/// "show in folder") never pick a FileHub window.
+/// Registered as a browser window with its folder (SWC_BROWSER + OnNavigate): Windows' "open folder and select item"
+/// (shell32!SHOpenOrGetWebBrowserApp) opens the folder, here through "Open folders in FileHub", then on each
+/// WindowRegistered event looks for an SWC_BROWSER window on that folder, for 20 s, and selects the file in it.
 /// </summary>
 [ComVisible(true), ClassInterface(ClassInterfaceType.None), ComDefaultInterface(typeof(IWebBrowser2))]
 public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrowser, IShellView, IFolderView, IFolderView2, IPersistIDList, ICustomQueryInterface
@@ -47,7 +48,7 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
 
     private const int S_OK = 0, S_FALSE = 1, E_NOTIMPL = unchecked((int)0x80004001), E_NOINTERFACE = unchecked((int)0x80004002), E_FAIL = unchecked((int)0x80004005);
     private const uint SVGIO_BACKGROUND = 0, SVGIO_SELECTION = 1, SVGIO_ALLVIEW = 2, SVGIO_TYPE_MASK = 0xF;
-    private const int SWC_3RDPARTY = 2;
+    private const int SWC_BROWSER = 1;
     private static readonly Guid CLSID_ShellWindows = new("9BA05972-F6A8-11CF-A442-00A0C90A8F39");
     private static readonly Guid SID_STopLevelBrowser = new("4C96BE40-915C-11CF-99D3-00AA004AE837");
     private static readonly Guid SID_SWebBrowserApp = new("0002DF05-0000-0000-C000-000000000046");
@@ -92,10 +93,30 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
         try
         {
             var list = (IShellWindows)Activator.CreateInstance(System.Type.GetTypeFromCLSID(CLSID_ShellWindows)!)!;
-            int hr = list.Register(this, (int)_hwnd, SWC_3RDPARTY, out _cookie);
-            if (hr < 0) Log.Warn($"Shell Windows: Register failed 0x{hr:X8}"); else _list = list;
+            // the folder must be on the entry before WindowRegistered fires, or the waiting "show in folder" misses it
+            object loc = (object?)Location() ?? DBNull.Value, root = null!;
+            if (loc is byte[]) list.RegisterPending(GetCurrentThreadId(), ref loc, ref root, SWC_BROWSER, out _);
+            int hr = list.Register(this, (int)_hwnd, SWC_BROWSER, out _cookie);
+            if (hr < 0) Log.Warn($"Shell Windows: Register failed 0x{hr:X8}"); else { _list = list; Located(); }
         }
         catch (Exception ex) { Log.Warn("Shell Windows: " + ex.Message); }   // Explorer not running
+    }
+
+    /// <summary>The folder shown as a PIDL in a byte array (VT_ARRAY|VT_UI1, as Explorer passes one), or null.</summary>
+    private byte[]? Location()
+    {
+        var pidl = Pidl(FolderPath);
+        if (pidl == IntPtr.Zero) return null;
+        try { var bytes = new byte[ILGetSize(pidl)]; Marshal.Copy(pidl, bytes, 0, bytes.Length); return bytes; }
+        finally { Marshal.FreeCoTaskMem(pidl); }
+    }
+
+    /// <summary>Tells the list the folder shown (after a navigation or a tab switch).</summary>
+    public void Located()
+    {
+        if (_list == null || Location() is not { } bytes) return;
+        try { object loc = bytes; _list.OnNavigate(_cookie, ref loc); }
+        catch (Exception ex) { Log.Warn("Shell Windows: OnNavigate " + ex.Message); }
     }
 
     public void Revoke()
@@ -217,10 +238,23 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
     public int SelectItem(IntPtr pidlItem, uint uFlags)
     {
         const uint SVSI_SELECT = 1, SVSI_DESELECTOTHERS = 4;
-        if ((uFlags & SVSI_SELECT) == 0) return E_NOTIMPL;   // deselecting, renaming: still read-only
         var path = ItemPath(pidlItem);
-        Log.Info($"Shell Windows: another program selects {path}");
-        return path != null && Ui(() => Pane?.FileList.SelectPath(path, add: (uFlags & SVSI_DESELECTOTHERS) == 0)) == true ? S_OK : E_FAIL;
+        Log.Info($"Shell Windows: another program selects {path ?? "(nothing)"}, flags 0x{uFlags:X}");
+        if ((uFlags & SVSI_SELECT) == 0)
+        {
+            // "show in folder" clears the selection first (SVSI_DESELECTOTHERS, no item): failing that aborted it
+            if ((uFlags & SVSI_DESELECTOTHERS) != 0) Ui(() => { Pane?.FileList.ClearSelection(); return true; });
+            return S_OK;
+        }
+        return path != null && Ui(() =>
+        {
+            if (Pane is not { } p) return false;
+            if (p.FileList.SelectPath(path, add: (uFlags & SVSI_DESELECTOTHERS) == 0)) return true;
+            // a window just opened for "show in folder" is still reading the folder: select the file once it's loaded
+            if (!p.Tab.IsLoading || !string.Equals(System.IO.Path.GetDirectoryName(path)?.TrimEnd('\\'), p.Tab.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
+            p.Tab.RequestSelect(path);
+            return true;
+        }) ? S_OK : E_FAIL;
     }
 
     /// <summary>A child PIDL (relative to the folder shown, as SelectItem gets it) or a full one, as a file system path.</summary>
@@ -277,7 +311,12 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
     public int GetDefaultSpacing(IntPtr ppt) => E_NOTIMPL;
     public int GetAutoArrange() => S_OK;
     public int SelectItem(int iItem, uint dwFlags) => E_NOTIMPL;
-    public int SelectAndPositionItems(uint cidl, IntPtr apidl, IntPtr apt, uint dwFlags) => E_NOTIMPL;
+    public int SelectAndPositionItems(uint cidl, IntPtr apidl, IntPtr apt, uint dwFlags)
+    {
+        int hr = E_FAIL;
+        for (int i = 0; i < cidl; i++) if (SelectItem(Marshal.ReadIntPtr(apidl, i * IntPtr.Size), i == 0 ? dwFlags : dwFlags & ~4u /*keep earlier ones*/) == S_OK) hr = S_OK;
+        return hr;
+    }
 
     public int SetGroupBy(IntPtr key, int fAscending) => E_NOTIMPL;
     public int GetGroupBy(IntPtr pkey, out int pfAscending) { pfAscending = 0; return E_NOTIMPL; }
@@ -387,8 +426,10 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
 
     /// <summary>window.Document for scripts (Shell.Application): Folder, SelectedItems(), FocusedItem as shell32's own objects.</summary>
     [ComVisible(true), ClassInterface(ClassInterfaceType.None), ComDefaultInterface(typeof(IFolderViewScript))]
-    public sealed class FolderViewScript(ShellWindow w) : IFolderViewScript, ICustomQueryInterface
+    public sealed class FolderViewScript(ShellWindow w) : IFolderViewScript, IOleServiceProvider, ICustomQueryInterface
     {
+        // Windows' "open folder and select item" asks the document for the view (SID_SFolderView), as Explorer's answers
+        public int QueryService(ref Guid guidService, ref Guid riid, out IntPtr ppvObject) => w.QueryService(ref guidService, ref riid, out ppvObject);
         public CustomQueryInterfaceResult GetInterface(ref Guid iid, out IntPtr ppv) => NotAgile(ref iid, out ppv);
         public object? Folder => w.FolderPath is { } p ? ((dynamic)Activator.CreateInstance(System.Type.GetTypeFromProgID("Shell.Application")!)!).NameSpace(p) : null;
         public object? SelectedItems()
@@ -461,6 +502,8 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
     [DllImport("shell32.dll")] private static extern IntPtr ILFindLastID(IntPtr pidl);
     [DllImport("shell32.dll")] private static extern IntPtr ILClone(IntPtr pidl);
     [DllImport("shell32.dll")] private static extern IntPtr ILCombine(IntPtr pidl1, IntPtr pidl2);
+    [DllImport("shell32.dll")] private static extern int ILGetSize(IntPtr pidl);
+    [DllImport("kernel32.dll")] private static extern int GetCurrentThreadId();
     [DllImport("shell32.dll")] private static extern int SHGetNameFromIDList(IntPtr pidl, uint sigdn, out IntPtr ppszName);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SHSimpleIDListFromPath(string path);
     [DllImport("shell32.dll")] private static extern int SHCreateItemFromIDList(IntPtr pidl, ref Guid riid, out IntPtr ppv);
@@ -481,6 +524,7 @@ internal interface IShellWindows
     [PreserveSig] int Register([MarshalAs(UnmanagedType.IDispatch)] object pid, int hwnd, int swClass, out int plCookie);
     [PreserveSig] int RegisterPending(int lThreadId, ref object pvarloc, ref object pvarlocRoot, int swClass, out int plCookie);
     [PreserveSig] int Revoke(int lCookie);
+    [PreserveSig] int OnNavigate(int lCookie, ref object pvarLoc);
 }
 
 [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
