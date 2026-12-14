@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.150
+
+### Added
+- FileHub's Explorer windows now appear on Windows' list of open Explorer windows. Programs that follow "Explorer's sort order" (image viewers such as GlassHouse, and others) now step through a folder in FileHub's order. They can also see the selection and the sort column, and scripts using `Shell.Application` can read the window's folder and selected items. This is read-only: other programs can't navigate or change a FileHub window, and `explorer.exe <folder>` never reuses one. (0.3.149 was a test build, archived but not released.)
+
 ## 0.3.148
 
 ### Changed

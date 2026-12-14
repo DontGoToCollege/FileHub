@@ -43,6 +43,10 @@ public partial class ExplorerWindow : Window
         CaptionPrefix.Text = App.TitlePrefix;
         Activated += (_, _) => _lastUsed = this;
         Platform.ShellDrag.ShowImagesOver(this);
+        // on Windows' list of open Explorer windows, so other programs' "Explorer sort order" follows this one
+        Platform.ShellWindow? shellWindow = null;
+        SourceInitialized += (_, _) => shellWindow = Platform.ShellWindow.Register(this);
+        Closed += (_, _) => shellWindow?.Revoke();
         // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
         // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
         void FitMaximized()
