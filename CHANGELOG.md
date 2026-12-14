@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.132
+
+### Added
+- **Thumbnail quality setting** (Hub → Index & database → Thumbnail cache). A slider from 30 to 100 sets how thumbnails
+  are saved in thumbs.db, with an estimate of the space each quality takes (measured on real thumbnails). The default is
+  now 70, about three quarters of the space the old fixed quality 85 took. It applies to thumbnails made from now on;
+  Rebuild thumbnails on a drive remakes its old ones. Windows' JPEG encoder makes quality 75 about a third bigger than
+  74 or 76, so 75 is saved as 74.
+- **Memory limit for thumbnails and icons.** Choose a limit by size (MB, the new default: 200 MB) or by count (the old
+  fixed 4,000 pictures, which could reach 1 GB in Extra large icons). The page shows what's in memory now and what each
+  choice works out to with the views you use.
+
 ## 0.3.131
 
 ### Fixed

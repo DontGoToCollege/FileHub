@@ -21,6 +21,10 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         ContentExtBox.Text = string.Join(" ", s.ContentExtensions);
         MetaOn.IsChecked = s.MetadataIndexing; MetaExtBox.Text = string.Join(" ", s.MetadataExtensions);
         ThumbsOn.IsChecked = s.ThumbnailCaching;
+        QualitySlider.Value = s.ThumbQuality;
+        MemMbBox.Text = s.MemCacheMB.ToString(); MemCountBox.Text = s.MemCacheCount.ToString();
+        (s.MemCacheBySize ? MemBySize : MemByCount).IsChecked = true;
+        Quality_Changed(null, null); Mem_Changed(null, null);
         IndexingStatus.Subscribe(OnStatus);
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnStatus);
         RefreshPage();
@@ -33,6 +37,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
     {
         var idx = App.Index;
         StatusText.Text = $"{idx.State}: {idx.StatusText}";
+        Mem_Changed(null, null);   // keeps the "Now:" line of the RAM estimate current
         try
         {
             var fi = new FileInfo(Paths.IndexFile);
@@ -238,7 +243,65 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         s.ContentExtensions = Words(ContentExtBox.Text); s.MetadataIndexing = MetaOn.IsChecked == true; s.MetadataExtensions = Words(MetaExtBox.Text);
         s.ThumbnailCaching = ThumbsOn.IsChecked == true;
         App.Imaging.DiskCacheEnabled = s.ThumbnailCaching;
+        s.ThumbQuality = (int)QualitySlider.Value;
+        s.MemCacheBySize = MemBySize.IsChecked == true;
+        if (int.TryParse(MemMbBox.Text, out int memMb)) s.MemCacheMB = memMb;
+        if (int.TryParse(MemCountBox.Text, out int memCount)) s.MemCacheCount = memCount;
+        App.Imaging.SetMemoryLimit(s.MemCacheBySize, s.MemCacheCount, s.MemCacheMB);
         AppSettings.Current.Save();
+    }
+
+    // JPEG size against quality 85 (FileHub's quality before 0.3.132), from 200 of this PC's thumbnails re-encoded with
+    // Windows' encoder on 2026-12-13; 75 is written as 74 (see ShellImaging.Encode)
+    private static readonly (int q, double ratio)[] QualitySizes =
+        { (30, .44), (40, .48), (50, .57), (60, .60), (70, .77), (74, .86), (80, .93), (85, 1.0), (90, 1.17), (95, 1.49), (100, 2.39) };
+
+    private static double SizeAt(int q)
+    {
+        if (q == 75) q = 74;
+        for (int i = 1; i < QualitySizes.Length; i++)
+            if (q <= QualitySizes[i].q)
+            {
+                var (q0, r0) = QualitySizes[i - 1]; var (q1, r1) = QualitySizes[i];
+                return r0 + (r1 - r0) * (q - q0) / (q1 - q0);
+            }
+        return QualitySizes[^1].ratio;
+    }
+
+    private void Quality_Changed(object? sender, RoutedPropertyChangedEventArgs<double>? e)
+    {
+        if (QualityNote == null) return;   // the slider fires while the page is still being built
+        int q = (int)QualitySlider.Value;
+        QualityText.Text = q.ToString();
+        QualityNote.Text = $"About {SizeAt(q) * 100:F0}% of the space quality 85 took. Lower is smaller but softer; the difference is hardest " +
+                           "to see below Extra large icons. Applies to thumbnails made from now on: Rebuild thumbnails on a drive above " +
+                           "remakes its old ones. Pictures with see-through parts are kept as PNG, which quality doesn't change.";
+    }
+
+    private const long BiggestPicture = 256 * 256 * 4;   // an Extra large (256 px) thumbnail in memory
+
+    private void Mem_Changed(object? sender, RoutedEventArgs? e)
+    {
+        if (MemNote == null || MemCountBox == null || MemMbBox == null) return;   // events fire while the page is still being built
+        static string F(double b) => Core.Search.SizeRange.Format((long)b);
+        var (n, bytes) = App.Imaging.MemoryUse;
+        double avg = n > 0 ? (double)bytes / n : 0;
+        string now = n > 0
+            ? $"Now: {n:N0} pictures in memory, {F(bytes)} (about {F(avg)} each with the views used so far)."
+            : "Nothing in memory yet: open a few folders for a real average.";
+        string est;
+        if (MemBySize.IsChecked == true)
+            est = int.TryParse(MemMbBox.Text, out int mb) && mb > 0
+                ? $"{mb:N0} MB holds " + (n > 0 ? $"about {mb * 1048576.0 / avg:N0} pictures at that average, and " : "") +
+                  $"at least {mb * 1048576L / BiggestPicture:N0} Extra large thumbnails (256 KB each). The cache never grows past it."
+                : "Type a size in MB.";
+        else
+            est = int.TryParse(MemCountBox.Text, out int count) && count > 0
+                ? $"{count:N0} pictures take " + (n > 0 ? $"about {F(count * avg)} at that average, and " : "") +
+                  $"up to {F(count * (double)BiggestPicture)} if they're all Extra large thumbnails."
+                : "Type a number of pictures.";
+        MemNote.Text = now + "\n" + est + "\nSize keeps RAM predictable; count keeps the same number of pictures in every view. " +
+                       "A picture that drops out comes back from thumbs.db in a few milliseconds when it's shown again.";
     }
 
     private static List<string> Lines(string t) => t.Split('\n').Select(x => x.Trim().TrimEnd('\r')).Where(x => x.Length > 0).ToList();

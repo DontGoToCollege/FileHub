@@ -81,6 +81,14 @@ public sealed class IndexSettings : SettingsBase
         "docx","xlsx","pptx","pdf","doc","xls","ppt","exe","dll"
     };
     public bool ThumbnailCaching { get => _thumbnailCaching; set => Set(ref _thumbnailCaching, value); }
+    private int _thumbQuality = 70, _memCacheCount = 4000, _memCacheMB = 200;
+    private bool _memCacheBySize = true;
+    /// <summary>JPEG quality (30-100) of thumbnails stored in thumbs.db from now on; see-through ones stay PNG.</summary>
+    public int ThumbQuality { get => _thumbQuality; set => Set(ref _thumbQuality, Math.Clamp(value, 30, 100)); }
+    /// <summary>Thumbnails and icons kept in RAM: limited by total size (MemCacheMB) or by how many (MemCacheCount).</summary>
+    public bool MemCacheBySize { get => _memCacheBySize; set => Set(ref _memCacheBySize, value); }
+    public int MemCacheCount { get => _memCacheCount; set => Set(ref _memCacheCount, Math.Max(50, value)); }
+    public int MemCacheMB { get => _memCacheMB; set => Set(ref _memCacheMB, Math.Max(16, value)); }
     private bool _getLibrary = true;
     /// <summary>FileHub gets its missing decoders (Hub → Dependencies) by itself at startup.</summary>
     public bool GetLibrary { get => _getLibrary; set => Set(ref _getLibrary, value); }

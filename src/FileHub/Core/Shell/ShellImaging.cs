@@ -16,10 +16,35 @@ namespace FileHub.Core.Shell;
 public sealed class ShellImaging
 {
     private readonly ThumbDb _thumbs;
-    private readonly Dictionary<string, BitmapSource> _mem = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (BitmapSource bmp, long bytes, LinkedListNode<string> node)> _mem = new(StringComparer.OrdinalIgnoreCase);
     private readonly LinkedList<string> _lru = new();
     private readonly object _lock = new();
-    private const int MemLimit = 4000;
+    private long _memBytes;
+
+    /// <summary>RAM limit (Hub → Index &amp; database): by total pixel bytes, or by how many pictures.</summary>
+    public bool LimitBySize { get; private set; } = true;
+    public int LimitCount { get; private set; } = 4000;
+    public long LimitBytes { get; private set; } = 200L << 20;
+
+    /// <summary>Pictures in the RAM cache and their pixel bytes, for the Hub's estimate.</summary>
+    public (int count, long bytes) MemoryUse { get { lock (_lock) return (_mem.Count, _memBytes); } }
+
+    public void SetMemoryLimit(bool bySize, int count, int mb)
+    {
+        lock (_lock) { LimitBySize = bySize; LimitCount = count; LimitBytes = (long)mb << 20; TrimNoLock(); }
+    }
+
+    private void TrimNoLock()
+    {
+        // the newest picture always stays, so one bigger than the whole limit still shows
+        while (_lru.Count > 1 && (LimitBySize ? _memBytes > LimitBytes : _lru.Count > LimitCount))
+        {
+            var last = _lru.Last!.Value; _lru.RemoveLast();
+            if (_mem.Remove(last, out var old)) _memBytes -= old.bytes;
+        }
+    }
+
+    private static long PixelBytes(BitmapSource b) => (long)b.PixelWidth * b.PixelHeight * Math.Max(1, (b.Format.BitsPerPixel + 7) / 8);
     private static readonly Dictionary<string, string> _typeNames = new(StringComparer.OrdinalIgnoreCase);
     public bool DiskCacheEnabled { get; set; } = true;
 
@@ -43,7 +68,7 @@ public sealed class ShellImaging
     {
         lock (_lock)
         {
-            if (_mem.TryGetValue(key, out var bmp)) { _lru.Remove(key); _lru.AddFirst(key); return bmp; }
+            if (_mem.TryGetValue(key, out var hit)) { _lru.Remove(hit.node); _lru.AddFirst(hit.node); return hit.bmp; }
         }
         return null;
     }
@@ -52,9 +77,10 @@ public sealed class ShellImaging
     {
         lock (_lock)
         {
-            if (_mem.ContainsKey(key)) { _lru.Remove(key); }
-            _mem[key] = bmp; _lru.AddFirst(key);
-            while (_lru.Count > MemLimit) { var last = _lru.Last!.Value; _lru.RemoveLast(); _mem.Remove(last); }
+            if (_mem.Remove(key, out var old)) { _lru.Remove(old.node); _memBytes -= old.bytes; }
+            long bytes = PixelBytes(bmp);
+            _mem[key] = (bmp, bytes, _lru.AddFirst(key)); _memBytes += bytes;
+            TrimNoLock();
         }
     }
 
@@ -227,7 +253,7 @@ public sealed class ShellImaging
         return t;
     }
 
-    /// <summary>For thumbs.db: JPEG (photos: 14 KB against 88 KB as PNG), or PNG when the image has see-through pixels.</summary>
+    /// <summary>For thumbs.db: JPEG at the chosen quality (photos: 14 KB against 88 KB as PNG), or PNG when the image has see-through pixels.</summary>
     public static byte[] Encode(BitmapSource b)
     {
         var bgra = b.Format == PixelFormats.Bgra32 || b.Format == PixelFormats.Pbgra32 ? b : new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0);
@@ -236,7 +262,11 @@ public sealed class ShellImaging
         bgra.CopyPixels(px, stride, 0);
         bool clear = false;
         for (int i = 3; i < px.Length; i += 4) if (px[i] != 255) { clear = true; break; }
-        BitmapEncoder enc = clear ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 85 };
+        int q = Settings.AppSettings.Current.Index.ThumbQuality;
+        // shortcut: Windows' JPEG encoder makes quality 75 about a third bigger than 74 or 76 (measured 2026-12-13), so 75 is
+        // written as 74; recheck if the encoder changes
+        if (q == 75) q = 74;
+        BitmapEncoder enc = clear ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = q };
         enc.Frames.Add(BitmapFrame.Create(clear ? b : new FormatConvertedBitmap(b, PixelFormats.Bgr24, null, 0)));
         using var ms = new MemoryStream();
         enc.Save(ms);
@@ -473,7 +503,7 @@ public sealed class ShellImaging
 
     public void ClearMemory()
     {
-        lock (_lock) { _mem.Clear(); _lru.Clear(); }
+        lock (_lock) { _mem.Clear(); _lru.Clear(); _memBytes = 0; }
     }
 }
 

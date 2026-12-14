@@ -91,6 +91,7 @@ public partial class App : Application
         Db = new MetaDb(Paths.MetaDbFile);
         Thumbs = new ThumbDb(Paths.ThumbDbFile);
         Imaging = new ShellImaging(Thumbs) { DiskCacheEnabled = Settings.Index.ThumbnailCaching };
+        Imaging.SetMemoryLimit(Settings.Index.MemCacheBySize, Settings.Index.MemCacheCount, Settings.Index.MemCacheMB);
         Images = new ImageLoader(Imaging);
         Index = new IndexService(Settings);
         Index.MoveRows = (from, to, progress) => { long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); };
@@ -493,6 +494,7 @@ public partial class App : Application
         if (app._tray != null) app._tray.Visible = s.General.ShowTrayIcon;
         if (!TestMode) ShellUtil.SetStartWithWindows(s.General.StartWithWindows);   // a test build must never become the one that starts with Windows
         Imaging.DiskCacheEnabled = s.Index.ThumbnailCaching;
+        Imaging.SetMemoryLimit(s.Index.MemCacheBySize, s.Index.MemCacheCount, s.Index.MemCacheMB);
         app._start?.BuildPinned();
         // the Classic style (from Springboard): theme, the other style's window closed, Start button clicks, Explorer helper
         if (s.StartMenu.Style == StartMenuStyle.Classic) app._start?.HideMenu(); else app._classic?.HideMenu();
