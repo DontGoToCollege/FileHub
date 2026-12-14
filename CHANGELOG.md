@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.141
+
+### Fixed
+- A sleeping drive shows a drive icon in the navigation pane and This PC, not a folder icon.
+- Folders and files on a sleeping drive with no saved thumbnail show their usual icon instead of a blank one (the icon lookup failed off the UI thread).
+
 ## 0.3.140
 
 ### Added

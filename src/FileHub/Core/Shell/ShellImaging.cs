@@ -481,7 +481,9 @@ public sealed class ShellImaging
     {
         int list = size <= 16 ? 1 /* SHIL_SMALL */ : size <= 32 ? 0 /* SHIL_LARGE */ : size <= 48 ? 2 /* SHIL_EXTRALARGE */ : 4 /* SHIL_JUMBO */;
         string ext = isDirectory ? "" : FileTypes.ExtensionOf(path);
-        string key = list + "|" + (isDirectory ? "<dir>" : ext);
+        // a drive root: Windows' stock drive icon (GetDriveType reads no disk)
+        int stock = isDirectory && path.Length is 2 or 3 && path[1] == ':' ? (new DriveInfo(path[..1]).DriveType == DriveType.Removable ? 7 /* SIID_DRIVEREMOVE */ : 8 /* SIID_DRIVEFIXED */) : -1;
+        string key = list + "|" + (stock >= 0 ? "<drive" + stock + ">" : isDirectory ? "<dir>" : ext);
         lock (TypeIcons) if (TypeIcons.TryGetValue(key, out var known)) return known;
         BitmapSource? bmp = null;
         try
@@ -489,11 +491,17 @@ public sealed class ShellImaging
             var info = new Native.SHFILEINFO();
             Native.SHGetFileInfoW(isDirectory ? "folder" : "x." + ext, isDirectory ? Native.FILE_ATTRIBUTE_DIRECTORY : Native.FILE_ATTRIBUTE_NORMAL, ref info,
                 (uint)Marshal.SizeOf<Native.SHFILEINFO>(), 0x4000 /* SHGFI_SYSICONINDEX */ | Native.SHGFI_USEFILEATTRIBUTES);
+            var si = new SHSTOCKICONINFO { cbSize = (uint)Marshal.SizeOf<SHSTOCKICONINFO>() };
+            if (stock >= 0 && SHGetStockIconInfo(stock, 0x4000 /* SHGSI_SYSICONINDEX */, ref si) == 0) info.iIcon = si.iSysImageIndex;
             var iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
-            if (SHGetImageList(list, ref iid, out var images) == 0 && images.GetIcon(info.iIcon, 1 /* ILD_TRANSPARENT */, out IntPtr hicon) == 0 && hicon != IntPtr.Zero)
+            // a raw pointer used as an HIMAGELIST: an IImageList wrapper made on the UI thread fails on worker threads (E_NOINTERFACE)
+            if (SHGetImageList(list, ref iid, out IntPtr images) == 0 && images != IntPtr.Zero)
             {
-                try { bmp = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(hicon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); bmp.Freeze(); }
-                finally { Native.DestroyIcon(hicon); }
+                IntPtr hicon = ImageList_GetIcon(images, info.iIcon, 1 /* ILD_TRANSPARENT */);
+                Marshal.Release(images);
+                if (hicon != IntPtr.Zero)
+                    try { bmp = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(hicon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); bmp.Freeze(); }
+                    finally { Native.DestroyIcon(hicon); }
             }
         }
         catch (Exception e) { Log.Warn($"Type icon for {key}: {e.Message}"); }
@@ -501,20 +509,11 @@ public sealed class ShellImaging
         return bmp;
     }
 
-    [DllImport("shell32.dll")] private static extern int SHGetImageList(int list, ref Guid iid, out IImageList images);
-
-    [ComImport, Guid("46EB5926-582E-4017-9FDF-E8998DAA0950"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IImageList
-    {
-        [PreserveSig] int Add(IntPtr image, IntPtr mask, out int index);
-        [PreserveSig] int ReplaceIcon(int i, IntPtr icon, out int index);
-        [PreserveSig] int SetOverlayImage(int image, int overlay);
-        [PreserveSig] int Replace(int i, IntPtr image, IntPtr mask);
-        [PreserveSig] int AddMasked(IntPtr image, int mask, out int index);
-        [PreserveSig] int Draw(IntPtr p);
-        [PreserveSig] int Remove(int i);
-        [PreserveSig] int GetIcon(int i, int flags, out IntPtr icon);
-    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SHSTOCKICONINFO { public uint cbSize; public IntPtr hIcon; public int iSysImageIndex; public int iIcon; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szPath; }
+    [DllImport("shell32.dll")] private static extern int SHGetStockIconInfo(int siid, uint flags, ref SHSTOCKICONINFO info);
+    [DllImport("shell32.dll")] private static extern int SHGetImageList(int list, ref Guid iid, out IntPtr images);
+    [DllImport("comctl32.dll")] private static extern IntPtr ImageList_GetIcon(IntPtr himl, int i, int flags);
 
     public static BitmapSource? FromShell(string path, int size, int flags)
     {
