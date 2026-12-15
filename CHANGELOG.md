@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.175
+
+### Changed
+- The log collapses a line that repeats back to back: it's written once, then "(the line above repeated N more times)" when something else is logged, plus a reminder every 10,000 repeats while it keeps going. A runaway loop like 0.3.173's (530,000 identical lines in under a minute, 19 MB of log) now costs a few lines, and skipping the repeats also skips reopening the log file for each one.
+
 ## 0.3.174
 
 ### Fixed

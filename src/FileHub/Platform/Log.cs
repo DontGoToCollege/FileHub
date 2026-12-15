@@ -12,17 +12,35 @@ public static class Log
     public static void Warn(string message) => Write("WARN", message);
     public static void Error(string message, Exception? ex = null) => Write("ERROR", ex == null ? message : message + Environment.NewLine + ex);
 
+    // a runaway loop logging the same line (0.3.173: 530,000 "Woke E:" lines in a minute) writes it once, then a count
+    private static string _last = "";
+    private static int _repeats;
+
     private static void Write(string level, string message)
     {
         try
         {
             lock (_lock)
             {
-                System.IO.Directory.CreateDirectory(Directory);
-                System.IO.File.AppendAllText(File, $"{DateTime.Now:HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}");
+                string line = $"[{level}] {message}";
+                if (line == _last)
+                {
+                    // still written now and then, so a flood that never stops is visible in the log
+                    if (++_repeats % 10_000 == 0) Append($"[WARN] (the line above has repeated {_repeats:N0} times so far)");
+                    return;
+                }
+                if (_repeats > 0) Append($"[INFO] (the line above repeated {_repeats:N0} more times)");
+                _last = line; _repeats = 0;
+                Append(line);
             }
         }
         catch { }
+    }
+
+    private static void Append(string line)
+    {
+        System.IO.Directory.CreateDirectory(Directory);
+        System.IO.File.AppendAllText(File, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
     }
 }
 
