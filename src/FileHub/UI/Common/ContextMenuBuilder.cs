@@ -504,8 +504,9 @@ public static class ContextMenuBuilder
     /// <summary>The item's drive answers within a quarter second (a sleeping hard drive takes seconds to spin up).</summary>
     private static bool Responds(string path)
     {
-        // a sleeping disk: start waking it (the menu's FileHub entries work meanwhile) without waiting the 250 ms
-        if (Platform.DriveState.IsAsleep(path)) { _ = Task.Run(() => Directory.Exists(path)); return false; }
+        // a sleeping disk stays asleep: a right-click is only looking (owner's rule); Windows' entries are left out, and an
+        // action picked from the menu wakes the drive itself (ExplorerPane.WakeThen)
+        if (Platform.DriveState.IsAsleep(path)) return false;
         return Task.Run(() => File.Exists(path) || Directory.Exists(path)).Wait(250);
     }
 

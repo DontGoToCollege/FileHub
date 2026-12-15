@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.173
+
+### Changed
+- Right-clicking on a sleeping hard drive no longer starts waking it. A sleeping drive now wakes only when you actually do something with a file: open it, finish a rename or move, paste, delete, show properties, make a new folder or file, or undo. Browsing, selecting and opening the right-click menu leave it asleep. While it sleeps, the menu still leaves out Windows' own entries, as before.
+
 ## 0.3.172
 
 ### Fixed
