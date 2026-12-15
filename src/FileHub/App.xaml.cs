@@ -54,6 +54,8 @@ public partial class App : Application
         TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase);
         FileHub.UI.Taskbar.TaskbarManager.TestTray = TestMode && args.Contains("--test-tray", StringComparer.OrdinalIgnoreCase);
         Platform.ExplorerTakeover.TestTakeover = TestMode && args.Contains("--test-takeover", StringComparer.OrdinalIgnoreCase);
+        int asleepArg = Array.FindIndex(args, a => a.Equals("--test-asleep", StringComparison.OrdinalIgnoreCase));
+        if (TestMode && asleepArg >= 0 && asleepArg + 1 < args.Length && args[asleepArg + 1].Length > 0) Platform.DriveState.TestAsleep = char.ToUpperInvariant(args[asleepArg + 1][0]);
 
         _single = new SingleInstance();
         // --restart: the old instance is still shutting down (saving the index), so wait for it instead of forwarding
@@ -189,6 +191,7 @@ public partial class App : Application
                     any = true; break;
                 }
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
+                case "--test-asleep" when i + 1 < args.Length: i++; break;   // read at start (DriveState.TestAsleep)
                 case "--snap" when TestMode && i + 2 < args.Length:
                     // PrintWindow comes back blank while the session isn't composing (locked, screen off); WPF can always render itself
                     SnapTestWindow(args[i + 1], args[i + 2]); i += 2; any = true; break;

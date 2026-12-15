@@ -92,6 +92,15 @@ public sealed class ThumbDb : IDisposable
         return cmd.ExecuteScalar() as byte[];
     }, null);
 
+    /// <summary>Whatever is stored for this path, of any version (a sleeping drive: the last look beats none).</summary>
+    public byte[]? GetAnyVersion(string path) => Guard(() =>
+    {
+        using var c = Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT img FROM thumbs WHERE path=$p";
+        cmd.Parameters.AddWithValue("$p", path);
+        return cmd.ExecuteScalar() as byte[];
+    }, null);
+
     public void Put(IReadOnlyCollection<(string path, long modified, byte[] img)> rows)
     {
         if (rows.Count == 0) return;

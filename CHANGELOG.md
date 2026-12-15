@@ -1,6 +1,11 @@
-# FileHub changelog
+﻿# FileHub changelog
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
+
+## 0.3.190
+
+### Fixed
+- Folders on a sleeping drive look the same as on an awake drive. Each one shows the preview it had when the drive was last awake (the program, document or picture peeking out), and a folder that was never previewed shows Windows' "folder with contents" sheet when it isn't empty. Everything comes from FileHub's own index and thumbnails, so the drive stays asleep.
 
 ## 0.3.187
 
@@ -48,7 +53,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 ## 0.3.180
 
 ### Fixed
-- FileHub's Properties window (sleeping drives) sat on "Counting…" for big folders: it walked the folder one subfolder at a time, and each step scanned the whole index. It now counts everything under the selection in one pass over the index, so size and contents show at once.
+- FileHub's Properties window (sleeping drives) sat on "Countingâ€¦" for big folders: it walked the folder one subfolder at a time, and each step scanned the whole index. It now counts everything under the selection in one pass over the index, so size and contents show at once.
 - Properties for several selected items showed only the one you right-clicked. On a sleeping drive FileHub's window now shows them together: how many files and folders, their type and location ("All in F:\"), total size and everything they contain. On an awake drive, Windows' own Properties now opens for all of them at once too.
 
 ## 0.3.179
@@ -93,7 +98,7 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.171
 
 ### Added
-- Right-click → "Set group for this folder and subfolders": the same one-time copy as Set view and Set sort, for grouping (or none). The folder menu now lists them in pairs: View / Set view, Sort by / Set sort, Group by / Set group.
+- Right-click â†’ "Set group for this folder and subfolders": the same one-time copy as Set view and Set sort, for grouping (or none). The folder menu now lists them in pairs: View / Set view, Sort by / Set sort, Group by / Set group.
 
 ### Changed
 - Selecting a group by its header is now Ctrl+click (was Alt+click). Shift+click is unchanged.
@@ -107,7 +112,7 @@ Built and archived but not released: its Properties window had each value a few 
 - Grouped folders: Alt+click a group's header to add that group to the selection (or take it out again), and Shift+click a header to extend the selection through that group.
 
 ### Fixed
-- "Set sort for this folder and subfolders" now starts each sort in the same order as picking it normally: dates newest first, everything else A→Z or smallest first. Before, it kept whatever order the folder was in, so Date modified could come out oldest first. The column headers, the Sort menu, sort hotkeys and the Hub's search now share that one rule too (a sort that isn't a date no longer keeps the previous sort's descending order).
+- "Set sort for this folder and subfolders" now starts each sort in the same order as picking it normally: dates newest first, everything else Aâ†’Z or smallest first. Before, it kept whatever order the folder was in, so Date modified could come out oldest first. The column headers, the Sort menu, sort hotkeys and the Hub's search now share that one rule too (a sort that isn't a date no longer keeps the previous sort's descending order).
 
 ## 0.3.169
 
@@ -145,7 +150,7 @@ Built and archived but not released: its Properties window had each value a few 
 - Drag photos and videos straight out of an iPhone folder into any folder, the desktop or an app. Each file is copied off the phone only when you drop it, with its original date.
 - Phone folders remember their view, sort and grouping, like any folder. The right-click menu in a phone folder (or on one) has "Set view for this folder and subfolders" and "Set sort for this folder and subfolders".
 - The Start menu's search (both styles) finds files on your iPhone too. They open through a copy, and a phone folder opens in Explorer.
-- Hub → Index & database lists each phone FileHub keeps: how many files and folders, and whether it's plugged in.
+- Hub â†’ Index & database lists each phone FileHub keeps: how many files and folders, and whether it's plugged in.
 
 ### Fixed
 - The phone index stopped on a big folder (thousands of photos) and never finished: a slow but working iPhone was taken for a locked one after 30 seconds.
@@ -153,21 +158,21 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.163
 
 ### Added
-- Search finds the files on your iPhone. When a phone is plugged in (and unlocked), FileHub reads all its folders in the background — under a second for thousands of photos — and again every 10 minutes while it stays connected, so Hub and Explorer searches show its photos and videos alongside your drives. Same query language (names, ext:, type:, size:, date:, paths), merged into your sort, with the Folder column showing where each one is (Apple iPhone\Internal Storage\…). Results open, copy, Open with…, Save to folder… and Open containing folder like any file. The phone stays searchable after you unplug it; searching from inside a phone folder searches just that folder. Indexing status has a Phone line.
+- Search finds the files on your iPhone. When a phone is plugged in (and unlocked), FileHub reads all its folders in the background â€” under a second for thousands of photos â€” and again every 10 minutes while it stays connected, so Hub and Explorer searches show its photos and videos alongside your drives. Same query language (names, ext:, type:, size:, date:, paths), merged into your sort, with the Folder column showing where each one is (Apple iPhone\Internal Storage\â€¦). Results open, copy, Open withâ€¦, Save to folderâ€¦ and Open containing folder like any file. The phone stays searchable after you unplug it; searching from inside a phone folder searches just that folder. Indexing status has a Phone line.
 
 ### Fixed
 - F5, View, Sort by and Select all work while an iPhone file is selected (they were ignored).
-- Save to folder… on iPhone files leaves no half-copied file when the phone stops part way.
+- Save to folderâ€¦ on iPhone files leaves no half-copied file when the phone stops part way.
 
 ## 0.3.162
 
 ### Changed
-- Browsing an iPhone remembers what it has seen. Each phone folder's listing is kept (and saved for next time), so going back to a folder — Back/Forward, a hotkey, the next session, even with the phone locked or unplugged — shows it at once instead of asking the phone again. The phone is asked again after 2 minutes or on F5. Thumbnails go into FileHub's thumbnail store, so they appear instantly on later visits and after restarts instead of downloading again.
-- Right-click on iPhone files: Copy (to the clipboard), Open with…, Save to folder… and Show more options (Windows' own entries — Send to, Edit with…, 7-Zip…, through a local copy of the file); folders get Open in new tab/window. A phone folder's background has Select all and Import from this phone… instead of New and Paste (the phone is read-only).
+- Browsing an iPhone remembers what it has seen. Each phone folder's listing is kept (and saved for next time), so going back to a folder â€” Back/Forward, a hotkey, the next session, even with the phone locked or unplugged â€” shows it at once instead of asking the phone again. The phone is asked again after 2 minutes or on F5. Thumbnails go into FileHub's thumbnail store, so they appear instantly on later visits and after restarts instead of downloading again.
+- Right-click on iPhone files: Copy (to the clipboard), Open withâ€¦, Save to folderâ€¦ and Show more options (Windows' own entries â€” Send to, Edit withâ€¦, 7-Zipâ€¦, through a local copy of the file); folders get Open in new tab/window. A phone folder's background has Select all and Import from this phoneâ€¦ instead of New and Paste (the phone is read-only).
 
 ### Fixed
 - iPhone files show their type's icon (the app they open with) instead of a blank white page.
-- Ctrl+C on iPhone files copies them to the clipboard (it opened a "Save to" dialog), and Open with… and Open in new tab/window work on them.
+- Ctrl+C on iPhone files copies them to the clipboard (it opened a "Save to" dialog), and Open withâ€¦ and Open in new tab/window work on them.
 
 ## 0.3.161
 
@@ -177,12 +182,12 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.160
 
 ### Added
-- Browse an iPhone (or any phone/camera) like a folder. It now appears in the navigation pane on the left (under This PC) and opens right in the Explorer view — walk its folders, see photo and video thumbnails, sort and select, the same as any folder. Double-click a photo or video to open it, or right-click to "Save to folder…". Thumbnails come straight from the device (no full download) and are cached. (Dragging files straight out to a folder is coming next; the Import window is still there for bulk copying.)
+- Browse an iPhone (or any phone/camera) like a folder. It now appears in the navigation pane on the left (under This PC) and opens right in the Explorer view â€” walk its folders, see photo and video thumbnails, sort and select, the same as any folder. Double-click a photo or video to open it, or right-click to "Save to folderâ€¦". Thumbnails come straight from the device (no full download) and are cached. (Dragging files straight out to a folder is coming next; the Import window is still there for bulk copying.)
 
 ## 0.3.159
 
 ### Added
-- Import photos and videos from an iPhone (or iPad, or any phone or camera Windows sees as a portable device). The device shows up in Home and This PC; double-click it to open an import window that lists the whole camera roll — taken date, size and month folder — in well under a second. Pick what you want (or "Select new" for everything not already imported), choose a destination (default `Pictures\iPhone`), and Import copies the originals at full speed, keeps the month-folder layout and each file's dates, and skips anything already there. No iTunes or Apple drivers needed, and it works even with the phone just unlocked and plugged in.
+- Import photos and videos from an iPhone (or iPad, or any phone or camera Windows sees as a portable device). The device shows up in Home and This PC; double-click it to open an import window that lists the whole camera roll â€” taken date, size and month folder â€” in well under a second. Pick what you want (or "Select new" for everything not already imported), choose a destination (default `Pictures\iPhone`), and Import copies the originals at full speed, keeps the month-folder layout and each file's dates, and skips anything already there. No iTunes or Apple drivers needed, and it works even with the phone just unlocked and plugged in.
 
 ## 0.3.158
 
@@ -218,8 +223,8 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.152
 
 ### Added
-- **Group by** in Explorer: Sort → Group by, or right-click empty space → Group by. Group by Name, Date modified, Date created, Type, Size or Extension; each folder remembers its choice. Click a group's header to close or open it. Drag a box from or across headers to select files; a box touching a header selects that group's files.
-- **Collapse all / Expand all groups** in one click: two buttons right after the trash can while a folder is grouped, or Ctrl+Shift+Up / Ctrl+Shift+Down (change them in Hub → Shortcuts). Closed groups stay closed when you leave a folder and come back, for as long as FileHub runs.
+- **Group by** in Explorer: Sort â†’ Group by, or right-click empty space â†’ Group by. Group by Name, Date modified, Date created, Type, Size or Extension; each folder remembers its choice. Click a group's header to close or open it. Drag a box from or across headers to select files; a box touching a header selects that group's files.
+- **Collapse all / Expand all groups** in one click: two buttons right after the trash can while a folder is grouped, or Ctrl+Shift+Up / Ctrl+Shift+Down (change them in Hub â†’ Shortcuts). Closed groups stay closed when you leave a folder and come back, for as long as FileHub runs.
 
 ### Fixed
 - Typing in the Classic Start menu's search no longer wakes a sleeping hard drive: results on a drive that's asleep show the icon for their file type, read from Windows' type list instead of the file. The recently-used apps list checks the index for them too.
@@ -237,13 +242,13 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.148
 
 ### Changed
-- "Open folders in a new window" (Explorer → Settings, Hub → Folder views) is now **Open folders in a new tab**, off by default: when on, double-clicking a folder opens it in a new tab.
+- "Open folders in a new window" (Explorer â†’ Settings, Hub â†’ Folder views) is now **Open folders in a new tab**, off by default: when on, double-clicking a folder opens it in a new tab.
 - Back as it was: "Open folders from the Start menu and other programs in a new window" (0.3.147 had turned it into a new-tab toggle by mistake).
 
 ## 0.3.147
 
 ### Changed
-- Explorer → Settings: "Open folders from the Start menu and other programs in a new window" is now "…in a new tab", the other way round. Off (as before): each folder gets its own window. On: they open as a tab in the last window.
+- Explorer â†’ Settings: "Open folders from the Start menu and other programs in a new window" is now "â€¦in a new tab", the other way round. Off (as before): each folder gets its own window. On: they open as a tab in the last window.
 
 ## 0.3.146
 
@@ -253,7 +258,7 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.145
 
 ### Fixed
-- Folders opened from the Start menu (Downloads, Documents, a pinned folder…) opened as a tab in the last Explorer window. They now follow "Open folders from the Start menu and other programs in a new window" (on by default) and get a window of their own.
+- Folders opened from the Start menu (Downloads, Documents, a pinned folderâ€¦) opened as a tab in the last Explorer window. They now follow "Open folders from the Start menu and other programs in a new window" (on by default) and get a window of their own.
 
 ### Changed
 - "Open folders in a new window" (double-clicking a folder inside FileHub) stays off unless you turn it on.
@@ -267,10 +272,10 @@ Built and archived but not released: its Properties window had each value a few 
 
 ### Added
 - **Find a setting.** A search box at the top of the Hub's sidebar filters every settings page (Taskbar sections included) by the words you type; pick a result to open its page with the setting outlined for a moment.
-- **Copy files when moved to another drive** (Explorer → Settings, and Hub → Folder views; on by default): dragging files to another drive copies them like Windows does (hold Shift to move, Ctrl to copy). Off: they move.
+- **Copy files when moved to another drive** (Explorer â†’ Settings, and Hub â†’ Folder views; on by default): dragging files to another drive copies them like Windows does (hold Shift to move, Ctrl to copy). Off: they move.
 
 ### Changed
-- Hub → Taskbar shows the taskbar settings as a page in the Hub instead of opening a separate window (the taskbar's right-click menu and the tray icon still open the window).
+- Hub â†’ Taskbar shows the taskbar settings as a page in the Hub instead of opening a separate window (the taskbar's right-click menu and the tray icon still open the window).
 - The drag picture is drawn from FileHub's saved thumbnails (up to three stacked, with a count), so it's instant and the same every time.
 
 ### Fixed
@@ -282,12 +287,12 @@ Built and archived but not released: its Properties window had each value a few 
 ### Added
 - **Drag tabs like Windows 11.** Drag a tab along the tab strip to reorder it; pull it off the strip and it becomes a window of its own that follows the mouse; let go over another Explorer window's tabs and it joins that window. A window's only tab drags the whole window.
 - **Windows' own drag picture.** Dragging files shows the see-through picture Explorer shows (thumbnail and count), over Explorer, the desktop and FileHub's own windows.
-- **Open folders in a new window** (Explorer → Settings): double-clicking a folder opens it in a window of its own.
+- **Open folders in a new window** (Explorer â†’ Settings): double-clicking a folder opens it in a window of its own.
 - **Open in new window** in a folder's right-click menu (Explorer and Hub results).
 - **FileHub's shortcuts come first.** While a FileHub window is in front, its shortcuts reach it before AutoHotkey, PeaceKeys or any program that registered the same keys.
 
 ### Changed
-- **No more fixed keys.** Ctrl+1…9 (tabs), Ctrl+Shift+1…6 (views), Alt+D, Ctrl+E, Alt+Z, F1 and the keyboard's Back/Forward keys are now in Hub → Shortcuts and can be changed like the rest.
+- **No more fixed keys.** Ctrl+1â€¦9 (tabs), Ctrl+Shift+1â€¦6 (views), Alt+D, Ctrl+E, Alt+Z, F1 and the keyboard's Back/Forward keys are now in Hub â†’ Shortcuts and can be changed like the rest.
 - All Programs in the Classic Start menu highlights the row under the mouse, like the rest of the menu.
 
 ### Fixed
@@ -305,14 +310,14 @@ Built and archived but not released: its Properties window had each value a few 
 - **Sleeping hard drives stay asleep while you browse.** FileHub asks Windows whether a drive's disk is spun down
   (without waking it) and, while it is, lists its folders, the navigation tree, drive names and the address bar from the
   index, shows each file's type icon or saved thumbnail, and leaves the preview to what the index knows. Opening,
-  copying, pasting, deleting, renaming or Properties wakes the drive first in the background ("Waking F: to open…" in the
+  copying, pasting, deleting, renaming or Properties wakes the drive first in the background ("Waking F: to openâ€¦" in the
   status bar) and then runs, so the window no longer hangs while the disk spins up. Folders that scripts open with
   `FileHub.exe "<path>"` are answered from the index too.
 - **Similar pictures** in Find duplicates (Find: Similar pictures): resized, re-saved or lightly edited copies, compared
   from the thumbnails FileHub already keeps (nothing is read from the pictures). Rows show a thumbnail; "Tick all but the
   largest" keeps the best copy.
 - **.7z, .rar, .tar, .iso and .cab open like folders** with 7-Zip, which FileHub now gets like FFmpeg and PDFium
-  (Hub → Dependencies; from 7-Zip's GitHub release, checked against its SHA-256, unpacked without installing anything).
+  (Hub â†’ Dependencies; from 7-Zip's GitHub release, checked against its SHA-256, unpacked without installing anything).
 - **Tags in the navigation pane**: one entry per colour with how many items carry it; it lists them from the index.
 - Colour tags now follow renames and moves made by **any** program while FileHub runs (and while it was closed, with the
   change journal option on).
@@ -332,27 +337,27 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.138
 
 ### Added
-- **Find duplicates** (right-click a folder or empty space → Find duplicates…, or `FileHub.exe --duplicates [folder]`).
+- **Find duplicates** (right-click a folder or empty space â†’ Find duplicatesâ€¦, or `FileHub.exe --duplicates [folder]`).
   Files of the same size come straight from the index, then their first and last 64 KB are compared, then whole files.
   The biggest sets show first, as they're confirmed. Tick the copies to remove (or "Tick all but the newest/oldest") and
   they go to the Recycle Bin as one action you can undo; a set always keeps at least one copy.
-- **Space map** (right-click a folder → Space map, or `--spacemap <folder>`): nested blocks sized by what each folder and
+- **Space map** (right-click a folder â†’ Space map, or `--spacemap <folder>`): nested blocks sized by what each folder and
   file takes, coloured by type, from the index (no disk reads). Click a folder's block to go into it; right-click to open it.
-- **Checksums** (right-click files → Checksums…, or `--checksums <files>`): MD5, SHA-1 and SHA-256 in one read, a box to
+- **Checksums** (right-click files â†’ Checksumsâ€¦, or `--checksums <files>`): MD5, SHA-1 and SHA-256 in one read, a box to
   check against a pasted checksum, and for two files whether their contents are the same.
-- **Colour tags** (right-click → Colour tag): a coloured dot by the name in every view, `tag:red` / `tag:any` in searches.
+- **Colour tags** (right-click â†’ Colour tag): a coloured dot by the name in every view, `tag:red` / `tag:any` in searches.
   Tags follow renames and moves made in FileHub; they're kept in `FileHub-Data\tags.json`.
 - **Zip files open like folders**: double-click a .zip to look inside, open files from it, copy or drag them out, or
-  "Extract … to <zip name>". Off in Explorer's settings menu (Open .zip files as folders) to have its program open it.
+  "Extract â€¦ to <zip name>". Off in Explorer's settings menu (Open .zip files as folders) to have its program open it.
 - **Network and Libraries in the navigation pane.** Network lists the computers Windows finds; a computer lists its shared
   folders (`\\NAME` in the address bar works too). Libraries lists your libraries and their folders.
-- **Catch up from the NTFS change journal** (Hub → Index & database, off by default, needs admin rights): what changed
+- **Catch up from the NTFS change journal** (Hub â†’ Index & database, off by default, needs admin rights): what changed
   while FileHub was closed is read from each drive's change journal at start instead of waiting for the timed rebuild.
 
 ## 0.3.137
 
 ### Added
-- **Compact thumbnails (WebP), a manual option in Hub → Index & database.** Pick drives (or all of them) and a WebP
+- **Compact thumbnails (WebP), a manual option in Hub â†’ Index & database.** Pick drives (or all of them) and a WebP
   quality, and FileHub remakes those drives' saved thumbnails from the original files as WebP, in the background.
   Your files are only read, never changed. A grid shows, for every drive, its thumbnails, the space they take now,
   the estimated space after, what that saves, and roughly how long it takes; the quality note says how big that
@@ -367,7 +372,7 @@ Built and archived but not released: its Properties window had each value a few 
 ## 0.3.136
 
 ### Added
-- **Choose the content index's word-start lists (Hub → Index & database → File contents).** A search for part of a
+- **Choose the content index's word-start lists (Hub â†’ Index & database â†’ File contents).** A search for part of a
   word ("conf") is answered from ready-made lists of 2-, 3- or 4-letter word starts; each list makes those searches
   faster and the index bigger. Five choices (Off, 3, 3 and 4 as before, 2 and 3, 2, 3 and 4) each show the index size
   they'd give, worked out from your index's real size, and how long finding the matches takes for 2-, 3- and
@@ -395,13 +400,13 @@ little and paused for up to 172 ms.
 ### Changed
 - **File names share one block of memory.** The index kept each of its 2.6 million file names as a separate string.
   They now live in one shared pool, 1 byte a character for names that fit (nearly all), the way Everything does it.
-  Measured on this PC's index: the process uses about 105 MB less after loading (459 → 351 MB), and a full .NET
-  cleanup pause is 3-4x shorter (about 52 → 15 ms), which is the pause that also holds up FileHub's keyboard and mouse
+  Measured on this PC's index: the process uses about 105 MB less after loading (459 â†’ 351 MB), and a full .NET
+  cleanup pause is 3-4x shorter (about 52 â†’ 15 ms), which is the pause that also holds up FileHub's keyboard and mouse
   hooks. Every search and sort gives exactly the same results as before (checked on 17 queries against the old build).
   Speed is about the same overall: name and extension sorts and simple searches are a little faster; sorting by path
   is about 8% slower and regex/wildcard searches about 15% slower (now compiled, which won back part of it).
 - The index snapshot saves faster (no full copy of the index first) and loads faster (names go straight into the
-  pool): about 0.4-0.6 s → 0.3 s to save and 0.9 → 0.7 s to load.
+  pool): about 0.4-0.6 s â†’ 0.3 s to save and 0.9 â†’ 0.7 s to load.
 
 ### Added
 - `--test --search-bench <file>`: times 17 name searches and sorts on the real index, measures a full GC pause, checks
@@ -410,7 +415,7 @@ little and paused for up to 172 ms.
 ## 0.3.132
 
 ### Added
-- **Thumbnail quality setting** (Hub → Index & database → Thumbnail cache). A slider from 30 to 100 sets how thumbnails
+- **Thumbnail quality setting** (Hub â†’ Index & database â†’ Thumbnail cache). A slider from 30 to 100 sets how thumbnails
   are saved in thumbs.db, with an estimate of the space each quality takes (measured on real thumbnails). The default is
   now 70, about three quarters of the space the old fixed quality 85 took. It applies to thumbnails made from now on;
   Rebuild thumbnails on a drive remakes its old ones. Windows' JPEG encoder makes quality 75 about a third bigger than
@@ -461,8 +466,8 @@ little and paused for up to 172 ms.
 
 ### Fixed
 - **Icon views no longer cut names in half.** Each tile is now as tall as its icon plus whole lines of name, so a name
-  gets up to three lines (two in Small icons) and a longer one ends in "…" instead of being chopped through a line.
-  Hover over it for the whole path. Tiles are a little taller than before (Medium 116 → 139 px, Large 182 → 203 px).
+  gets up to three lines (two in Small icons) and a longer one ends in "â€¦" instead of being chopped through a line.
+  Hover over it for the whole path. Tiles are a little taller than before (Medium 116 â†’ 139 px, Large 182 â†’ 203 px).
 
 ## 0.3.126
 
@@ -475,10 +480,10 @@ little and paused for up to 172 ms.
 ## 0.3.125
 
 ### Added
-- **Query builder** (Hub → Search, next to the search box). Pick what you're looking for in plain words, one line at
-  a time: Name contains / starts with / is exactly…, Kind, Extension, Size, Date modified or created (today, in the
-  last 30 days, between two dates…), Folder (with Browse…), Full path, Text inside the file, Details (camera,
-  artist…), Attribute and Name length. Lines go in groups that match "all" or "any" of them, and several groups make
+- **Query builder** (Hub â†’ Search, next to the search box). Pick what you're looking for in plain words, one line at
+  a time: Name contains / starts with / is exactlyâ€¦, Kind, Extension, Size, Date modified or created (today, in the
+  last 30 days, between two datesâ€¦), Folder (with Browseâ€¦), Full path, Text inside the file, Details (camera,
+  artistâ€¦), Attribute and Name length. Lines go in groups that match "all" or "any" of them, and several groups make
   a search in stages ("big videos, and also in one of these two folders"). It writes FileHub's own search text into
   the search box as you go, so the results and the match count update live, and the text it shows teaches the syntax.
   Plain words already in the search box become its first lines.
@@ -591,7 +596,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 
 ### Changed
 - **Video thumbnails decode one keyframe.** FFmpeg takes the keyframe at or just before the spot instead of decoding on
-  to the exact frame: about 2.2x faster where decoding is the limit (D:, 26 → 58 a second). Very short clips still get the
+  to the exact frame: about 2.2x faster where decoding is the limit (D:, 26 â†’ 58 a second). Very short clips still get the
   exact frame.
 - **No idle lanes between batches.** The next 200 files start as soon as every file of the current batch is under way,
   instead of waiting for its slowest one.
@@ -603,7 +608,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 
 ### Changed
 - **Video thumbnails about 55% faster on hard drives.** The thumbnail pass takes each video's length from the metadata
-  FileHub already indexed instead of opening the file an extra time to read it (F: 17 → 26 videos a second).
+  FileHub already indexed instead of opening the file an extra time to read it (F: 17 â†’ 26 videos a second).
 
 ## 0.3.111
 
@@ -617,10 +622,10 @@ The same, but the logon task was never made (a missing task raised an error the 
 
 ### Added
 - **FileHub makes every thumbnail itself.** It keeps its own decoders in a `FileHub-Library` folder beside FileHub.exe:
-  FFmpeg for every video (MPEG-2 DVD rips, HEVC, AV1…) and pictures Windows can't open (HEIC, AVIF…), and PDFium for
+  FFmpeg for every video (MPEG-2 DVD rips, HEVC, AV1â€¦) and pictures Windows can't open (HEIC, AVIFâ€¦), and PDFium for
   PDFs. Missing ones are downloaded at startup from their GitHub releases and checked against GitHub's SHA-256. Files
   that got no thumbnail before are tried again when one arrives.
-- **Hub → Dependencies** shows each piece, what it's for, whether it's in the library or missing, with Get, Update and
+- **Hub â†’ Dependencies** shows each piece, what it's for, whether it's in the library or missing, with Get, Update and
   Remove buttons, Get all missing, and a switch for getting them by themselves.
 
 ### Changed
@@ -640,7 +645,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 ## 0.3.108
 
 ### Added
-- **Pause contents or thumbnails on their own.** Hub → Index & database → "Pause: Contents & metadata / Thumbnails"
+- **Pause contents or thumbnails on their own.** Hub â†’ Index & database â†’ "Pause: Contents & metadata / Thumbnails"
   pauses that pass on every drive until you untick it or FileHub exits. Pause indexing still pauses everything, and
   resuming it leaves a pass you paused on its own paused.
 
@@ -648,7 +653,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 
 ### Fixed
 - **Rebuild contents / thumbnails show that they're working.** While a drive's old data is removed (up to half a
-  minute) the status says "clearing E:…", and while a full rebuild of the file index runs (minutes on a big one) both
+  minute) the status says "clearing E:â€¦", and while a full rebuild of the file index runs (minutes on a big one) both
   passes say they wait for it, instead of looking idle.
 
 ## 0.3.106
@@ -672,7 +677,7 @@ The same, but the logon task was never made (a missing task raised an error the 
   order is saved (it stays after a restart).
 
 ### Changed
-- **Recently opened programs no longer join the pinned list.** The Classic menu shows only your pins. Hub → Start menu →
+- **Recently opened programs no longer join the pinned list.** The Classic menu shows only your pins. Hub â†’ Start menu â†’
   "Show recently opened programs under the pinned ones" brings them back.
 
 ## 0.3.103
@@ -694,7 +699,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 ## 0.3.101
 
 ### Added
-- **Hub → Default apps.** What Windows opens videos, music, photos, web links, email, PDFs and text with, at a glance,
+- **Hub â†’ Default apps.** What Windows opens videos, music, photos, web links, email, PDFs and text with, at a glance,
   including the types of each kind still opening with nothing or something else (those are what bring up "use legacy
   Windows Media Player?"). Change opens Windows' own "Select an app" box (the only way Windows lets a default be
   changed) for the main type and then for each other type that doesn't match, so one pass sets a whole kind; "Match the
@@ -723,14 +728,14 @@ The same, but the logon task was never made (a missing task raised an error the 
 ## 0.3.97
 
 ### Changed
-- **Grouping windows of the same app is on by default**, as on Windows (turn it off under right-click the taskbar →
-  Window buttons, or Taskbar settings → Window buttons).
+- **Grouping windows of the same app is on by default**, as on Windows (turn it off under right-click the taskbar â†’
+  Window buttons, or Taskbar settings â†’ Window buttons).
 
 ## 0.3.96
 
 ### Added
-- **Group windows of the same app (taskbar, off by default).** Right-click the taskbar → Window buttons → "Group windows
-  of the same app", or Taskbar settings → Window buttons. Two or more windows of one app (a private and a normal Brave
+- **Group windows of the same app (taskbar, off by default).** Right-click the taskbar â†’ Window buttons â†’ "Group windows
+  of the same app", or Taskbar settings â†’ Window buttons. Two or more windows of one app (a private and a normal Brave
   window, say) share one button in the first one's place: hovering shows a live preview of each (in a column on a side
   bar), clicking brings up the one used last, and clicking again goes on to the next. A pinned app's windows group on
   its pin.
@@ -828,7 +833,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 ## 0.3.87
 
 ### Added (taskbar)
-- **Match taskbar sizes across monitors** (on by default; in the bar's right-click menu and Taskbar settings → General):
+- **Match taskbar sizes across monitors** (on by default; in the bar's right-click menu and Taskbar settings â†’ General):
   every monitor's bar gets the same height and side width, and resizing one resizes them all.
 - **Network, volume and battery are tray icons now**: drag them into ^ to hide them, or anywhere along the tray to
   reorder them, like any other icon (scrolling and middle-click on volume still work).
@@ -871,7 +876,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 
 ### Added
 - **Jump lists on the taskbar.** Right-clicking a window button now shows the app's own jump list, as on Windows'
-  taskbar: its tasks (Claude's New Chat, Steam's Library, Brave's New private window …), its recent or frequent items,
+  taskbar: its tasks (Claude's New Chat, Steam's Library, Brave's New private window â€¦), its recent or frequent items,
   then the app itself (opens another window) and Close window (Close all windows when it has several).
   Shift+right-click gives Restore, Minimize, Maximize and Close.
 - **Drag to rearrange.** Drag window buttons along the bar to reorder them, and tray icons to reorder them, onto ^ or
@@ -889,7 +894,7 @@ The same, but the logon task was never made (a missing task raised an error the 
 ## 0.3.82
 
 ### Added
-- **Taskbar in the Hub's list.** Hub → Taskbar opens the taskbar settings window (where FileHub's taskbar is turned on).
+- **Taskbar in the Hub's list.** Hub â†’ Taskbar opens the taskbar settings window (where FileHub's taskbar is turned on).
 
 ### Fixed
 - **Windows' taskbar no longer fights back.** Explorer kept showing its hidden taskbar (its auto-hide reveals it when the
@@ -909,7 +914,7 @@ The same, but the logon task was never made (a missing task raised an error the 
   network and battery icons (click for Windows' Quick Settings), a clock with a calendar flyout, and a show-desktop
   button. Right-click the bar for quick settings: auto-hide, lock, edge for this monitor, button style, seconds, date.
   Unlocked, drag it to another edge or drag its inner edge to resize. The full settings are in their own window
-  (tray menu → Taskbar settings, Hub → Start menu, or the bar's menu): General, Window buttons, Tray, Clock and date,
+  (tray menu â†’ Taskbar settings, Hub â†’ Start menu, or the bar's menu): General, Window buttons, Tray, Clock and date,
   Calendar, Monitors (edge and size per monitor). Windows' taskbars are hidden while it's on and come back when you
   turn it off or FileHub exits (or at the next start if FileHub ever crashes).
 - `FileHub.exe --taskbar-settings` opens the taskbar settings.
@@ -931,14 +936,14 @@ The same, but the logon task was never made (a missing task raised an error the 
 ## 0.3.78
 
 ### Added
-- **Per-drive control in Hub → Index & database.** The drive list has:
+- **Per-drive control in Hub â†’ Index & database.** The drive list has:
   - an **Include** box per drive: untick it and the drive is handled like an unplugged one (its files leave the index and
     searches; its saved contents and thumbnails are kept, so ticking it again brings it back quickly);
   - a **Size** column with what each drive takes in the database; hover it for the split between contents & metadata
     and thumbnails, in size and percent (contents & metadata is estimated from the drive's share of rows: the full-text
     index can't be split by drive);
   - buttons for the selected drive: **Rebuild contents & metadata**, **Rebuild thumbnails**, **Rebuild both**, and
-    **Delete…**, which wipes everything FileHub keeps for that drive (a connected drive is also switched off; an
+    **Deleteâ€¦**, which wipes everything FileHub keeps for that drive (a connected drive is also switched off; an
     unplugged one is forgotten).
 - thumbs.db gets a small index of thumbnail sizes (built once, about 50 MB), so the sizes show in a fraction of a second.
 
@@ -993,13 +998,13 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Added
 - **History and undo (Alt+Z or Ctrl+Z).** New History button beside View lists the last file actions in plain words
-  ("Deleted 3 files in Downloads: 1831.mp4, cat.mp4, dog.jpg", long lists cut off with "…"): deletes, moves, copies,
+  ("Deleted 3 files in Downloads: 1831.mp4, cat.mp4, dog.jpg", long lists cut off with "â€¦"): deletes, moves, copies,
   renames, batch renames and new folders/files. Alt+Z undoes the newest; clicking an entry undoes that one. A delete
   is undone by putting the files straight back from the Recycle Bin; a copy by recycling the copies. Permanent deletes
-  are listed but can't be undone. History → "Keep the last N actions…" sets how many are kept (10 by default).
+  are listed but can't be undone. History â†’ "Keep the last N actionsâ€¦" sets how many are kept (10 by default).
 - **Recycle Bin in FileHub.** A Recycle Bin button beside Terminal opens FileHub's own view of it: original names,
   when they were deleted, size. Right-click: Restore, Delete for good, Restore all items, Empty Recycle Bin.
-  `FileHub.exe shell:RecycleBinFolder` (or the Recycle Bin's `::{645FF040-…}` CLSID) opens it from scripts.
+  `FileHub.exe shell:RecycleBinFolder` (or the Recycle Bin's `::{645FF040-â€¦}` CLSID) opens it from scripts.
 
 ## 0.3.70
 
@@ -1028,7 +1033,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Changed
 - **Shorter window titles**: "FileHub - ver. 0.3.67 - Downloads" instead of the folder's full path followed by
-  "- FileHub - ver. 0.3.66". The full path is off by default (View → Show full path in the title bar brings it back).
+  "- FileHub - ver. 0.3.66". The full path is off by default (View â†’ Show full path in the title bar brings it back).
 - **Folders opened by other programs get their own window** (scripts, shortcuts, folders opened in Windows), like
   Explorer, instead of piling up as tabs. New **Settings** button beside View: turn this off, switch "Open folders in
   FileHub instead of Windows Explorer", or open all settings.
@@ -1046,7 +1051,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ### Changed
 - **The Start button on every monitor's taskbar opens FileHub's menu**, not just the main one, and the Classic menu
   lines up with the Start button of the taskbar it opens beside.
-- **Programs that joined the Classic menu's list by being opened can be removed**: right-click → Remove from this list.
+- **Programs that joined the Classic menu's list by being opened can be removed**: right-click â†’ Remove from this list.
 
 ### Fixed (also)
 - **The Terminal pin can be unpinned.** Without Windows Terminal it shows as PowerShell, and the right-click menu
@@ -1074,14 +1079,14 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.63
 
 ### Added
-- **Hub → Start menu → Import from StartIsBack.** Adds the programs pinned in StartIsBack's Start menu to FileHub's
+- **Hub â†’ Start menu â†’ Import from StartIsBack.** Adds the programs pinned in StartIsBack's Start menu to FileHub's
   pinned list, in StartIsBack's order. The shortcuts are copied into `FileHub-Data\Pins`, so unpinning them in
   StartIsBack later doesn't break FileHub's pins. Pins already there aren't added twice.
 
 ## 0.3.62
 
 ### Added
-- **Hub → General → Open folders in FileHub instead of Windows Explorer.** Makes FileHub Windows' default for
+- **Hub â†’ General â†’ Open folders in FileHub instead of Windows Explorer.** Makes FileHub Windows' default for
   opening folders and drives, for your account only: double-clicked folders and drives, shortcuts to folders, and
   scripts that run a folder (AutoHotkey's `Run "D:\..."` or `Run "shell:Downloads"`) open in FileHub. Off by
   default; switching it off gives folders back to Explorer.
@@ -1089,7 +1094,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   `shell:Downloads` and the other shell: names, `%USERPROFILE%`-style variables, `file:///` addresses, This PC's
   `::{...}` name, and Explorer's `/select,`, `/e,`, `/root,` and `/n` switches. Places with nothing on disk
   (Control Panel, Recycle Bin) still open in Explorer.
-- **The full folder path in the title bar** (View → Show full path in the title bar, on by default). Task Manager
+- **The full folder path in the title bar** (View â†’ Show full path in the title bar, on by default). Task Manager
   lists each window by its title, so it shows the path too.
 
 ## 0.3.61
@@ -1105,7 +1110,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.60
 
 ### Added
-- **View → Show file type icons on thumbnails.** Turns off (or back on) the small program icon in the bottom-right
+- **View â†’ Show file type icons on thumbnails.** Turns off (or back on) the small program icon in the bottom-right
   corner of picture and video thumbnails. On by default; the Hub's results follow the same setting.
 
 ## 0.3.59
@@ -1117,7 +1122,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ### Changed
 - **Date sorts start newest first.** Date modified, Date created and date details such as Date taken now start
   newest first like Date already did, from the Sort by menu, a column header or the Hub's sort list. Picking the
-  same sort again still flips the order, and going back to Name, Size or Type starts A→Z / smallest first.
+  same sort again still flips the order, and going back to Name, Size or Type starts Aâ†’Z / smallest first.
 
 ## 0.3.58
 
@@ -1193,8 +1198,8 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   included), places (Documents, Pictures, Music, Downloads, This PC, File Hub, Control Panel, Settings, Run) and
   shut down with restart, sleep, sign out and lock. Its search lists programs first, then files and folders from
   FileHub's index, the calculator and the web row. Pins are shared with the Tiles and List styles, which are still
-  in Settings → Start menu → Layout.
-- **Classic themes.** Dark, Light, Glass and Midnight, plus your own: Settings → Start menu → Edit themes… changes
+  in Settings â†’ Start menu â†’ Layout.
+- **Classic themes.** Dark, Light, Glass and Midnight, plus your own: Settings â†’ Start menu â†’ Edit themesâ€¦ changes
   colours, transparency, blur and corner roundness with a live preview. Your themes are saved in
   `FileHub-Data\Themes` (Springboard's theme files can be copied in as they are).
 - **The taskbar's Start button opens FileHub's menu** (left click; right-click still opens Windows' quick menu). The
@@ -1208,24 +1213,24 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Added
 - **Explorer: reopen tabs.** A new Explorer window brings back the tabs the last one closed with (turn it off in
-  Settings → Folder views & Explorer defaults). Ctrl+Shift+T reopens the last tab you closed.
+  Settings â†’ Folder views & Explorer defaults). Ctrl+Shift+T reopens the last tab you closed.
 - **Explorer: folder sizes.** Folders show their total size in the Size column, worked out from the index, so it's
   instant. Sorting by size sorts folders too.
-- **Explorer: rename many at once.** Select several items and press F2 (or right-click → Rename all…): find and
+- **Explorer: rename many at once.** Select several items and press F2 (or right-click â†’ Rename allâ€¦): find and
   replace (optionally a regular expression), a new-name pattern with a counter (`Holiday {n}`), change case or
   extension, with a live preview. It runs as one operation.
 - **Explorer: dual pane.** The button at the right of the tab strip (or Ctrl+Shift+D) shows two tabs side by side;
   clicking a tab puts it in the pane you last used. Drag or cut/paste between them.
 - **Hub: recent and saved searches.** The clock button (or Alt+Down in the search box) lists recent searches and
-  saved ones; "Save this search…" names the current one. Saved searches also show in Explorer's navigation pane.
-- **Hub: find duplicates.** The ⋯ button finds files with the same name and size, or the same size and content
+  saved ones; "Save this searchâ€¦" names the current one. Saved searches also show in Explorer's navigation pane.
+- **Hub: find duplicates.** The â‹¯ button finds files with the same name and size, or the same size and content
   (slower), among the current matches (or everything), biggest waste first.
-- **Hub: export.** The ⋯ button copies the paths of all results or saves them as a CSV file.
+- **Hub: export.** The â‹¯ button copies the paths of all results or saves them as a CSV file.
 - **Start menu: Recent.** The apps you opened from the menu and your recent files (from Windows' Recent list).
 - **Start menu: calculator.** Type a sum like `12*7+3`; the answer is the first row, and Enter copies it.
 - **Start menu: All apps.** An A-Z list of the apps in the Start menu folders (Store apps aren't listed yet).
-- **Start menu: web search.** A "Search the web for …" row at the end of the results (the address can be changed in
-  Settings → Start menu).
+- **Start menu: web search.** A "Search the web for â€¦" row at the end of the results (the address can be changed in
+  Settings â†’ Start menu).
 
 ### Fixed
 - **Startup no longer freezes on a sleeping hard drive.** Opening Explorer checked each user folder on the window's
@@ -1282,8 +1287,8 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.44
 
 ### Added
-- **Set a view for a whole folder tree.** Right-click a folder (or empty space in one) → "Set view for this folder
-  and subfolders" → Details, Large icons… FileHub writes that view into the folder's and every subfolder's own
+- **Set a view for a whole folder tree.** Right-click a folder (or empty space in one) â†’ "Set view for this folder
+  and subfolders" â†’ Details, Large iconsâ€¦ FileHub writes that view into the folder's and every subfolder's own
   saved view once. It is a copy, not a rule: change any subfolder's view later and only that folder changes, and
   folders made afterwards start with your default view. Sort order and columns of each folder are kept.
 - **Context menu editor (and Sort options): select, drag and move many rows.** Click a row to select it (it's
@@ -1314,11 +1319,11 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.42
 
 ### Added
-- **The right-click menu editor ("Context menu…") says where each entry comes from.** A new "From" column names
-  the program that added it (WinRAR, 7-Zip, VLC media player, StartIsBack, FileHub, Windows…), with the entry's
+- **The right-click menu editor ("Context menuâ€¦") says where each entry comes from.** A new "From" column names
+  the program that added it (WinRAR, 7-Zip, VLC media player, StartIsBack, FileHub, Windowsâ€¦), with the entry's
   icon beside its name, so "Extract Here" is plainly WinRAR's. Entries a registry tweak added (like Take
   Ownership) show the command they run, such as "Command (cmd.exe)". FileHub finds this by asking each non-Windows
-  menu handler which entries it adds (about 20–80 ms when the editor opens).
+  menu handler which entries it adds (about 20â€“80 ms when the editor opens).
 
 ### Fixed
 - **Backspace goes back right after you open a folder.** Opening a folder (Enter or double-click) replaced the
@@ -1370,7 +1375,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   re-read for changes. Files that haven't changed are never read again.
 - **Unplugged drives show as offline instead of being wiped.** Their files leave search results until they're back:
   the file list waits in `drives\` in the data folder, and the contents and thumbnails stay in the database.
-  Hub → Index & database lists them as "offline · kept · last seen as G: <date>".
+  Hub â†’ Index & database lists them as "offline Â· kept Â· last seen as G: <date>".
 
 ### Changed
 - A new drive, or a folder added in Settings, is crawled on its own. A drive appearing, disappearing or changing letter
@@ -1383,10 +1388,10 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.38
 
 ### Added
-- **Drives table on Hub → Index & database.** One row per indexed drive: letter, name, kind (NVMe, SSD, removable, hard
+- **Drives table on Hub â†’ Index & database.** One row per indexed drive: letter, name, kind (NVMe, SSD, removable, hard
   drive), and how far each pass has got there: names, contents & metadata, and thumbnails, as a percentage with the file
   counts ("37% (12,345 / 33,000)"). The drive a pass is on says "working", "waiting for contents" or "paused". A
-  percentage never shows 100% while files are left; "—" means that pass hasn't run since FileHub started.
+  percentage never shows 100% while files are left; "â€”" means that pass hasn't run since FileHub started.
 
 ## 0.3.37
 
@@ -1442,13 +1447,13 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ### Fixed
 - **"Idle" no longer shows while indexing is still at work.** Resuming after a pause showed "Content indexing idle" and
   "Thumbnails idle" while the pass was still finishing the files it was reading (minutes on a hard drive); it now reads
-  "resuming…" until the pass reports progress. A pass cut short to start over no longer flashes "up to date" either.
-  Finished passes read "Content index up to date (…)" and "Thumbnails up to date (…)"; "idle" only means none is running.
+  "resumingâ€¦" until the pass reports progress. A pass cut short to start over no longer flashes "up to date" either.
+  Finished passes read "Content index up to date (â€¦)" and "Thumbnails up to date (â€¦)"; "idle" only means none is running.
 
 ## 0.3.31
 
 ### Changed
-- **Every screen shows the same indexing status.** The Hub's side panel and Hub → Index & database now list
+- **Every screen shows the same indexing status.** The Hub's side panel and Hub â†’ Index & database now list
   thumbnails too, next to the name index and file contents, exactly as Explorer's status line does ("Thumbnails
   8,800 / 45,663"). All three now come from one place, so a background task added later appears on all of them at
   once. Each line names its task ("Thumbnails idle", "Content indexing paused at 12,000 / 390,000"). The Start menu
@@ -1499,7 +1504,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 - **Hard drives are read one file at a time again**, in folder order, while SSDs and NVMe drives are read on several
   threads. 0.3.25 read every drive with several threads at once, which sent a hard drive's head jumping between
   folders and made it slower than before. A drive Windows can't describe is treated as a hard drive. The log notes
-  what each drive was taken for ("Drive D: hard drive …").
+  what each drive was taken for ("Drive D: hard drive â€¦").
 - On this PC's NVMe a fresh content index now fills at about 2,000 files a second while it works through the small
   files (it was about 500).
 
@@ -1516,10 +1521,10 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Faster
 - **Content indexing reads several files at once.** It used to read one file, store it, then read the next, so on a
-  hard drive every file waited for the disk (35–80 files a second). Now 2–8 files are read at the same time while the
+  hard drive every file waited for the disk (35â€“80 files a second). Now 2â€“8 files are read at the same time while the
   previous 500 are being stored, so a slow drive no longer holds everything up.
 - **Your own files are indexed first.** A first run or a repair now starts with your folders (Desktop, Documents,
-  Downloads, Music…), then everything else, then Windows, programs and code libraries, so the files you look for
+  Downloads, Musicâ€¦), then everything else, then Windows, programs and code libraries, so the files you look for
   become searchable within minutes instead of somewhere in the middle of a million.
 - The progress count now covers only the files that still need reading.
 
@@ -1527,8 +1532,8 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Changed
 - **Explorer's status line shows when file contents are being indexed.** Next to "Index: N items" it now says
-  "Indexing content 12,000 / 389,000" (or "Repairing the content index…") while that runs, and goes back to the item
-  count when it's done. Before, only Hub → Index showed it, so a content repair or first run looked like nothing
+  "Indexing content 12,000 / 389,000" (or "Repairing the content indexâ€¦") while that runs, and goes back to the item
+  count when it's done. Before, only Hub â†’ Index showed it, so a content repair or first run looked like nothing
   was happening.
 
 ## 0.3.23
@@ -1545,37 +1550,37 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ### Fixed
 - **The Start menu searches file contents on every PC.** "Also search file contents" was off unless you ticked it on
   that PC, so on a PC where nobody had, typing a word that's only inside a file found nothing. It's now on by default,
-  and switched on once for existing installs (you can still turn it off in Hub → Start menu).
+  and switched on once for existing installs (you can still turn it off in Hub â†’ Start menu).
 
 ## 0.3.21
 
 ### Faster
 - **Typing in the Start menu and Hub is quicker once file contents join in** (from the third letter). Putting your
-  own documents first among the content matches now runs on every core: "want" 60–88 → 42 ms, "report"
-  93 → 67 ms.
+  own documents first among the content matches now runs on every core: "want" 60â€“88 â†’ 42 ms, "report"
+  93 â†’ 67 ms.
 - **Sorting by Type or Extension is about twice as fast** (it no longer copies two extensions per comparison):
-  10,000 results 44 → 18 ms.
+  10,000 results 44 â†’ 18 ms.
 - **Sorting a big folder in Explorer no longer freezes the window.** The sort runs in the background and the list
   updates when it's done (a folder of 81,000 files took 0.3 s, during which the window didn't respond).
 
 ## 0.3.20
 
 ### Faster
-- **Sorting by name, Z to A, is as fast as A to Z.** Names that start with a non-English letter (한국어, Русский, é…)
+- **Sorting by name, Z to A, is as fast as A to Z.** Names that start with a non-English letter (í•œêµ­ì–´, Ð ÑƒÑÑÐºÐ¸Ð¹, Ã©â€¦)
   come last in A to Z, so they come first in Z to A, and every comparison against them used to take the slow path.
   Now the quick check knows those letters sort after English ones. All 785,000 results for "e", by name, either
-  direction: 73–88 ms in the Hub.
+  direction: 73â€“88 ms in the Hub.
 
 ## 0.3.19
 
 ### Faster
 - **Sorting big search results is fast.** The Hub shows the first 5,000 results but used to sort every match: sorting
   all 1.1 million files by name took 7 s, by path several seconds. Now each core keeps only its best 5,000, and name
-  sorts compare a short key per result before reading names. Every file sorted by name: 7 s → 0.3 s; by path: 0.3 s
+  sorts compare a short key per result before reading names. Every file sorted by name: 7 s â†’ 0.3 s; by path: 0.3 s
   (100k results took 2.8 s before); by size or date: under 0.1 s. Typing with a sort picked no longer lags.
-- **Sorting a folder by name is up to 6× faster.** Names that start the same (common in big folders) used to be
+- **Sorting a folder by name is up to 6Ã— faster.** Names that start the same (common in big folders) used to be
   compared letter by letter from the start; the identical part is now skipped in one step. A folder of 81,000 files:
-  2 s → 0.3 s; 25,000 files: 170 → 73 ms. The order is exactly the same as before.
+  2 s â†’ 0.3 s; 25,000 files: 170 â†’ 73 ms. The order is exactly the same as before.
 - Sort by Path now keeps each folder's files together (folder by folder), and works on any number of results; it used
   to give up on sorting past 400,000.
 
@@ -1584,7 +1589,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ### Faster
 - **Photo thumbnails appear several times faster.** JPEG, PNG, BMP, GIF, TIFF and WebP thumbnails are now decoded
   by FileHub itself on several threads at once, instead of queueing for Windows' thumbnailer, which makes them one
-  at a time (~23 ms each). A folder of 210 new photos: 4.9 s → 0.7 s; a screenful of Large icons: all 20 within
+  at a time (~23 ms each). A folder of 210 new photos: 4.9 s â†’ 0.7 s; a screenful of Large icons: all 20 within
   0.1 s. Videos, PDFs and other files still use Windows' thumbnails. Photos taken sideways are turned upright from
   their camera tag, as before.
 - Saving a thumbnail to FileHub's cache no longer delays it showing (the save happens afterwards).
@@ -1598,7 +1603,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   (seconds; searches keep working), then switches it to give free space back on its own. After that, every 30 minutes
   (after each content pass) FileHub returns unused space to the disk in small steps and merges the content index into
   one piece when it has split into more than 10. Nothing to click, on every PC.
-- Content searches get a little faster from the tidier index (ranked "meeting": 18 → 11 ms).
+- Content searches get a little faster from the tidier index (ranked "meeting": 18 â†’ 11 ms).
 - Clear thumbnails no longer runs a whole-database VACUUM in memory (on a multi-GB file that needed GBs of RAM).
 - Saving a thumbnail to the cache never waits more than 0.3 s on other database work; it skips the cache instead.
 
@@ -1606,11 +1611,11 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Faster
 - **Content searches are instant again.** `content:wants` took 27 s with the type tabs (each click re-ran it): matching
-  the results to files scanned the whole 1.1-million-entry index once per folder. Now it's a lookup (27 s → 25 ms;
+  the results to files scanned the whole 1.1-million-entry index once per folder. Now it's a lookup (27 s â†’ 25 ms;
   Documents tab 31 ms).
 - **As-you-type content search no longer stalls the Start menu.** The content index now has prefix indexes for 3- and
   4-letter word starts, and half-typed words found in thousands of files skip the costly best-match ranking ("con":
-  1.4 s → 0.1 s).
+  1.4 s â†’ 0.1 s).
 - **Smaller content index.** It no longer keeps a second copy of every file's text (FileHub never reads it back).
   The first start of 0.3.16 converts the existing index in the background (about 5 minutes; search keeps working).
   The database file keeps its size until the freed space is reused.
@@ -1633,7 +1638,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   next 30-minute pass.
 - **Files an app re-creates while saving are re-read**, and short 8.3 names from Windows (`NEWTEX~1.TXT`) no
   longer add duplicate entries.
-- **Content searches are about 25× faster** (e.g. 680 ms → 50 ms): the database no longer loads each matching
+- **Content searches are about 25Ã— faster** (e.g. 680 ms â†’ 50 ms): the database no longer loads each matching
   file's full text just to get its path.
 
 ## 0.3.14
@@ -1650,8 +1655,8 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 - **Content searches list your own documents first.** `content:` results used to come in disk order, so a note on
   the Desktop could sit behind 1,500 program and library files that mention the same word. Now (when no sort is
   picked) they're ordered: your folders (Desktop, Documents, Downloads, Pictures, Music, Videos, OneDrive) first,
-  then elsewhere, then Windows, program folders, app data and code libraries (venv, node_modules…); within each,
-  documents (txt, md, docx, pdf…) before code, then best match first.
+  then elsewhere, then Windows, program folders, app data and code libraries (venv, node_modulesâ€¦); within each,
+  documents (txt, md, docx, pdfâ€¦) before code, then best match first.
 - Quieter log: the "folder removed from index" line for every temp folder is gone; removals of 10,000+ entries are
   still logged.
 
@@ -1674,11 +1679,11 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   sort's hotkey beside it.
 - **Sort hotkeys:** Ctrl+Alt+1 Name, 2 Date, 3 Date modified, 4 Type, 5 Size, 6 Date created (press again to flip the
   order), Ctrl+Alt+PageUp Ascending, Ctrl+Alt+PageDown Descending.
-- **Sort by → More…** (also Sort options → "Choose sorts and hotkeys…") opens a large list like Explorer's: tick which
+- **Sort by â†’ Moreâ€¦** (also Sort options â†’ "Choose sorts and hotkeysâ€¦") opens a large list like Explorer's: tick which
   sorts Sort by shows, put them in order, and set or change each one's hotkey. Besides the basics (now with Location)
   it offers file details FileHub indexes: Title, Author, Tags, Dimensions, Duration, Artist, Album, Genre, Year, Date
   taken, Camera, Rating and more. It warns when two sorts share a hotkey.
-- **"Context menu…"** at the bottom of every right-click menu (after Properties): tick which entries show and put
+- **"Context menuâ€¦"** at the bottom of every right-click menu (after Properties): tick which entries show and put
   them in order, for that kind of thing: one file type (e.g. .txt files), all files, folders, files and folders
   together, or empty space in a folder. Windows' own entries are included; "Reset to defaults" undoes it.
 
@@ -1690,7 +1695,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.10
 
 ### New
-- **Choose what's in Sort by:** Sort options → "Show in Sort by" ticks which sorts the Sort by menus offer (Name, Date,
+- **Choose what's in Sort by:** Sort options â†’ "Show in Sort by" ticks which sorts the Sort by menus offer (Name, Date,
   Date modified, Date created, Type, Size, Extension). With "Remember sort for each folder" each folder can have its
   own list (folders you haven't changed use the default list); with "Use the same sort for all folders" it's one list
   everywhere. "Reset this folder to the default sort" also restores the default list.
@@ -1698,9 +1703,9 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   the View menus).
 
 ### Changed
-- **Date sorts newest first** when you pick it; going from Date to another sort goes back to A→Z.
+- **Date sorts newest first** when you pick it; going from Date to another sort goes back to Aâ†’Z.
 - **Details view: the area to the right of the last column is empty space,** like Explorer. Clicking it clears the
-  selection or starts a drag-select, and right-clicking it gives the folder menu (View, Sort by, New, Paste…).
+  selection or starts a drag-select, and right-clicking it gives the folder menu (View, Sort by, New, Pasteâ€¦).
   Clicking inside the columns still selects the row.
 
 ### Bug fixes
@@ -1709,7 +1714,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 ## 0.3.9
 
 ### New
-- **Move data folder…** in Settings → General (next to Open data folder): pick a folder and FileHub closes, moves its
+- **Move data folderâ€¦** in Settings â†’ General (next to Open data folder): pick a folder and FileHub closes, moves its
   data and logs into a `FileHub-Data` folder there, and starts again. Works across drives (it copies, then removes the
   old folder; several GB can take a few minutes). It refuses a folder that already has files in it. The chosen
   location is remembered in `FileHub-Data.location` next to `FileHub.exe`; pick the exe's own folder to go back to the
@@ -1728,7 +1733,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
   can't be written to, or the move fails, it keeps using the old folder.)
 
 ### Bug fixes
-- **Picking the current sort again flips its order** (A→Z ↔ Z→A), like clicking a column header, instead of needing
+- **Picking the current sort again flips its order** (Aâ†’Z â†” Zâ†’A), like clicking a column header, instead of needing
   Ascending/Descending.
 
 ## 0.3.7
@@ -1771,7 +1776,7 @@ to ignore when a program starts something by name. 0.3.74 removes that key and u
 
 ### Bug fixes
 - **Typed text in search boxes was shifted right.** Every text box applied its padding twice, so text and the cursor
-  started well to the right of the "Searchâ€¦" hint (Start menu, Explorer search, and other boxes). Text now starts
+  started well to the right of the "SearchÃ¢â‚¬Â¦" hint (Start menu, Explorer search, and other boxes). Text now starts
   exactly where the hint does.
 
 ## 0.3.2

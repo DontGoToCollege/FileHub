@@ -169,7 +169,10 @@ public sealed class ShellImaging
         // a sleeping hard drive: its file type's icon, from Windows' icon cache, without reading the file (or waking the drive)
         if (DriveState.IsAsleep(path))
         {
-            // a folder's preview drawn from the index and its first picture's saved thumbnail (still no disk read)
+            // what it looked like when last seen awake (a folder's preview from before 0.3.183's stamp still counts), else a
+            // folder's preview drawn from the index and its first picture's saved thumbnail: either way no disk read
+            if (isThumbKey && DiskCacheEnabled && _thumbs.GetAnyVersion(path) is { Length: > 1 } last && FromStream(new MemoryStream(last), size, upright: false) is { } lastBmp)
+            { Put(key, lastBmp); return lastBmp; }
             if (isDirectory && isThumbKey && IndexedFolderPreview(path) is { } fp) { var fit = Fit(fp, size); Put(key, fit); return fit; }
             return TypeIcon(path, isDirectory, size);
         }
@@ -318,7 +321,8 @@ public sealed class ShellImaging
         if (index == null || !DiskCacheEnabled) return null;
         int id = index.FindByPath(folder);
         if (id < 0) return null;
-        foreach (int c in index.Children(id).OrderBy(index.NameOf, StringComparer.OrdinalIgnoreCase).Take(500))
+        var children = index.Children(id);
+        foreach (int c in children.OrderBy(index.NameOf, StringComparer.OrdinalIgnoreCase).Take(500))
         {
             var e = index[c];
             if (e.IsDirectory || (e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
@@ -327,7 +331,31 @@ public sealed class ShellImaging
             if (_thumbs.Get(Path.Combine(folder, name), e.Modified) is { Length: > 1 } b && FromStream(new MemoryStream(b), ThumbDb.Size, upright: false) is { } pic)
                 return DrawFolder(pic);
         }
-        return null;
+        return children.Length > 0 ? ContentFolder() : null;
+    }
+
+    private static BitmapSource? _contentFolder;
+    private static bool _contentFolderTried;
+    private static readonly object _contentFolderLock = new();
+
+    /// <summary>Windows' own picture of a folder with something in it (a sheet of paper peeking out), as an awake drive
+    /// shows it: made once from a sample folder (holding one empty folder) in FileHub's data folder. Locked: several
+    /// icon threads ask at once, and the ones that came second got nothing (a plain folder) while the first made it.</summary>
+    private static BitmapSource? ContentFolder()
+    {
+        lock (_contentFolderLock)
+        {
+            if (_contentFolderTried) return _contentFolder;
+            _contentFolderTried = true;
+            try
+            {
+                string sample = Path.Combine(Paths.DataDir, "folder-sample");
+                Directory.CreateDirectory(Path.Combine(sample, "inside"));
+                if (FromShell(sample, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK) is { } b) _contentFolder = Fit(b, ThumbDb.Size);
+            }
+            catch (Exception e) { Log.Warn("Folder sample: " + e.Message); }
+            return _contentFolder;
+        }
     }
 
     /// <summary>Windows 11's folder with <paramref name="pic"/> in its window, at thumbs.db's size.</summary>

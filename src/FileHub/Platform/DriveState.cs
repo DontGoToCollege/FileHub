@@ -15,11 +15,15 @@ public static class DriveState
     private static readonly bool[] Asleep = new bool[26];
 
     /// <summary>True when <paramref name="path"/> is on a drive whose disk is asleep now (checked at most once a second per drive).</summary>
+    /// <summary>--test-asleep X (test mode): drive X counts as asleep, so sleeping-drive views can be tested while it's awake.</summary>
+    public static char TestAsleep { get; set; }
+
     public static bool IsAsleep(string? path)
     {
         if (path is not { Length: >= 2 } || path[1] != ':') return false;
         int d = char.ToUpperInvariant(path[0]) - 'A';
         if (d is < 0 or >= 26) return false;
+        if (TestAsleep == (char)('A' + d)) return true;
         long now = Environment.TickCount64;
         if (now - Volatile.Read(ref CheckedAt[d]) < 1000) return Volatile.Read(ref Asleep[d]);
         bool asleep = false;
