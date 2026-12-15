@@ -971,6 +971,13 @@ public partial class ExplorerPane : UserControl
             && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
             && !(cmd == "open" && sel.All(i => i.IsDirectory)))
         {
+            // Properties on a sleeping drive: FileHub's own window from the index; its button wakes the drive for Windows' window
+            if (cmd == "properties")
+            {
+                var w = new UI.Tools.PropertiesWindow(touched.First(), () => WakeThen(touched, "show properties", () => ExecuteFor(cmd, sel))) { Owner = Window.GetWindow(this) };
+                App.Present(w);
+                return;
+            }
             WakeThen(touched, cmd switch { "delete" or "permanentdelete" => "delete", "paste" or "pasteinto" => "paste", "properties" => "show properties", _ => cmd == "open" ? "open" : "run that" }, () => ExecuteFor(cmd, sel));
             return;
         }

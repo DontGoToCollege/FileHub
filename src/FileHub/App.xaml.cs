@@ -160,6 +160,11 @@ public partial class App : Application
                 case "--spacemap" when i + 1 < args.Length: Present(new FileHub.UI.Tools.SpaceMapWindow(args[++i])); any = true; break;
                 case "--import-device": Present(new FileHub.UI.Tools.ImportDeviceWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null)); any = true; break;
                 case "--checksums" when i + 1 < args.Length: Present(new FileHub.UI.Tools.ChecksumWindow(args[(i + 1)..].TakeWhile(x => !x.StartsWith("--")).ToList())); i = args.Length; any = true; break;
+                case "--properties" when i + 1 < args.Length:   // FileHub's index-only Properties (what a sleeping drive gets)
+                {
+                    string propsPath = args[++i];
+                    Present(new FileHub.UI.Tools.PropertiesWindow(propsPath, () => FileHub.Core.Shell.ShellUtil.ShowProperties(propsPath))); any = true; break;
+                }
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--defaults-selftest" when TestMode:   // checks the UserChoice checksum and a set on a made-up type, then removes it
                 {

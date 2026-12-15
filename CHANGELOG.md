@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.179
+
+### Added
+- FileHub's own Properties window for sleeping drives. Properties on a file or folder on a sleeping hard drive no longer wakes it: it shows what FileHub's index knows (type, location, size, created and modified dates, attributes; for a folder, its total size and how many files and folders it holds; for photos, videos and music, the details the metadata index read). A "Wake drive for full properties" button wakes the drive and opens Windows' own Properties. On an awake drive, Properties opens Windows' window as before.
+
+## 0.3.178
+
+Built and archived but not released: its Properties window had each value a few pixels below its label (fixed in 0.3.179).
+
 ## 0.3.177
 
 ### Fixed

@@ -24,7 +24,7 @@ or `dotnet build src\FileHub\FileHub.csproj` for a debug build.
 | Area | What it does today |
 |------|--------------------|
 | **Index** (`Core/Indexing`) | Crawls every fixed drive with the Win32 large-fetch enumerator into a flat in-memory index (name, parent, size, dates, attributes). Persisted as a binary snapshot (`FileHub-Data\index.fhdb` next to the exe) so it is searchable instantly on the next start; rebuilt in the background when stale. FileSystemWatchers apply live changes. |
-| **Database** (`Core/Database`) | SQLite `meta.db`: FTS5 full-text of file contents (text/code/Office XML), extracted Windows properties (title, author, dimensions, duration, camera…), thumbnail cache (PNG blobs), per-folder view settings. |
+| **Database** (`Core/Database`) | SQLite `meta.db`: FTS5 full-text of file contents (text/code/Office XML/PDF), extracted Windows properties (title, author, dimensions, duration, camera…), thumbnail cache (PNG blobs), per-folder view settings. |
 | **Search** (`Core/Search`) | Everything-style query language: AND/OR/NOT/groups, wildcards, regex, `ext:` `type:` `size:` `dm:` `dc:` `path:` `infolder:` `parent:` `content:` `meta:` `attrib:` `startwith:` `endwith:` `case:` `ww:` `len:` `empty:`. Parallel scan of the index, live as you type. |
 | **Shell integration** (`Core/Shell`) | Real Windows context menu (`IContextMenu`) rendered inside WPF menus, icons/thumbnails via `IShellItemImageFactory`, copy/move/delete/rename through `SHFileOperation` (progress UI, undo, recycle bin), clipboard cut/copy/paste compatible with Explorer, Open-with / Properties dialogs, Windows property store reader. |
 | **Explorer window** (`UI/Explorer`) | Tabs (drag one along the strip to reorder it, off it for a window of its own, onto another window to join it), back/forward/up, breadcrumb + editable address bar, navigation pane (Home, user folders, quick access, This PC with lazy tree), Details / List / Small / Medium / Large / Extra-large views with a virtualizing tile panel, columns & sort saved per folder, in-folder search using the index, inline rename, type-ahead, drag & drop with Windows' own drag picture, preview pane, command bar, keyboard shortcuts (every one can be changed in Hub → Shortcuts, and while FileHub is in front they win over AutoHotkey and other programs). |
@@ -68,7 +68,7 @@ FileHub downloads any that are missing when it starts (about 80 MB) and checks e
 ## Known limitations of this first shell
 
 * Index crawling uses directory enumeration (parallel per volume) rather than reading the NTFS MFT, so a full rebuild of a large drive takes seconds to a minute or two instead of a second. The snapshot makes startup instant; live changes are tracked with watchers, and with "Catch up from NTFS's change journal" (needs admin rights) changes made while FileHub was closed are read at start instead of waiting for the timed rebuild.
-* Content indexing covers plain text, code and Office XML (docx/xlsx/pptx). PDF text is not extracted yet (PDF metadata is).
+* Content indexing covers plain text, code, Office XML (docx/xlsx/pptx) and PDF text (read with PDFium, so it needs PDFium from Hub → Dependencies). Scanned PDFs are pictures of pages with no text, and there's no OCR, so their words aren't found.
 * The shell context menu shows Windows' menu items as text (no icons); owner-drawn items appear by verb name.
 * Archive browsing is read-only: files can be opened, copied and dragged out, not added. Formats other than .zip need 7-Zip (Hub → Dependencies).
 
