@@ -236,6 +236,31 @@ public static class WpdService
         return string.Join("\\", parts);
     }
 
+    /// <summary>A phone folder's key for its saved view: the device id plus the folder names below its root (object ids
+    /// change on every connection, names don't). Null while a name or parent on the way isn't known yet.</summary>
+    public static string? ViewKey(string path)
+    {
+        EnsureLoaded();
+        var (pnp, _) = Parse(path);
+        var parts = new List<string>();
+        string p = path;
+        for (int guard = 0; !IsRoot(p); guard++)
+        {
+            if (guard == 64 || !_name.TryGetValue(p, out var n) || !_parent.TryGetValue(p, out var up)) return null;
+            parts.Add(n);
+            p = up;
+        }
+        parts.Reverse();
+        return parts.Count == 0 ? Prefix + pnp : Prefix + pnp + "\\" + string.Join("\\", parts);
+    }
+
+    /// <summary>Every kept phone folder below <paramref name="root"/> (the phone index keeps them all).</summary>
+    public static List<string> FoldersUnder(string root)
+    {
+        EnsureLoaded();
+        return _lists.Keys.Where(f => IsUnder(f, root)).ToList();
+    }
+
     /// <summary>True when a phone path is inside a phone folder (any depth).</summary>
     public static bool IsUnder(string path, string folder)
     {
@@ -269,7 +294,7 @@ public static class WpdService
             _present = present;
             if (!changed && !_nextWalk.Values.Any(due => DateTime.UtcNow >= due)) return;
             // a USB drive shows up as a portable device too: it's already indexed by its drive letter
-            var phones = PortableDevices.List().Where(d => !d.Id.Contains("wpdbusenum", StringComparison.OrdinalIgnoreCase)).ToList();
+            var phones = PortableDevices.Phones();
             foreach (var gone in _nextWalk.Keys.Except(phones.Select(p => p.Id)).ToList()) _nextWalk.TryRemove(gone, out _);   // walked again when it's back
             foreach (var (id, name) in phones)
             {
@@ -327,7 +352,24 @@ public static class WpdService
         return locked || !complete ? -1 : files;   // -1: try again in 30 s
     }
 
-    private static readonly Guid WpdInterface = new("6AC27878-A6FA-4155-BA85-F98F491D4F33");   // GUID_DEVINTERFACE_WPD
+    /// <summary>A phone the index keeps: its files and folders, whether it's plugged in now, when it was last read.</summary>
+    public sealed record KeptPhone(string Pnp, string Name, int Files, int Folders, bool Connected, DateTime LastReadUtc);
+
+    /// <summary>Every phone with kept listings, plugged in or not (Hub → Index &amp; database).</summary>
+    public static List<KeptPhone> KeptPhones()
+    {
+        EnsureLoaded();
+        string present = _present;
+        return _lists.GroupBy(kv => Parse(kv.Key).Pnp).Select(g => new KeptPhone(g.Key, NameOf(Make(g.Key, PortableDevice.RootObjectId)),
+                g.Sum(kv => kv.Value.Entries.Count(e => !e.IsFolder)), g.Count(),
+                present.Contains(g.Key, StringComparison.OrdinalIgnoreCase), g.Max(kv => kv.Value.At)))
+            .ToList();
+    }
+
+    /// <summary>The kept listings file's size (all phones).</summary>
+    public static long KeptBytes => File.Exists(CacheFile) ? new FileInfo(CacheFile).Length : 0;
+
+    private static readonly Guid WpdInterface =new("6AC27878-A6FA-4155-BA85-F98F491D4F33");   // GUID_DEVINTERFACE_WPD
 
     /// <summary>The portable devices plugged in now, as one string to compare (a config-manager call: no COM, no device access).</summary>
     private static string PresentDevices()

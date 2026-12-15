@@ -343,6 +343,7 @@ public partial class StartMenuWindow : Window
                 if (ranked.Count > take - room) ranked.RemoveRange(take - room, ranked.Count - (take - room));
                 ranked.AddRange(content.Take(room));
                 var items = ranked.Select(id => FileItem.FromEntry(result.Index, id)).ToList();
+                items.AddRange(result.Device.Take(Math.Max(3, take - items.Count)).Select(FileItem.WpdResult));   // phone files, after the disk's
                 foreach (var it in items) it.SetIconSize(32, false);
                 if (Calc.TryEval(text, out double sum))
                     items.Insert(0, FileItem.Virtual("= " + Calc.Format(sum), CalcPrefix + Calc.Format(sum), "Calculator · Enter copies the result", glyph: "\uE8EF"));
@@ -377,6 +378,7 @@ public partial class StartMenuWindow : Window
         _ignoreDeactivate = true;
         var menu = ContextMenuBuilder.Build(this, new[] { item }, null, cmd =>
         {
+            if (item.IsDevice) { if (DeviceActions.Run(cmd, new[] { item }, ResultsList, s => Log.Info("Start menu: " + s))) { if (cmd is "open" or "openfolder") HideMenu(); return; } }
             switch (cmd)
             {
                 case "open": OpenItem(item); break;
@@ -388,7 +390,7 @@ public partial class StartMenuWindow : Window
                 case "openterminal": ShellUtil.OpenTerminal(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath) ?? item.FullPath); HideMenu(); break;
             }
         });
-        var of = new MenuItem { Header = "Open file location" }; of.Click += (_, _) => { App.OpenFolderWindow(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); };
+        var of = new MenuItem { Header = "Open file location" }; of.Click += (_, _) => { if (item.IsDevice) { DeviceActions.Run("openfolder", new[] { item }, ResultsList, _ => { }); HideMenu(); return; } App.OpenFolderWindow(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); };
         menu.Items.Insert(1, of);
         menu.Closed += (_, _) => { _ignoreDeactivate = false; Activate(); };
         menu.PlacementTarget = ResultsList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
@@ -407,6 +409,7 @@ public partial class StartMenuWindow : Window
             Launch(AppSettings.Current.StartMenu.WebSearchUrl.Replace("%s", Uri.EscapeDataString(item.FullPath[WebPrefix.Length..])), "");
             return;
         }
+        if (item.IsDevice) { DeviceActions.Run("open", new[] { item }, ResultsList, s => Log.Info("Start menu: " + s)); return; }   // a phone file: through a local copy
         if (!item.IsDirectory && IsAppPath(item.FullPath)) RememberApp(item.FullPath, Path.GetFileNameWithoutExtension(item.Name));
         if (item.IsDirectory) App.OpenFolderWindow(item.FullPath); else ShellUtil.Open(item.FullPath);
     }

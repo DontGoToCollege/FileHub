@@ -410,7 +410,15 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
             return new DriveRow(x.Letter + ":", x.Label, x.Kind, excluded ? "not included" : "offline",
                 $"kept · last seen as {x.Letter}: {x.LastSeenUtc.ToLocalTime():g}", "kept")
                 { Key = x.Key, Include = !excluded, Online = false, Prefix = prefix, Size = size, SizeTip = tip };
-        })).ToList();
+        })).Concat(Core.Shell.WpdService.KeptPhones().Select(p =>
+            // a phone's file list (WpdService): read whenever it's plugged in and unlocked; its files' contents aren't indexed
+            new DriveRow("Phone", p.Name, "Phone", Core.Shell.WpdService.IsIndexing && p.Connected ? "reading…" : $"{p.Files:N0} files in {p.Folders:N0} folders",
+                "not indexed", "as you browse")
+            {
+                Online = false, Prefix = Core.Shell.WpdService.Make(p.Pnp, Core.Shell.PortableDevice.RootObjectId),
+                Size = Core.Search.SizeRange.Format(Core.Shell.WpdService.KeptBytes),
+                SizeTip = (p.Connected ? "Plugged in" : "Not plugged in: kept") + $" · last read {p.LastReadUtc.ToLocalTime():g}\nIts file list (device-folders.json). Thumbnails seen while browsing are in thumbs.db.",
+            })).ToList();
     }
 
     /// <summary>"37% (12,345 / 33,000) · working"; "—" before the pass has run; never rounds up to 100% while files are left.</summary>

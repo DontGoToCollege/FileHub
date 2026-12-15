@@ -538,7 +538,7 @@ public partial class ExplorerPane : UserControl
             }
             catch { }
         }
-        try { foreach (var (id, name) in Core.Shell.PortableDevices.List()) { var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); pc.Children.Add(n); } }
+        try { foreach (var (id, name) in Core.Shell.PortableDevices.Phones()) { var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); pc.Children.Add(n); } }
         catch (Exception e) { Platform.Log.Warn("Nav portable devices: " + e.Message); }
         pc.IsExpanded = true;
         _navRoots.Add(pc);
@@ -829,15 +829,19 @@ public partial class ExplorerPane : UserControl
     private void SetForTree(string? root, Action<FolderView> set, Action showHere, string label, string note = "")
     {
         if (root == null) return;
+        bool phone = Core.Shell.WpdService.IsWpd(root);
         string prefix = root.TrimEnd('\\') + "\\";
-        if (!Tab.IsVirtual && (string.Equals(Tab.Path.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || Tab.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        if (phone ? Tab.Path == root || Core.Shell.WpdService.IsUnder(Tab.Path, root)
+                  : !Tab.IsVirtual && (string.Equals(Tab.Path.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || Tab.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
             showHere();   // this tab is in the tree: show it now
         var ex = AppSettings.Current.Explorer;
         Task.Run(() =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var folders = new List<string> { root };
-            try { folders.AddRange(Directory.EnumerateDirectories(root, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })); }
+            // a phone's folders come from its kept listings (the phone index walks every one), saved under their stable keys
+            if (phone) folders = folders.Concat(Core.Shell.WpdService.FoldersUnder(root)).Select(ExplorerTab.ViewKey).OfType<string>().Distinct().ToList();
+            else try { folders.AddRange(Directory.EnumerateDirectories(root, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })); }
             catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root}: {e.Message}"); }
             try
             {
@@ -854,6 +858,10 @@ public partial class ExplorerPane : UserControl
             catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root} failed: {e.Message}"); }
         });
     }
+
+    /// <summary>The folder "for this folder and subfolders" starts at: the one folder selected, else this folder (a phone's too).</summary>
+    private string? TreeRoot(IReadOnlyList<FileItem> sel, string? folder)
+        => sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder ?? (Core.Shell.WpdService.IsWpd(Tab.Path) ? Tab.Path : null);
 
     private bool InZip => !Tab.IsVirtual && !Tab.IsSearch && (Tab.Items.Count > 0 ? Tab.Items[0].InArchive : ZipFolder.IsInside(Tab.Path));
 
@@ -972,11 +980,11 @@ public partial class ExplorerPane : UserControl
                 if (cmd.StartsWith("view:") && Enum.TryParse<ViewMode>(cmd[5..], out var vm)) Tab.SetView(vm);
                 else if (cmd.StartsWith("group:")) Tab.SetGroupBy(cmd[6..]);
                 else if (cmd.StartsWith("viewtree:") && Enum.TryParse<ViewMode>(cmd[9..], out var tv))
-                    SetViewForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, tv);
+                    SetViewForTree(TreeRoot(sel, folder), tv);
                 else if (cmd.StartsWith("sorttree:"))
-                    SetSortForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, cmd[9..], Tab.SortDescending);
+                    SetSortForTree(TreeRoot(sel, folder), cmd[9..], Tab.SortDescending);
                 else if (cmd.StartsWith("sorttreedir:"))
-                    SetSortForTree(sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder, Tab.SortBy, cmd == "sorttreedir:desc");
+                    SetSortForTree(TreeRoot(sel, folder), Tab.SortBy, cmd == "sorttreedir:desc");
                 else if (cmd.StartsWith("sort:")) PickSort(cmd[5..]);
                 else if (cmd == "sortdir:asc") Tab.SetSort(Tab.SortBy, false);
                 else if (cmd == "sortdir:desc") Tab.SetSort(Tab.SortBy, true);

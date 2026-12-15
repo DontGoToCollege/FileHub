@@ -640,7 +640,15 @@ public partial class FileListControl : UserControl
         var pos = e.GetPosition(List);
         if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         if (!List.SelectedItems.Contains(_pressedItem)) SelectOnly(_pressedItem);
-        var paths = SelectedItems.Where(i => !i.IsVirtual && !i.IsDevice).Select(i => i.FullPath).ToArray();
+        if (SelectedItems.Where(i => i.IsDevice && !i.IsDirectory).ToList() is { Count: > 0 } phone)
+        {
+            // a phone's files: offered by name, each copied off the phone only when the drop asks for it
+            _pressedItem = null; _deferredSelect = false;
+            var pic = Platform.ShellDrag.Picture(phone.Select(i => (i.FullPath, false, i.ModifiedUtc.Ticks)).ToList());
+            Platform.ShellDrag.DoVirtualDragDrop(List, phone.Select(i => new Platform.ShellDrag.VirtualFile(i.Name, i.Size, i.ModifiedUtc, () => Core.Shell.WpdService.LocalCopy(i.FullPath))).ToList(), pic);
+            return;
+        }
+        var paths =SelectedItems.Where(i => !i.IsVirtual && !i.IsDevice).Select(i => i.FullPath).ToArray();
         _pressedItem = null; _deferredSelect = false;
         if (paths.Length == 0) return;
         var effects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;

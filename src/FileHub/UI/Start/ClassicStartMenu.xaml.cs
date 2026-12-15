@@ -447,6 +447,9 @@ public partial class ClassicStartMenu : Window
                     files.Add(new AppEntry { Name = Path.GetFileName(path), Target = path, Detail = Path.GetDirectoryName(path) });
                     if (files.Count == take) break;
                 }
+                // phone files (connected or not), a few, after the disk's
+                foreach (var d in result.Device.Take(Math.Max(3, take - files.Count)))
+                    files.Add(new AppEntry { Name = d.Entry.Name, Target = d.Entry.Path, Detail = d.Folder, IsFolder = d.Entry.IsFolder });
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (cts.IsCancellationRequested || SearchBox.Text.Trim() != text || ResultList.ItemsSource is not List<AppEntry> rows) return;
@@ -485,6 +488,12 @@ public partial class ClassicStartMenu : Window
         if (t.StartsWith(CalcPrefix)) { FileOperations.CopyText(t[CalcPrefix.Length..]); return; }
         if (t.StartsWith(WebPrefix)) { StartMenuWindow.Launch(AppSettings.Current.StartMenu.WebSearchUrl.Replace("%s", Uri.EscapeDataString(t[WebPrefix.Length..])), ""); return; }
         if (t.StartsWith(HubPrefix)) { App.ShowHub(t[HubPrefix.Length..]); return; }
+        if (WpdService.IsWpd(t))   // a phone search result: a folder opens in Explorer, a file through a local copy
+        {
+            if (app.IsFolder) App.ShowExplorer(t);
+            else UI.Common.DeviceActions.Open(new[] { UI.Common.FileItem.Wpd(new WpdService.Entry(t, app.Name, false, 0, default)) }, this, s => Log.Info("Start menu: " + s));
+            return;
+        }
         if (t.StartsWith("::")) { StartMenuWindow.Launch(t, ""); return; }   // ::Hub, ::Explorer pins
         if (Directory.Exists(t)) { App.OpenFolderWindow(t); return; }
         if (app.IsStoreApp || Path.GetExtension(t).ToLowerInvariant() is ".exe" or ".lnk" or ".url" or ".appref-ms") StartMenuWindow.RememberApp(t, app.Name);

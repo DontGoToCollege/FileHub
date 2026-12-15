@@ -21,7 +21,7 @@ public static class DeviceActions
     /// <param name="owner">The list the selection is in: the status bar's owner, and where Windows' menu opens.</param>
     public static bool Run(string cmd, IReadOnlyList<FileItem> sel, FrameworkElement owner, Action<string> status)
     {
-        if (!sel.Any(i => i.IsDevice) || NotAboutSelection.Contains(cmd) || cmd.StartsWith("view:") || cmd.StartsWith("sort") || cmd.StartsWith("group")) return false;
+        if (!sel.Any(i => i.IsDevice) || NotAboutSelection.Contains(cmd) || cmd.StartsWith("view") || cmd.StartsWith("sort") || cmd.StartsWith("group")) return false;
         var files = sel.Where(i => i.IsDevice && !i.IsDirectory).ToList();
         IntPtr hwnd = Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
         switch (cmd)

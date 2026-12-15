@@ -19,6 +19,8 @@ public sealed class AppEntry
     public string? Detail { get; init; }
     /// <summary>Where the icon comes from when it isn't <see cref="ShellPath"/> (a pin like "notepad.exe" or FileHub's own "::Hub").</summary>
     public string? IconSource { get; init; }
+    /// <summary>A phone folder (Target is a "::WPD:" path); phone files have IsFolder false.</summary>
+    public bool IsFolder { get; init; }
     public bool IsStoreApp => IsStoreId(Target);
     public string ShellPath => IsStoreApp ? @"shell:AppsFolder\" + Target : Target;
 
@@ -26,7 +28,16 @@ public sealed class AppEntry
 
     private ImageSource? _icon;
     private bool _iconTried;
-    public ImageSource? Icon { get { if (!_iconTried && (IconSource != null || !Target.StartsWith("::"))) { _iconTried = true; _icon = Programs.IconFor(IconSource ?? ShellPath); } return _icon; } }
+    public ImageSource? Icon
+    {
+        get
+        {
+            if (_iconTried) return _icon;
+            if (WpdService.IsWpd(Target)) { _iconTried = true; _icon = ShellImaging.TypeIcon(Name, IsFolder, 32); }   // a phone file: its type's icon
+            else if (IconSource != null || !Target.StartsWith("::")) { _iconTried = true; _icon = Programs.IconFor(IconSource ?? ShellPath); }
+            return _icon;
+        }
+    }
 
     public void Launch(bool admin = false)
     {

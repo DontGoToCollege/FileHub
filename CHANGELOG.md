@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.164
+
+### Added
+- Drag photos and videos straight out of an iPhone folder into any folder, the desktop or an app. Each file is copied off the phone only when you drop it, with its original date.
+- Phone folders remember their view, sort and grouping, like any folder. The right-click menu in a phone folder (or on one) has "Set view for this folder and subfolders" and "Set sort for this folder and subfolders".
+- The Start menu's search (both styles) finds files on your iPhone too. They open through a copy, and a phone folder opens in Explorer.
+- Hub → Index & database lists each phone FileHub keeps: how many files and folders, and whether it's plugged in.
+
+### Fixed
+- The phone index stopped on a big folder (thousands of photos) and never finished: a slow but working iPhone was taken for a locked one after 30 seconds.
+- USB sticks no longer show up a second time as "portable devices" in This PC and the side pane.
 ## 0.3.163
 
 ### Added

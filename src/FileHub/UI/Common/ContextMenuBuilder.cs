@@ -102,6 +102,7 @@ public static class ContextMenuBuilder
         var paths = items.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? realFolder = folder != null && !folder.StartsWith("::") ? folder : null;
         bool deviceFolder = Core.Shell.WpdService.IsWpd(folder);   // a phone's folder: read-only, its files aren't on disk
+        bool treeMenus = realFolder != null || deviceFolder;       // "Set view/sort for this folder and subfolders"
 
         // copies a view into the folder's and every subfolder's own saved view (Explorer only: it handles "viewtree:")
         MenuItem ViewTreeMenu()
@@ -145,12 +146,12 @@ public static class ContextMenuBuilder
             foreach (var (label, mode, id) in ViewModes)
             { var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id) }; mi.Click += (_, _) => command("view:" + mode); view.Items.Add(mi); }
             menu.Items.Add(view);
-            if (realFolder != null) menu.Items.Add(ViewTreeMenu());
+            if (treeMenus) menu.Items.Add(ViewTreeMenu());
             var sort = new MenuItem { Header = "Sort by" };
             FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, sortBy, sortDesc);
             menu.Items.Add(sort);
             if (groupBy != null) menu.Items.Add(GroupByMenu(command, groupBy));
-            if (realFolder != null) menu.Items.Add(SortTreeMenu());
+            if (treeMenus) menu.Items.Add(SortTreeMenu());
             Add("Refresh", "refresh", "F5");
             menu.Items.Add(new Separator());
             if (deviceFolder)   // nothing can be made or pasted on the phone: select and import instead
@@ -180,7 +181,7 @@ public static class ContextMenuBuilder
             {
                 Add("Open", "open", "Enter", bold: true);
                 if (!anyVirtual) { Add("Open in new tab", "newtab"); Add("Open in new window", "newwindow"); }
-                if (!anyVirtual && realFolder != null) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
+                if (!anyVirtual && treeMenus) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
             }
             else if (single)
             {

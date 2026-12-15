@@ -115,20 +115,7 @@ public static class ShellDrag
             if (parent is not Native.IShellFolder sf || sf.GetUIObjectOf(IntPtr.Zero, (uint)children.Count, children.ToArray(), ref iidData, IntPtr.Zero, out dataPtr) != 0 || dataPtr == IntPtr.Zero)
                 return false;
             var data = (IComDataObject)Marshal.GetObjectForIUnknown(dataPtr);
-            try
-            {
-                var helper = (IDragSourceHelper)new DragDropHelper();
-                IntPtr hbmp = picture != null ? ToHBitmap(picture) : IntPtr.Zero;
-                if (hbmp != IntPtr.Zero)
-                {
-                    // the pointer sits on the picture's lower middle, like Explorer's
-                    var img = new SHDRAGIMAGE { cx = picture!.PixelWidth, cy = picture.PixelHeight, offset = new Native.POINT(picture.PixelWidth / 2 - 8, picture.PixelHeight - 40), hbmp = hbmp, colorKey = 0xFFFFFFFF };
-                    try { helper.InitializeFromBitmap(ref img, data); }
-                    catch { DeleteObject(hbmp); throw; }
-                }
-                else { var pt = new Native.POINT(0, 0); helper.InitializeFromWindow(IntPtr.Zero, ref pt, data); }   // the shell's own picture
-            }
-            catch (Exception e) { Log.Warn("Drag picture: " + e.Message); }
+            SetPicture(data, picture);
             var hwnd = (PresentationSource.FromVisual(source) as HwndSource)?.Handle ?? IntPtr.Zero;
             SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out _);
             return true;
@@ -140,6 +127,196 @@ public static class ShellDrag
             if (parent != null) try { Marshal.ReleaseComObject(parent); } catch { }
             foreach (var p in pidls) Native.ILFree(p);
         }
+    }
+
+    private static void SetPicture(IComDataObject data, System.Windows.Media.Imaging.BitmapSource? picture)
+    {
+        try
+        {
+            var helper = (IDragSourceHelper)new DragDropHelper();
+            IntPtr hbmp = picture != null ? ToHBitmap(picture) : IntPtr.Zero;
+            if (hbmp != IntPtr.Zero)
+            {
+                // the pointer sits on the picture's lower middle, like Explorer's
+                var img = new SHDRAGIMAGE { cx = picture!.PixelWidth, cy = picture.PixelHeight, offset = new Native.POINT(picture.PixelWidth / 2 - 8, picture.PixelHeight - 40), hbmp = hbmp, colorKey = 0xFFFFFFFF };
+                try { helper.InitializeFromBitmap(ref img, data); }
+                catch { DeleteObject(hbmp); throw; }
+            }
+            else { var pt = new Native.POINT(0, 0); helper.InitializeFromWindow(IntPtr.Zero, ref pt, data); }   // the shell's own picture
+        }
+        catch (Exception e) { Log.Warn("Drag picture: " + e.Message); }
+    }
+
+    // ---------------------------------------------------------------- files that aren't on disk (a phone's)
+
+    /// <summary>A file a drag offers without having it on disk yet: <see cref="Fetch"/> makes a local copy when the drop asks for its bytes.</summary>
+    public sealed record VirtualFile(string Name, long Size, DateTime ModifiedUtc, Func<string?> Fetch);
+
+    [DllImport("shell32.dll")] private static extern int SHCreateDataObject(IntPtr pidlFolder, uint cidl, IntPtr apidl, IComDataObject? inner, ref Guid riid, out IntPtr ppv);
+
+    [ComImport, Guid("3D8B0590-F691-11d2-8EA9-006097DF5BD4"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDataObjectAsyncCapability
+    {
+        void SetAsyncMode(int doOpAsync);
+        void GetAsyncMode(out int isOpAsync);
+        void StartOperation(IntPtr bindCtx);
+        void InOperation(out int inAsyncOp);
+        void EndOperation(int hr, IntPtr bindCtx, uint effects);
+    }
+
+    /// <summary>
+    /// Drags files that exist only on a device: the drop target gets their names first (FileGroupDescriptorW) and asks for
+    /// each one's bytes (FileContents) when it copies, so nothing is read from the device until the drop. Copy only.
+    /// The shell's own data object holds what the drag picture and the target set; ours (inner) answers the two formats.
+    /// </summary>
+    public static void DoVirtualDragDrop(System.Windows.Media.Visual source, IReadOnlyList<VirtualFile> files, System.Windows.Media.Imaging.BitmapSource? picture)
+    {
+        if (files.Count == 0) return;
+        var iid = IID_IDataObject;
+        if (SHCreateDataObject(IntPtr.Zero, 0, IntPtr.Zero, new VirtualFiles(files), ref iid, out var ptr) != 0 || ptr == IntPtr.Zero) { Log.Warn("Virtual drag: no data object"); return; }
+        try
+        {
+            var data = (IComDataObject)Marshal.GetObjectForIUnknown(ptr);
+            // async: Explorer copies on its own thread and DoDragDrop returns at once, so the window isn't held for the copy
+            try { ((IDataObjectAsyncCapability)data).SetAsyncMode(1); } catch (Exception e) { Log.Warn("Virtual drag: no async mode: " + e.Message); }
+            SetPicture(data, picture);
+            var hwnd = (PresentationSource.FromVisual(source) as HwndSource)?.Handle ?? IntPtr.Zero;
+            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)DragDropEffects.Copy, out _);
+        }
+        catch (Exception e) { Log.Warn("Virtual drag: " + e.Message); }
+        finally { Marshal.Release(ptr); }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClipboardFormatW(string name);
+    private const int DV_E_FORMATETC = unchecked((int)0x80040064), E_NOTIMPL = unchecked((int)0x80004001), OLE_E_ADVISENOTSUPPORTED = unchecked((int)0x80040003);
+
+    private sealed class VirtualFiles : IComDataObject
+    {
+        private static readonly short CfDescriptor = (short)RegisterClipboardFormatW("FileGroupDescriptorW"), CfContents = (short)RegisterClipboardFormatW("FileContents");
+        private readonly IReadOnlyList<VirtualFile> _files;
+        public VirtualFiles(IReadOnlyList<VirtualFile> files) => _files = files;
+
+        private bool IsDescriptor(in System.Runtime.InteropServices.ComTypes.FORMATETC f) => f.cfFormat == CfDescriptor && (f.tymed & System.Runtime.InteropServices.ComTypes.TYMED.TYMED_HGLOBAL) != 0;
+        private bool IsContents(in System.Runtime.InteropServices.ComTypes.FORMATETC f) => f.cfFormat == CfContents && (f.tymed & System.Runtime.InteropServices.ComTypes.TYMED.TYMED_ISTREAM) != 0 && f.lindex >= 0 && f.lindex < _files.Count;
+
+        public void GetData(ref System.Runtime.InteropServices.ComTypes.FORMATETC f, out System.Runtime.InteropServices.ComTypes.STGMEDIUM m)
+        {
+            m = default;
+            if (IsDescriptor(f))
+            {
+                // FILEGROUPDESCRIPTORW: a count, then a 592-byte FILEDESCRIPTORW per file (attributes at 36, write time at 60, size at 64, name at 72)
+                const int size = 592;
+                var buf = new byte[4 + size * _files.Count];
+                BitConverter.TryWriteBytes(buf.AsSpan(0), _files.Count);
+                for (int i = 0; i < _files.Count; i++)
+                {
+                    var file = _files[i]; int at = 4 + i * size;
+                    BitConverter.TryWriteBytes(buf.AsSpan(at), 0x80000000u | 0x4000 | 0x40 | 0x20 | 0x4);   // unicode, progress UI, size, write time, attributes
+                    BitConverter.TryWriteBytes(buf.AsSpan(at + 36), 0x80u);   // FILE_ATTRIBUTE_NORMAL
+                    BitConverter.TryWriteBytes(buf.AsSpan(at + 60), file.ModifiedUtc == default ? DateTime.UtcNow.ToFileTimeUtc() : file.ModifiedUtc.ToFileTimeUtc());
+                    BitConverter.TryWriteBytes(buf.AsSpan(at + 64), (uint)(file.Size >> 32));
+                    BitConverter.TryWriteBytes(buf.AsSpan(at + 68), (uint)file.Size);
+                    var name = file.Name.Length > 259 ? file.Name[..259] : file.Name;
+                    System.Text.Encoding.Unicode.GetBytes(name, buf.AsSpan(at + 72));
+                }
+                IntPtr h = Marshal.AllocHGlobal(buf.Length);   // LocalAlloc(LMEM_FIXED): a valid fixed HGLOBAL
+                Marshal.Copy(buf, 0, h, buf.Length);
+                m.tymed = System.Runtime.InteropServices.ComTypes.TYMED.TYMED_HGLOBAL; m.unionmember = h;
+                return;
+            }
+            if (IsContents(f))
+            {
+                m.tymed = System.Runtime.InteropServices.ComTypes.TYMED.TYMED_ISTREAM;
+                m.unionmember = Marshal.GetComInterfaceForObject(new FileStreamOnDemand(_files[f.lindex]), typeof(System.Runtime.InteropServices.ComTypes.IStream));
+                return;
+            }
+            Marshal.ThrowExceptionForHR(DV_E_FORMATETC);
+        }
+
+        public int QueryGetData(ref System.Runtime.InteropServices.ComTypes.FORMATETC f) => IsDescriptor(f) || (f.cfFormat == CfContents && (f.tymed & System.Runtime.InteropServices.ComTypes.TYMED.TYMED_ISTREAM) != 0) ? 0 : DV_E_FORMATETC;
+
+        public System.Runtime.InteropServices.ComTypes.IEnumFORMATETC EnumFormatEtc(System.Runtime.InteropServices.ComTypes.DATADIR direction)
+        {
+            if (direction != System.Runtime.InteropServices.ComTypes.DATADIR.DATADIR_GET) Marshal.ThrowExceptionForHR(E_NOTIMPL);
+            return new FormatList(new[]
+            {
+                new System.Runtime.InteropServices.ComTypes.FORMATETC { cfFormat = CfDescriptor, dwAspect = System.Runtime.InteropServices.ComTypes.DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = System.Runtime.InteropServices.ComTypes.TYMED.TYMED_HGLOBAL },
+                new System.Runtime.InteropServices.ComTypes.FORMATETC { cfFormat = CfContents, dwAspect = System.Runtime.InteropServices.ComTypes.DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = System.Runtime.InteropServices.ComTypes.TYMED.TYMED_ISTREAM },
+            }, 0);
+        }
+
+        public void GetDataHere(ref System.Runtime.InteropServices.ComTypes.FORMATETC f, ref System.Runtime.InteropServices.ComTypes.STGMEDIUM m) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
+        public int GetCanonicalFormatEtc(ref System.Runtime.InteropServices.ComTypes.FORMATETC i, out System.Runtime.InteropServices.ComTypes.FORMATETC o) { o = i; o.ptd = IntPtr.Zero; return 0x00040130; }   // DATA_S_SAMEFORMATETC
+        public void SetData(ref System.Runtime.InteropServices.ComTypes.FORMATETC f, ref System.Runtime.InteropServices.ComTypes.STGMEDIUM m, bool release) => Marshal.ThrowExceptionForHR(E_NOTIMPL);   // the shell's outer object keeps those
+        public int DAdvise(ref System.Runtime.InteropServices.ComTypes.FORMATETC f, System.Runtime.InteropServices.ComTypes.ADVF a, System.Runtime.InteropServices.ComTypes.IAdviseSink s, out int c) { c = 0; return OLE_E_ADVISENOTSUPPORTED; }
+        public void DUnadvise(int c) => Marshal.ThrowExceptionForHR(OLE_E_ADVISENOTSUPPORTED);
+        public int EnumDAdvise(out System.Runtime.InteropServices.ComTypes.IEnumSTATDATA e) { e = null!; return OLE_E_ADVISENOTSUPPORTED; }
+    }
+
+    private sealed class FormatList : System.Runtime.InteropServices.ComTypes.IEnumFORMATETC
+    {
+        private readonly System.Runtime.InteropServices.ComTypes.FORMATETC[] _all; private int _at;
+        public FormatList(System.Runtime.InteropServices.ComTypes.FORMATETC[] all, int at) { _all = all; _at = at; }
+        public int Next(int celt, System.Runtime.InteropServices.ComTypes.FORMATETC[] rgelt, int[]? fetched)
+        {
+            int n = 0;
+            while (n < celt && _at < _all.Length) rgelt[n++] = _all[_at++];
+            if (fetched is { Length: > 0 }) fetched[0] = n;
+            return n == celt ? 0 : 1;
+        }
+        public int Skip(int celt) { _at = Math.Min(_all.Length, _at + celt); return _at < _all.Length ? 0 : 1; }
+        public int Reset() { _at = 0; return 0; }
+        public void Clone(out System.Runtime.InteropServices.ComTypes.IEnumFORMATETC e) => e = new FormatList(_all, _at);
+    }
+
+    /// <summary>One dragged file's bytes: the local copy is made (Fetch) at the first read, not when the drag starts.</summary>
+    private sealed class FileStreamOnDemand : System.Runtime.InteropServices.ComTypes.IStream
+    {
+        private readonly VirtualFile _file;
+        private System.IO.FileStream? _fs;
+        private long _pos;
+        public FileStreamOnDemand(VirtualFile file) => _file = file;
+
+        private System.IO.FileStream Open()
+        {
+            if (_fs != null) return _fs;
+            string? local = _file.Fetch();
+            if (local == null) { Log.Warn($"Virtual drag: couldn't get {_file.Name}"); Marshal.ThrowExceptionForHR(unchecked((int)0x80004005)); }
+            _fs = new System.IO.FileStream(local!, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
+            _fs.Position = _pos;
+            return _fs;
+        }
+
+        public void Read(byte[] pv, int cb, IntPtr pcbRead)
+        {
+            var fs = Open();
+            int n = fs.Read(pv, 0, cb);
+            _pos = fs.Position;
+            if (_pos >= fs.Length) { fs.Dispose(); _fs = null; }   // done: let the copy be cleaned up later
+            if (pcbRead != IntPtr.Zero) Marshal.WriteInt32(pcbRead, n);
+        }
+
+        public void Seek(long move, int origin, IntPtr newPos)
+        {
+            _pos = origin switch { 0 => move, 1 => _pos + move, _ => _file.Size + move };
+            if (_fs != null) _fs.Position = _pos;
+            if (newPos != IntPtr.Zero) Marshal.WriteInt64(newPos, _pos);
+        }
+
+        public void Stat(out System.Runtime.InteropServices.ComTypes.STATSTG s, int flag)
+        {
+            s = new System.Runtime.InteropServices.ComTypes.STATSTG { type = 2, cbSize = _file.Size, pwcsName = (flag & 1) != 0 ? null! : _file.Name,   // STGTY_STREAM; STATFLAG_NONAME
+                mtime = new System.Runtime.InteropServices.ComTypes.FILETIME { dwHighDateTime = (int)(_file.ModifiedUtc.ToFileTimeUtc() >> 32), dwLowDateTime = (int)_file.ModifiedUtc.ToFileTimeUtc() } };
+        }
+
+        public void Write(byte[] pv, int cb, IntPtr written) => Marshal.ThrowExceptionForHR(unchecked((int)0x80030005));   // STG_E_ACCESSDENIED
+        public void SetSize(long size) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
+        public void CopyTo(System.Runtime.InteropServices.ComTypes.IStream to, long cb, IntPtr read, IntPtr written) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
+        public void Commit(int flags) { }
+        public void Revert() { }
+        public void LockRegion(long offset, long cb, int type) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
+        public void UnlockRegion(long offset, long cb, int type) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
+        public void Clone(out System.Runtime.InteropServices.ComTypes.IStream c) { c = null!; Marshal.ThrowExceptionForHR(E_NOTIMPL); }
     }
 
     /// <summary>Draws the dragged items' picture over this window too (WPF doesn't ask the shell to): its drop handlers run first.</summary>

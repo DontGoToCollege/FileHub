@@ -99,7 +99,7 @@ public sealed class ImportDeviceWindow : Window
                 var target = _deviceId != null
                     ? PortableDevices.List().FirstOrDefault(d => d.Id == _deviceId)
                     : PortableDevices.List().FirstOrDefault(d => d.Name.Contains("iPhone", StringComparison.OrdinalIgnoreCase) || d.Name.Contains("iPad", StringComparison.OrdinalIgnoreCase) || d.Name.Contains("Apple", StringComparison.OrdinalIgnoreCase));
-                if (target.Id == null) target = PortableDevices.List().FirstOrDefault();
+                if (target.Id == null) target = PortableDevices.Phones().FirstOrDefault();
                 if (target.Id == null) return (null, new List<PortableDevice.MediaFile>());
                 var d = new PortableDevice(target.Id, target.Name);
                 return ((PortableDevice?)d, d.AllMedia());

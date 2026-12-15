@@ -371,7 +371,7 @@ public sealed class ExplorerTab : ObservableObject
 
     private static void AddPortableDevices(List<FileItem> list)
     {
-        try { foreach (var (id, name) in Core.Shell.PortableDevices.List()) list.Add(FileItem.Virtual(name, WpdPrefix + id, "Portable device", glyph: "")); }
+        try { foreach (var (id, name) in Core.Shell.PortableDevices.Phones()) list.Add(FileItem.Virtual(name, WpdPrefix + id, "Portable device", glyph: "")); }
         catch (Exception e) { Log.Warn("Portable devices: " + e.Message); }
         foreach (var it in list) if (it.FullPath.StartsWith(WpdPrefix, StringComparison.Ordinal)) Core.Shell.WpdService.CacheDeviceName(it.FullPath[WpdPrefix.Length..], it.Name);
     }
@@ -479,12 +479,15 @@ public sealed class ExplorerTab : ObservableObject
         PersistView();
     }
 
+    /// <summary>Where a folder's view is saved: its path, a phone folder's stable key, or null (other virtual places).</summary>
+    public static string? ViewKey(string path) => !path.StartsWith("::") ? path : WpdService.IsWpd(path) ? WpdService.ViewKey(path) : null;
+
     private static FolderView? ReadFolderView(string path)
     {
-        if (path.StartsWith("::")) return null;
+        if (ViewKey(path) is not { } key) return null;
         try
         {
-            var json = App.Db.GetFolderView(path);
+            var json = App.Db.GetFolderView(key);
             var fv = json != null ? JsonSerializer.Deserialize<FolderView>(json) : null;
             var ex = AppSettings.Current.Explorer;
             if (fv != null && ex.SortAllFolders) { fv.SortBy = ex.DefaultSortBy; fv.SortDescending = ex.DefaultSortDescending; }   // one sort for every folder
@@ -510,9 +513,8 @@ public sealed class ExplorerTab : ObservableObject
 
     private void PersistView()
     {
-        if (IsVirtual) return;
+        if (ViewKey(_path) is not { } path) return;
         var fv = new FolderView { View = _view, SortBy = _sortBy, SortDescending = _sortDesc, Columns = _columns, SortChoices = _sortChoices, GroupBy = _groupBy };
-        string path = _path;
         Task.Run(() => { try { App.Db.SetFolderView(path, JsonSerializer.Serialize(fv)); } catch (Exception e) { Log.Warn("Folder view save failed: " + e.Message); } });
     }
 

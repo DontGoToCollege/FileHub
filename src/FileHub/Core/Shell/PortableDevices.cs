@@ -32,6 +32,10 @@ public static class PortableDevices
         return list;
     }
 
+    /// <summary>The devices worth showing as portable devices: phones, cameras… A USB stick (a "wpdbusenum" id) is
+    /// listed here too but already has a drive letter.</summary>
+    public static List<(string Id, string Name)> Phones() => List().Where(d => !d.Id.Contains("wpdbusenum", StringComparison.OrdinalIgnoreCase)).ToList();
+
     /// <summary>True when any portable device is connected (an iPhone shows up here even with Apple's daemon stopped).</summary>
     public static bool Any() => List().Count > 0;
 }
@@ -142,14 +146,12 @@ public sealed class PortableDevice : IDisposable
         _bulk.QueueGetValuesByObjectList(objectIds, PropertyKeys(), cb, out var ctx);
         _bulk.Start(in ctx);
         // a locked iPhone lists its storage but not its photo folders: it keeps calling back with nothing in them, so
-        // only new items count as an answer. Give up after 5 s without one, or 30 s in all (a slow but working phone
-        // lists thousands in well under a second), cancelled so the device is free again — never minutes of every
-        // phone operation waiting behind it.
-        long started = Environment.TickCount64;
+        // only new items count as an answer. Give up after 5 s without one, cancelled so the device is free again.
+        // No cap in all: an iPhone's first listing of a big folder (3,877 photos) gave ~20 items/s for minutes, and a 30 s
+        // cap cut it off on every try (2026-12-15).
         while (!cb.Done.Wait(1_000))
         {
-            long now = Environment.TickCount64;
-            if (now - Interlocked.Read(ref cb.LastProgress) > 5_000 || now - started > 30_000)
+            if (Environment.TickCount64 - Interlocked.Read(ref cb.LastProgress) > 5_000)
             {
                 try { _bulk.Cancel(in ctx); } catch { }
                 throw new TimeoutException($"the device stopped answering ({cb.Items.Count:N0} of {ids.Count:N0} read; is it locked?)");
