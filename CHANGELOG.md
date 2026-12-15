@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.180
+
+### Fixed
+- FileHub's Properties window (sleeping drives) sat on "Counting…" for big folders: it walked the folder one subfolder at a time, and each step scanned the whole index. It now counts everything under the selection in one pass over the index, so size and contents show at once.
+- Properties for several selected items showed only the one you right-clicked. On a sleeping drive FileHub's window now shows them together: how many files and folders, their type and location ("All in F:\"), total size and everything they contain. On an awake drive, Windows' own Properties now opens for all of them at once too.
+
 ## 0.3.179
 
 ### Added

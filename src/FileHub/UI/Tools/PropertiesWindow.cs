@@ -12,12 +12,19 @@ namespace FileHub.UI.Tools;
 public sealed class PropertiesWindow : Window
 {
     private readonly Grid _rows = new();
-    private readonly CancellationTokenSource _cts = new();
 
-    public PropertiesWindow(string path, Action wakeForFull)
+    public PropertiesWindow(IReadOnlyList<string> paths, Action wakeForFull)
     {
-        string name = Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
-        Title = name + " Properties"; Width = 460; SizeToContent = SizeToContent.Height; MaxHeight = 820;
+        var index = App.Index.Index;
+        int IdOf(string p) => index.FindByPath(p) is >= 0 and var i ? i : index.FindDirectory(p);
+        var items = paths.Select(p => (path: p, id: IdOf(p))).ToList();
+        var known = items.Where(x => x.id >= 0).ToList();
+        string path = paths[0];
+        bool many = paths.Count > 1;
+        static string NameOf(string p) => Path.GetFileName(p.TrimEnd('\\')) is { Length: > 0 } n ? n : p;
+        string name = NameOf(path);
+        Title = (many ? string.Join(", ", paths.Take(3).Select(NameOf)) + (paths.Count > 3 ? ", …" : "") : name) + " Properties";
+        Width = 460; SizeToContent = SizeToContent.Height; MaxHeight = 820;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize;
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
@@ -25,16 +32,14 @@ public sealed class PropertiesWindow : Window
         _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
         _rows.ColumnDefinitions.Add(new ColumnDefinition());
 
-        var index = App.Index.Index;
-        int id = index.FindByPath(path);
-        if (id < 0) id = index.FindDirectory(path);
-        var e = id >= 0 ? index[id] : default;
-        bool dir = id >= 0 ? e.IsDirectory : path.EndsWith('\\');
+        var dirs = known.Where(x => index[x.id].IsDirectory).Select(x => x.id).ToList();
+        var files = known.Where(x => !index[x.id].IsDirectory).Select(x => x.id).ToList();
+        bool dir = known.Count > 0 ? dirs.Count > 0 && files.Count == 0 : path.EndsWith('\\');
+        string Count(int f, int d) => $"{f:N0} file{(f == 1 ? "" : "s")}, {d:N0} folder{(d == 1 ? "" : "s")}";
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        var icon = new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), Source = Core.Shell.ShellImaging.TypeIcon(path, dir, 0) };   // the type's icon: no file read
-        head.Children.Add(icon);
-        head.Children.Add(new TextBlock { Text = name, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380 });
+        head.Children.Add(new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), Source = Core.Shell.ShellImaging.TypeIcon(path, dir, 0) });   // the type's icon: no file read
+        head.Children.Add(new TextBlock { Text = many ? Count(files.Count, dirs.Count) : name, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380 });
 
         string letter = path.Length > 1 && path[1] == ':' ? path[..2] : "The drive";
         var note = new TextBlock
@@ -43,33 +48,31 @@ public sealed class PropertiesWindow : Window
             TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 12)
         };
 
-        if (id < 0) Row("", "FileHub's index doesn't have this item.");
+        if (known.Count == 0) Row("", "FileHub's index doesn't have " + (many ? "these items." : "this item."));
         else
         {
-            Row("Type", Core.Shell.ShellImaging.GetTypeName(name, dir));
-            Row("Location", Path.GetDirectoryName(path.TrimEnd('\\')) ?? path);
-            if (dir)
+            // one pass over the index for everything under the selected folders, the same totals the Size column shows
+            var (inBytes, inFiles, inFolders) = dirs.Count > 0 ? index.SubtreeTotals(dirs) : (0L, 0, 0);
+            long bytes = inBytes + files.Sum(id => index[id].Size);
+            var types = known.Select(x => Core.Shell.ShellImaging.GetTypeName(NameOf(x.path), index[x.id].IsDirectory)).Distinct().ToList();
+            var parents = paths.Select(p => Path.GetDirectoryName(p.TrimEnd('\\')) ?? p).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            Row("Type", !many ? types[0] : types.Count == 1 ? "All of type " + types[0] : "Multiple types");
+            Row("Location", !many ? parents[0] : parents.Count == 1 ? "All in " + parents[0] : "Various folders");
+            Row("Size", SizeText(bytes));
+            if (dirs.Count > 0) Row("Contains", many ? Count(files.Count + inFiles, dirs.Count + inFolders) : Count(inFiles, inFolders));
+            if (many && known.Count < paths.Count) Row("", $"{paths.Count - known.Count:N0} of them aren't in FileHub's index.");
+            if (!many)
             {
-                var size = Row("Size", "Counting…");
-                var contains = Row("Contains", "Counting…");
-                int top = id;
-                Task.Run(() => Totals(top, _cts.Token), _cts.Token).ContinueWith(t =>
-                {
-                    if (!t.IsCompletedSuccessfully) return;
-                    var (bytes, files, folders) = t.Result;
-                    size.Text = SizeText(bytes);
-                    contains.Text = $"{files:N0} file{(files == 1 ? "" : "s")}, {folders:N0} folder{(folders == 1 ? "" : "s")}";
-                }, TaskScheduler.FromCurrentSynchronizationContext());
-            }
-            else Row("Size", SizeText(e.Size));
-            Gap();
-            if (e.Created > 0) Row("Created", When(e.Created));
-            if (e.Modified > 0) Row("Modified", When(e.Modified));
-            Row("Attributes", Attributes(e.Attributes));
-            if (!dir && Details(path) is { Count: > 0 } details)
-            {
+                var e = index[known[0].id];
                 Gap();
-                foreach (var (k, v) in details) Row(k, v);
+                if (e.Created > 0) Row("Created", When(e.Created));
+                if (e.Modified > 0) Row("Modified", When(e.Modified));
+                Row("Attributes", Attributes(e.Attributes));
+                if (!dir && Details(path) is { Count: > 0 } details)
+                {
+                    Gap();
+                    foreach (var (k, v) in details) Row(k, v);
+                }
             }
         }
 
@@ -88,7 +91,6 @@ public sealed class PropertiesWindow : Window
         Content = root;
 
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
-        Closed += (_, _) => _cts.Cancel();
     }
 
     /// <summary>A label and its value (selectable, for copying); returns the value's box so a total worked out later can fill it in.</summary>
@@ -108,26 +110,6 @@ public sealed class PropertiesWindow : Window
     private void Gap()
     {
         _rows.RowDefinitions.Add(new RowDefinition { Height = new GridLength(10) });
-    }
-
-    /// <summary>Total size, files and folders under a folder, from the index (junctions not followed, as the crawl doesn't).</summary>
-    private static (long bytes, int files, int folders) Totals(int top, CancellationToken ct)
-    {
-        var index = App.Index.Index;
-        long bytes = 0; int files = 0, folders = 0;
-        var stack = new Stack<int>(); stack.Push(top);
-        while (stack.Count > 0)
-        {
-            ct.ThrowIfCancellationRequested();
-            foreach (int id in index.Children(stack.Pop()))
-            {
-                var e = index[id];
-                if (e.IsDeleted) continue;
-                if (e.IsDirectory) { folders++; if ((e.Attributes & FileAttributes.ReparsePoint) == 0) stack.Push(id); }
-                else { files++; bytes += e.Size; }
-            }
-        }
-        return (bytes, files, folders);
     }
 
     /// <summary>The details the metadata index read (date taken, dimensions, length…), or none.</summary>

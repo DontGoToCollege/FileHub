@@ -974,7 +974,7 @@ public partial class ExplorerPane : UserControl
             // Properties on a sleeping drive: FileHub's own window from the index; its button wakes the drive for Windows' window
             if (cmd == "properties")
             {
-                var w = new UI.Tools.PropertiesWindow(touched.First(), () => WakeThen(touched, "show properties", () => ExecuteFor(cmd, sel))) { Owner = Window.GetWindow(this) };
+                var w = new UI.Tools.PropertiesWindow(touched, () => WakeThen(touched, "show properties", () => ExecuteFor(cmd, sel))) { Owner = Window.GetWindow(this) };
                 App.Present(w);
                 return;
             }
@@ -1027,6 +1027,7 @@ public partial class ExplorerPane : UserControl
                 break;
             case "undo": if (ActionHistory.UndoLatest(Hwnd)) Tab.Refresh(); FocusList(); break;
             case "properties":
+                if (paths.Count > 1 && Platform.ShellDrag.ShowProperties(paths)) break;   // several: Windows' one window with their totals
                 if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);
                 else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);
                 break;

@@ -94,6 +94,26 @@ public static class ShellDrag
     public static bool DoDragDrop(System.Windows.Media.Visual source, IReadOnlyList<string> paths, DragDropEffects allowed,
                                   System.Windows.Media.Imaging.BitmapSource? picture = null)
     {
+        var hwnd = (PresentationSource.FromVisual(source) as HwndSource)?.Handle ?? IntPtr.Zero;
+        return WithDataObject(paths, "Shell drag", dataPtr =>
+        {
+            var data = (IComDataObject)Marshal.GetObjectForIUnknown(dataPtr);
+            SetPicture(data, picture);
+            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out _);
+            return true;
+        });
+    }
+
+    /// <summary>Windows' one Properties window for several files or folders of one folder (totals, shared attributes).</summary>
+    public static bool ShowProperties(IReadOnlyList<string> paths) =>
+        WithDataObject(paths, "Properties", dataPtr => SHMultiFileProperties(dataPtr, 0) == 0);
+
+    [DllImport("shell32.dll")] private static extern int SHMultiFileProperties(IntPtr pdtobj, int flags);
+
+    /// <summary>Windows' data object ("these files") for items of one folder, handed to <paramref name="use"/>; false when
+    /// it can't be made (items from more than one folder, a path the shell can't parse).</summary>
+    private static bool WithDataObject(IReadOnlyList<string> paths, string what, Func<IntPtr, bool> use)
+    {
         if (paths.Count == 0 || paths.Select(System.IO.Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1) return false;
         IntPtr dataPtr = IntPtr.Zero;
         var pidls = new List<IntPtr>();
@@ -114,13 +134,9 @@ public static class ShellDrag
             var iidData = IID_IDataObject;
             if (parent is not Native.IShellFolder sf || sf.GetUIObjectOf(IntPtr.Zero, (uint)children.Count, children.ToArray(), ref iidData, IntPtr.Zero, out dataPtr) != 0 || dataPtr == IntPtr.Zero)
                 return false;
-            var data = (IComDataObject)Marshal.GetObjectForIUnknown(dataPtr);
-            SetPicture(data, picture);
-            var hwnd = (PresentationSource.FromVisual(source) as HwndSource)?.Handle ?? IntPtr.Zero;
-            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out _);
-            return true;
+            return use(dataPtr);
         }
-        catch (Exception e) { Log.Warn("Shell drag: " + e.Message); return false; }
+        catch (Exception e) { Log.Warn(what + ": " + e.Message); return false; }
         finally
         {
             if (dataPtr != IntPtr.Zero) Marshal.Release(dataPtr);
