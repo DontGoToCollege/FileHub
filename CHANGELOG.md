@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.168
+
+### Fixed
+- Content search: a file open in another program while FileHub read it (a spreadsheet open in Excel) was saved as empty, so its words couldn't be found until it changed again. It's now skipped and read on a later pass. Files deleted before FileHub got to them (old app versions being cleaned up) are skipped quietly too, which removes most of the "Extract failed" lines from the log.
+- Getting FFmpeg failed while its download site was mid-way through its daily rebuild. FileHub now takes the file from an earlier release when the newest one doesn't have it yet.
+- A file-type icon that failed to load once stayed blank until FileHub restarted. It's now tried again the next time it's needed.
+
 ## 0.3.167
 
 ### Fixed

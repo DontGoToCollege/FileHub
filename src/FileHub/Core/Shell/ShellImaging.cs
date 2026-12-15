@@ -551,7 +551,7 @@ public sealed class ShellImaging
                     finally { Native.DestroyIcon(hicon); }
             }
         }
-        catch (Exception e) { Log.Warn($"Type icon for {key}: {e.Message}"); }
+        catch (Exception e) { Log.Warn($"Type icon for {key}: {e.Message}"); return null; }   // not kept: the next ask tries again
         lock (TypeIcons) TypeIcons[key] = bmp;
         return bmp;
     }

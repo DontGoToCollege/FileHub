@@ -66,15 +66,19 @@ public static class Library
         try
         {
             Directory.CreateDirectory(Dir);
-            using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://api.github.com/repos/{p.Repo}/releases/latest"));
-            // the highest version among the files the pattern matches (FFmpeg's release carries several)
-            var asset = doc.RootElement.GetProperty("assets").EnumerateArray()
-                .Select(a => (a, m: p.Asset.Match(a.GetProperty("name").GetString() ?? "")))
-                .Where(x => x.m.Success)
-                .OrderByDescending(x => x.m.Groups.Count > 1 && int.TryParse(x.m.Groups[1].Value, out int v) ? v : 0)
-                .ThenByDescending(x => x.m.Groups.Count > 2 && int.TryParse(x.m.Groups[2].Value, out int v) ? v : 0)
-                .Select(x => x.a).FirstOrDefault();
-            if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidOperationException($"no file matching {p.Asset} in {p.Repo}'s newest release");
+            // newest release first; an older one when the newest lacks the file (BtbN rebuilds its release daily, uploading for a while)
+            using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://api.github.com/repos/{p.Repo}/releases?per_page=5"));
+            var asset = doc.RootElement.EnumerateArray()
+                .Where(r => !r.GetProperty("prerelease").GetBoolean() && !r.GetProperty("draft").GetBoolean())
+                // the highest version among the files the pattern matches (FFmpeg's release carries several)
+                .Select(r => r.GetProperty("assets").EnumerateArray()
+                    .Select(a => (a, m: p.Asset.Match(a.GetProperty("name").GetString() ?? "")))
+                    .Where(x => x.m.Success)
+                    .OrderByDescending(x => x.m.Groups.Count > 1 && int.TryParse(x.m.Groups[1].Value, out int v) ? v : 0)
+                    .ThenByDescending(x => x.m.Groups.Count > 2 && int.TryParse(x.m.Groups[2].Value, out int v) ? v : 0)
+                    .Select(x => x.a).FirstOrDefault())
+                .FirstOrDefault(a => a.ValueKind != JsonValueKind.Undefined);
+            if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidOperationException($"no file matching {p.Asset} in {p.Repo}'s 5 newest releases");
             string name = asset.GetProperty("name").GetString()!, url = asset.GetProperty("browser_download_url").GetString()!;
             // never install what can't be checked
             string digest = asset.TryGetProperty("digest", out var d) && d.GetString() is { } s && s.StartsWith("sha256:") ? s[7..] : throw new InvalidOperationException("GitHub gave no SHA-256 for " + name);

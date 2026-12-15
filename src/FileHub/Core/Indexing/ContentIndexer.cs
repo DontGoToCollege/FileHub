@@ -435,6 +435,9 @@ public sealed class ContentIndexer : IDisposable
                 default: return Clean(ReadText(path, maxBytes));
             }
         }
+        // gone since the scan, or held open by another program (an .xlsx open in Excel): store nothing, so a later pass reads it
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException
+            || ex is IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) }) { return null; }
         catch (Exception ex) { Log.Warn("Extract failed for " + path + ": " + ex.Message); return string.Empty; }
     }
 
