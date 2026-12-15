@@ -41,6 +41,7 @@ public partial class FileListControl : UserControl
     // without a second click (a quick double-click still opens it)
     private FileItem? _slowClickItem;
     private DispatcherTimer? _slowClick;
+    private long _selectedAt;   // when the selection last changed (Environment.TickCount64)
     private readonly System.Text.StringBuilder _typeAhead = new();
     private DateTime _typeAheadAt;
     private int _iconPx = 20;
@@ -441,12 +442,18 @@ public partial class FileListControl : UserControl
 
     private FileItem? ItemAt(Point p)
     {
-        var hit = List.InputHitTest(p) as DependencyObject;
-        while (hit != null && hit is not ListViewItem && hit != List) hit = VisualTreeHelper.GetParent(hit);
-        if (hit is not ListViewItem row) return null;
+        if (RowAt(p) is not { } row) return null;
         // details view: right of the last column is empty space, like Explorer (click clears / drag-selects, right-click = folder menu)
         if (_viewMode == ViewMode.Details && List.View == Grid && List.TranslatePoint(p, row).X > Grid.Columns.Sum(c => c.ActualWidth) + 4) return null;
         return row.DataContext as FileItem;
+    }
+
+    /// <summary>The row or tile under <paramref name="p"/>, its blank end in details view included.</summary>
+    private ListViewItem? RowAt(Point p)
+    {
+        var hit = List.InputHitTest(p) as DependencyObject;
+        while (hit != null && hit is not ListViewItem && hit != List) hit = VisualTreeHelper.GetParent(hit);
+        return hit as ListViewItem;
     }
 
     private GroupHeader? HeaderAt(Point p)
@@ -479,8 +486,11 @@ public partial class FileListControl : UserControl
         _pressedItem = ItemAt(_dragStart);
         _deferredSelect = false;
         _slowClick?.Stop();
+        // not on a click that brought the window forward, nor on an item selected moments ago (clicking around quickly
+        // on files kept landing in a rename): it must have been the selection for a second already
         _slowClickItem = e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None && _pressedItem is { IsVirtual: false } pressed
-            && List.SelectedItems.Count == 1 && ReferenceEquals(List.SelectedItem, pressed) ? pressed : null;
+            && List.SelectedItems.Count == 1 && ReferenceEquals(List.SelectedItem, pressed)
+            && Window.GetWindow(this)?.IsActive == true && Environment.TickCount64 - _selectedAt >= 1000 ? pressed : null;
         if (_pressedItem == null)
         {
             // click on empty space: clear selection (unless on header / scrollbar) and start a drag-select
@@ -489,7 +499,8 @@ public partial class FileListControl : UserControl
             while (hit != null && hit != List) { if (hit is GridViewColumnHeader) onHeader = true; if (hit is ScrollBar) onScroll = true; hit = VisualTreeHelper.GetParent(hit); }
             if (onHeader || onScroll) return;
             if (Keyboard.Modifiers == ModifierKeys.None) List.UnselectAll();
-            StartMarquee(e, null);
+            // details view, right of the last column: the row still lights up there, so a plain click selects it
+            StartMarquee(e, IsDetails && Keyboard.Modifiers == ModifierKeys.None ? RowAt(_dragStart)?.DataContext as FileItem : null);
             return;
         }
         // details view: pressing a row's blank area right of the Name column starts a drag-select (Explorer behavior)
@@ -758,6 +769,7 @@ public partial class FileListControl : UserControl
 
     private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _selectedAt = Environment.TickCount64;
         SelectionChanged?.Invoke();
     }
 

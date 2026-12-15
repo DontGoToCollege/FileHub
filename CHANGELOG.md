@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.183
+
+### Changed
+- Details view: clicking the empty space right of the last column selects that row (it already lit up on hover there).
+- Click-to-rename is harder to set off by accident: it no longer starts on an item selected less than a second ago, or on the click that brings the window to the front. A slow second click on a file that was already selected still renames it.
+- The drop highlight (file list, folder pane, address bar) holds steady when a drag jiggles along an item's edge: moving to another folder lights it at once, going dark waits a moment.
+
+### Fixed
+- Folder previews showed Photoshop's icon for a folder of .psd files (and Windows' picture for other types FileHub decodes itself): they now use the same decoders as the files' own thumbnails. Every folder preview is redrawn once.
+
 ## 0.3.182
 
 ### Fixed

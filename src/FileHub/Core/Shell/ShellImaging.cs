@@ -127,8 +127,9 @@ public sealed class ShellImaging
     {
         retryLater = false;
         string key = KeyFor(path, isDirectory, size, thumbnail, modifiedTicks);
-        // folders are stamped apart since 0.3.67 drew their previews itself: Windows' older, soft ones no longer match and are redrawn
-        if (isDirectory) modifiedTicks ^= 1;
+        // folders are stamped apart since 0.3.67 drew their previews itself (Windows' older, soft ones no longer match and
+        // are redrawn), stamp 2 since 0.3.183 decodes the picture inside with FileHub's own decoders (a .psd showed Photoshop's icon)
+        if (isDirectory) modifiedTicks ^= 2;
         var cached = TryGetCached(key);
         if (cached != null) return cached;
 
@@ -198,7 +199,7 @@ public sealed class ShellImaging
     public BitmapSource? Stored(string path, bool isDirectory, int size, long modifiedTicks)
     {
         string key = KeyFor(path, isDirectory, size, true, modifiedTicks);
-        if (isDirectory) modifiedTicks ^= 1;
+        if (isDirectory) modifiedTicks ^= 2;   // as in GetImage
         if (TryGetCached(key) is { } cached) return cached;
         try
         {
@@ -255,21 +256,24 @@ public sealed class ShellImaging
     {
         BitmapSource? b = isDirectory ? FolderPreview(path) : null;
         if (b != null) return b;
-        string ext = FileTypes.ExtensionOf(path);
-        if (!isDirectory)
-        {
-            // FileHub's own decoders first (Hub → Dependencies), so no file type depends on what Windows has installed
-            if (WicExts.Contains(ext)) b = FromWic(path, ThumbDb.Size);
-            if (b == null && ext.Equals("pdf", StringComparison.OrdinalIgnoreCase)) b = Pdfium.FirstPage(path, ThumbDb.Size);
-            // .ts is also TypeScript: only a real MPEG transport stream goes to FFmpeg (623 .d.ts files failed there on 2026-12-11)
-            bool video = FileTypes.IsIn("video", ext) && (!ext.Equals("ts", StringComparison.OrdinalIgnoreCase) || IsMpegTs(path));
-            // pictures WIC reads but couldn't are damaged or not pictures at all (game files named .png): FFmpeg can't either
-            if (b == null && (video || FileTypes.IsIn("picture", ext) && !WicExts.Contains(ext))) b = FromFfmpeg(path, ThumbDb.Size);
-            // a video FFmpeg can't read has no picture to give: Windows' thumbnailer would only chew on it (up to minutes)
-            if (b == null && video && Library.FFmpeg.Installed) return null;
-        }
-        b ??= FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
+        b = isDirectory ? FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK) : FileThumb(path, ThumbDb.Size);
         return b == null ? null : Fit(b, ThumbDb.Size);
+    }
+
+    /// <summary>A file's picture at about <paramref name="size"/> px: FileHub's own decoders first (Hub → Dependencies),
+    /// so no file type depends on what Windows has installed, then Windows' thumbnailer.</summary>
+    private static BitmapSource? FileThumb(string path, int size)
+    {
+        string ext = FileTypes.ExtensionOf(path);
+        BitmapSource? b = WicExts.Contains(ext) ? FromWic(path, size) : null;
+        if (b == null && ext.Equals("pdf", StringComparison.OrdinalIgnoreCase)) b = Pdfium.FirstPage(path, size);
+        // .ts is also TypeScript: only a real MPEG transport stream goes to FFmpeg (623 .d.ts files failed there on 2026-12-11)
+        bool video = FileTypes.IsIn("video", ext) && (!ext.Equals("ts", StringComparison.OrdinalIgnoreCase) || IsMpegTs(path));
+        // pictures WIC reads but couldn't are damaged or not pictures at all (game files named .png): FFmpeg can't either
+        if (b == null && (video || FileTypes.IsIn("picture", ext) && !WicExts.Contains(ext))) b = FromFfmpeg(path, size);
+        // a video FFmpeg can't read has no picture to give: Windows' thumbnailer would only chew on it (up to minutes)
+        if (b == null && video && Library.FFmpeg.Installed) return null;
+        return b ?? FromShell(path, size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
     }
 
     // Windows 11's folder, measured off its own 256 px previews: the back, the picture's window, the front flap
@@ -296,8 +300,7 @@ public sealed class ShellImaging
         }
         catch { return null; }
         if (child == null) return null;
-        var pic = (WicExts.Contains(FileTypes.ExtensionOf(child)) ? FromWic(child, 512) : null)
-                  ?? FromShell(child, 512, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK);
+        var pic = FileThumb(child, 512);   // the same decoders as the file's own thumbnail (a .psd through FFmpeg, not Photoshop's icon)
         if (pic == null || pic.PixelWidth == 0 || pic.PixelHeight == 0) return null;
         int s = ThumbDb.Size;
         var dv = new DrawingVisual();

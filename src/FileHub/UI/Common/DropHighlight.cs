@@ -12,9 +12,26 @@ public static class DropHighlight
     public static void SetIsTarget(DependencyObject d, bool value) => d.SetValue(IsTargetProperty, value);
 
     private static DependencyObject? _current;
+    private static System.Windows.Threading.DispatcherTimer? _clear;
 
-    /// <summary>Lights <paramref name="target"/> (null: nothing).</summary>
+    /// <summary>Lights <paramref name="target"/> (null: nothing). Another target lights at once; going dark waits a moment,
+    /// so a drag jiggling along an edge (WPF sends DragLeave/DragOver pairs between child elements, gaps between tiles)
+    /// doesn't make the highlight flicker.</summary>
     public static void Show(DependencyObject? target)
+    {
+        if (target == null)
+        {
+            if (_current == null) return;
+            _clear ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(120), System.Windows.Threading.DispatcherPriority.Normal,
+                (_, _) => { _clear!.Stop(); Set(null); }, System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            if (!_clear.IsEnabled) _clear.Start();
+            return;
+        }
+        _clear?.Stop();
+        Set(target);
+    }
+
+    private static void Set(DependencyObject? target)
     {
         if (ReferenceEquals(target, _current)) return;
         _current?.ClearValue(IsTargetProperty);
