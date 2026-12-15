@@ -123,6 +123,9 @@ public static class WpdService
         catch (Exception ex) { Log.Warn($"Device copy {name}: {ex.Message}"); return null; }
     }
 
+    /// <summary>A listed phone file's entry (name, size, date), or null.</summary>
+    public static Entry? EntryOf(string path) { EnsureLoaded(); return _entry.TryGetValue(path, out var e) ? e : null; }
+
     /// <summary>The device's friendly name, or null when it isn't connected. Only off the UI thread.</summary>
     public static string? DeviceName(string pnp) => Run(() => Device(pnp)?.FriendlyName, pnp);
 

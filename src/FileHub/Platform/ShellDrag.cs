@@ -187,6 +187,62 @@ public static class ShellDrag
         finally { Marshal.Release(ptr); }
     }
 
+    [ComImport, Guid("00000122-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDropTarget
+    {
+        [PreserveSig] int DragEnter(IComDataObject data, uint keys, Native.POINT pt, ref uint effect);
+        [PreserveSig] int DragOver(uint keys, Native.POINT pt, ref uint effect);
+        [PreserveSig] int DragLeave();
+        [PreserveSig] int Drop(IComDataObject data, uint keys, Native.POINT pt, ref uint effect);
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClipboardFormatNameW(uint format, System.Text.StringBuilder name, int max);
+
+    /// <summary>Test mode: builds the drag data for these files and hands it to <paramref name="folder"/>'s own drop handler
+    /// (what Explorer uses there), logging the formats offered and the effect it accepts, then drops.</summary>
+    public static void Probe(IReadOnlyList<VirtualFile> files, string folder)
+    {
+        var iid = IID_IDataObject;
+        if (SHCreateDataObject(IntPtr.Zero, 0, IntPtr.Zero, new VirtualFiles(files), ref iid, out var ptr) != 0) { Log.Warn("Drag probe: no data object"); return; }
+        var data = (IComDataObject)Marshal.GetObjectForIUnknown(ptr);
+        Marshal.Release(ptr);
+        try { ((IDataObjectAsyncCapability)data).SetAsyncMode(1); } catch (Exception e) { Log.Warn("Drag probe: async: " + e.Message); }
+        var names = new List<string>();
+        try
+        {
+            var en = data.EnumFormatEtc(System.Runtime.InteropServices.ComTypes.DATADIR.DATADIR_GET);
+            var one = new System.Runtime.InteropServices.ComTypes.FORMATETC[1]; var got = new int[1];
+            while (en.Next(1, one, got) == 0 && got[0] == 1)
+            { var sb = new System.Text.StringBuilder(128); names.Add((GetClipboardFormatNameW((ushort)one[0].cfFormat, sb, 128) > 0 ? sb.ToString() : one[0].cfFormat.ToString()) + "/" + (int)one[0].tymed + "/" + one[0].lindex); }
+        }
+        catch (Exception e) { names.Add("enum failed: " + e.Message); }
+        Log.Info("Drag probe formats: " + string.Join(", ", names));
+        foreach (var (n, t) in new[] { ("FileGroupDescriptorW", System.Runtime.InteropServices.ComTypes.TYMED.TYMED_HGLOBAL), ("FileContents", System.Runtime.InteropServices.ComTypes.TYMED.TYMED_ISTREAM) })
+        {
+            var f = new System.Runtime.InteropServices.ComTypes.FORMATETC { cfFormat = (short)RegisterClipboardFormatW(n), dwAspect = System.Runtime.InteropServices.ComTypes.DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = t };
+            Log.Info($"Drag probe QueryGetData {n}: 0x{data.QueryGetData(ref f):X}");
+        }
+        if (Native.SHParseDisplayName(folder, IntPtr.Zero, out var pidl, 0, out _) != 0) { Log.Warn("Drag probe: bad folder"); return; }
+        try
+        {
+            var iidSf = Native.IID_IShellFolder;
+            Native.SHBindToParent(pidl, ref iidSf, out var ppv, out var child);
+            var parent = (Native.IShellFolder)Marshal.GetObjectForIUnknown(ppv); Marshal.Release(ppv);
+            var iidDt = new Guid("00000122-0000-0000-C000-000000000046");
+            parent.GetUIObjectOf(IntPtr.Zero, 1, new[] { child }, ref iidDt, IntPtr.Zero, out var dtPtr);
+            var dt = (IDropTarget)Marshal.GetObjectForIUnknown(dtPtr); Marshal.Release(dtPtr);
+            var pt = new Native.POINT(0, 0);
+            uint effect = 1; int hr = dt.DragEnter(data, 1, pt, ref effect);   // MK_LBUTTON, copy offered
+            Log.Info($"Drag probe DragEnter: hr 0x{hr:X}, effect {effect}");
+            effect = 1; hr = dt.DragOver(1, pt, ref effect);
+            Log.Info($"Drag probe DragOver: hr 0x{hr:X}, effect {effect}");
+            if (effect == 0) { dt.DragLeave(); return; }
+            effect = 1; hr = dt.Drop(data, 0, pt, ref effect);
+            Log.Info($"Drag probe Drop: hr 0x{hr:X}, effect {effect}");
+        }
+        catch (Exception e) { Log.Warn("Drag probe: " + e.Message); }
+        finally { Native.ILFree(pidl); }
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClipboardFormatW(string name);
     private const int DV_E_FORMATETC = unchecked((int)0x80040064), E_NOTIMPL = unchecked((int)0x80004001), OLE_E_ADVISENOTSUPPORTED = unchecked((int)0x80040003);
 
@@ -204,7 +260,7 @@ public static class ShellDrag
             m = default;
             if (IsDescriptor(f))
             {
-                // FILEGROUPDESCRIPTORW: a count, then a 592-byte FILEDESCRIPTORW per file (attributes at 36, write time at 60, size at 64, name at 72)
+                // FILEGROUPDESCRIPTORW: a count, then a 592-byte FILEDESCRIPTORW per file (attributes at 36, write time at 56, size at 64, name at 72)
                 const int size = 592;
                 var buf = new byte[4 + size * _files.Count];
                 BitConverter.TryWriteBytes(buf.AsSpan(0), _files.Count);
@@ -213,7 +269,7 @@ public static class ShellDrag
                     var file = _files[i]; int at = 4 + i * size;
                     BitConverter.TryWriteBytes(buf.AsSpan(at), 0x80000000u | 0x4000 | 0x40 | 0x20 | 0x4);   // unicode, progress UI, size, write time, attributes
                     BitConverter.TryWriteBytes(buf.AsSpan(at + 36), 0x80u);   // FILE_ATTRIBUTE_NORMAL
-                    BitConverter.TryWriteBytes(buf.AsSpan(at + 60), file.ModifiedUtc == default ? DateTime.UtcNow.ToFileTimeUtc() : file.ModifiedUtc.ToFileTimeUtc());
+                    BitConverter.TryWriteBytes(buf.AsSpan(at + 56), file.ModifiedUtc == default ? DateTime.UtcNow.ToFileTimeUtc() : file.ModifiedUtc.ToFileTimeUtc());
                     BitConverter.TryWriteBytes(buf.AsSpan(at + 64), (uint)(file.Size >> 32));
                     BitConverter.TryWriteBytes(buf.AsSpan(at + 68), (uint)file.Size);
                     var name = file.Name.Length > 259 ? file.Name[..259] : file.Name;

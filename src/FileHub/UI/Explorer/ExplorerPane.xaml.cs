@@ -668,6 +668,7 @@ public partial class ExplorerPane : UserControl
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.OriginalSource is DependencyObject d && FindAncestor<TreeViewItem>(d)?.DataContext is NavNode n && !n.Path.StartsWith("::") && n.Path.Length > 0
             && !FileOperations.TargetInsideSource((string[])e.Data.GetData(DataFormats.FileDrop), n.Path))
             e.Effects = FileOperations.DropEffect((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e.KeyStates);
+        else if (VirtualTarget(e) != null) e.Effects = DragDropEffects.Copy;   // files with no path (a phone's, a browser's): written into the folder
         DropHighlight.Show(e.Effects == DragDropEffects.None ? null : FindAncestor<TreeViewItem>((DependencyObject)e.OriginalSource));
         e.Handled = true;
     }
@@ -677,6 +678,7 @@ public partial class ExplorerPane : UserControl
     private void NavTree_Drop(object sender, DragEventArgs e)
     {
         DropHighlight.Show(null);
+        if (VirtualTarget(e) is { } vt) { SaveVirtual(e, vt); return; }
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.OriginalSource is not DependencyObject d || FindAncestor<TreeViewItem>(d)?.DataContext is not NavNode n || n.Path.StartsWith("::")) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         if (FileOperations.TargetInsideSource(files, n.Path)) return;
@@ -695,9 +697,29 @@ public partial class ExplorerPane : UserControl
         return FileOperations.DropEffect(files, target, e.KeyStates);
     }
 
+    /// <summary>The real folder under the pointer when the drag carries files with no path (FileGroupDescriptorW: a
+    /// phone's, a browser's, a mail attachment): the nav pane node's, or the address bar part's. Else null.</summary>
+    private static string? VirtualTarget(DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) || !Core.Shell.VirtualDrop.Has(e.Data)) return null;
+        string? target = e.OriginalSource is DependencyObject d && FindAncestor<TreeViewItem>(d)?.DataContext is NavNode n ? n.Path
+                       : (e.Source as FrameworkElement)?.Tag as string;
+        return target is { Length: > 0 } && !target.StartsWith("::") ? target : null;
+    }
+
+    private void SaveVirtual(DragEventArgs e, string folder)
+    {
+        e.Effects = DragDropEffects.Copy;
+        e.Handled = true;
+        int n = Core.Shell.VirtualDrop.Save(e.Data, folder);
+        StatusText.Text = n > 0 ? $"Saved {n:N0} to {folder}" : "Couldn't save the dropped items";
+        if (string.Equals(Tab.Path, folder, StringComparison.OrdinalIgnoreCase)) Tab.Refresh();
+    }
+
     private void Crumb_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = CrumbDropEffect(sender, e);
+        if (e.Effects == DragDropEffects.None && (sender as FrameworkElement)?.Tag is string ct && !ct.StartsWith("::") && VirtualTarget(e) != null) e.Effects = DragDropEffects.Copy;
         DropHighlight.Show(e.Effects == DragDropEffects.None ? null : (Button)sender);
         e.Handled = true;
     }
@@ -707,6 +729,7 @@ public partial class ExplorerPane : UserControl
     private void Crumb_Drop(object sender, DragEventArgs e)
     {
         DropHighlight.Show(null);
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) && (sender as FrameworkElement)?.Tag is string ct && !ct.StartsWith("::") && Core.Shell.VirtualDrop.Has(e.Data)) { SaveVirtual(e, ct); return; }
         var effect = CrumbDropEffect(sender, e);
         if (effect == DragDropEffects.None) return;
         OnFilesDropped((string[])e.Data.GetData(DataFormats.FileDrop), (string)((Button)sender).Tag, effect == DragDropEffects.Move);

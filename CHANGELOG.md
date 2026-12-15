@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.165
+
+### Fixed
+- iPhone files can be dropped on FileHub's side pane and address bar (they showed a no-entry sign): both now take files that aren't on disk yet, like the file list does (a phone's, a browser's, a mail attachment).
+- Files dragged off the iPhone keep the phone's date instead of today's.
+
 ## 0.3.164
 
 ### Added

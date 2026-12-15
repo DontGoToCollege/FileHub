@@ -201,6 +201,13 @@ public partial class App : Application
                     SetPassPaused(false, true); SetPassPaused(true, true);   // the background passes would skew the timings
                     _ = Task.Run(() => { while (Index.State != IndexState.Ready) Thread.Sleep(500); SearchBench.Run(benchOut); });
                     any = true; break;
+                case "--drag-probe" when TestMode && i + 2 < args.Length:   // hands a phone file's drag data to a folder's drop handler (no mouse) and logs what it accepts
+                {
+                    string wpd = args[++i], dest = args[++i];
+                    var en = Core.Shell.WpdService.EntryOf(wpd);
+                    Platform.ShellDrag.Probe(new[] { new Platform.ShellDrag.VirtualFile(en?.Name ?? Core.Shell.WpdService.NameOf(wpd), en?.Size ?? 0, en?.ModifiedUtc ?? default, () => Core.Shell.WpdService.LocalCopy(wpd)) }, dest);
+                    any = true; break;
+                }
                 case "--query-selftest" when TestMode:   // logs what the Query builder makes for every kind of line, and what the search makes of it
                     QueryBuilderWindow.SelfTest(); any = true; break;
                 case "--set-text" when TestMode && i + 2 < args.Length:
