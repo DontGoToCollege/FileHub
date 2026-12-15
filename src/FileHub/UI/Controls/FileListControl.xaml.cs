@@ -35,6 +35,7 @@ public partial class FileListControl : UserControl
     private FileItem? _renaming;
     private Point _dragStart;
     private FileItem? _pressedItem;
+    private GroupHeader? _pressedHeader;   // a selected group's header pressed: moving drags the selection, a click opens/closes it
     private bool _deferredSelect;
     private readonly System.Text.StringBuilder _typeAhead = new();
     private DateTime _typeAheadAt;
@@ -456,6 +457,13 @@ public partial class FileListControl : UserControl
         if (RenamePopup.IsOpen) CommitRename();
         // a header: a click opens or closes its group (on release), a drag draws a selection box from it
         _marqueeHeader = HeaderAt(e.GetPosition(List));
+        _pressedHeader = null;
+        if (_marqueeHeader != null && List.SelectedItems.Contains(_marqueeHeader) && Keyboard.Modifiers == ModifierKeys.None && SelectedItems.Count > 0)
+        {
+            _pressedHeader = _marqueeHeader; _marqueeHeader = null;
+            _dragStart = e.GetPosition(List); _pressedItem = null; _deferredSelect = false;
+            e.Handled = true; return;
+        }
         if (_marqueeHeader != null) { StartMarquee(e, null); e.Handled = true; return; }
         _dragStart = e.GetPosition(List);
         _pressedItem = ItemAt(_dragStart);
@@ -502,6 +510,7 @@ public partial class FileListControl : UserControl
             e.Handled = true;
             return;
         }
+        if (_pressedHeader != null) { var h = _pressedHeader; _pressedHeader = null; ToggleGroup(h); e.Handled = true; return; }   // pressed without dragging
         if (_deferredSelect && _pressedItem != null)
         {
             var item = ItemAt(e.GetPosition(List));
@@ -636,10 +645,12 @@ public partial class FileListControl : UserControl
             if (ItemsHost() is { } host && (e.GetPosition(host).Y < 0 || e.GetPosition(host).Y > host.ActualHeight)) _marqueeScroll.Start();
             return;
         }
-        if (e.LeftButton != MouseButtonState.Pressed || _pressedItem == null) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { _pressedHeader = null; return; }
+        if (_pressedItem == null && _pressedHeader == null) return;
         var pos = e.GetPosition(List);
         if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        if (!List.SelectedItems.Contains(_pressedItem)) SelectOnly(_pressedItem);
+        _pressedHeader = null;
+        if (_pressedItem != null && !List.SelectedItems.Contains(_pressedItem)) SelectOnly(_pressedItem);
         if (SelectedItems.Where(i => i.IsDevice && !i.IsDirectory).ToList() is { Count: > 0 } phone)
         {
             // a phone's files: offered by name, each copied off the phone only when the drop asks for it
