@@ -369,6 +369,7 @@ public sealed class ExplorerTab : ObservableObject
     {
         try { foreach (var (id, name) in Core.Shell.PortableDevices.List()) list.Add(FileItem.Virtual(name, WpdPrefix + id, "Portable device", glyph: "")); }
         catch (Exception e) { Log.Warn("Portable devices: " + e.Message); }
+        foreach (var it in list) if (it.FullPath.StartsWith(WpdPrefix, StringComparison.Ordinal)) Core.Shell.WpdService.CacheDeviceName(it.FullPath[WpdPrefix.Length..], it.Name);
     }
 
     private static FileItem DriveItem(DriveInfo d)

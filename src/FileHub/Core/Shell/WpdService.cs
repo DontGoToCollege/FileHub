@@ -26,42 +26,54 @@ public static class WpdService
 
     public static string Make(string pnp, string obj) => obj is PortableDevice.RootObjectId or "" ? Prefix + pnp : Prefix + pnp + ">" + obj;
 
-    /// <summary>A device folder's children (path = the device root or a folder inside it), as browse entries.</summary>
-    public static List<Entry> ListFolder(string path) => Run(() =>
+    /// <summary>A device folder's children (path = the device root or a folder inside it), as browse entries. Caches
+    /// each child's name and parent so NameOf/Parent (called on the UI thread) never touch the device.</summary>
+    public static List<Entry> ListFolder(string path)
     {
-        var (pnp, obj) = Parse(path);
-        var d = Device(pnp);
-        if (d == null) return new List<Entry>();
-        var list = new List<Entry>();
-        foreach (var c in d.Children(obj)) list.Add(new Entry(Make(pnp, c.Id), c.Name, c.IsFolder, c.Size, c.ModifiedUtc));
+        var list = Run(() =>
+        {
+            var (pnp, obj) = Parse(path);
+            var d = Device(pnp);
+            if (d == null) return new List<Entry>();
+            var r = new List<Entry>();
+            foreach (var c in d.Children(obj)) r.Add(new Entry(Make(pnp, c.Id), c.Name, c.IsFolder, c.Size, c.ModifiedUtc));
+            return r;
+        }, Parse(path).Pnp) ?? new List<Entry>();
+        foreach (var e in list) { _name[e.Path] = e.Name; _parent[e.Path] = path; }
         return list;
-    }, Parse(path).Pnp) ?? new List<Entry>();
+    }
 
-    /// <summary>The parent folder's path for "up"; null at the device root (the caller goes to This PC).</summary>
-    public static string? Parent(string path) => Run(() =>
+    /// <summary>The parent folder's path for "up"; null at the device root (the caller goes to This PC). Cache-only, so
+    /// it never blocks the UI thread; falls back to the device root for a path we didn't descend through.</summary>
+    public static string? Parent(string path)
     {
         var (pnp, obj) = Parse(path);
         if (obj is PortableDevice.RootObjectId or "") return null;
-        var p = Device(pnp)?.ParentOf(obj);
-        return string.IsNullOrEmpty(p) || p == PortableDevice.RootObjectId ? Make(pnp, PortableDevice.RootObjectId) : Make(pnp, p);
-    }, Parse(path).Pnp);
+        return _parent.TryGetValue(path, out var p) ? p : Make(pnp, PortableDevice.RootObjectId);
+    }
 
-    /// <summary>The object's thumbnail bytes (the small JPEG the device exposes), or null when it has none.</summary>
-    public static byte[]? Thumbnail(string path) => Run(() => { var (pnp, obj) = Parse(path); return Device(pnp)?.Thumbnail(obj); }, Parse(path).Pnp);
+    /// <summary>The object's thumbnail bytes (the small JPEG the device exposes), or null when it has none. Runs at
+    /// background priority so it never delays navigation on the shared WPD thread.</summary>
+    public static byte[]? Thumbnail(string path) => Run(() => { var (pnp, obj) = Parse(path); return Device(pnp)?.Thumbnail(obj); }, Parse(path).Pnp, DispatcherPriority.Background);
 
     /// <summary>Copies a device file's bytes to a stream (for opening or exporting). Runs on the WPD thread.</summary>
     public static void CopyTo(string path, Stream dest, Action<int>? progress = null)
         => Run<object?>(() => { var (pnp, obj) = Parse(path); Device(pnp)?.CopyTo(obj, dest, progress); return null; }, Parse(path).Pnp);
 
-    /// <summary>The device's friendly name, or null when it isn't connected.</summary>
+    /// <summary>The device's friendly name, or null when it isn't connected. Only off the UI thread.</summary>
     public static string? DeviceName(string pnp) => Run(() => Device(pnp)?.FriendlyName, pnp);
 
-    /// <summary>A browse location's display name: the device's name at the root, else the folder's own name.</summary>
-    public static string NameOf(string path) => Run(() =>
+    /// <summary>Remembers a device's friendly name (from the This PC listing) so the root's title shows instantly.</summary>
+    public static void CacheDeviceName(string pnp, string name) => _name[Make(pnp, PortableDevice.RootObjectId)] = name;
+
+    /// <summary>A browse location's display name — cache-only, so it never blocks the UI thread.</summary>
+    public static string NameOf(string path)
     {
+        if (_name.TryGetValue(path, out var n)) return n;
         var (pnp, obj) = Parse(path);
-        return obj is PortableDevice.RootObjectId or "" ? Device(pnp)?.FriendlyName : Device(pnp)?.Info(obj)?.Name;
-    }, Parse(path).Pnp) ?? "Device";
+        return obj is PortableDevice.RootObjectId or "" && _name.TryGetValue(Make(pnp, PortableDevice.RootObjectId), out var dn) ? dn
+             : obj is PortableDevice.RootObjectId or "" ? "iPhone" : "Folder";
+    }
 
     public sealed record Entry(string Path, string Name, bool IsFolder, long Size, DateTime ModifiedUtc);
 
@@ -70,6 +82,8 @@ public static class WpdService
     private static Dispatcher? _sta;
     private static readonly object _gate = new();
     private static readonly Dictionary<string, PortableDevice> _open = new();   // pnpId -> cached open device
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _name = new();     // wpd path -> display name
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _parent = new();   // wpd path -> parent wpd path
 
     private static Dispatcher Sta()
     {
@@ -86,8 +100,9 @@ public static class WpdService
         return _sta;
     }
 
-    /// <summary>Runs <paramref name="f"/> on the WPD STA thread. On a COM failure the device is dropped so the next call reopens it.</summary>
-    private static T? Run<T>(Func<T> f, string pnp) => Sta().Invoke(() =>
+    /// <summary>Runs <paramref name="f"/> on the WPD STA thread. Navigation runs at Send (highest) so it jumps ahead of
+    /// queued background thumbnail work; on a COM failure the device is dropped so the next call reopens it.</summary>
+    private static T? Run<T>(Func<T> f, string pnp, DispatcherPriority priority = DispatcherPriority.Send) => Sta().Invoke(() =>
     {
         try { return f(); }
         catch (Exception e)
@@ -96,7 +111,7 @@ public static class WpdService
             if (_open.Remove(pnp, out var d)) try { d.Dispose(); } catch { }
             return default;
         }
-    });
+    }, priority);
 
     /// <summary>The open device for a pnp id, opened and cached on first use (call only on the STA thread).</summary>
     private static PortableDevice? Device(string pnp)

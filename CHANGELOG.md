@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.161
+
+### Fixed
+- Browsing an iPhone is snappy and no longer freezes. Backing out of a folder (or moving between folders) used to hang the window while it waited behind thumbnail loading on the single device thread. Now the folder name, the window title and "Up" come from a cache and never touch the device on the UI thread, and folder navigation runs at a higher priority than thumbnail loading, so moving around is instant while thumbnails fill in behind it.
+
 ## 0.3.160
 
 ### Added
