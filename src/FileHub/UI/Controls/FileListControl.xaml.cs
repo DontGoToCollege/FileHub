@@ -640,7 +640,7 @@ public partial class FileListControl : UserControl
         var pos = e.GetPosition(List);
         if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         if (!List.SelectedItems.Contains(_pressedItem)) SelectOnly(_pressedItem);
-        var paths = SelectedItems.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToArray();
+        var paths = SelectedItems.Where(i => !i.IsVirtual && !i.IsDevice).Select(i => i.FullPath).ToArray();
         _pressedItem = null; _deferredSelect = false;
         if (paths.Length == 0) return;
         var effects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;

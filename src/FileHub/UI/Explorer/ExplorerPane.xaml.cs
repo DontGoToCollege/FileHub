@@ -538,6 +538,8 @@ public partial class ExplorerPane : UserControl
             }
             catch { }
         }
+        try { foreach (var (id, name) in Core.Shell.PortableDevices.List()) { var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); pc.Children.Add(n); } }
+        catch (Exception e) { Platform.Log.Warn("Nav portable devices: " + e.Message); }
         pc.IsExpanded = true;
         _navRoots.Add(pc);
         _navRoots.Add(new NavNode { Name = "Network", Path = NetworkPlaces.NetworkPath, Glyph = "\uE968", HasChildrenOnDisk = false });
@@ -725,7 +727,15 @@ public partial class ExplorerPane : UserControl
     private void OnItemActivated(FileItem item)
     {
         if (item.FullPath.StartsWith(ExplorerTab.WpdPrefix, StringComparison.Ordinal))
-        { App.Present(new UI.Tools.ImportDeviceWindow(item.FullPath[ExplorerTab.WpdPrefix.Length..])); return; }
+        {
+            if (item.IsDirectory)
+            {
+                if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
+                else Tab.Navigate(item.FullPath, title: item.Name);
+            }
+            else OpenDeviceFile(item);
+            return;
+        }
         if (item.IsDirectory)
         {
             if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
@@ -734,6 +744,53 @@ public partial class ExplorerPane : UserControl
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
         else if (AppSettings.Current.Explorer.OpenZipAsFolder && ZipFolder.CanBrowse(item.FullPath) && !DriveState.IsAsleep(item.FullPath)) Tab.Navigate(item.FullPath);
         else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
+    }
+
+    /// <summary>Opens a device file by copying it to a temp file first (it isn't on disk), then handing it to its default app.</summary>
+    private void OpenDeviceFile(FileItem item)
+    {
+        string wpdPath = item.FullPath, name = item.Name;
+        StatusText.Text = "Opening " + name + "…";
+        Task.Run(() =>
+        {
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "FileHub-Device");
+                Directory.CreateDirectory(dir);
+                string temp = Path.Combine(dir, name);
+                using (var fs = File.Create(temp)) Core.Shell.WpdService.CopyTo(wpdPath, fs);
+                Dispatcher.BeginInvoke(() => ShellUtil.Open(temp, Hwnd));
+            }
+            catch (Exception e) { Platform.Log.Warn($"Open device file {name}: {e.Message}"); Dispatcher.BeginInvoke(() => StatusText.Text = "Couldn't open " + name); }
+        });
+    }
+
+    /// <summary>Copies the selected device files to a folder the user picks (the browse view's "save/import").</summary>
+    private void SaveDeviceFiles(IReadOnlyList<FileItem> sel)
+    {
+        var files = sel.Where(i => i.IsDevice && !i.IsDirectory).ToList();
+        if (files.Count == 0) return;
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Save to…" };
+        if (dlg.ShowDialog() != true) return;
+        string dest = dlg.FolderName;
+        StatusText.Text = $"Saving {files.Count:N0} to {dest}…";
+        Task.Run(() =>
+        {
+            int ok = 0, fail = 0;
+            foreach (var f in files)
+            {
+                try
+                {
+                    string tmp = Path.Combine(dest, f.Name + ".fhpart");
+                    using (var fs = File.Create(tmp)) Core.Shell.WpdService.CopyTo(f.FullPath, fs);
+                    File.Move(tmp, Path.Combine(dest, f.Name), true);
+                    if (f.ModifiedUtc != default) File.SetLastWriteTimeUtc(Path.Combine(dest, f.Name), f.ModifiedUtc);
+                    ok++;
+                }
+                catch (Exception e) { fail++; Platform.Log.Warn($"Save {f.Name}: {e.Message}"); }
+            }
+            Dispatcher.BeginInvoke(() => StatusText.Text = $"Saved {ok:N0} to {dest}" + (fail > 0 ? $", {fail:N0} failed" : ""));
+        });
     }
 
     private bool InBin => Tab.Path == RecycleBin.Path;
@@ -854,6 +911,12 @@ public partial class ExplorerPane : UserControl
 
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel)
     {
+        if (sel.Any(i => i.IsDevice))   // a phone etc.: only open (browse/launch) and save-out; no filesystem actions
+        {
+            if (cmd == "open") foreach (var i in sel.Take(10)) OnItemActivated(i);
+            else if (cmd is "savedevice" or "copy") SaveDeviceFiles(sel);
+            return;
+        }
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
         // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)

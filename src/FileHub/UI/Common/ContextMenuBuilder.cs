@@ -97,6 +97,8 @@ public static class ContextMenuBuilder
         bool single = items.Count == 1;
         bool allDirs = items.Count > 0 && items.All(i => i.IsDirectory);
         bool anyVirtual = items.Any(i => i.IsVirtual);
+        bool anyDevice = items.Any(i => i.IsDevice);          // files/folders on a phone etc. — no filesystem or shell actions
+        bool special = anyVirtual || anyDevice;
         var paths = items.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? realFolder = folder != null && !folder.StartsWith("::") ? folder : null;
 
@@ -178,7 +180,9 @@ public static class ContextMenuBuilder
             }
             else Add("Open", "open", "Enter", bold: true);
 
-            if (!anyVirtual)
+            if (anyDevice && items.Any(i => !i.IsDirectory)) Add("Save to folder…", "savedevice");
+
+            if (!special)
             {
                 if (s.ShowOpenTerminal && (allDirs || single)) Add("Open in Terminal", "openterminal");
                 if (s.ShowOpenInHub && allDirs) Add("Search in Hub", "openhub");
@@ -221,13 +225,13 @@ public static class ContextMenuBuilder
         }
 
         // Windows shell items
-        if (s.ShellMode != ShellMenuMode.Hidden && !anyVirtual && (paths.Count > 0 || realFolder != null) && !Responds(paths.Count > 0 ? paths[0] : realFolder!))
+        if (s.ShellMode != ShellMenuMode.Hidden && !special && (paths.Count > 0 || realFolder != null) && !Responds(paths.Count > 0 ? paths[0] : realFolder!))
         {
             // Windows' menu would wait on the UI thread until the drive spins up (seconds, "not responding")
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = "Windows entries: the drive is waking up, right-click again", IsEnabled = false });
         }
-        else if (s.ShellMode != ShellMenuMode.Hidden && !anyVirtual && (paths.Count > 0 || realFolder != null))
+        else if (s.ShellMode != ShellMenuMode.Hidden && !special && (paths.Count > 0 || realFolder != null))
         {
             ShellContextMenu? shell = null;
             try
@@ -269,7 +273,7 @@ public static class ContextMenuBuilder
             }
         }
 
-        if (!anyVirtual && (paths.Count > 0 || realFolder != null))
+        if (!special && (paths.Count > 0 || realFolder != null))
         {
             menu.Items.Add(new Separator());
             Add("Properties", "properties", "Alt+Enter");
@@ -477,7 +481,7 @@ public static class ContextMenuBuilder
     private static bool Applies(CustomMenuItem ci, IReadOnlyList<FileItem> items, bool background)
     {
         if (background) return ci.ForBackground;
-        if (items.Any(i => i.IsVirtual)) return false;
+        if (items.Any(i => i.IsVirtual || i.IsDevice)) return false;
         bool ok = items.All(i => i.IsDirectory ? ci.ForFolders : ci.ForFiles);
         if (!ok) return false;
         if (string.IsNullOrWhiteSpace(ci.Extensions)) return true;

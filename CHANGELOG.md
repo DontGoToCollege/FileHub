@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.160
+
+### Added
+- Browse an iPhone (or any phone/camera) like a folder. It now appears in the navigation pane on the left (under This PC) and opens right in the Explorer view — walk its folders, see photo and video thumbnails, sort and select, the same as any folder. Double-click a photo or video to open it, or right-click to "Save to folder…". Thumbnails come straight from the device (no full download) and are cached. (Dragging files straight out to a folder is coming next; the Import window is still there for bulk copying.)
+
 ## 0.3.159
 
 ### Added

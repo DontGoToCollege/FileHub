@@ -63,7 +63,47 @@ public sealed class PortableDevice : IDisposable
         _content.Properties(out _props);
     }
 
-    public sealed record Item(string Id, string Name, bool IsFolder, long Size, DateTime ModifiedUtc);
+    public sealed record Item(string Id, string Name, bool IsFolder, long Size, DateTime ModifiedUtc, string ParentId = "");
+
+    /// <summary>The object's parent id (WPD_OBJECT_PARENT_ID); "" for the device root. Used by "up" when browsing.</summary>
+    public string ParentOf(string objectId)
+    {
+        var keys = (IPortableDeviceKeyCollection)new PortableDeviceKeyCollection();
+        keys.Add(Keys.ParentId);
+        return _props.GetValues(objectId, keys, out var v) is (0 or 1) && v.GetStringValue(Keys.ParentId, out var p) == 0 ? p : "";
+    }
+
+    /// <summary>The object's thumbnail bytes (WPD_RESOURCE_THUMBNAIL — the small JPEG an iPhone exposes, as Explorer shows),
+    /// or null when it has none. Cheap: no full-file copy.</summary>
+    public byte[]? Thumbnail(string objectId)
+    {
+        try
+        {
+            _content.Transfer(out var res);
+            try
+            {
+                // an iPhone has no WPD_RESOURCE_THUMBNAIL; it exposes a small reduced image under its own resource key instead
+                foreach (var key in new[] { Keys.ResourceThumbnail, Keys.ResourceAppleThumb })
+                {
+                    uint optimal = 0;
+                    if (res.GetStream(objectId, key, 0, ref optimal, out var stream) is not 0 || stream == null) continue;
+                    try
+                    {
+                        using var ms = new MemoryStream();
+                        var buf = new byte[Math.Max((int)optimal, 1 << 16)];
+                        var read = Marshal.AllocCoTaskMem(4);
+                        try { while (true) { stream.Read(buf, buf.Length, read); int got = Marshal.ReadInt32(read); if (got <= 0) break; ms.Write(buf, 0, got); } }
+                        finally { Marshal.FreeCoTaskMem(read); }
+                        if (ms.Length > 0) return ms.ToArray();
+                    }
+                    finally { Marshal.ReleaseComObject(stream); }
+                }
+                return null;
+            }
+            finally { Marshal.ReleaseComObject(res); }
+        }
+        catch { return null; }
+    }
 
     /// <summary>The children of an object ("DEVICE" is the device root). Reads every child's properties in one batched
     /// WPD call (QueueGetValuesByObjectList), which is far faster over MTP than a round trip per file — the reason
@@ -84,11 +124,11 @@ public sealed class PortableDevice : IDisposable
     }
 
     private IPortableDevicePropertiesBulk? _bulk;
-    private bool _bulkTried;
 
     private List<Item> BulkDescribe(List<string> ids)
     {
-        if (!_bulkTried) { _bulkTried = true; _bulk = _props as IPortableDevicePropertiesBulk; }
+        // retry the cast whenever it's null (don't cache a transient failure: a per-item fallback on a big folder is ~50 ms each)
+        _bulk ??= _props as IPortableDevicePropertiesBulk;
         if (_bulk == null) return ids.Select(DescribeOne).OfType<Item>().ToList();   // device without the bulk API
 
         var objectIds = (IPortableDevicePropVariantCollection)new PortableDevicePropVariantCollection();
@@ -105,6 +145,9 @@ public sealed class PortableDevice : IDisposable
         return cb.Items;
     }
 
+    /// <summary>One object's details (name, kind, size, date, parent) — used for a folder's own title when browsing.</summary>
+    public Item? Info(string objectId) => DescribeOne(objectId);
+
     private Item? DescribeOne(string id)
     {
         if (_props.GetValues(id, PropertyKeys(), out var v) is not (0 or 1)) return null;   // S_FALSE = some props absent, rest valid
@@ -115,7 +158,7 @@ public sealed class PortableDevice : IDisposable
     {
         var keys = (IPortableDeviceKeyCollection)new PortableDeviceKeyCollection();
         keys.Add(Keys.ObjectId); keys.Add(Keys.ContentType); keys.Add(Keys.Name); keys.Add(Keys.OriginalFileName);
-        keys.Add(Keys.Size); keys.Add(Keys.DateModified); keys.Add(Keys.DateCreated);
+        keys.Add(Keys.Size); keys.Add(Keys.DateModified); keys.Add(Keys.DateCreated); keys.Add(Keys.ParentId);
         return keys;
     }
 
@@ -127,7 +170,8 @@ public sealed class PortableDevice : IDisposable
                     : v.GetStringValue(Keys.Name, out var nm) == 0 ? nm : id;
         long size = v.GetUnsignedLargeIntegerValue(Keys.Size, out var sz) == 0 ? (long)sz : 0;
         DateTime mod = ReadDate(v, Keys.DateModified) ?? ReadDate(v, Keys.DateCreated) ?? default;
-        return new Item(id, name, folder, size, mod);
+        string parent = v.GetStringValue(Keys.ParentId, out var pid) == 0 ? pid : "";
+        return new Item(id, name, folder, size, mod, parent);
     }
 
     // WPD date properties come back as VT_DATE (an OLE date double) on an iPhone, not a string — read the raw PROPVARIANT.
@@ -140,6 +184,7 @@ public sealed class PortableDevice : IDisposable
             {
                 case 7:  return DateTime.SpecifyKind(DateTime.FromOADate(BitConverter.Int64BitsToDouble(pv.Pointer.ToInt64())), DateTimeKind.Local).ToUniversalTime();  // VT_DATE
                 case 31: return DateTime.TryParse(Marshal.PtrToStringUni(pv.Pointer), out var d) ? d.ToUniversalTime() : null;  // VT_LPWSTR
+                case 0 or 10: return null;   // VT_EMPTY / VT_ERROR: the object has no date (folders), not worth a warning
                 default: FileHub.Platform.Log.Warn($"WPD date property came back as VT {pv.Vt}"); return null;
             }
         }
@@ -235,13 +280,17 @@ public sealed class PortableDevice : IDisposable
         private static readonly Guid Client = new("204D9F0C-2292-4080-9F42-5F7C3775E6EE");
         private static readonly Guid Resource = new("E81E79BE-34F0-41BF-B53F-F1A06AE87842");
         public static readonly PropertyKey ObjectId = new(V1, 2);
+        public static readonly PropertyKey ParentId = new(V1, 3);
         public static readonly PropertyKey Name = new(V1, 4);
         public static readonly PropertyKey ContentType = new(V1, 7);
         public static readonly PropertyKey Size = new(V1, 11);
         public static readonly PropertyKey OriginalFileName = new(V1, 12);
         public static readonly PropertyKey DateCreated = new(V1, 18);
         public static readonly PropertyKey DateModified = new(V1, 19);
+        private static readonly Guid AppleThumb = new("C7C407BA-98FA-46B5-9960-23FEC124CFDE");
         public static readonly PropertyKey ResourceDefault = new(Resource, 0);
+        public static readonly PropertyKey ResourceThumbnail = new(Resource, 2);
+        public static readonly PropertyKey ResourceAppleThumb = new(AppleThumb, 0);   // an iPhone's reduced-image resource (its "thumbnail")
         public static readonly PropertyKey ClientName = new(Client, 2);
         public static readonly PropertyKey ClientMajor = new(Client, 3);
         public static readonly PropertyKey ClientMinor = new(Client, 4);

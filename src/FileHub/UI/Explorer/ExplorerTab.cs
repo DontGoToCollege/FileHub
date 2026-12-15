@@ -54,7 +54,7 @@ public sealed class ExplorerTab : ObservableObject
     public string WindowTitle => AppSettings.Current.Explorer.FullPathInTitle && !IsVirtual && !IsSearch ? _path : Title;
     public bool CanGoBack => _back.Count > 0;
     public bool CanGoForward => _forward.Count > 0;
-    public bool CanGoUp => !IsVirtual || _path == ThisPcPath;
+    public bool CanGoUp => !IsVirtual || _path == ThisPcPath || WpdService.IsWpd(_path);
 
     public event Action? Navigated;
     public event Action<string>? SelectAfterLoad;
@@ -66,7 +66,7 @@ public sealed class ExplorerTab : ObservableObject
 
     // ------------------------------------------------------------------ navigation
 
-    public void Navigate(string path, bool record = true)
+    public void Navigate(string path, bool record = true, string? title = null)
     {
         path = Normalize(path);
         if (record && !string.Equals(path, _path, StringComparison.OrdinalIgnoreCase))
@@ -75,7 +75,7 @@ public sealed class ExplorerTab : ObservableObject
             if (_back.Count > 100) _back.RemoveAt(0);
         }
         Path = path;
-        Title = TitleFor(path);
+        Title = title ?? TitleFor(path);
         IsSearch = false; SearchText = "";
         _ = LoadAsync(navigating: true);
         OnPropertyChanged(nameof(CanGoBack)); OnPropertyChanged(nameof(CanGoForward));
@@ -101,6 +101,7 @@ public sealed class ExplorerTab : ObservableObject
     public void Up()
     {
         if (_path == ThisPcPath) { Navigate(HomePath); return; }
+        if (WpdService.IsWpd(_path)) { Navigate(WpdService.Parent(_path) ?? ThisPcPath); return; }
         if (IsVirtual) return;
         if (NetworkPlaces.IsServer(_path)) { Navigate(NetworkPlaces.NetworkPath); return; }
         var parent = System.IO.Path.GetDirectoryName(_path.TrimEnd('\\'));
@@ -137,6 +138,7 @@ public sealed class ExplorerTab : ObservableObject
         RecycleBin.Path => "Recycle Bin",
         NetworkPlaces.NetworkPath => "Network",
         _ when path.StartsWith(Tags.PlacePrefix) => path[Tags.PlacePrefix.Length..] + " tag",
+        _ when WpdService.IsWpd(path) => WpdService.NameOf(path),
         _ when NetworkPlaces.IsServer(path) => path[2..],
         _ => path.Length <= 3 ? DriveLabel(path) : System.IO.Path.GetFileName(path),
     };
@@ -319,6 +321,7 @@ public sealed class ExplorerTab : ObservableObject
             AddPortableDevices(list);
             return list;
         }
+        if (WpdService.IsWpd(path)) return WpdService.ListFolder(path).Select(FileItem.Wpd).ToList();
         if (path == RecycleBin.Path) return RecycleBin.Items().Select(FileItem.FromBin).ToList();
         if (path.StartsWith(Tags.PlacePrefix))
         {
@@ -360,7 +363,7 @@ public sealed class ExplorerTab : ObservableObject
     private static readonly Dictionary<string, (string Label, string Space)> DriveCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Virtual-path prefix for a portable device (MTP/WPD, e.g. an iPhone): "::WPD:&lt;pnp id&gt;".</summary>
-    public const string WpdPrefix = "::WPD:";
+    public const string WpdPrefix = WpdService.Prefix;
 
     private static void AddPortableDevices(List<FileItem> list)
     {
@@ -634,13 +637,24 @@ public sealed class NavNode : ObservableObject
     /// <summary>A drive whose disk is spun down: a moon beside it in the navigation pane (the pane refreshes it).</summary>
     public bool Asleep { get => _asleep; set => Set(ref _asleep, value); }
 
-    public void AddPlaceholder() { if (HasChildrenOnDisk && !Path.StartsWith("::")) Children.Add(new NavNode { Name = "…", Path = "", IsHeader = true, HasChildrenOnDisk = false }); }
+    public void AddPlaceholder() { if ((HasChildrenOnDisk && !Path.StartsWith("::")) || WpdService.IsWpd(Path)) Children.Add(new NavNode { Name = "…", Path = "", IsHeader = true, HasChildrenOnDisk = false }); }
 
     public void EnsureLoaded()
     {
-        if (_loaded || Path.StartsWith("::") || Path.Length == 0) return;
+        if (_loaded || Path.Length == 0 || (Path.StartsWith("::") && !WpdService.IsWpd(Path))) return;
         _loaded = true;
         string path = Path;
+        if (WpdService.IsWpd(path))
+        {
+            Task.Run(() =>
+            {
+                var dirs = new List<NavNode>();
+                try { foreach (var e in WpdService.ListFolder(path)) if (e.IsFolder) dirs.Add(new NavNode { Name = e.Name, Path = e.Path, Glyph = "" }); } catch { }
+                dirs.Sort((a, b) => SearchEngine.CompareNames(a.Name, b.Name));
+                App.Current.Dispatcher.BeginInvoke(() => { Children.Clear(); foreach (var d in dirs) { d.AddPlaceholder(); Children.Add(d); } });
+            });
+            return;
+        }
         Task.Run(() =>
         {
             var dirs = new List<NavNode>();

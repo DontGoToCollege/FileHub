@@ -82,6 +82,9 @@ public sealed class ShellImaging
     /// thumbnails. A file's own picture carries its modified time, so a file saved again never shows its old picture.</summary>
     public static string KeyFor(string path, bool isDirectory, int size, bool thumbnail, long modified)
     {
+        // a device (MTP/WPD) object: keyed by its full path (its object id has no file extension, so the per-extension
+        // key below would make every device file share one cache entry)
+        if (WpdService.IsWpd(path)) return (isDirectory ? "d|" : thumbnail ? "t|" : "e|") + size + "|" + modified + "|" + path;
         // folders in icon views get Windows' content-preview thumbnail (pictures peeking out), like Explorer
         if (isDirectory) return (thumbnail ? "t|" : "d|") + size + "|" + path;
         string ext = FileTypes.ExtensionOf(path);
@@ -125,6 +128,18 @@ public sealed class ShellImaging
         if (isDirectory) modifiedTicks ^= 1;
         var cached = TryGetCached(key);
         if (cached != null) return cached;
+
+        // a device (MTP/WPD) object: its thumbnail comes from the device, not the disk (no thumbs.db — object ids aren't
+        // stable across reconnects); files without one, and folders, get a generic icon
+        if (WpdService.IsWpd(path))
+        {
+            BitmapSource? img = null;
+            if (!isDirectory && thumbnail && WpdService.Thumbnail(path) is { Length: > 1 } bytes)
+                try { img = FromStream(new MemoryStream(bytes), size, upright: true); } catch { }
+            img ??= TypeIcon(isDirectory ? "folder" : path, isDirectory, size);
+            if (img != null) Put(key, img);
+            return img;
+        }
 
         bool isThumbKey = key[0] == 't';
         if (isThumbKey && DiskCacheEnabled && _thumbs.Get(path, modifiedTicks) is { } stored)

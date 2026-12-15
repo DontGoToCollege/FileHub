@@ -20,6 +20,9 @@ public sealed class FileItem : ObservableObject
     public FileAttributes Attributes { get; private set; }
     /// <summary>Virtual items (Home, This PC, drives) carry a special path starting with "::" or a drive root.</summary>
     public bool IsVirtual { get; init; }
+    /// <summary>A file or folder on a portable (MTP/WPD) device, e.g. an iPhone. Its FullPath is a "::WPD:…" path, not on
+    /// disk: it's listed and thumbnailed through WpdService and opened/dragged by copying from the device.</summary>
+    public bool IsDevice { get; private init; }
     public string? Subtitle { get; init; }
     /// <summary>An icon-font glyph shown instead of a shell icon (Start menu calculator and web rows).</summary>
     public string? Glyph { get; init; }
@@ -35,7 +38,7 @@ public sealed class FileItem : ObservableObject
 
     /// <summary>Where a Recycle Bin item came from (its FullPath is the recycled data).</summary>
     public string? OriginalPath { get; init; }
-    public string Location => IsVirtual ? "" : (Path.GetDirectoryName(OriginalPath ?? FullPath) ?? "");
+    public string Location => IsVirtual || IsDevice ? "" : (Path.GetDirectoryName(OriginalPath ?? FullPath) ?? "");
     public string DisplayName => !IsDirectory && !IsVirtual && !AppSettings.Current.Explorer.ShowExtensions && Extension.Length > 0 ? Name[..^(Extension.Length + 1)] : Name;
     public string TypeName => _typeName ??= Subtitle ?? (IsVirtual ? "" : ShellImaging.GetTypeName(Name, IsDirectory));
 
@@ -174,6 +177,14 @@ public sealed class FileItem : ObservableObject
             Attributes = e.Attributes, IndexId = id,
         };
     }
+
+    /// <summary>A file or folder on a portable (MTP/WPD) device, listed through <see cref="WpdService"/>.</summary>
+    public static FileItem Wpd(WpdService.Entry e) => new()
+    {
+        Name = e.Name, FullPath = e.Path, IsDirectory = e.IsFolder, IsDevice = true,
+        Extension = e.IsFolder ? "" : FileTypes.ExtensionOf(e.Name), Size = e.Size, ModifiedUtc = e.ModifiedUtc,
+        Attributes = e.IsFolder ? FileAttributes.Directory : FileAttributes.Normal,
+    };
 
     public static FileItem Virtual(string name, string path, string? subtitle = null, ImageSource? icon = null, string? glyph = null)
     {
