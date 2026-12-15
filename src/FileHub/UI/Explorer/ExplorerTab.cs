@@ -316,6 +316,7 @@ public sealed class ExplorerTab : ObservableObject
             {
                 try { if (DriveReady(d)) list.Add(DriveItem(d)); } catch { }
             }
+            AddPortableDevices(list);
             return list;
         }
         if (path == RecycleBin.Path) return RecycleBin.Items().Select(FileItem.FromBin).ToList();
@@ -333,6 +334,7 @@ public sealed class ExplorerTab : ObservableObject
         if (path == ThisPcPath)
         {
             foreach (var d in DriveInfo.GetDrives()) { try { if (DriveReady(d)) list.Add(DriveItem(d)); } catch { } }
+            AddPortableDevices(list);
             return list;
         }
         var ex = AppSettings.Current.Explorer;
@@ -356,6 +358,15 @@ public sealed class ExplorerTab : ObservableObject
     public static bool DriveReady(DriveInfo d) => DriveState.IsAsleep(d.Name) || d.IsReady;
 
     private static readonly Dictionary<string, (string Label, string Space)> DriveCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Virtual-path prefix for a portable device (MTP/WPD, e.g. an iPhone): "::WPD:&lt;pnp id&gt;".</summary>
+    public const string WpdPrefix = "::WPD:";
+
+    private static void AddPortableDevices(List<FileItem> list)
+    {
+        try { foreach (var (id, name) in Core.Shell.PortableDevices.List()) list.Add(FileItem.Virtual(name, WpdPrefix + id, "Portable device", glyph: "")); }
+        catch (Exception e) { Log.Warn("Portable devices: " + e.Message); }
+    }
 
     private static FileItem DriveItem(DriveInfo d)
     {

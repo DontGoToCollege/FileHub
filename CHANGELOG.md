@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.159
+
+### Added
+- Import photos and videos from an iPhone (or iPad, or any phone or camera Windows sees as a portable device). The device shows up in Home and This PC; double-click it to open an import window that lists the whole camera roll — taken date, size and month folder — in well under a second. Pick what you want (or "Select new" for everything not already imported), choose a destination (default `Pictures\iPhone`), and Import copies the originals at full speed, keeps the month-folder layout and each file's dates, and skips anything already there. No iTunes or Apple drivers needed, and it works even with the phone just unlocked and plugged in.
+
 ## 0.3.158
 
 ### Fixed

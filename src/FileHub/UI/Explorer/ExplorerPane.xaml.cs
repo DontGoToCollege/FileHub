@@ -724,6 +724,8 @@ public partial class ExplorerPane : UserControl
 
     private void OnItemActivated(FileItem item)
     {
+        if (item.FullPath.StartsWith(ExplorerTab.WpdPrefix, StringComparison.Ordinal))
+        { App.Present(new UI.Tools.ImportDeviceWindow(item.FullPath[ExplorerTab.WpdPrefix.Length..])); return; }
         if (item.IsDirectory)
         {
             if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);

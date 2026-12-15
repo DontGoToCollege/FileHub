@@ -158,6 +158,7 @@ public partial class App : Application
                 case "--duplicates": Present(new FileHub.UI.Tools.DuplicatesWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null)); any = true; break;
                 case "--similar": Present(new FileHub.UI.Tools.DuplicatesWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null, similar: true)); any = true; break;
                 case "--spacemap" when i + 1 < args.Length: Present(new FileHub.UI.Tools.SpaceMapWindow(args[++i])); any = true; break;
+                case "--import-device": Present(new FileHub.UI.Tools.ImportDeviceWindow(i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null)); any = true; break;
                 case "--checksums" when i + 1 < args.Length: Present(new FileHub.UI.Tools.ChecksumWindow(args[(i + 1)..].TakeWhile(x => !x.StartsWith("--")).ToList())); i = args.Length; any = true; break;
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--defaults-selftest" when TestMode:   // checks the UserChoice checksum and a set on a made-up type, then removes it
