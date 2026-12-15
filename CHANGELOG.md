@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.176
+
+### Added
+- Click-again to rename, like Windows Explorer: clicking a file or folder that's already selected (and the only one selected) opens its name for editing after Windows' double-click time (about half a second) if no second click follows. A quick double-click still opens it, and a click that starts a drag doesn't rename.
+
 ## 0.3.175
 
 ### Changed

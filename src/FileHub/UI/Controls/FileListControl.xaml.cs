@@ -37,6 +37,10 @@ public partial class FileListControl : UserControl
     private FileItem? _pressedItem;
     private GroupHeader? _pressedHeader;   // a selected group's header pressed: moving drags the selection, a click opens/closes it
     private bool _deferredSelect;
+    // Explorer's slow double-click: a click on the only selected item renames it once the double-click time passes
+    // without a second click (a quick double-click still opens it)
+    private FileItem? _slowClickItem;
+    private DispatcherTimer? _slowClick;
     private readonly System.Text.StringBuilder _typeAhead = new();
     private DateTime _typeAheadAt;
     private int _iconPx = 20;
@@ -474,6 +478,9 @@ public partial class FileListControl : UserControl
         _dragStart = e.GetPosition(List);
         _pressedItem = ItemAt(_dragStart);
         _deferredSelect = false;
+        _slowClick?.Stop();
+        _slowClickItem = e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None && _pressedItem is { IsVirtual: false } pressed
+            && List.SelectedItems.Count == 1 && ReferenceEquals(List.SelectedItem, pressed) ? pressed : null;
         if (_pressedItem == null)
         {
             // click on empty space: clear selection (unless on header / scrollbar) and start a drag-select
@@ -491,7 +498,7 @@ public partial class FileListControl : UserControl
             && e.GetPosition(row).X > Grid.Columns[0].ActualWidth + 8)
         {
             var rowItem = _pressedItem;
-            _pressedItem = null;
+            _pressedItem = null; _slowClickItem = null;
             if (StartMarquee(e, rowItem)) e.Handled = true;
             return;
         }
@@ -522,8 +529,29 @@ public partial class FileListControl : UserControl
             var item = ItemAt(e.GetPosition(List));
             if (item == _pressedItem) { SelectOnly(_pressedItem); }
         }
+        // released on the item it was pressed on, with no drag in between (a drag clears _pressedItem)
+        if (_slowClickItem != null && ReferenceEquals(_pressedItem, _slowClickItem) && ItemAt(e.GetPosition(List)) == _slowClickItem)
+        {
+            _slowClick ??= NewSlowClickTimer();
+            _slowClick.Start();
+        }
+        else _slowClickItem = null;
         _deferredSelect = false;
         _pressedItem = null;
+    }
+
+    private DispatcherTimer NewSlowClickTimer()
+    {
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime) };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            var item = _slowClickItem; _slowClickItem = null;
+            // still the only one selected, and nothing else started meanwhile
+            if (item != null && _renaming == null && List.SelectedItems.Count == 1 && ReferenceEquals(List.SelectedItem, item) && Mouse.LeftButton == MouseButtonState.Released)
+                BeginRename(item);
+        };
+        return t;
     }
 
     // ---------------------------------------------------------------- drag-select (rubber band)
