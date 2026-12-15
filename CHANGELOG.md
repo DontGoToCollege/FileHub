@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.184
+
+### Fixed
+- Details view: double-clicking the empty space right of the last column opens that row's file or folder (0.3.183 only selected it).
+
 ## 0.3.183
 
 ### Changed

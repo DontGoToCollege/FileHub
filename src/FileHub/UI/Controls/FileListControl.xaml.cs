@@ -745,7 +745,8 @@ public partial class FileListControl : UserControl
     private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
-        var item = ItemAt(e.GetPosition(List));
+        var p = e.GetPosition(List);
+        var item = ItemAt(p) ?? (IsDetails ? RowAt(p)?.DataContext as FileItem : null);   // details: the row's blank end opens it too, as a click there selects it
         if (item == null) return;
         // icon views: double-clicking the name renames (the picture still opens), as the name is its own target there
         if (_viewMode is not (ViewMode.Details or ViewMode.List) && e.OriginalSource is TextBlock { DataContext: FileItem f } && f == item && !item.IsVirtual)
