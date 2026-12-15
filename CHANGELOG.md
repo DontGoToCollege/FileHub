@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.167
+
+### Fixed
+- iPhone: when the phone refused a request (opening it, listing a folder, copying a file), FileHub carried on with nothing and logged "Object reference not set to an instance of an object". Each failure is now caught where it happens and logged with what failed and Windows' error code; a phone that couldn't be opened is tried again on the next request.
+
 ## 0.3.166
 
 ### Fixed

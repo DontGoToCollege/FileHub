@@ -62,12 +62,15 @@ public sealed class PortableDevice : IDisposable
         info.SetUnsignedIntegerValue(Keys.ClientMinor, 0);
         info.SetUnsignedIntegerValue(Keys.ClientRevision, 0);
         _device = (IPortableDevice)new PortableDeviceFTM();
-        _device.Open(pnpId, info);
-        _device.Content(out _content);
-        _content.Properties(out _props);
+        Check(_device.Open(pnpId, info), "opening the device");   // a failed open used to leave _content null: "Object reference not set" later
+        Check(_device.Content(out _content), "reading its contents");
+        Check(_content.Properties(out _props), "reading its properties");
     }
 
     public sealed record Item(string Id, string Name, bool IsFolder, long Size, DateTime ModifiedUtc, string ParentId = "");
+
+    /// <summary>WPD reports failures as return codes: turn one into an exception that says which step failed.</summary>
+    private static void Check(int hr, string what) { if (hr < 0) throw new COMException($"{what} failed (0x{hr:X8})", hr); }
 
     /// <summary>The object's parent id (WPD_OBJECT_PARENT_ID); "" for the device root. Used by "up" when browsing.</summary>
     public string ParentOf(string objectId)
@@ -115,7 +118,7 @@ public sealed class PortableDevice : IDisposable
     public List<Item> Children(string objectId)
     {
         var ids = new List<string>();
-        _content.EnumObjects(0, objectId, null, out var en);
+        Check(_content.EnumObjects(0, objectId, null, out var en), "listing a folder");
         var batch = new string[64];
         while (true)
         {
@@ -143,8 +146,8 @@ public sealed class PortableDevice : IDisposable
             Marshal.FreeCoTaskMem(pv.Pointer);
         }
         var cb = new BulkCollector();
-        _bulk.QueueGetValuesByObjectList(objectIds, PropertyKeys(), cb, out var ctx);
-        _bulk.Start(in ctx);
+        Check(_bulk.QueueGetValuesByObjectList(objectIds, PropertyKeys(), cb, out var ctx), "asking for a folder's details");
+        Check(_bulk.Start(in ctx), "asking for a folder's details");
         // a locked iPhone lists its storage but not its photo folders: it keeps calling back with nothing in them, so
         // only new items count as an answer. Give up after 5 s without one, cancelled so the device is free again.
         // No cap in all: an iPhone's first listing of a big folder (3,877 photos) gave ~20 items/s for minutes, and a 30 s
@@ -236,9 +239,10 @@ public sealed class PortableDevice : IDisposable
     /// <summary>Copies an object's bytes to a stream. <paramref name="progress"/> gets each chunk's size.</summary>
     public void CopyTo(string objectId, Stream dest, Action<int>? progress = null)
     {
-        _content.Transfer(out var res);
+        Check(_content.Transfer(out var res), "starting a copy");
         uint optimal = 0;
-        res.GetStream(objectId, Keys.ResourceDefault, 0 /* STGM_READ */, ref optimal, out var stream);
+        int hr = res.GetStream(objectId, Keys.ResourceDefault, 0 /* STGM_READ */, ref optimal, out var stream);
+        if (hr < 0) { Marshal.ReleaseComObject(res); Check(hr, "opening the file"); }
         try
         {
             int bufSize = Math.Max((int)optimal, 1 << 20);
