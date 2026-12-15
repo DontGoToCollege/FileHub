@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.174
+
+### Fixed
+- Renaming (or any other file action) on a sleeping hard drive never woke the drive and never finished. FileHub "woke" the drive by listing its top folder, which Windows answers from memory without touching the disk. The rename then saw the drive still asleep and tried again, hundreds of thousands of times a minute, which also made the window choppy. FileHub now wakes a drive by reading its first sector straight from the disk (about 5-10 s for a hard drive to spin up), and an action runs once after the wake whatever the drive reports.
+
 ## 0.3.173
 
 ### Changed

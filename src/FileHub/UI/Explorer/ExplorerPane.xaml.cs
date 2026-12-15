@@ -835,10 +835,13 @@ public partial class ExplorerPane : UserControl
         if (waking.Length > 0) StatusText.Text = $"Waking {waking} to {what}…";
     }
 
-    private void OnRename(FileItem item, string newName)
+    private void OnRename(FileItem item, string newName) => OnRename(item, newName, woken: false);
+
+    private void OnRename(FileItem item, string newName, bool woken)
     {
         if (item.InArchive) return;
-        if (DriveState.IsAsleep(item.FullPath)) { WakeThen(new[] { item.FullPath }, "rename", () => OnRename(item, newName)); return; }
+        // once only: a drive still reported asleep after the wake just gets the rename (Windows spins it up itself)
+        if (!woken && DriveState.IsAsleep(item.FullPath)) { WakeThen(new[] { item.FullPath }, "rename", () => OnRename(item, newName, woken: true)); return; }
         if (FileOperations.Rename(Hwnd, item.FullPath, newName))
         {
             string newPath = Path.Combine(Path.GetDirectoryName(item.FullPath) ?? "", newName);

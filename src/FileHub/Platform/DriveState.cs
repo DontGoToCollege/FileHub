@@ -44,12 +44,30 @@ public static class DriveState
         Task.Run(() =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var r in roots) { try { Directory.Exists(r); _ = Directory.EnumerateFileSystemEntries(r).FirstOrDefault(); } catch { } }
+            foreach (var r in roots) Wake(r[0]);
             foreach (var r in roots) Volatile.Write(ref CheckedAt[char.ToUpperInvariant(r[0]) - 'A'], 0);   // ask again next time
             Log.Info($"Woke {sleeping} in {sw.ElapsedMilliseconds} ms");
             ui.BeginInvoke(then);
         });
         return sleeping;
+    }
+
+    /// <summary>Spins a drive up: reads its first sector past Windows' cache (a folder listing comes from memory and never
+    /// reaches a sleeping disk: 0.3.173 looped on that). Without the rights to open the volume, lists the root as before.</summary>
+    private static unsafe void Wake(char letter)
+    {
+        try
+        {
+            using var h = CreateFileW(@"\\.\" + letter + ":", 0x80000000 /* GENERIC_READ */, 3, IntPtr.Zero, 3, 0x20000000 /* FILE_FLAG_NO_BUFFERING */, IntPtr.Zero);
+            if (!h.IsInvalid)
+            {
+                void* buf = NativeMemory.AlignedAlloc(4096, 4096);   // unbuffered reads need a sector-aligned buffer
+                try { RandomAccess.Read(h, new Span<byte>(buf, 4096), 0); return; }
+                finally { NativeMemory.AlignedFree(buf); }
+            }
+        }
+        catch (Exception e) { Log.Warn($"Waking {letter}: {e.Message}"); }
+        try { string r = letter + ":\\"; Directory.Exists(r); _ = Directory.EnumerateFileSystemEntries(r).FirstOrDefault(); } catch { }
     }
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
