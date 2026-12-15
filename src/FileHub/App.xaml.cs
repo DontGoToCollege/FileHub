@@ -646,6 +646,7 @@ public partial class App : Application
     {
         try
         {
+            if (!TestMode) ShellPaths.SetFolderHandler(false);   // folders open in Explorer while FileHub is closed (the guard covers crashes)
             Index?.SaveIfChanged();
             _hook?.Dispose();
             StartButton?.Dispose();

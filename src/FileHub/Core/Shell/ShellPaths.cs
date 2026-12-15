@@ -57,6 +57,7 @@ public static class ShellPaths
     /// off leaves Windows as it was.</summary>
     public static void SetFolderHandler(bool on)
     {
+        if (on && !_guarded) _guarded = StartGuard();
         string exe = Environment.ProcessPath ?? "";
         foreach (var cls in FolderClasses)
         {
@@ -79,6 +80,31 @@ public static class ShellPaths
             }
             catch (Exception e) { Platform.Log.Warn($"Folder handler ({cls}): {e.Message}"); }
         }
+    }
+
+    private static bool _guarded;
+
+    /// <summary>A small PowerShell outside FileHub that waits for this process to end, however it ends (closed, crashed,
+    /// killed), and then gives folders back to Explorer unless another FileHub is running. Without it a FileHub that
+    /// crashed or won't start would leave every folder click trying to open it. It runs from cmd's "start /b", so its
+    /// parent is gone at once and ending FileHub's process tree doesn't take the guard with it.</summary>
+    private static bool StartGuard()
+    {
+        string script = $@"$ErrorActionPreference='SilentlyContinue'
+try {{ (Get-Process -Id {Environment.ProcessId}).WaitForExit() }} catch {{}}
+$m=$null; if ([Threading.Mutex]::TryOpenExisting('{SingleInstance.MutexName}',[ref]$m)) {{ $m.Dispose(); exit }}
+foreach ($c in {string.Join(",", FolderClasses.Select(c => $"'{c}'"))}) {{
+  $s=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(""Software\Classes\$c\shell"",$true)
+  if ($s) {{ if ($s.GetValue('') -eq '{Verb}') {{ $s.DeleteValue('') }}; $s.DeleteSubKeyTree('{Verb}',$false); $s.Close() }}
+}}";
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                $"/c start \"\" /b powershell.exe -NoProfile -NonInteractive -EncodedCommand {encoded}") { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+            return true;
+        }
+        catch (Exception e) { Platform.Log.Warn($"Folder handler guard: {e.Message}"); return false; }
     }
 
     /// <summary>Keeps this exe's folder on the user's PATH, so scripts, cmd and PowerShell can start plain "FileHub.exe" the

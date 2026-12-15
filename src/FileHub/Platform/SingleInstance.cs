@@ -6,7 +6,7 @@ namespace FileHub.Platform;
 /// <summary>Mutex + named pipe so a second launch forwards its arguments to the running instance.</summary>
 public sealed class SingleInstance : IDisposable
 {
-    private const string MutexName = "Local\\FileHub.SingleInstance.v1";
+    internal const string MutexName = "Local\\FileHub.SingleInstance.v1";
     private const string PipeName = "FileHub.Pipe.v1";
     private const string QueryPipeName = "FileHub.Query.v1";
     private Mutex? _mutex;

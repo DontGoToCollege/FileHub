@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.185
+
+### Fixed
+- "Open folders in FileHub" lets go of Windows Explorer whenever FileHub isn't running: closing FileHub, a crash, or ending it in Task Manager gives folders and drives straight back to Explorer (a small helper watches FileHub and undoes the setting the moment it ends). FileHub takes them back on its next start.
+
 ## 0.3.184
 
 ### Fixed
