@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.172
+
+### Fixed
+- Opening a folder on a sleeping hard drive woke the drive and froze the window for about 5 seconds again. Since 0.3.150 each folder you open is reported to Windows' list of open windows, and working out that location read the disk. On a sleeping drive FileHub now builds the location from the path alone, without touching the disk.
+
 ## 0.3.171
 
 ### Added

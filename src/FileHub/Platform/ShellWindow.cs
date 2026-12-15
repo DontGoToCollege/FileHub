@@ -148,7 +148,10 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
         }
     }
 
-    private static IntPtr Pidl(string? path) => path != null && Native.SHParseDisplayName(path, IntPtr.Zero, out var p, 0, out _) == 0 ? p : IntPtr.Zero;
+    // a sleeping drive: SHParseDisplayName reads the folder and spins the disk up (5 s on the window's thread); a simple PIDL reads nothing
+    private static IntPtr Pidl(string? path) => path == null ? IntPtr.Zero
+        : DriveState.IsAsleep(path) ? SHSimpleIDListFromPath(path)
+        : Native.SHParseDisplayName(path, IntPtr.Zero, out var p, 0, out _) == 0 ? p : IntPtr.Zero;
     // files get a simple PIDL (no disk access, ~5 µs; a full parse is ~0.4 ms, seconds for a big folder); folders a real one
     private static IntPtr ItemPidl(FileItem i) => i.IsDirectory ? Pidl(i.FullPath) : SHSimpleIDListFromPath(i.FullPath);
 
