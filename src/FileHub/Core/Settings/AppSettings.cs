@@ -222,6 +222,8 @@ public sealed class ExplorerSettings : SettingsBase
     public bool RestoreTabs { get => _restoreTabs; set => Set(ref _restoreTabs, value); }
     public List<string> LastTabs { get; set; } = new();
     public int LastActiveTab { get; set; }
+    /// <summary>LastTabs came from a window still open when FileHub exited; otherwise the next start forgets them.</summary>
+    public bool LastTabsOpenAtExit { get; set; }
     private bool _openZipAsFolder = true;
     /// <summary>Double-clicking a .zip browses inside it like a folder (off: its default program opens it).</summary>
     public bool OpenZipAsFolder { get => _openZipAsFolder; set => Set(ref _openZipAsFolder, value); }

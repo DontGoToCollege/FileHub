@@ -87,6 +87,9 @@ public partial class App : Application
         Log.Info($"FileHub {Version} starting ({string.Join(" ", args)})");
         UiWatchdog.Start(Dispatcher);
         Settings = AppSettings.Load();
+        // a window closed before FileHub exited (or crashed) stays closed: only tabs still open at Exit come back
+        if (!Settings.Explorer.LastTabsOpenAtExit) Settings.Explorer.LastTabs.Clear();
+        Settings.Explorer.LastTabsOpenAtExit = false;   // this run's Exit sets it again if a window is still open then
         ThemeManager.Apply(Settings.General.Theme);
 
         Db = new MetaDb(Paths.MetaDbFile);
@@ -625,6 +628,8 @@ public partial class App : Application
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--tray --restart" + (TestMode ? " --test" : "")) { UseShellExecute = false });
         ExitApp();
     }
+
+    public static bool Exiting => Instance._exiting;
 
     public static void ExitApp()
     {

@@ -76,6 +76,7 @@ public partial class ExplorerWindow : Window
             {
                 ex.LastTabs = Tabs.Select(t => t.Tab.Path).ToList();
                 ex.LastActiveTab = _active == null ? 0 : Tabs.IndexOf(_active);
+                ex.LastTabsOpenAtExit = App.Exiting;
             }
             if (!App.TestMode)   // test windows sit off-screen
             {

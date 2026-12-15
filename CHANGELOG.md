@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.186
+
+### Fixed
+- A window you closed no longer comes back after FileHub restarts. "Reopen the last tabs" now brings tabs back across a restart only if their window was still open when you exited FileHub; a window closed earlier, or anything open at a crash, starts fresh at your start folder.
+
 ## 0.3.185
 
 ### Fixed
