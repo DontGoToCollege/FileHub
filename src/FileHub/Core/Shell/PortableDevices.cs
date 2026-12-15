@@ -141,7 +141,20 @@ public sealed class PortableDevice : IDisposable
         var cb = new BulkCollector();
         _bulk.QueueGetValuesByObjectList(objectIds, PropertyKeys(), cb, out var ctx);
         _bulk.Start(in ctx);
-        cb.Done.Wait(120_000);
+        // a locked iPhone lists its storage but not its photo folders: it keeps calling back with nothing in them, so
+        // only new items count as an answer. Give up after 5 s without one, or 30 s in all (a slow but working phone
+        // lists thousands in well under a second), cancelled so the device is free again — never minutes of every
+        // phone operation waiting behind it.
+        long started = Environment.TickCount64;
+        while (!cb.Done.Wait(1_000))
+        {
+            long now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref cb.LastProgress) > 5_000 || now - started > 30_000)
+            {
+                try { _bulk.Cancel(in ctx); } catch { }
+                throw new TimeoutException($"the device stopped answering ({cb.Items.Count:N0} of {ids.Count:N0} read; is it locked?)");
+            }
+        }
         return cb.Items;
     }
 
@@ -250,11 +263,16 @@ public sealed class PortableDevice : IDisposable
     {
         public readonly List<Item> Items = new();
         public readonly System.Threading.ManualResetEventSlim Done = new(false);
+        public long LastProgress = Environment.TickCount64;   // when the device last answered (BulkDescribe gives up after 10 s of silence)
         public int OnStart(in Guid context) => 0;
         public int OnProgress(in Guid context, IPortableDeviceValuesCollection results)
         {
-            if (results.GetCount(out uint n) == 0)
-                for (uint i = 0; i < n; i++) if (results.GetAt(i, out var v) == 0) Items.Add(ItemFromValues(v));
+            // one odd object mustn't end the whole listing (an exception here would stop the device's callbacks, OnEnd included)
+            if (results.GetCount(out uint n) == 0 && n > 0) Interlocked.Exchange(ref LastProgress, Environment.TickCount64);   // empty batches aren't progress
+            if (n > 0)
+                for (uint i = 0; i < n; i++)
+                    try { if (results.GetAt(i, out var v) == 0) Items.Add(ItemFromValues(v)); }
+                    catch (Exception e) { FileHub.Platform.Log.Warn("WPD item skipped: " + e.Message); }
             return 0;
         }
         public int OnEnd(in Guid context, int status) { Done.Set(); return 0; }

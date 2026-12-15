@@ -203,16 +203,16 @@ public partial class SearchPage : UserControl
             try
             {
                 var result = App.Search.Search(text, options, cts.Token);
-                var items = new List<FileItem>(result.Ids.Length);
-                foreach (var id in result.Ids) items.Add(FileItem.FromEntry(result.Index, id));
+                var items = FileItem.FromSearch(result, options.Sort, options.SortDescending);   // drives and phone, in the search's order
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (cts.IsCancellationRequested) return;
                     Results.Items = items;
                     Busy.Visibility = Visibility.Collapsed;
                     string status = result.Truncated
-                        ? $"{result.TotalMatches:N0} matches (showing first {result.Ids.Length:N0}) · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed"
+                        ? $"{result.TotalMatches:N0} matches (showing first {items.Count:N0}) · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed"
                         : $"{result.TotalMatches:N0} matches · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed";
+                    if (result.Device.Count > 0) status += $" · {result.Device.Count:N0} on the phone";
                     if (result.Error != null) status += "  ·  ⚠ " + result.Error;
                     StatusText.Text = status;
                     _builder?.ShowStatus(status);
@@ -229,6 +229,7 @@ public partial class SearchPage : UserControl
     private void Open(FileItem item)
     {
         Remember();
+        if (item.IsDevice) { DeviceActions.Run("open", new[] { item }, Results, s => StatusText.Text = s); return; }   // a phone file: through a local copy
         if (item.IsDirectory) App.ShowExplorer(item.FullPath);
         else ShellUtil.Open(item.FullPath, Hwnd);
     }
@@ -247,6 +248,9 @@ public partial class SearchPage : UserControl
 
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel)
     {
+        // phone results: read-only, not on disk (open, copy… through local copies)
+        if (cmd == "open" && sel.Any(i => i.IsDevice)) Remember();
+        if (DeviceActions.Run(cmd, sel, Results, s => StatusText.Text = s)) return;
         var paths = sel.Select(i => i.FullPath).ToList();
         switch (cmd)
         {

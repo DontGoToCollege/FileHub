@@ -197,7 +197,7 @@ public sealed class InFolderNode : QueryNode
     private readonly int _dirId; private readonly bool _recursive;
     public InFolderNode(int dirId, bool recursive) { _dirId = dirId; _recursive = recursive; }
     public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
-        => _dirId >= 0 && (_recursive ? index.IsDescendantOf(id, _dirId) : e.Parent == _dirId);
+        => _dirId >= 0 && id >= 0 && (_recursive ? index.IsDescendantOf(id, _dirId) : e.Parent == _dirId);   // id -1: a phone file, in no drive folder
 }
 
 public sealed class PathSetNode : QueryNode

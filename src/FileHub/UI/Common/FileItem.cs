@@ -38,7 +38,9 @@ public sealed class FileItem : ObservableObject
 
     /// <summary>Where a Recycle Bin item came from (its FullPath is the recycled data).</summary>
     public string? OriginalPath { get; init; }
-    public string Location => IsVirtual || IsDevice ? "" : (Path.GetDirectoryName(OriginalPath ?? FullPath) ?? "");
+    public string Location => IsDevice ? DeviceLocation ?? "" : IsVirtual ? "" : (Path.GetDirectoryName(OriginalPath ?? FullPath) ?? "");
+    /// <summary>A phone search result's folder as a readable path ("Apple iPhone\Internal Storage\202611_a").</summary>
+    public string? DeviceLocation { get; init; }
     public string DisplayName => !IsDirectory && !IsVirtual && !AppSettings.Current.Explorer.ShowExtensions && Extension.Length > 0 ? Name[..^(Extension.Length + 1)] : Name;
     public string TypeName => _typeName ??= Subtitle ?? (IsVirtual ? "" : ShellImaging.GetTypeName(Name, IsDirectory));
 
@@ -185,6 +187,49 @@ public sealed class FileItem : ObservableObject
         Extension = e.IsFolder ? "" : FileTypes.ExtensionOf(e.Name), Size = e.Size, ModifiedUtc = e.ModifiedUtc,
         Attributes = e.IsFolder ? FileAttributes.Directory : FileAttributes.Normal,
     };
+
+    /// <summary>A phone file or folder found by search, with its folder shown as a readable path.</summary>
+    public static FileItem WpdResult(WpdService.SearchItem s) => new()
+    {
+        Name = s.Entry.Name, FullPath = s.Entry.Path, IsDirectory = s.Entry.IsFolder, IsDevice = true, DeviceLocation = s.Folder,
+        Extension = s.Entry.IsFolder ? "" : FileTypes.ExtensionOf(s.Entry.Name), Size = s.Entry.Size,
+        ModifiedUtc = s.Entry.ModifiedUtc, CreatedUtc = s.Entry.ModifiedUtc,
+        Attributes = s.Entry.IsFolder ? FileAttributes.Directory : FileAttributes.Normal,
+    };
+
+    /// <summary>
+    /// A search's rows: the drives' matches, then the phone's merged in by the search's sort (both are already in that
+    /// order); with no sort (disk or best-match order) the phone's follow.
+    /// </summary>
+    public static List<FileItem> FromSearch(SearchResult r, SortKey sort, bool desc)
+    {
+        var items = new List<FileItem>(r.Ids.Length + r.Device.Count);
+        foreach (var id in r.Ids) items.Add(FromEntry(r.Index, id));
+        if (r.Device.Count == 0) return items;
+        var phone = r.Device.Select(WpdResult).ToList();
+        if (sort == SortKey.None || r.Ranked) { items.AddRange(phone); return items; }
+        var merged = new List<FileItem>(items.Count + phone.Count);
+        int i = 0, j = 0;
+        while (i < items.Count && j < phone.Count) merged.Add(Compare(items[i], phone[j], sort, desc) <= 0 ? items[i++] : phone[j++]);
+        while (i < items.Count) merged.Add(items[i++]);
+        while (j < phone.Count) merged.Add(phone[j++]);
+        return merged;
+    }
+
+    private static int Compare(FileItem a, FileItem b, SortKey key, bool desc)
+    {
+        static string PathOf(FileItem f) => f.IsDevice ? f.Location + "\\" + f.Name : f.FullPath;
+        int c = key switch
+        {
+            SortKey.Path => string.Compare(PathOf(a), PathOf(b), StringComparison.OrdinalIgnoreCase),
+            SortKey.Size => a.Size.CompareTo(b.Size),
+            SortKey.Modified => a.ModifiedUtc.CompareTo(b.ModifiedUtc),
+            SortKey.Created => a.CreatedUtc.CompareTo(b.CreatedUtc),
+            SortKey.Extension or SortKey.Type => string.Compare(a.Extension, b.Extension, StringComparison.OrdinalIgnoreCase) is var e and not 0 ? e : SearchEngine.CompareNames(a.Name, b.Name),
+            _ => SearchEngine.CompareNames(a.Name, b.Name),
+        };
+        return desc ? -c : c;
+    }
 
     public static FileItem Virtual(string name, string path, string? subtitle = null, ImageSource? icon = null, string? glyph = null)
     {

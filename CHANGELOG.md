@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.163
+
+### Added
+- Search finds the files on your iPhone. When a phone is plugged in (and unlocked), FileHub reads all its folders in the background — under a second for thousands of photos — and again every 10 minutes while it stays connected, so Hub and Explorer searches show its photos and videos alongside your drives. Same query language (names, ext:, type:, size:, date:, paths), merged into your sort, with the Folder column showing where each one is (Apple iPhone\Internal Storage\…). Results open, copy, Open with…, Save to folder… and Open containing folder like any file. The phone stays searchable after you unplug it; searching from inside a phone folder searches just that folder. Indexing status has a Phone line.
+
+### Fixed
+- F5, View, Sort by and Select all work while an iPhone file is selected (they were ignored).
+- Save to folder… on iPhone files leaves no half-copied file when the phone stops part way.
+
 ## 0.3.162
 
 ### Changed

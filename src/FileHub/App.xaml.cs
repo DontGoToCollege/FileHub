@@ -103,8 +103,8 @@ public partial class App : Application
         // a folder of videos shown before the pass reaches it: the length comes from the index, not an extra read of each
         ShellImaging.LengthOf = p => Content.Durations(new[] { p }).TryGetValue(p, out var s) ? ShellImaging.ParseLength(s) : null;
         // at sign-in the content and thumbnail passes wait, so the disk and CPU go to the desktop and FileHub's own start
-        if (logon) _ = Task.Delay(20_000).ContinueWith(_ => { Content.Start(); ThumbPass.Start(); });
-        else { Content.Start(); ThumbPass.Start(); }
+        if (logon) _ = Task.Delay(20_000).ContinueWith(_ => { Content.Start(); ThumbPass.Start(); WpdService.StartWatching(); });
+        else { Content.Start(); ThumbPass.Start(); WpdService.StartWatching(); }   // a phone plugged in is indexed for search
         if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
             _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });
 

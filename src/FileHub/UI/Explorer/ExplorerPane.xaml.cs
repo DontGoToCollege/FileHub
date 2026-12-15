@@ -747,58 +747,8 @@ public partial class ExplorerPane : UserControl
     }
 
     /// <summary>Opens a device file through its local copy (it isn't on disk), then hands it to its default app.</summary>
-    private void OpenDeviceFile(FileItem item) => WithLocalCopies(new[] { item }, "open", local => ShellUtil.Open(local[0], Hwnd));
+    private void OpenDeviceFile(FileItem item) => DeviceActions.Open(new[] { item }, FileList, s => StatusText.Text = s);
 
-    /// <summary>
-    /// Gets local copies of a phone's files off the window's thread (made once, reused while unchanged: see
-    /// WpdService.LocalCopy), then runs <paramref name="then"/> on the window's thread with their paths. The status bar
-    /// says what's happening; files that couldn't be copied are left out and counted.
-    /// </summary>
-    private void WithLocalCopies(IReadOnlyList<FileItem> files, string what, Action<List<string>> then)
-    {
-        if (files.Count == 0) return;
-        StatusText.Text = files.Count == 1 ? $"Getting {files[0].Name} from the phone to {what} it…" : $"Getting {files.Count:N0} files from the phone to {what} them…";
-        var wpdPaths = files.Select(f => f.FullPath).ToList();
-        Task.Run(() =>
-        {
-            var local = new List<string>();
-            foreach (var p in wpdPaths) if (Core.Shell.WpdService.LocalCopy(p) is { } l) local.Add(l);
-            Dispatcher.BeginInvoke(() =>
-            {
-                int failed = wpdPaths.Count - local.Count;
-                StatusText.Text = failed == 0 ? "" : $"Couldn't get {failed:N0} of {wpdPaths.Count:N0} from the phone (is it unlocked?)";
-                if (local.Count > 0) then(local);
-            });
-        });
-    }
-
-    /// <summary>Copies the selected device files to a folder the user picks (the browse view's "save/import").</summary>
-    private void SaveDeviceFiles(IReadOnlyList<FileItem> sel)
-    {
-        var files = sel.Where(i => i.IsDevice && !i.IsDirectory).ToList();
-        if (files.Count == 0) return;
-        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Save to…" };
-        if (dlg.ShowDialog() != true) return;
-        string dest = dlg.FolderName;
-        StatusText.Text = $"Saving {files.Count:N0} to {dest}…";
-        Task.Run(() =>
-        {
-            int ok = 0, fail = 0;
-            foreach (var f in files)
-            {
-                try
-                {
-                    string tmp = Path.Combine(dest, f.Name + ".fhpart");
-                    using (var fs = File.Create(tmp)) Core.Shell.WpdService.CopyTo(f.FullPath, fs);
-                    File.Move(tmp, Path.Combine(dest, f.Name), true);
-                    if (f.ModifiedUtc != default) File.SetLastWriteTimeUtc(Path.Combine(dest, f.Name), f.ModifiedUtc);
-                    ok++;
-                }
-                catch (Exception e) { fail++; Platform.Log.Warn($"Save {f.Name}: {e.Message}"); }
-            }
-            Dispatcher.BeginInvoke(() => StatusText.Text = $"Saved {ok:N0} to {dest}" + (fail > 0 ? $", {fail:N0} failed" : ""));
-        });
-    }
 
     private bool InBin => Tab.Path == RecycleBin.Path;
     private static List<BinItem> BinItems(IEnumerable<string> dataPaths) => dataPaths.Select(RecycleBin.ForDataPath).OfType<BinItem>().ToList();
@@ -918,30 +868,14 @@ public partial class ExplorerPane : UserControl
 
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel)
     {
-        if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies
+        if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies (DeviceActions)
         {
-            var files = sel.Where(i => i.IsDevice && !i.IsDirectory).ToList();
             switch (cmd)
             {
-                case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
-                case "newtab": if (sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow tw) tw.OpenTab(sel[0].FullPath); break;
-                case "newwindow": if (sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
-                case "savedevice": SaveDeviceFiles(sel); break;
-                case "selectall": FileList.SelectAll(); break;
-                case "copy":
-                    WithLocalCopies(files, "copy", local => { FileOperations.CopyToClipboard(local, false); StatusText.Text = $"Copied {local.Count:N0} to the clipboard"; });
-                    break;
-                case "openwith": WithLocalCopies(files.Take(1).ToList(), "open", local => ShellUtil.OpenWith(local[0], Hwnd)); break;
-                case "devicemore":
-                    WithLocalCopies(files, "show options for", local =>
-                    {
-                        if (ContextMenuBuilder.WindowsMenu(this, local) is { } m)
-                        { m.PlacementTarget = FileList; m.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; m.IsOpen = true; }
-                        else StatusText.Text = "Windows has no other options for these";
-                    });
-                    break;
+                case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); return;   // a folder opens in this tab
+                case "newtab": if (sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow tw) tw.OpenTab(sel[0].FullPath); return;
             }
-            return;
+            if (DeviceActions.Run(cmd, sel, FileList, s => StatusText.Text = s)) return;
         }
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;

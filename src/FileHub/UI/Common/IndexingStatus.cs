@@ -13,6 +13,8 @@ public static class IndexingStatus
         string content = App.Content.StatusText;
         yield return (content, App.Content.IsRunning || content.StartsWith("Repairing") || content.StartsWith("Upgrading"));
         yield return (App.ThumbPass.StatusText, App.ThumbPass.IsRunning);
+        // the phone pass (WpdService.Walk): shown once a phone has been seen
+        if (Core.Shell.WpdService.StatusText is { Length: > 0 } phone) yield return (phone, Core.Shell.WpdService.IsIndexing);
     }
 
     public static string IndexLine => "Index: " + App.Index.StatusText;
@@ -26,10 +28,12 @@ public static class IndexingStatus
     public static void Subscribe(Action onChange)
     {
         App.Index.StatusChanged += onChange; App.Content.StatusChanged += onChange; App.ThumbPass.StatusChanged += onChange;
+        Core.Shell.WpdService.StatusChanged += onChange;
     }
 
     public static void Unsubscribe(Action onChange)
     {
         App.Index.StatusChanged -= onChange; App.Content.StatusChanged -= onChange; App.ThumbPass.StatusChanged -= onChange;
+        Core.Shell.WpdService.StatusChanged -= onChange;
     }
 }

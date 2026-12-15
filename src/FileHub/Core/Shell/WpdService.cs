@@ -45,13 +45,24 @@ public static class WpdService
         // reconnected, so a listing from an earlier connection (or session) is only ever a preview
         if (!refresh && _lists.TryGetValue(path, out var kept) && _session.TryGetValue(pnp, out var current)
             && kept.Session == current && DateTime.UtcNow - kept.At < FreshFor) return kept.Entries;
+        var list = AskDevice(path);
+        // not connected, a COM error, or a locked phone (its root lists nothing): the kept listing stands
+        if (list == null || (list.Count == 0 && IsRoot(path))) return _lists.TryGetValue(path, out var old) ? old.Entries : new List<Entry>();
+        return list;
+    }
+
+    private static bool IsRoot(string path) => Parse(path).Obj is PortableDevice.RootObjectId or "";
+
+    /// <summary>The device's own listing of a folder, kept when it's a real answer. Null when the device couldn't answer;
+    /// empty at the root when the phone is locked (not kept: a locked phone isn't an empty one).</summary>
+    private static List<Entry>? AskDevice(string path)
+    {
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (pnp, obj) = Parse(path);
         var list = Run(() => Device(pnp) is { } d
             ? d.Children(obj).Select(c => new Entry(Make(pnp, c.Id), c.Name, c.IsFolder, c.Size, c.ModifiedUtc)).ToList()
             : null, pnp);
-        // a locked phone lists nothing at its root: that's not "the phone is empty", so the kept listing stands
-        bool lockedRoot = list is { Count: 0 } && (obj is PortableDevice.RootObjectId or "") && _lists.ContainsKey(path);
-        if (list == null || lockedRoot) return _lists.TryGetValue(path, out var old) ? old.Entries : new List<Entry>();
+        if (list == null || (list.Count == 0 && IsRoot(path))) return list;
         Log.Info($"WPD list {obj}: {list.Count:N0} items in {sw.ElapsedMilliseconds} ms");
         _lists[path] = new Listing(DateTime.UtcNow, _session.GetValueOrDefault(pnp), list);
         Remember(path, list);
@@ -176,7 +187,161 @@ public static class WpdService
             _parent[e.Path] = folder;
             if (!e.IsFolder) _entry[e.Path] = e;
         }
+        lock (_searchGate) _search = null;
     }
+
+    // ---- phone index: every folder of a connected phone, kept, so search finds its files (unplugged too) ----------
+
+    /// <summary>A phone file or folder as search sees it: its entry, the folder it's in as a readable path
+    /// ("Apple iPhone\Internal Storage\202611_a"), and its own readable path (what path searches match).</summary>
+    public sealed record SearchItem(Entry Entry, string Folder, string DisplayPath);
+
+    /// <summary>The phone pass's line for indexing status ("" until a phone has been seen).</summary>
+    public static string StatusText { get; private set; } = "";
+    public static bool IsIndexing { get; private set; }
+    public static event Action? StatusChanged;
+
+    private static List<SearchItem>? _search;   // made again after any listing changes (Remember)
+    private static readonly object _searchGate = new();
+
+    /// <summary>Every kept phone file and folder, connected or not: what search matches.</summary>
+    public static List<SearchItem> SearchSet()
+    {
+        EnsureLoaded();
+        lock (_searchGate)
+        {
+            if (_search != null) return _search;
+            var list = new List<SearchItem>();
+            foreach (var (folder, l) in _lists)
+            {
+                string where = DisplayFolder(folder);
+                foreach (var e in l.Entries) list.Add(new SearchItem(e, where, where + "\\" + e.Name));
+            }
+            return _search = list;
+        }
+    }
+
+    /// <summary>A phone folder as a readable path from the device's name down ("Apple iPhone\Internal Storage\202611_a").</summary>
+    public static string DisplayFolder(string path)
+    {
+        var parts = new List<string>();
+        string p = path;
+        for (int guard = 0; guard < 64; guard++)
+        {
+            parts.Add(NameOf(p));
+            if (IsRoot(p)) break;
+            p = _parent.TryGetValue(p, out var up) ? up : Make(Parse(p).Pnp, PortableDevice.RootObjectId);
+        }
+        parts.Reverse();
+        return string.Join("\\", parts);
+    }
+
+    /// <summary>True when a phone path is inside a phone folder (any depth).</summary>
+    public static bool IsUnder(string path, string folder)
+    {
+        if (IsRoot(folder)) return Parse(path).Pnp == Parse(folder).Pnp && path != folder;
+        string p = path;
+        for (int guard = 0; guard < 64 && _parent.TryGetValue(p, out var up); guard++)
+        {
+            if (up == folder) return true;
+            p = up;
+        }
+        return false;
+    }
+
+    private static readonly ConcurrentDictionary<string, DateTime> _nextWalk = new();   // pnp id -> when to walk it again
+    private static readonly ConcurrentDictionary<string, int> _fails = new();           // pnp id -> walks in a row that couldn't finish
+    private static System.Threading.Timer? _watch;
+    private static string _present = "\0";
+    private static int _watching;
+
+    /// <summary>Starts watching for phones: every 3 s one cheap call lists the portable devices plugged in (no COM, no
+    /// phone access); a phone that appears is walked in the background, and again every 10 minutes while it stays.</summary>
+    public static void StartWatching() => _watch ??= new System.Threading.Timer(_ => Watch(), null, 5000, 3000);
+
+    private static void Watch()
+    {
+        if (Interlocked.Exchange(ref _watching, 1) == 1) return;   // a walk is still running
+        try
+        {
+            string present = PresentDevices();
+            bool changed = present != _present;
+            _present = present;
+            if (!changed && !_nextWalk.Values.Any(due => DateTime.UtcNow >= due)) return;
+            // a USB drive shows up as a portable device too: it's already indexed by its drive letter
+            var phones = PortableDevices.List().Where(d => !d.Id.Contains("wpdbusenum", StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var gone in _nextWalk.Keys.Except(phones.Select(p => p.Id)).ToList()) _nextWalk.TryRemove(gone, out _);   // walked again when it's back
+            foreach (var (id, name) in phones)
+            {
+                CacheDeviceName(id, name);
+                if (_nextWalk.TryGetValue(id, out var due) && DateTime.UtcNow < due) continue;
+                int files = Walk(id, name);
+                // done: again in 10 minutes. Locked or stopped part way: again in 30 s, then 1, 2, 4… up to 10 minutes while
+                // it stays that way (each try holds the phone thread for a few seconds)
+                int fails = files >= 0 ? 0 : _fails.AddOrUpdate(id, 1, (_, n) => n + 1);
+                if (files >= 0) _fails.TryRemove(id, out _);
+                _nextWalk[id] = DateTime.UtcNow + (files >= 0 ? TimeSpan.FromMinutes(10) : TimeSpan.FromSeconds(Math.Min(600, 30 << Math.Min(fails - 1, 5))));
+            }
+        }
+        catch (Exception e) { Log.Warn("Phone watch: " + e.Message); }
+        finally { Interlocked.Exchange(ref _watching, 0); }
+    }
+
+    /// <summary>
+    /// Lists every folder of a phone from the device (a few hundred ms for thousands of photos), then drops the kept
+    /// folders it didn't find: an earlier connection's folder numbers (a reconnected phone renumbers them) would otherwise
+    /// show every photo twice in search. Returns the number of files, or -1 when the phone is locked (nothing to read).
+    /// </summary>
+    private static int Walk(string pnp, string name)
+    {
+        IsIndexing = true; StatusText = $"Phone: reading {name}…"; StatusChanged?.Invoke();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        string root = Make(pnp, PortableDevice.RootObjectId);
+        var seen = new HashSet<string>();
+        var stack = new Stack<string>();
+        stack.Push(root);
+        int files = 0;
+        bool complete = true, locked = false;
+        while (stack.Count > 0)
+        {
+            string folder = stack.Pop();
+            if (!seen.Add(folder)) continue;
+            var list = AskDevice(folder);
+            if (list == null) { complete = false; break; }   // unplugged part way: keep what we have
+            if (list.Count == 0 && folder == root) { locked = true; break; }
+            foreach (var e in list) if (e.IsFolder) stack.Push(e.Path); else files++;
+        }
+        if (complete && !locked)
+        {
+            foreach (var key in _lists.Keys)
+                if ((key == root || key.StartsWith(root + ">", StringComparison.Ordinal)) && !seen.Contains(key) && _lists.TryRemove(key, out var stale))
+                    foreach (var e in stale.Entries) _entry.TryRemove(e.Path, out _);
+            lock (_searchGate) _search = null;
+            SaveSoon();
+            Log.Info($"Phone indexed: {name}, {files:N0} files in {seen.Count:N0} folders, {sw.ElapsedMilliseconds} ms");
+        }
+        IsIndexing = false;
+        StatusText = locked || !complete ? $"Phone: unlock {name} to finish indexing it" : $"Phone: {files:N0} files on {name}";
+        StatusChanged?.Invoke();
+        if (!complete) Log.Info($"Phone index of {name} stopped part way after {seen.Count:N0} folders (locked?); trying again later");
+        return locked || !complete ? -1 : files;   // -1: try again in 30 s
+    }
+
+    private static readonly Guid WpdInterface = new("6AC27878-A6FA-4155-BA85-F98F491D4F33");   // GUID_DEVINTERFACE_WPD
+
+    /// <summary>The portable devices plugged in now, as one string to compare (a config-manager call: no COM, no device access).</summary>
+    private static string PresentDevices()
+    {
+        var g = WpdInterface;
+        if (CM_Get_Device_Interface_List_SizeW(out int len, ref g, null, 0) != 0 || len <= 1) return "";
+        var buf = new char[len];
+        return CM_Get_Device_Interface_ListW(ref g, null, buf, len, 0) == 0 ? new string(buf) : "";
+    }
+
+    [System.Runtime.InteropServices.DllImport("cfgmgr32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int CM_Get_Device_Interface_List_SizeW(out int len, ref Guid guid, string? deviceId, int flags);
+    [System.Runtime.InteropServices.DllImport("cfgmgr32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int CM_Get_Device_Interface_ListW(ref Guid guid, string? deviceId, char[] buffer, int len, int flags);
 
     /// <summary>Writes the kept listings 3 s after the last change (one write for a burst of browsing).</summary>
     private static void SaveSoon()

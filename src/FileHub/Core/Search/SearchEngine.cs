@@ -16,7 +16,9 @@ public sealed class SearchResult
     public bool Ranked { get; init; }
     /// <summary>Where the content-only matches added by IncludeContent start in Ids (Ids.Length when there are none).</summary>
     public int ContentFrom { get; init; }
-    public bool Truncated => Ids.Length < TotalMatches;
+    /// <summary>Phone files that match (kept listings, phone connected or not), in the search's order; counted in TotalMatches.</summary>
+    public IReadOnlyList<FileHub.Core.Shell.WpdService.SearchItem> Device { get; init; } = Array.Empty<FileHub.Core.Shell.WpdService.SearchItem>();
+    public bool Truncated => Ids.Length + Device.Count < TotalMatches;
 }
 
 /// <summary>Runs parsed queries over the in-memory index in parallel, then sorts/caps.</summary>
@@ -61,10 +63,15 @@ public sealed class SearchEngine
         var sw = Stopwatch.StartNew();
         var index = _indexService.Index;
         options.ContentSearch ??= (q, limit) => _db.SearchContent(q, limit);
-        var parsed = QueryParser.Parse(text, options, index);
+        // a phone folder as the scope (searching from inside it): that folder's phone files only, no drives
+        string? phoneScope = FileHub.Core.Shell.WpdService.IsWpd(options.ScopePath) ? options.ScopePath : null;
+        if (phoneScope != null) options.ScopePath = null;
+        QueryParser.ParseResult parsed;
+        try { parsed = QueryParser.Parse(text, options, index); }
+        finally { if (phoneScope != null) options.ScopePath = phoneScope; }
         var root = parsed.Root;
 
-        int count = index.Count;
+        int count = phoneScope != null ? 0 : index.Count;
         var entries = index.Entries;
         int workers = Math.Clamp(Environment.ProcessorCount, 1, 32);
         int chunk = Math.Max(4096, (count + workers - 1) / workers);
@@ -125,9 +132,45 @@ public sealed class SearchEngine
         }
 
         var ids = all.Length > options.MaxResults ? all[..options.MaxResults] : all;
-        return new SearchResult { Index = index, Ids = ids, TotalMatches = total, Elapsed = sw.Elapsed, Error = parsed.Error,
+        var device = MatchDevice(index, root, options, phoneScope, out int deviceTotal);
+        ct.ThrowIfCancellationRequested();
+        return new SearchResult { Index = index, Ids = ids, Device = device, TotalMatches = total + deviceTotal, Elapsed = sw.Elapsed, Error = parsed.Error,
             Ranked = options.Sort == SortKey.None && parsed.ContentRank is { Count: > 0 } && parsed.NameRoot == null,
             ContentFrom = Math.Min(nameHits, ids.Length) };
+    }
+
+    /// <summary>
+    /// Phone files matched by the same query (name, ext:, type:, size:, date:, path…): each kept phone listing's entries,
+    /// phone connected or not, with its readable path ("Apple iPhone\Internal Storage\…") as the path. Id -1 marks them
+    /// as outside the index (folder scopes and tag/content sets never match them). In the search's order.
+    /// </summary>
+    private static List<FileHub.Core.Shell.WpdService.SearchItem> MatchDevice(FileIndex index, QueryNode root, SearchOptions options, string? scope, out int total)
+    {
+        var hits = new List<FileHub.Core.Shell.WpdService.SearchItem>();
+        bool all = root.IsMatchAll;
+        foreach (var s in FileHub.Core.Shell.WpdService.SearchSet())
+        {
+            if (scope != null && !FileHub.Core.Shell.WpdService.IsUnder(s.Entry.Path, scope)) continue;
+            var e = new Entry
+            {
+                Parent = -1, Size = s.Entry.Size, Modified = s.Entry.ModifiedUtc.Ticks, Created = s.Entry.ModifiedUtc.Ticks,
+                Attributes = s.Entry.IsFolder ? FileAttributes.Directory : FileAttributes.Normal,
+            };
+            string? path = s.DisplayPath;
+            if (all || root.Match(index, -1, ref e, s.Entry.Name, ref path)) hits.Add(s);
+        }
+        total = hits.Count;
+        Comparison<FileHub.Core.Shell.WpdService.SearchItem> cmp = options.Sort switch
+        {
+            SortKey.Path => (a, b) => string.Compare(a.DisplayPath, b.DisplayPath, StringComparison.OrdinalIgnoreCase),
+            SortKey.Size => (a, b) => a.Entry.Size.CompareTo(b.Entry.Size),
+            SortKey.Modified or SortKey.Created => (a, b) => a.Entry.ModifiedUtc.CompareTo(b.Entry.ModifiedUtc),
+            SortKey.Extension or SortKey.Type => (a, b) => string.Compare(FileTypes.ExtensionOf(a.Entry.Name), FileTypes.ExtensionOf(b.Entry.Name), StringComparison.OrdinalIgnoreCase) is var c and not 0
+                ? c : CompareNames(a.Entry.Name, b.Entry.Name),
+            _ => (a, b) => CompareNames(a.Entry.Name, b.Entry.Name),
+        };
+        hits.Sort(options.SortDescending && options.Sort != SortKey.None ? (a, b) => cmp(b, a) : cmp);
+        return hits.Count > options.MaxResults ? hits.GetRange(0, options.MaxResults) : hits;
     }
 
     /// <summary>
