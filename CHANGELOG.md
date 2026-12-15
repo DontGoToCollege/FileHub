@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.187
+
+### Fixed
+- Folders on a sleeping drive show their picture previews again. They're drawn from the index and the first picture's saved thumbnail, so the drive stays asleep. (Since 0.3.183, folder previews saved earlier no longer matched, so folders on a sleeping drive showed a plain folder.)
+
 ## 0.3.186
 
 ### Fixed

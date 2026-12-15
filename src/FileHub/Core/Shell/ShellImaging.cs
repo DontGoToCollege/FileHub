@@ -167,7 +167,12 @@ public sealed class ShellImaging
         }
 
         // a sleeping hard drive: its file type's icon, from Windows' icon cache, without reading the file (or waking the drive)
-        if (DriveState.IsAsleep(path)) return TypeIcon(path, isDirectory, size);
+        if (DriveState.IsAsleep(path))
+        {
+            // a folder's preview drawn from the index and its first picture's saved thumbnail (still no disk read)
+            if (isDirectory && isThumbKey && IndexedFolderPreview(path) is { } fp) { var fit = Fit(fp, size); Put(key, fit); return fit; }
+            return TypeIcon(path, isDirectory, size);
+        }
 
         BitmapSource? result = null;
         if (isThumbKey)
@@ -301,7 +306,33 @@ public sealed class ShellImaging
         catch { return null; }
         if (child == null) return null;
         var pic = FileThumb(child, 512);   // the same decoders as the file's own thumbnail (a .psd through FFmpeg, not Photoshop's icon)
-        if (pic == null || pic.PixelWidth == 0 || pic.PixelHeight == 0) return null;
+        return pic == null || pic.PixelWidth == 0 || pic.PixelHeight == 0 ? null : DrawFolder(pic);
+    }
+
+    /// <summary>FolderPreview for a folder on a sleeping drive: its files come from the index and the picture from its
+    /// saved thumbnail (256 px, a little softer than the awake preview's 512), so the disk stays asleep. The first
+    /// picture or video by name that has one; null when none has.</summary>
+    private BitmapSource? IndexedFolderPreview(string folder)
+    {
+        var index = App.Index?.Index;
+        if (index == null || !DiskCacheEnabled) return null;
+        int id = index.FindByPath(folder);
+        if (id < 0) return null;
+        foreach (int c in index.Children(id).OrderBy(index.NameOf, StringComparer.OrdinalIgnoreCase).Take(500))
+        {
+            var e = index[c];
+            if (e.IsDirectory || (e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+            string name = index.NameOf(c);
+            if (!FileTypes.HasThumbnail(FileTypes.ExtensionOf(name))) continue;
+            if (_thumbs.Get(Path.Combine(folder, name), e.Modified) is { Length: > 1 } b && FromStream(new MemoryStream(b), ThumbDb.Size, upright: false) is { } pic)
+                return DrawFolder(pic);
+        }
+        return null;
+    }
+
+    /// <summary>Windows 11's folder with <paramref name="pic"/> in its window, at thumbs.db's size.</summary>
+    private static BitmapSource DrawFolder(BitmapSource pic)
+    {
         int s = ThumbDb.Size;
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
