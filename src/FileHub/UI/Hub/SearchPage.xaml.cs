@@ -94,7 +94,7 @@ public partial class SearchPage : UserControl
         _thenBy.Clear(); SyncSortButton();
         var old = _sort;
         if (SortCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<SortKey>((string)ci.Tag, out var k)) _sort = k;
-        if (sender == SortCombo && _sort != old && SortFields.StartDescending(old.ToString(), _sort.ToString()) is bool start) DescToggle.IsChecked = start;
+        if (sender == SortCombo && _sort != old) DescToggle.IsChecked = SortFields.StartDescending(_sort.ToString());
         _desc = DescToggle.IsChecked == true;
         Results.SetSort(_sort.ToString(), _desc);
         RunSearch();
@@ -105,7 +105,7 @@ public partial class SearchPage : UserControl
         if (!Enum.TryParse<SortKey>(key, out var k)) return;
         _thenBy.Clear(); SyncSortButton();
         if (k == _sort) _desc = !_desc;
-        else if (SortFields.StartDescending(_sort.ToString(), key) is bool start) _desc = start;
+        else _desc = SortFields.StartDescending(key);
         DescToggle.IsChecked = _desc;
         _sort = k;
         for (int i = 0; i < SortCombo.Items.Count; i++) if (((ComboBoxItem)SortCombo.Items[i]).Tag is string t && t == key) { SortCombo.SelectedIndex = i; break; }

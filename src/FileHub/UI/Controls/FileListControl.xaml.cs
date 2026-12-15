@@ -458,6 +458,12 @@ public partial class FileListControl : UserControl
         // a header: a click opens or closes its group (on release), a drag draws a selection box from it
         _marqueeHeader = HeaderAt(e.GetPosition(List));
         _pressedHeader = null;
+        // Alt+click a header adds its group to the selection or takes it out; Shift+click extends the selection to the group
+        if (_marqueeHeader != null && Keyboard.Modifiers is ModifierKeys.Alt or ModifierKeys.Shift)
+        {
+            SelectGroup(_marqueeHeader, range: Keyboard.Modifiers == ModifierKeys.Shift);
+            _marqueeHeader = null; e.Handled = true; return;
+        }
         if (_marqueeHeader != null && List.SelectedItems.Contains(_marqueeHeader) && Keyboard.Modifiers == ModifierKeys.None && SelectedItems.Count > 0)
         {
             _pressedHeader = _marqueeHeader; _marqueeHeader = null;
@@ -615,6 +621,32 @@ public partial class FileListControl : UserControl
     {
         if (row is FileItem it) hits.Add(it);
         else if (row is GroupHeader h && _groupItems.TryGetValue(h, out var files)) { hits.Add(h); foreach (var f in files) if (!_hidden.Contains(f)) hits.Add(f); }
+    }
+
+    /// <summary>A group's header and its files in or out of the selection (Alt+click), or with <paramref name="range"/> every row
+    /// from the selection through that group (Shift+click; just the group when nothing is selected).</summary>
+    private void SelectGroup(GroupHeader h, bool range)
+    {
+        var items = List.Items; var sel = List.SelectedItems;
+        int start = items.IndexOf(h), end = start;
+        if (start < 0) return;
+        while (end + 1 < items.Count && items[end + 1] is not GroupHeader) end++;
+        var hits = new HashSet<object>();
+        if (range)
+        {
+            var selected = new HashSet<object>(sel.Cast<object>());
+            int lo = start, hi = end;
+            for (int i = 0; i < items.Count; i++) if (selected.Contains(items[i]!)) { lo = Math.Min(lo, i); hi = Math.Max(hi, i); }
+            for (int i = lo; i <= hi; i++) AddHit(hits, items[i]);
+        }
+        else
+        {
+            AddHit(hits, h);
+            if (sel.Contains(h)) { foreach (var o in hits) sel.Remove(o); return; }
+        }
+        var have = new HashSet<object>(sel.Cast<object>());
+        foreach (var o in hits) if (!have.Contains(o)) sel.Add(o);
+        List.Focus();
     }
 
     /// <summary>Scrolls while the pointer is held above or below the list during a drag-select.</summary>

@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.170
+
+### Added
+- Grouped folders: Alt+click a group's header to add that group to the selection (or take it out again), and Shift+click a header to extend the selection through that group.
+
+### Fixed
+- "Set sort for this folder and subfolders" now starts each sort in the same order as picking it normally: dates newest first, everything else A→Z or smallest first. Before, it kept whatever order the folder was in, so Date modified could come out oldest first. The column headers, the Sort menu, sort hotkeys and the Hub's search now share that one rule too (a sort that isn't a date no longer keeps the previous sort's descending order).
+
 ## 0.3.169
 
 ### Fixed

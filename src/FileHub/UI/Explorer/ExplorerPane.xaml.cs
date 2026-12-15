@@ -349,13 +349,13 @@ public partial class ExplorerPane : UserControl
     }
 
     /// <summary>
-    /// Picking the current sort again flips its order (like clicking a column header); another sort keeps the order,
-    /// except dates, which start newest first.
+    /// Picking the current sort again flips its order (like clicking a column header); another sort starts in
+    /// SortFields.StartDescending's order.
     /// </summary>
     private void PickSort(string key)
     {
         bool desc = string.Equals(Tab.SortBy, key, StringComparison.OrdinalIgnoreCase) ? !Tab.SortDescending
-                  : SortFields.StartDescending(Tab.SortBy, key) ?? Tab.SortDescending;
+                  : SortFields.StartDescending(key);
         Tab.SetSort(key, desc);
     }
 
@@ -1005,7 +1005,8 @@ public partial class ExplorerPane : UserControl
                 else if (cmd.StartsWith("viewtree:") && Enum.TryParse<ViewMode>(cmd[9..], out var tv))
                     SetViewForTree(TreeRoot(sel, folder), tv);
                 else if (cmd.StartsWith("sorttree:"))
-                    SetSortForTree(TreeRoot(sel, folder), cmd[9..], Tab.SortDescending);
+                    // the same start order as picking the sort here; the sort already shown keeps its order
+                    SetSortForTree(TreeRoot(sel, folder), cmd[9..], string.Equals(Tab.SortBy, cmd[9..], StringComparison.OrdinalIgnoreCase) ? Tab.SortDescending : SortFields.StartDescending(cmd[9..]));
                 else if (cmd.StartsWith("sorttreedir:"))
                     SetSortForTree(TreeRoot(sel, folder), Tab.SortBy, cmd == "sorttreedir:desc");
                 else if (cmd.StartsWith("sort:")) PickSort(cmd[5..]);

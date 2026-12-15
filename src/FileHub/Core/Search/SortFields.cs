@@ -24,9 +24,9 @@ public static class SortFields
     /// <summary>Date, Date modified, Date created and date details such as Date taken.</summary>
     public static bool IsDate(string key) => key is "Date" or "Modified" or "Created" || (key.StartsWith("prop:") && key.Contains("Date", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The order a newly picked sort starts in: dates newest first, back to A→Z / smallest first when leaving a
-    /// date, otherwise null (keep the current order).</summary>
-    public static bool? StartDescending(string oldKey, string newKey) => IsDate(newKey) ? true : IsDate(oldKey) ? false : null;
+    /// <summary>The one rule for the order a newly picked sort starts in, everywhere (menus, hotkeys, column headers, the Hub,
+    /// "Set sort for this folder and subfolders"): dates newest first, everything else A→Z / smallest first.</summary>
+    public static bool StartDescending(string key) => IsDate(key);
 
     public static bool IsKnown(string key) => All.Any(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
 
