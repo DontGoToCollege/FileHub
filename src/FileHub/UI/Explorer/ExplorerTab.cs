@@ -229,7 +229,7 @@ public sealed class ExplorerTab : ObservableObject
                     return;
                 }
             }
-            var items = await Task.Run(() => { var l = Enumerate(path, cts.Token); Prepare(l, sortBy, desc); return l; }, cts.Token);
+            var items = await Task.Run(() => { var l = Enumerate(path, cts.Token, refresh: !navigating); Prepare(l, sortBy, desc); return l; }, cts.Token);
             if (cts.IsCancellationRequested) return;
             long diskMs = sw.ElapsedMilliseconds;
             // a reload that finds the same files (the folder watcher after FileHub's own delete) leaves the list alone
@@ -255,6 +255,8 @@ public sealed class ExplorerTab : ObservableObject
     /// <summary>Folder contents straight from the in-memory index (no disk access). Null when the folder is not indexed.</summary>
     private static List<FileItem>? IndexListing(string path, CancellationToken ct, bool trustEmpty = false)
     {
+        // a phone folder: its kept listing (memory or device-folders.json) is the instant preview, like the index for a drive
+        if (WpdService.IsWpd(path)) return WpdService.CachedListing(path)?.Select(FileItem.Wpd).ToList();
         if (path.StartsWith("::")) return null;
         try
         {
@@ -298,7 +300,9 @@ public sealed class ExplorerTab : ObservableObject
         return true;
     }
 
-    private static List<FileItem> Enumerate(string path, CancellationToken ct)
+    /// <param name="refresh">A reload (F5, the folder watcher) rather than a visit: a phone is asked again even when its
+    /// kept listing is fresh.</param>
+    private static List<FileItem> Enumerate(string path, CancellationToken ct, bool refresh = false)
     {
         var list = new List<FileItem>();
         if (path == HomePath)
@@ -321,7 +325,7 @@ public sealed class ExplorerTab : ObservableObject
             AddPortableDevices(list);
             return list;
         }
-        if (WpdService.IsWpd(path)) return WpdService.ListFolder(path).Select(FileItem.Wpd).ToList();
+        if (WpdService.IsWpd(path)) return WpdService.ListFolder(path, refresh).Select(FileItem.Wpd).ToList();
         if (path == RecycleBin.Path) return RecycleBin.Items().Select(FileItem.FromBin).ToList();
         if (path.StartsWith(Tags.PlacePrefix))
         {

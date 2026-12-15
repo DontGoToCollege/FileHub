@@ -101,6 +101,7 @@ public static class ContextMenuBuilder
         bool special = anyVirtual || anyDevice;
         var paths = items.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? realFolder = folder != null && !folder.StartsWith("::") ? folder : null;
+        bool deviceFolder = Core.Shell.WpdService.IsWpd(folder);   // a phone's folder: read-only, its files aren't on disk
 
         // copies a view into the folder's and every subfolder's own saved view (Explorer only: it handles "viewtree:")
         MenuItem ViewTreeMenu()
@@ -152,11 +153,19 @@ public static class ContextMenuBuilder
             if (realFolder != null) menu.Items.Add(SortTreeMenu());
             Add("Refresh", "refresh", "F5");
             menu.Items.Add(new Separator());
-            var nw = ownNew = new MenuItem { Header = "New" };
-            var nf = new MenuItem { Header = "Folder", InputGestureText = "Ctrl+Shift+N" }; nf.Click += (_, _) => command("newfolder"); nw.Items.Add(nf);
-            var nt = new MenuItem { Header = "Text Document" }; nt.Click += (_, _) => command("newfile"); nw.Items.Add(nt);
-            menu.Items.Add(nw);
-            Add("Paste", "paste", "Ctrl+V", enabled: realFolder != null && FileOperations.ClipboardHasFiles());
+            if (deviceFolder)   // nothing can be made or pasted on the phone: select and import instead
+            {
+                Add("Select all", "selectall", "Ctrl+A");
+                Add("Import from this phone…", "importdevice");
+            }
+            else
+            {
+                var nw = ownNew = new MenuItem { Header = "New" };
+                var nf = new MenuItem { Header = "Folder", InputGestureText = "Ctrl+Shift+N" }; nf.Click += (_, _) => command("newfolder"); nw.Items.Add(nf);
+                var nt = new MenuItem { Header = "Text Document" }; nt.Click += (_, _) => command("newfile"); nw.Items.Add(nt);
+                menu.Items.Add(nw);
+                Add("Paste", "paste", "Ctrl+V", enabled: realFolder != null && FileOperations.ClipboardHasFiles());
+            }
             if (realFolder != null)
             {
                 if (s.ShowOpenTerminal) Add("Open in Terminal", "openterminal");
@@ -180,7 +189,15 @@ public static class ContextMenuBuilder
             }
             else Add("Open", "open", "Enter", bold: true);
 
-            if (anyDevice && items.Any(i => !i.IsDirectory)) Add("Save to folder…", "savedevice");
+            if (anyDevice && items.Any(i => !i.IsDirectory))
+            {
+                // the phone's files work through local copies (made once, reused): the clipboard, Open with and Windows'
+                // own entries all need a file on disk
+                menu.Items.Add(new Separator());
+                Add("Copy", "copy", "Ctrl+C");
+                Add("Save to folder…", "savedevice");
+                if (s.ShellMode != ShellMenuMode.Hidden) Add("Show more options", "devicemore");
+            }
 
             if (!special)
             {
@@ -289,6 +306,40 @@ public static class ContextMenuBuilder
         var edit = new MenuItem { Header = "Context menu…" };
         edit.Click += (_, _) => EditLayout(owner, scopes, full, Sources(full, fullItems, paths, background ? realFolder : null));
         menu.Items.Add(edit);
+        return menu;
+    }
+
+    /// <summary>Windows' own entries (Send to, Edit with…, 7-Zip…) for local copies of a phone's files, as a menu of their
+    /// own. The entries FileHub has itself (Cut, Copy, Delete, Rename, Properties…) are left out as in every menu, so
+    /// nothing here acts on the copies as if they were the phone's files. Null when Windows offers nothing.</summary>
+    public static ContextMenu? WindowsMenu(FrameworkElement owner, IReadOnlyList<string> localPaths)
+    {
+        ShellContextMenu? shell;
+        try
+        {
+            IntPtr hwnd = Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
+            bool extended = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0;
+            shell = ShellContextMenu.ForItems(hwnd, localPaths, extended);
+        }
+        catch (Exception ex) { Platform.Log.Warn("Shell menu unavailable: " + ex.Message); return null; }
+        if (shell == null) return null;
+        var hidden = AppSettings.Current.ContextMenu.HiddenShellItems;
+        var cleaned = new List<ShellMenuEntry>();
+        foreach (var e in shell.RootEntries().Where(e => !IsDuplicate(e, hidden)))
+        {
+            if (e.IsSeparator && (cleaned.Count == 0 || cleaned[^1].IsSeparator)) continue;
+            cleaned.Add(e);
+        }
+        while (cleaned.Count > 0 && cleaned[^1].IsSeparator) cleaned.RemoveAt(cleaned.Count - 1);
+        if (cleaned.Count == 0) { shell.Dispose(); return null; }
+        var menu = new ContextMenu();
+        foreach (var e in cleaned) menu.Items.Add(ToMenuItem(shell, e));
+        menu.Closed += (_, _) =>
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            t.Tick += (_, _) => { t.Stop(); shell.Dispose(); };
+            t.Start();
+        };
         return menu;
     }
 

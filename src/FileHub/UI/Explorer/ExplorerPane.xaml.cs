@@ -746,22 +746,29 @@ public partial class ExplorerPane : UserControl
         else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
     }
 
-    /// <summary>Opens a device file by copying it to a temp file first (it isn't on disk), then handing it to its default app.</summary>
-    private void OpenDeviceFile(FileItem item)
+    /// <summary>Opens a device file through its local copy (it isn't on disk), then hands it to its default app.</summary>
+    private void OpenDeviceFile(FileItem item) => WithLocalCopies(new[] { item }, "open", local => ShellUtil.Open(local[0], Hwnd));
+
+    /// <summary>
+    /// Gets local copies of a phone's files off the window's thread (made once, reused while unchanged: see
+    /// WpdService.LocalCopy), then runs <paramref name="then"/> on the window's thread with their paths. The status bar
+    /// says what's happening; files that couldn't be copied are left out and counted.
+    /// </summary>
+    private void WithLocalCopies(IReadOnlyList<FileItem> files, string what, Action<List<string>> then)
     {
-        string wpdPath = item.FullPath, name = item.Name;
-        StatusText.Text = "Opening " + name + "…";
+        if (files.Count == 0) return;
+        StatusText.Text = files.Count == 1 ? $"Getting {files[0].Name} from the phone to {what} it…" : $"Getting {files.Count:N0} files from the phone to {what} them…";
+        var wpdPaths = files.Select(f => f.FullPath).ToList();
         Task.Run(() =>
         {
-            try
+            var local = new List<string>();
+            foreach (var p in wpdPaths) if (Core.Shell.WpdService.LocalCopy(p) is { } l) local.Add(l);
+            Dispatcher.BeginInvoke(() =>
             {
-                string dir = Path.Combine(Path.GetTempPath(), "FileHub-Device");
-                Directory.CreateDirectory(dir);
-                string temp = Path.Combine(dir, name);
-                using (var fs = File.Create(temp)) Core.Shell.WpdService.CopyTo(wpdPath, fs);
-                Dispatcher.BeginInvoke(() => ShellUtil.Open(temp, Hwnd));
-            }
-            catch (Exception e) { Platform.Log.Warn($"Open device file {name}: {e.Message}"); Dispatcher.BeginInvoke(() => StatusText.Text = "Couldn't open " + name); }
+                int failed = wpdPaths.Count - local.Count;
+                StatusText.Text = failed == 0 ? "" : $"Couldn't get {failed:N0} of {wpdPaths.Count:N0} from the phone (is it unlocked?)";
+                if (local.Count > 0) then(local);
+            });
         });
     }
 
@@ -819,7 +826,7 @@ public partial class ExplorerPane : UserControl
             zm.PlacementTarget = FileList; zm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; zm.IsOpen = true;
             return;
         }
-        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending, Tab.GroupBy);
+        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual && !Core.Shell.WpdService.IsWpd(Tab.Path) ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending, Tab.GroupBy);
         menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 
@@ -911,10 +918,29 @@ public partial class ExplorerPane : UserControl
 
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel)
     {
-        if (sel.Any(i => i.IsDevice))   // a phone etc.: only open (browse/launch) and save-out; no filesystem actions
+        if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies
         {
-            if (cmd == "open") foreach (var i in sel.Take(10)) OnItemActivated(i);
-            else if (cmd is "savedevice" or "copy") SaveDeviceFiles(sel);
+            var files = sel.Where(i => i.IsDevice && !i.IsDirectory).ToList();
+            switch (cmd)
+            {
+                case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
+                case "newtab": if (sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow tw) tw.OpenTab(sel[0].FullPath); break;
+                case "newwindow": if (sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
+                case "savedevice": SaveDeviceFiles(sel); break;
+                case "selectall": FileList.SelectAll(); break;
+                case "copy":
+                    WithLocalCopies(files, "copy", local => { FileOperations.CopyToClipboard(local, false); StatusText.Text = $"Copied {local.Count:N0} to the clipboard"; });
+                    break;
+                case "openwith": WithLocalCopies(files.Take(1).ToList(), "open", local => ShellUtil.OpenWith(local[0], Hwnd)); break;
+                case "devicemore":
+                    WithLocalCopies(files, "show options for", local =>
+                    {
+                        if (ContextMenuBuilder.WindowsMenu(this, local) is { } m)
+                        { m.PlacementTarget = FileList; m.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; m.IsOpen = true; }
+                        else StatusText.Text = "Windows has no other options for these";
+                    });
+                    break;
+            }
             return;
         }
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
@@ -977,6 +1003,7 @@ public partial class ExplorerPane : UserControl
                 else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);
                 break;
             case "selectall": FileList.SelectAll(); break;
+            case "importdevice": if (Core.Shell.WpdService.IsWpd(Tab.Path)) App.Present(new UI.Tools.ImportDeviceWindow(Core.Shell.WpdService.Parse(Tab.Path).Pnp)); break;
             case "refresh": Refresh(); break;
             case "back": Tab.Back(); break;
             case "forward": Tab.Forward(); break;

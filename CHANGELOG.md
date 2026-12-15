@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.162
+
+### Changed
+- Browsing an iPhone remembers what it has seen. Each phone folder's listing is kept (and saved for next time), so going back to a folder — Back/Forward, a hotkey, the next session, even with the phone locked or unplugged — shows it at once instead of asking the phone again. The phone is asked again after 2 minutes or on F5. Thumbnails go into FileHub's thumbnail store, so they appear instantly on later visits and after restarts instead of downloading again.
+- Right-click on iPhone files: Copy (to the clipboard), Open with…, Save to folder… and Show more options (Windows' own entries — Send to, Edit with…, 7-Zip…, through a local copy of the file); folders get Open in new tab/window. A phone folder's background has Select all and Import from this phone… instead of New and Paste (the phone is read-only).
+
+### Fixed
+- iPhone files show their type's icon (the app they open with) instead of a blank white page.
+- Ctrl+C on iPhone files copies them to the clipboard (it opened a "Save to" dialog), and Open with… and Open in new tab/window work on them.
+
 ## 0.3.161
 
 ### Fixed
