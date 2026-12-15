@@ -334,6 +334,9 @@ public partial class TaskbarWindow : Window
             if (mine.Count == 0) want.Add(pin); else want.AddRange(mine);
         }
         want.AddRange(windows.Where(w => !want.Contains(w)));
+        // pins and other apps share one order, so either can be dragged anywhere (as on Windows' taskbar); a pin never
+        // dragged stays in front, another app never dragged goes last (OrderBy keeps their order among themselves)
+        want = want.OrderBy(w => S.TaskOrder.FindIndex(k => string.Equals(k, OrderKey(w), StringComparison.OrdinalIgnoreCase)) is var r && r >= 0 ? r : Pins.PinFor(w) != null ? -1 : int.MaxValue).ToList();
         if (S.GroupWindows) want = Grouped(want);
         else if (_groups.Count > 0) { foreach (var g in _groups.Values) g.SetMembers(new()); _groups.Clear(); }
         for (int i = MyTasks.Count - 1; i >= 0; i--) if (!want.Contains(MyTasks[i])) MyTasks.RemoveAt(i);
@@ -346,6 +349,9 @@ public partial class TaskbarWindow : Window
     }
 
     private readonly Dictionary<object, TaskItem> _groups = new();
+
+    /// <summary>A button's place in the bar's order: its pin's, else its app's.</summary>
+    private static string OrderKey(TaskItem w) => Pins.PinFor(w) is { } p ? Pins.OrderKey(p.PinPath) : TaskList.Key(w);
 
     /// <summary>Two or more windows of one app become one button, in the first one's place (the same button object
     /// each time, so it doesn't flicker); a lone window keeps its own.</summary>
@@ -402,7 +408,7 @@ public partial class TaskbarWindow : Window
         var b = (UIElement)sender;
         b.Opacity = 0.35;   // faded while it moves, so it's clear what's being dragged
         try { DragDrop.DoDragDrop(b, new DataObject(typeof(TaskItem), t), DragDropEffects.Move); }
-        finally { Dragging = false; b.Opacity = 1; TaskList.SaveOrder(); }
+        finally { Dragging = false; b.Opacity = 1; AppSettings.Current.Save(); }
     }
 
     private void Tasks_DragOver(object sender, DragEventArgs e)
@@ -419,11 +425,22 @@ public partial class TaskbarWindow : Window
             if (p.X < 0 || p.Y < 0 || p.X >= c.ActualWidth || p.Y >= c.ActualHeight) continue;
             var target = MyTasks[i].Members?[0] ?? MyTasks[i];
             if (target == dragged) return;
-            // pinned apps reorder the pins; other windows reorder among themselves
-            if (Pins.PinFor(dragged) is { } pin) { if (Pins.PinFor(target) is { } to && to != pin) Pins.Move(pin, to); return; }
-            if (Pins.PinFor(target) != null) return;
-            int from = TaskList.Items.IndexOf(dragged), at = TaskList.Items.IndexOf(target);
-            if (from >= 0 && at >= 0) { TaskList.Items.Move(from, at); TaskbarManager.SyncTasksNow(); }
+            string key = OrderKey(dragged), to = OrderKey(target);
+            if (key == to)
+            {
+                // two windows of one app (not grouped): they swap places within the app's spot
+                int from = TaskList.Items.IndexOf(dragged), at = TaskList.Items.IndexOf(target);
+                if (from >= 0 && at >= 0) { TaskList.Items.Move(from, at); TaskbarManager.SyncTasksNow(); }
+                return;
+            }
+            // the app (pinned or not) takes the target's spot; the bar's order is saved by app, apps not on this bar keep theirs
+            var keys = MyTasks.Select(t => OrderKey(t.Members?[0] ?? t)).Distinct().ToList();
+            int slot = keys.IndexOf(to);   // dragged right it lands after the target, left before it
+            keys.Remove(key);
+            keys.Insert(slot, key);
+            keys.AddRange(S.TaskOrder.Where(k => !keys.Contains(k, StringComparer.OrdinalIgnoreCase)));
+            S.TaskOrder = keys;
+            TaskbarManager.SyncTasksNow();
             return;
         }
     }

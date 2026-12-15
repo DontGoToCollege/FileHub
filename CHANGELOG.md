@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.181
+
+### Changed
+- Taskbar: pinned and unpinned icons share one order, as on Windows' taskbar. Drag a pinned icon past open apps, or an open app in between pinned ones, and it stays there after a restart. Pinning or unpinning an app keeps it where it is.
+
+### Fixed
+- Taskbar: Discord (and other apps that install each update into a new `app-x.y.z` folder, like Slack) showed two icons after an update: the pin still pointed at the old version's folder, so the new window didn't count as pinned. Pins now follow the newest version.
+
 ## 0.3.180
 
 ### Fixed

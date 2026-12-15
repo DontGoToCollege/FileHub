@@ -23,6 +23,9 @@ public static class Pins
     public static void Load()
     {
         if (S.Pins == null) { S.Pins = ImportFromWindows(); AppSettings.Current.Save(); Log.Info($"Taskbar: {S.Pins.Count} pins copied from Windows' taskbar"); }
+        // a pinned Discord-style program moved to its new version's folder since: pin that one (else it shows as a second icon)
+        for (int i = 0; i < S.Pins.Count; i++)
+            if (Newest(S.Pins[i]) is var n && n != S.Pins[i]) { Rekey(OrderKey(S.Pins[i]), OrderKey(n)); Log.Info($"Taskbar pin {S.Pins[i]} -> {n}"); S.Pins[i] = n; AppSettings.Current.Save(); }
         All = S.Pins.Select(p => Make(p, icon: false)).Where(p => p != null).Select(p => p!).ToList();
         // icons after the bar is up: the shell took 4.5 s for them once at sign-in, with the whole window waiting (0.3.140)
         var pins = All;
@@ -124,13 +127,34 @@ public static class Pins
         return null;
     }
 
+    /// <summary>Squirrel installs (Discord, Slack, Teams classic) keep each version in its own app-x.y.z folder next to
+    /// Update.exe and delete old ones: a program in one of those becomes the newest version's program of that name.</summary>
+    private static string Newest(string path)
+    {
+        try
+        {
+            if (SquirrelRoot(path) is not { } root) return path;
+            string name = Path.GetFileName(path);
+            return Directory.GetDirectories(root, "app-*").Select(d => Path.Combine(d, name)).Where(File.Exists)
+                .MaxBy(f => Version.TryParse(Path.GetFileName(Path.GetDirectoryName(f))![4..], out var v) ? v : new Version()) ?? path;
+        }
+        catch { return path; }
+    }
+
+    /// <summary>The Squirrel install folder (with Update.exe) a program in an app-x.y.z folder belongs to, else null.</summary>
+    private static string? SquirrelRoot(string exe)
+    {
+        string? dir = Path.GetDirectoryName(exe), root = Path.GetDirectoryName(dir);
+        return dir != null && root != null && Path.GetFileName(dir).StartsWith("app-", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(root, "Update.exe")) ? root : null;
+    }
+
     private static readonly string WindowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
 
     /// <summary>The folder a pinned program was installed in (with a trailing \), or null for Windows' own programs.</summary>
     private static string? InstallDir(string exe)
     {
         if (exe.Length == 0 || exe.StartsWith(WindowsDir, StringComparison.OrdinalIgnoreCase)) return null;
-        string? dir = Path.GetDirectoryName(exe);
+        string? dir = SquirrelRoot(exe) ?? Path.GetDirectoryName(exe);   // Squirrel: any version's windows, after an update too
         return dir is { Length: > 3 } ? dir + "\\" : null;   // never a drive root
     }
 
@@ -144,6 +168,7 @@ public static class Pins
         if (at < 0 || at > S.Pins.Count) at = S.Pins.Count;
         S.Pins.Insert(at, path);
         All.Insert(Math.Min(at, All.Count), pin);
+        Rekey(pin.AppId.Length > 0 ? pin.AppId : pin.Exe, OrderKey(path));   // a pinned window keeps its place
         Changed();
     }
 
@@ -151,18 +176,20 @@ public static class Pins
     {
         S.Pins?.RemoveAll(p => string.Equals(p, pin.PinPath, StringComparison.OrdinalIgnoreCase));
         All.Remove(pin);
+        Rekey(OrderKey(pin.PinPath), pin.AppId.Length > 0 ? pin.AppId : pin.Exe);   // its windows stay where the pin was
         Changed();
     }
 
-    /// <summary>Puts <paramref name="pin"/> where <paramref name="target"/> is (dragging pins along the bar).</summary>
-    public static void Move(TaskItem pin, TaskItem target)
+    /// <summary>A pin's key in the bar's order (<see cref="TaskbarSettings.TaskOrder"/>), shared with other apps' keys.</summary>
+    public static string OrderKey(string pinPath) => "pin:" + pinPath;
+
+    /// <summary>Gives the place key <paramref name="from"/> had in the bar's order to key <paramref name="to"/>.</summary>
+    private static void Rekey(string from, string to)
     {
-        int from = All.IndexOf(pin), to = All.IndexOf(target);
-        if (from < 0 || to < 0 || from == to) return;
-        All.RemoveAt(from);
-        All.Insert(to, pin);
-        S.Pins = All.Select(p => p.PinPath).ToList();
-        Changed();
+        var o = S.TaskOrder;
+        if (from.Length == 0 || !o.Contains(from, StringComparer.OrdinalIgnoreCase)) return;
+        o.RemoveAll(k => string.Equals(k, to, StringComparison.OrdinalIgnoreCase));
+        o[o.FindIndex(k => string.Equals(k, from, StringComparison.OrdinalIgnoreCase))] = to;
     }
 
     private static void Changed() { AppSettings.Current.Save(); TaskbarManager.SyncTasksNow(); }
