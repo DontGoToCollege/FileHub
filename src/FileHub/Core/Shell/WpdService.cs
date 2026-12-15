@@ -290,6 +290,9 @@ public static class WpdService
 
     /// <summary>Starts watching for phones: every 3 s one cheap call lists the portable devices plugged in (no COM, no
     /// phone access); a phone that appears is walked in the background, and again every 10 minutes while it stays.</summary>
+    /// <summary>Raised on a worker thread when a portable device is plugged in or out, with the phones connected now.</summary>
+    public static event Action<List<(string Id, string Name)>>? DevicesChanged;
+
     public static void StartWatching() => _watch ??= new System.Threading.Timer(_ => Watch(), null, 5000, 3000);
 
     private static void Watch()
@@ -303,6 +306,7 @@ public static class WpdService
             if (!changed && !_nextWalk.Values.Any(due => DateTime.UtcNow >= due)) return;
             // a USB drive shows up as a portable device too: it's already indexed by its drive letter
             var phones = PortableDevices.Phones();
+            if (changed) DevicesChanged?.Invoke(phones);   // before the walk, which can take a while
             foreach (var gone in _nextWalk.Keys.Except(phones.Select(p => p.Id)).ToList()) _nextWalk.TryRemove(gone, out _);   // walked again when it's back
             foreach (var (id, name) in phones)
             {

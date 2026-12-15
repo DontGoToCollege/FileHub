@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.171
+
+### Added
+- Right-click → "Set group for this folder and subfolders": the same one-time copy as Set view and Set sort, for grouping (or none). The folder menu now lists them in pairs: View / Set view, Sort by / Set sort, Group by / Set group.
+
+### Changed
+- Selecting a group by its header is now Ctrl+click (was Alt+click). Shift+click is unchanged.
+
+### Fixed
+- A phone (or other portable device) plugged in while FileHub runs now shows up under This PC in the side pane within a few seconds, and goes away when it's unplugged. Before, the side pane only listed devices that were there when the window opened. This PC and Home refresh too when they're open.
+
 ## 0.3.170
 
 ### Added

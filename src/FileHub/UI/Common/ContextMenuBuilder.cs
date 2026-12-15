@@ -102,7 +102,7 @@ public static class ContextMenuBuilder
         var paths = items.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? realFolder = folder != null && !folder.StartsWith("::") ? folder : null;
         bool deviceFolder = Core.Shell.WpdService.IsWpd(folder);   // a phone's folder: read-only, its files aren't on disk
-        bool treeMenus = realFolder != null || deviceFolder;       // "Set view/sort for this folder and subfolders"
+        bool treeMenus = realFolder != null || deviceFolder;       // "Set view/sort/group for this folder and subfolders"
 
         // copies a view into the folder's and every subfolder's own saved view (Explorer only: it handles "viewtree:")
         MenuItem ViewTreeMenu()
@@ -130,6 +130,18 @@ public static class ContextMenuBuilder
             return m;
         }
 
+        // and for grouping: none or a group key
+        MenuItem GroupTreeMenu()
+        {
+            var m = new MenuItem { Header = "Set group for this folder and subfolders" };
+            foreach (var (key, label) in new[] { ("", "(None)") }.Concat(FileGroups.All))
+            {
+                var mi = new MenuItem { Header = label, IsChecked = groupBy != null && string.Equals(key, groupBy, StringComparison.OrdinalIgnoreCase) };
+                var k = key; mi.Click += (_, _) => command("grouptree:" + k); m.Items.Add(mi);
+            }
+            return m;
+        }
+
         MenuItem Add(string header, string cmd, string? gesture = null, bool bold = false, bool enabled = true)
         {
             var mi = new MenuItem { Header = header, InputGestureText = gesture, IsEnabled = enabled };
@@ -150,8 +162,9 @@ public static class ContextMenuBuilder
             var sort = new MenuItem { Header = "Sort by" };
             FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, sortBy, sortDesc);
             menu.Items.Add(sort);
-            if (groupBy != null) menu.Items.Add(GroupByMenu(command, groupBy));
             if (treeMenus) menu.Items.Add(SortTreeMenu());
+            if (groupBy != null) menu.Items.Add(GroupByMenu(command, groupBy));
+            if (treeMenus) menu.Items.Add(GroupTreeMenu());
             Add("Refresh", "refresh", "F5");
             menu.Items.Add(new Separator());
             if (deviceFolder)   // nothing can be made or pasted on the phone: select and import instead
@@ -181,7 +194,7 @@ public static class ContextMenuBuilder
             {
                 Add("Open", "open", "Enter", bold: true);
                 if (!anyVirtual) { Add("Open in new tab", "newtab"); Add("Open in new window", "newwindow"); }
-                if (!anyVirtual && treeMenus) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); }
+                if (!anyVirtual && treeMenus) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); menu.Items.Add(GroupTreeMenu()); }
             }
             else if (single)
             {

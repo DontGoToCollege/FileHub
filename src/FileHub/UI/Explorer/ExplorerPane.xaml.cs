@@ -63,6 +63,8 @@ public partial class ExplorerPane : UserControl
         Unloaded += (_, _) => App.IndexControlChanged -= SyncIndexToggles;
         Loaded += (_, _) => { Tags.Changed -= RefreshTags; Tags.Changed += RefreshTags; };
         Unloaded += (_, _) => Tags.Changed -= RefreshTags;
+        Loaded += (_, _) => { Core.Shell.WpdService.DevicesChanged -= RefreshDevices; Core.Shell.WpdService.DevicesChanged += RefreshDevices; };
+        Unloaded += (_, _) => Core.Shell.WpdService.DevicesChanged -= RefreshDevices;
         Loaded += (_, _) => { App.SavedSearchesChanged -= RefreshSavedSearches; App.SavedSearchesChanged += RefreshSavedSearches; RefreshSavedSearches(); };
         Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
@@ -529,20 +531,42 @@ public partial class ExplorerPane : UserControl
         if (SavedSearchesNode() is { } saved) _navRoots.Add(saved);
         if (TagsNode() is { } tags) _navRoots.Add(tags);
         var pc = new NavNode { Name = "This PC", Path = ExplorerTab.ThisPcPath, Glyph = "" };
+        List<(string Id, string Name)> phones = new();
+        try { phones = Core.Shell.PortableDevices.Phones(); }
+        catch (Exception e) { Platform.Log.Warn("Nav portable devices: " + e.Message); }
+        foreach (var n in PcChildren(phones)) pc.Children.Add(n);
+        pc.IsExpanded = true;
+        _navRoots.Add(pc);
+        _navRoots.Add(new NavNode { Name = "Network", Path = NetworkPlaces.NetworkPath, Glyph = "\uE968", HasChildrenOnDisk = false });
+    }
+
+    /// <summary>This PC's drives, then the phones given.</summary>
+    private static List<NavNode> PcChildren(List<(string Id, string Name)> phones)
+    {
+        var list = new List<NavNode>();
         foreach (var d in DriveInfo.GetDrives())
         {
             try
             {
                 if (!ExplorerTab.DriveReady(d)) continue;
-                var n = new NavNode { Name = ExplorerTab.DriveLabel(d.RootDirectory.FullName), Path = d.RootDirectory.FullName }; n.AddPlaceholder(); pc.Children.Add(n);
+                var n = new NavNode { Name = ExplorerTab.DriveLabel(d.RootDirectory.FullName), Path = d.RootDirectory.FullName }; n.AddPlaceholder(); list.Add(n);
             }
             catch { }
         }
-        try { foreach (var (id, name) in Core.Shell.PortableDevices.Phones()) { var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); pc.Children.Add(n); } }
-        catch (Exception e) { Platform.Log.Warn("Nav portable devices: " + e.Message); }
-        pc.IsExpanded = true;
-        _navRoots.Add(pc);
-        _navRoots.Add(new NavNode { Name = "Network", Path = NetworkPlaces.NetworkPath, Glyph = "\uE968", HasChildrenOnDisk = false });
+        foreach (var (id, name) in phones) { var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); list.Add(n); }
+        return list;
+    }
+
+    /// <summary>A device plugged in or out: This PC's drives and phones are brought up to date in place, so folders open
+    /// under the drives that stayed stay open.</summary>
+    private void RefreshDevices(List<(string Id, string Name)> phones)
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => RefreshDevices(phones)); return; }
+        if (_navRoots.FirstOrDefault(n => n.Path == ExplorerTab.ThisPcPath) is not { } pc) return;
+        var fresh = PcChildren(phones);
+        for (int i = pc.Children.Count - 1; i >= 0; i--) if (!fresh.Any(f => f.Path == pc.Children[i].Path)) pc.Children.RemoveAt(i);
+        for (int i = 0; i < fresh.Count; i++) if (i >= pc.Children.Count || pc.Children[i].Path != fresh[i].Path) pc.Children.Insert(i, fresh[i]);
+        if (Tab.Path is ExplorerTab.ThisPcPath or ExplorerTab.HomePath) Tab.Refresh();
     }
 
     private static NavNode? SavedSearchesNode()
@@ -841,6 +865,14 @@ public partial class ExplorerPane : UserControl
     private void SetViewForTree(string? root, ViewMode mode) =>
         SetForTree(root, fv => fv.View = mode, () => Tab.SetView(mode), ContextMenuBuilder.ViewModes.FirstOrDefault(v => v.Mode == mode).Label ?? mode.ToString());
 
+    /// <summary>"Set group for this folder and subfolders": the same one-time copy, for the grouping ("" = none).</summary>
+    private void SetGroupForTree(string? root, string key)
+    {
+        if (!FileGroups.IsKnown(key)) key = "";
+        string label = key.Length == 0 ? "No grouping" : "Group by " + FileGroups.All.FirstOrDefault(g => g.Key == key).Label;
+        SetForTree(root, fv => fv.GroupBy = key, () => Tab.SetGroupBy(key), label);
+    }
+
     /// <summary>"Set sort for this folder and subfolders": the same one-time copy as the view, for the sort field and order.</summary>
     private void SetSortForTree(string? root, string key, bool desc)
     {
@@ -1007,6 +1039,8 @@ public partial class ExplorerPane : UserControl
                 else if (cmd.StartsWith("sorttree:"))
                     // the same start order as picking the sort here; the sort already shown keeps its order
                     SetSortForTree(TreeRoot(sel, folder), cmd[9..], string.Equals(Tab.SortBy, cmd[9..], StringComparison.OrdinalIgnoreCase) ? Tab.SortDescending : SortFields.StartDescending(cmd[9..]));
+                else if (cmd.StartsWith("grouptree:"))
+                    SetGroupForTree(TreeRoot(sel, folder), cmd[10..]);
                 else if (cmd.StartsWith("sorttreedir:"))
                     SetSortForTree(TreeRoot(sel, folder), Tab.SortBy, cmd == "sorttreedir:desc");
                 else if (cmd.StartsWith("sort:")) PickSort(cmd[5..]);

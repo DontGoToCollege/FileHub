@@ -458,8 +458,8 @@ public partial class FileListControl : UserControl
         // a header: a click opens or closes its group (on release), a drag draws a selection box from it
         _marqueeHeader = HeaderAt(e.GetPosition(List));
         _pressedHeader = null;
-        // Alt+click a header adds its group to the selection or takes it out; Shift+click extends the selection to the group
-        if (_marqueeHeader != null && Keyboard.Modifiers is ModifierKeys.Alt or ModifierKeys.Shift)
+        // Ctrl+click a header adds its group to the selection or takes it out; Shift+click extends the selection to the group
+        if (_marqueeHeader != null && Keyboard.Modifiers is ModifierKeys.Control or ModifierKeys.Shift)
         {
             SelectGroup(_marqueeHeader, range: Keyboard.Modifiers == ModifierKeys.Shift);
             _marqueeHeader = null; e.Handled = true; return;
@@ -623,7 +623,7 @@ public partial class FileListControl : UserControl
         else if (row is GroupHeader h && _groupItems.TryGetValue(h, out var files)) { hits.Add(h); foreach (var f in files) if (!_hidden.Contains(f)) hits.Add(f); }
     }
 
-    /// <summary>A group's header and its files in or out of the selection (Alt+click), or with <paramref name="range"/> every row
+    /// <summary>A group's header and its files in or out of the selection (Ctrl+click), or with <paramref name="range"/> every row
     /// from the selection through that group (Shift+click; just the group when nothing is selected).</summary>
     private void SelectGroup(GroupHeader h, bool range)
     {
