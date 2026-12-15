@@ -216,6 +216,12 @@ public static class ShellDrag
         }
         catch (Exception e) { names.Add("enum failed: " + e.Message); }
         Log.Info("Drag probe formats: " + string.Join(", ", names));
+        // FileHub's own drop (side pane, file list): how long the window's thread is held
+        string own = System.IO.Path.Combine(folder, "filehub");
+        System.IO.Directory.CreateDirectory(own);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int dropped = Core.Shell.VirtualDrop.Save(new DataObject(data), own);
+        Log.Info($"Drag probe FileHub drop: {dropped} in {sw.ElapsedMilliseconds} ms on the window's thread");
         foreach (var (n, t) in new[] { ("FileGroupDescriptorW", System.Runtime.InteropServices.ComTypes.TYMED.TYMED_HGLOBAL), ("FileContents", System.Runtime.InteropServices.ComTypes.TYMED.TYMED_ISTREAM) })
         {
             var f = new System.Runtime.InteropServices.ComTypes.FORMATETC { cfFormat = (short)RegisterClipboardFormatW(n), dwAspect = System.Runtime.InteropServices.ComTypes.DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = t };
@@ -337,7 +343,7 @@ public static class ShellDrag
         {
             if (_fs != null) return _fs;
             string? local = _file.Fetch();
-            if (local == null) { Log.Warn($"Virtual drag: couldn't get {_file.Name}"); Marshal.ThrowExceptionForHR(unchecked((int)0x80004005)); }
+            if (local == null) { Log.Warn($"Virtual drag: couldn't get {_file.Name}"); Marshal.ThrowExceptionForHR(unchecked((int)0x8003001E)); }   // STG_E_READFAULT
             _fs = new System.IO.FileStream(local!, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
             _fs.Position = _pos;
             return _fs;
@@ -366,13 +372,32 @@ public static class ShellDrag
         }
 
         public void Write(byte[] pv, int cb, IntPtr written) => Marshal.ThrowExceptionForHR(unchecked((int)0x80030005));   // STG_E_ACCESSDENIED
-        public void SetSize(long size) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
-        public void CopyTo(System.Runtime.InteropServices.ComTypes.IStream to, long cb, IntPtr read, IntPtr written) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
+        public void SetSize(long size) => Marshal.ThrowExceptionForHR(unchecked((int)0x80030005));
+        public void CopyTo(System.Runtime.InteropServices.ComTypes.IStream to, long cb, IntPtr pcbRead, IntPtr pcbWritten)
+        {
+            var buf = new byte[1 << 20];
+            long done = 0;
+            IntPtr n = Marshal.AllocHGlobal(4);
+            try
+            {
+                while (done < cb)
+                {
+                    Read(buf, (int)Math.Min(buf.Length, cb - done), n);
+                    int got = Marshal.ReadInt32(n);
+                    if (got <= 0) break;
+                    to.Write(buf, got, IntPtr.Zero);
+                    done += got;
+                }
+            }
+            finally { Marshal.FreeHGlobal(n); }
+            if (pcbRead != IntPtr.Zero) Marshal.WriteInt64(pcbRead, done);
+            if (pcbWritten != IntPtr.Zero) Marshal.WriteInt64(pcbWritten, done);
+        }
         public void Commit(int flags) { }
         public void Revert() { }
-        public void LockRegion(long offset, long cb, int type) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
-        public void UnlockRegion(long offset, long cb, int type) => Marshal.ThrowExceptionForHR(E_NOTIMPL);
-        public void Clone(out System.Runtime.InteropServices.ComTypes.IStream c) { c = null!; Marshal.ThrowExceptionForHR(E_NOTIMPL); }
+        public void LockRegion(long offset, long cb, int type) => Marshal.ThrowExceptionForHR(unchecked((int)0x80030001));   // STG_E_INVALIDFUNCTION: no locking, as streams usually say
+        public void UnlockRegion(long offset, long cb, int type) => Marshal.ThrowExceptionForHR(unchecked((int)0x80030001));
+        public void Clone(out System.Runtime.InteropServices.ComTypes.IStream c) => c = new FileStreamOnDemand(_file) { _pos = _pos };
     }
 
     /// <summary>Draws the dragged items' picture over this window too (WPF doesn't ask the shell to): its drop handlers run first.</summary>

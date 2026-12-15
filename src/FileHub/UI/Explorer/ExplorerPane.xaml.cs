@@ -712,7 +712,7 @@ public partial class ExplorerPane : UserControl
         e.Effects = DragDropEffects.Copy;
         e.Handled = true;
         int n = Core.Shell.VirtualDrop.Save(e.Data, folder);
-        StatusText.Text = n > 0 ? $"Saved {n:N0} to {folder}" : "Couldn't save the dropped items";
+        StatusText.Text = n > 0 ? $"Dropped {n:N0} into {folder}" : "Couldn't save the dropped items";   // a phone's files keep copying in the background
         if (string.Equals(Tab.Path, folder, StringComparison.OrdinalIgnoreCase)) Tab.Refresh();
     }
 

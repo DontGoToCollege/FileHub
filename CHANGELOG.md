@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.166
+
+### Fixed
+- Dropping iPhone files on a FileHub window no longer freezes it while they copy (9 videos held it for seconds each): they copy in the background, keeping the phone's dates.
+- Only the first of several dropped iPhone files was saved ("Couldn't save the dropped items").
+- The same iPhone file asked for twice at once (dropped twice quickly) failed with Windows' "Not implemented" box; the second now waits for the first copy.
+
 ## 0.3.165
 
 ### Fixed

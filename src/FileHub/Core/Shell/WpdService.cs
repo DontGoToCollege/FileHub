@@ -108,6 +108,9 @@ public static class WpdService
         string name = e?.Name ?? NameOf(path);
         string dir = Path.Combine(CopiesRoot, Safe(Parse(path).Obj));
         string local = Path.Combine(dir, name);
+        // one copy per file at a time: a second asker (the same file dropped twice) waits and then reuses it, instead of
+        // failing on the half-written .fhpart. Copies queue on the phone's one thread anyway.
+        lock (_copyLocks.GetOrAdd(local, _ => new object()))
         try
         {
             if (File.Exists(local) && (e == null || new FileInfo(local).Length == e.Size)) return local;
@@ -122,6 +125,8 @@ public static class WpdService
         }
         catch (Exception ex) { Log.Warn($"Device copy {name}: {ex.Message}"); return null; }
     }
+
+    private static readonly ConcurrentDictionary<string, object> _copyLocks = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A listed phone file's entry (name, size, date), or null.</summary>
     public static Entry? EntryOf(string path) { EnsureLoaded(); return _entry.TryGetValue(path, out var e) ? e : null; }
