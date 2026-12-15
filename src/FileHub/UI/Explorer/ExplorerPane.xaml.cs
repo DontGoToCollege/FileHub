@@ -899,6 +899,8 @@ public partial class ExplorerPane : UserControl
             var folders = new List<string> { root };
             // a phone's folders come from its kept listings (the phone index walks every one), saved under their stable keys
             if (phone) folders = folders.Concat(Core.Shell.WpdService.FoldersUnder(root)).Select(ExplorerTab.ViewKey).OfType<string>().Distinct().ToList();
+            // a sleeping drive: the subfolders FileHub's index knows, so only FileHub's own data changes and the disk sleeps on
+            else if (DriveState.IsAsleep(root)) folders.AddRange(IndexedSubfolders(root));
             else try { folders.AddRange(Directory.EnumerateDirectories(root, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })); }
             catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root}: {e.Message}"); }
             try
@@ -915,6 +917,25 @@ public partial class ExplorerPane : UserControl
             }
             catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root} failed: {e.Message}"); }
         });
+    }
+
+    /// <summary>Every subfolder under <paramref name="root"/> in the name index (junctions skipped, as the disk walk does).</summary>
+    private static List<string> IndexedSubfolders(string root)
+    {
+        var index = App.Index.Index;
+        var list = new List<string>();
+        int top = index.FindDirectory(root);
+        if (top < 0) return list;
+        var stack = new Stack<int>(); stack.Push(top);
+        while (stack.Count > 0)
+            foreach (int id in index.Children(stack.Pop()))
+            {
+                ref var e = ref index[id];
+                if (e.IsDeleted || !e.IsDirectory || (e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                list.Add(index.PathOf(id));
+                stack.Push(id);
+            }
+        return list;
     }
 
     /// <summary>The folder "for this folder and subfolders" starts at: the one folder selected, else this folder (a phone's too).</summary>

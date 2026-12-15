@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.177
+
+### Fixed
+- "Set view / sort / group for this folder and subfolders" on a sleeping hard drive woke the drive, because it listed the subfolders from the disk. On a sleeping drive it now takes them from FileHub's index, so only FileHub's own saved settings change and the drive stays asleep.
+
 ## 0.3.176
 
 ### Added
