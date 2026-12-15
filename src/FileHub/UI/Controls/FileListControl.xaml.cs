@@ -862,7 +862,10 @@ public partial class FileListControl : UserControl
         // an image or file from a browser (or a mail, or inside a zip) has no file on disk: it's written into the folder
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) && VirtualDrop.Has(e.Data) && CurrentFolder != null && !CurrentFolder.StartsWith("::"))
         {
-            e.Effects = DragDropEffects.Copy; e.Handled = true; return;
+            e.Effects = DragDropEffects.Copy; e.Handled = true;
+            var under = ItemAt(e.GetPosition(List));   // light the folder it would go into, as for a file from disk
+            DropHighlight.Show(under is { IsDirectory: true, IsVirtual: false } ? List.ItemContainerGenerator.ContainerFromItem(under) : null);
+            return;
         }
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || CurrentFolder == null || CurrentFolder.StartsWith("::"))
         {

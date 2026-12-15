@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.182
+
+### Fixed
+- Dragging an image or file from a browser over a folder in the file list now lights that folder up, as a file dragged from disk does, so it's clear where it will land.
+
 ## 0.3.181
 
 ### Changed
