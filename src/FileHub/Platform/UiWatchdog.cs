@@ -16,22 +16,24 @@ public static class UiWatchdog
     {
         var t = new Thread(() =>
         {
-            DateTime lastDump = DateTime.MinValue;
+            // attaching dotnet-stack costs FileHub seconds of CPU, so at most every 10 min, and not for the known startup freeze
+            DateTime lastDump = DateTime.UtcNow - TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(30);
             while (!ui.HasShutdownStarted)
             {
                 Thread.Sleep(250);
                 var sw = Stopwatch.StartNew();
                 var op = ui.BeginInvoke(DispatcherPriority.Send, () => { });   // Send: measures only the work running now, not the queue
-                string? dump = null;
+                Task<string?>? dump = null;
                 if (op.Wait(TimeSpan.FromSeconds(1)) != DispatcherOperationStatus.Completed
-                    && File.Exists(StackTool) && DateTime.UtcNow - lastDump > TimeSpan.FromMinutes(1))
+                    && File.Exists(StackTool) && DateTime.UtcNow - lastDump > TimeSpan.FromMinutes(10))
                 {
                     lastDump = DateTime.UtcNow;
-                    dump = DumpStacks();
+                    dump = Task.Run(DumpStacks);   // beside the measurement: the logged time is the freeze, not the dump
                 }
                 op.Wait();
-                if (sw.ElapsedMilliseconds > 300)
-                    Log.Warn($"UI thread busy {sw.ElapsedMilliseconds} ms" + (dump != null ? $" (stacks: {dump})" : ""));
+                long ms = sw.ElapsedMilliseconds;
+                if (ms > 300)
+                    Log.Warn($"UI thread busy {ms} ms" + (dump?.Result is { } f ? $" (stacks: {f})" : ""));
             }
         }) { IsBackground = true, Name = "UI watchdog", Priority = ThreadPriority.AboveNormal };
         t.Start();

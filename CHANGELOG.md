@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.193
+
+### Fixed
+- **Freeze records no longer make freezes look longer or cost much CPU.** The stack record of a UI freeze now runs beside the measurement (the logged time was the freeze plus the several seconds the record took), at most every 10 minutes instead of every minute, and not in the first 30 seconds after start.
+
 ## 0.3.192
 
 ### Added
