@@ -333,6 +333,8 @@ public sealed class ContentIndexer : IDisposable
         long maxBytes = Math.Max(1, _settings.Index.ContentMaxMB) * 1024L * 1024L;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<ToRead>();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        long tList = 0, tStamps = 0;
         foreach (var path in ExpandFolders(paths, contentExts, metaExts))
         {
             ct.ThrowIfCancellationRequested();
@@ -348,10 +350,12 @@ public sealed class ContentIndexer : IDisposable
             }
             catch (Exception ex) { Log.Warn("Re-index failed for " + path + ": " + ex.Message); }
         }
+        tList = sw.ElapsedMilliseconds;
         // a repeated event or a folder reported again (e.g. after a rebuild) is already indexed as it is now: nothing to read
         var (haveContent, haveProps) = _db.IndexedStamps(seen);
         files = files.Select(f => f with { content = f.content && !haveContent.Contains(f.path + "|" + f.modified), meta = f.meta && !haveProps.Contains(f.path + "|" + f.modified) })
                      .Where(f => f.content || f.meta).ToList();
+        tStamps = sw.ElapsedMilliseconds;
         // read like the full pass and written 500 files at a time: never a big moved folder's text all in memory, and the
         // write lock (which saving a folder view or closing a window waits on) only ever held briefly
         for (int from = 0; from < files.Count; from += 500)
@@ -360,6 +364,10 @@ public sealed class ContentIndexer : IDisposable
             if (content.Count > 0) _db.UpsertContentBatch(content);
             if (props.Count > 0) _db.UpsertPropsBatch(props);
         }
+        if (sw.ElapsedMilliseconds > 500)
+            Log.Info($"Slow changed-files batch: {paths.Count} paths, {seen.Count} indexable, {files.Count} read, {sw.ElapsedMilliseconds} ms " +
+                     $"(listing {tList}, stamps {tStamps - tList}, read+write {sw.ElapsedMilliseconds - tStamps}); biggest: " +
+                     string.Join(", ", files.OrderByDescending(f => f.size).Take(3).Select(f => $"{f.path} {f.size / 1024:N0} KB")));
         return seen;
     }
 

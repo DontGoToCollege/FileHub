@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.192
+
+### Added
+- **The log names what a slow contents-index update read.** A batch of changed files that takes over half a second logs how many paths it had, how long listing, checking and reading took, and its three biggest files, so CPU spikes from other programs' files can be traced.
+
 ## 0.3.191
 
 ### Fixed
