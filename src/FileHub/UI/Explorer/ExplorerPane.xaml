@@ -13,7 +13,7 @@
         </Grid.RowDefinitions>
 
         <!-- ===================== toolbar: nav buttons, address, search -->
-        <Grid Margin="8,6,8,4">
+        <Grid x:Name="ToolbarRow" Margin="8,6,8,4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -57,7 +57,7 @@
         </Grid>
 
         <!-- ===================== command bar -->
-        <Border Grid.Row="1" Padding="8,0,8,4">
+        <Border x:Name="CommandBar" Grid.Row="1" Padding="8,0,8,4">
             <Grid>
                 <StackPanel x:Name="CmdLeft" Orientation="Horizontal">
                     <Button Style="{StaticResource CommandButton}" Click="New_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="New"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
@@ -88,13 +88,13 @@
             </Grid>
         </Border>
 
-        <!-- ===================== content: nav | list | preview -->
-        <Grid Grid.Row="2" Margin="8,0,8,0">
+        <!-- ===================== content: nav | list | media pane -->
+        <Grid x:Name="ContentGrid" Grid.Row="2" Margin="8,0,8,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="NavCol" Width="220" MinWidth="0"/>
                 <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*" MinWidth="200"/>
-                <ColumnDefinition x:Name="PreviewCol" Width="0"/>
+                <ColumnDefinition x:Name="ListCol" Width="*"/>
+                <ColumnDefinition x:Name="MediaCol" Width="0"/>
             </Grid.ColumnDefinitions>
 
             <TreeView x:Name="NavTree" SelectedItemChanged="NavTree_SelectedItemChanged" MouseRightButtonUp="NavTree_MouseRightButtonUp" AllowDrop="True" DragOver="NavTree_DragOver" DragLeave="NavTree_DragLeave" Drop="NavTree_Drop" Margin="0,4,0,0">
@@ -111,20 +111,31 @@
                 </TreeView.Resources>
             </TreeView>
 
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+            <GridSplitter x:Name="NavSplitter" Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
 
-            <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8,8,0,0" ClipToBounds="True">
+            <Border x:Name="ListBorder" Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8,8,0,0" ClipToBounds="True">
                 <Grid>
                     <controls:FileListControl x:Name="FileList"/>
                     <ProgressBar x:Name="Busy" IsIndeterminate="True" VerticalAlignment="Top" Height="3" Visibility="Collapsed"/>
                 </Grid>
             </Border>
 
-            <controls:PreviewPane x:Name="Preview" Grid.Column="3" Visibility="Collapsed"/>
+            <controls:MediaPane x:Name="Media" Grid.Column="3" Visibility="Collapsed"/>
+
+            <!-- the divider: 8 DIP hit area on the media pane's left edge (its border is the visible line), takes no layout space -->
+            <Grid x:Name="Divider" Grid.Column="3" Width="24" Margin="-12,0,0,0" HorizontalAlignment="Left" Visibility="Collapsed" Cursor="SizeWE"
+                  MouseEnter="Divider_MouseEnter" MouseLeave="Divider_MouseLeave" MouseLeftButtonDown="Divider_MouseLeftButtonDown"
+                  MouseMove="Divider_MouseMove" MouseLeftButtonUp="Divider_MouseLeftButtonUp" LostMouseCapture="Divider_LostMouseCapture">
+                <Border Width="8" Background="Transparent"/>
+                <Border x:Name="Grip" Width="24" Height="64" CornerRadius="12" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False"
+                        Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                    <Rectangle Width="2" Height="20" RadiusX="1" RadiusY="1" Fill="{DynamicResource TextSecondaryBrush}"/>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- ===================== status bar -->
-        <Border Grid.Row="3" Padding="12,4" Background="{DynamicResource WindowBackgroundBrush}">
+        <Border x:Name="StatusBar" Grid.Row="3" Padding="12,4" Background="{DynamicResource WindowBackgroundBrush}">
             <Grid>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="StatusText" Style="{StaticResource Caption}"/>

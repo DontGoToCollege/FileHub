@@ -185,6 +185,7 @@ public static class ContextMenuBuilder
                 if (s.ShowOpenTerminal) Add("Open in Terminal", "openterminal");
                 if (s.ShowOpenInHub) Add("Search this folder in Hub", "openhub");
                 if (s.ShowCopyPath) Add("Copy folder path", "copypath");
+                menu.Items.Add(CopySendMenu(owner, paths, realFolder));
                 AddTools(menu, owner, realFolder, null);
             }
         }
@@ -226,6 +227,7 @@ public static class ContextMenuBuilder
                     Add(single ? "Rename" : "Rename all…", "rename", "F2");
                     Add("Delete", "delete", "Del");
                 }
+                menu.Items.Add(CopySendMenu(owner, paths, realFolder));
                 if (s.ShowCopyPath) Add("Copy as path", "copypath", "Ctrl+Shift+C");
                 Add("Show in Windows Explorer", "showinexplorer");
                 if (single)
@@ -355,6 +357,107 @@ public static class ContextMenuBuilder
             t.Start();
         };
         return menu;
+    }
+
+    /// <summary>"Copy/Send": Copy puts the items in a favourite or chosen folder; Send starts a favourite program with them,
+    /// as dropping them on the program does (the program decides what to do with them). The folder the menu was opened in
+    /// can be added to the favourite folders; with nothing selected only the Add entries are there.</summary>
+    private static MenuItem CopySendMenu(FrameworkElement owner, List<string> paths, string? folder)
+    {
+        var s = AppSettings.Current.ContextMenu;
+        var root = new MenuItem { Header = "Copy/Send" };
+        IntPtr Hwnd() => Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
+        void Save() => AppSettings.Current.Save();
+
+        void CopyTo(string dest) => Platform.DriveState.WhenAwake(paths.Append(dest).ToList(), owner.Dispatcher, () =>
+        {
+            // an unplugged drive or a deleted folder: say so rather than let the copy make the folder again
+            if (!Directory.Exists(dest)) { MessageBox.Show($"{dest} isn't there (a drive unplugged, or the folder moved).", "FileHub"); return; }
+            FileOperations.Copy(Hwnd(), paths, dest);
+        });
+
+        void SendTo(string exe)
+        {
+            if (!File.Exists(exe)) { MessageBox.Show($"{exe} isn't there any more. Remove it from the favourites and add it again.", "FileHub"); return; }
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(exe)
+                {
+                    UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(paths[0]) ?? "",
+                    Arguments = string.Join(" ", paths.Select(p => "\"" + p + "\"")),
+                };
+                System.Diagnostics.Process.Start(psi);
+            }
+            catch (Exception ex) { Platform.Log.Warn($"Send to {exe} failed: {ex.Message}"); MessageBox.Show($"Couldn't start {Path.GetFileName(exe)}: {ex.Message}", "FileHub"); }
+        }
+
+        // the favourites, then the Add entries, then Remove
+        MenuItem Section(string header, List<string> favs, Func<string, string> label, Action<string> use, Action<MenuItem> adds)
+        {
+            var m = new MenuItem { Header = header };
+            if (paths.Count > 0)
+                foreach (var f in favs)
+                { var mi = new MenuItem { Header = label(f), ToolTip = f }; var t = f; mi.Click += (_, _) => use(t); m.Items.Add(mi); }
+            if (m.Items.Count > 0) m.Items.Add(new Separator());
+            adds(m);
+            if (favs.Count > 0)
+            {
+                var rm = new MenuItem { Header = "Remove from favourites" };
+                foreach (var f in favs)
+                { var mi = new MenuItem { Header = label(f), ToolTip = f }; var t = f; mi.Click += (_, _) => { favs.Remove(t); Save(); }; rm.Items.Add(mi); }
+                m.Items.Add(rm);
+            }
+            return m;
+        }
+
+        root.Items.Add(Section("Copy", s.FavoriteFolders, f => Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } n ? n : f, CopyTo, m =>
+        {
+            if (paths.Count > 0)
+            {
+                var pick = new MenuItem { Header = "Choose folder…" };
+                pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFolderDialog { Title = "Copy to…" }; if (d.ShowDialog(Window.GetWindow(owner)) == true) CopyTo(d.FolderName); };
+                m.Items.Add(pick);
+            }
+            bool known = folder != null && s.FavoriteFolders.Contains(folder, StringComparer.OrdinalIgnoreCase);
+            var add = new MenuItem { Header = known ? "This folder is a favourite" : "Add this folder to favourites", IsEnabled = folder != null && !known };
+            add.Click += (_, _) => { s.FavoriteFolders.Add(folder!); Save(); };
+            m.Items.Add(add);
+        }));
+
+        root.Items.Add(Section("Send", s.FavoritePrograms, ProgramName, SendTo, m =>
+        {
+            // right-clicking a program itself offers it straight away
+            if (paths.Count == 1 && paths[0].EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !s.FavoritePrograms.Contains(paths[0], StringComparer.OrdinalIgnoreCase))
+            {
+                var exe = paths[0];
+                var self = new MenuItem { Header = $"Add {ProgramName(exe)} to favourites" };
+                self.Click += (_, _) => { s.FavoritePrograms.Add(exe); Save(); };
+                m.Items.Add(self);
+            }
+            var add = new MenuItem { Header = "Add program…" };
+            add.Click += (_, _) =>
+            {
+                // a picked shortcut gives its target (DereferenceLinks), so Start menu shortcuts work too
+                var d = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Add a program to Send", Filter = "Programs (*.exe;*.lnk)|*.exe;*.lnk", DereferenceLinks = true,
+                    InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "Programs"),
+                };
+                if (d.ShowDialog(Window.GetWindow(owner)) != true) return;
+                if (!d.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { MessageBox.Show("That shortcut doesn't lead to a program (.exe).", "FileHub"); return; }
+                if (!s.FavoritePrograms.Contains(d.FileName, StringComparer.OrdinalIgnoreCase)) { s.FavoritePrograms.Add(d.FileName); Save(); }
+            };
+            m.Items.Add(add);
+        }));
+        return root;
+    }
+
+    /// <summary>A program's own name ("Adobe Photoshop 2025"), else its file name.</summary>
+    private static string ProgramName(string exe)
+    {
+        if (Platform.DriveState.IsAsleep(exe)) return Path.GetFileNameWithoutExtension(exe);   // opening a menu never wakes a drive
+        try { if (System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileDescription is { Length: > 0 } d) return d.Trim(); } catch { }
+        return Path.GetFileNameWithoutExtension(exe);
     }
 
     /// <summary>"Colour tag": a dot per colour, ticked when every selected item has it, and No tag.</summary>

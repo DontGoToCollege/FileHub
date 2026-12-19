@@ -204,6 +204,26 @@ public partial class App : Application
                     Dispatcher.BeginInvoke(() => Log.Info($"Test pane command {paneCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     any = true; break;
                 }
+                case "--viewer" when TestMode && i + 1 < args.Length:
+                {
+                    // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; logs the time until idle
+                    string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
+                    if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } vp)
+                        switch (vCmd)
+                        {
+                            case "full": vp.SetViewerState(UI.Controls.ViewerState.Full); break;
+                            case "split": vp.SetViewerState(UI.Controls.ViewerState.Split); break;
+                            case "close": vp.SetViewerState(UI.Controls.ViewerState.Closed); break;
+                            case "fullscreen": vp.ToggleFullscreen(); break;
+                            case "leave": vp.LeaveViewer(); break;
+                            case "next": vp.StepMedia(1); break;
+                            case "prev": vp.StepMedia(-1); break;
+                        }
+                    Dispatcher.BeginInvoke(() => Log.Info($"Test viewer {vCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    any = true; break;
+                }
+                case "--viewer-state" when TestMode && i + 1 < args.Length:
+                    WriteViewerState(args[++i]); any = true; break;
                 case "--click" when TestMode && i + 1 < args.Length:
                     // raises a named button's Click without focusing or activating anything ("TitlePart:Name" picks the window)
                     ClickTestButton(args[i + 1]); i += 1; any = true; break;
@@ -302,6 +322,31 @@ public partial class App : Application
             if (w.IsVisible && (title == null || w.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
                 && FindVisible<System.Windows.Controls.TextBox>(w, name) is { } box) { box.Text = text; return; }
         Log.Warn("--set-text: no visible text box named " + name);
+    }
+
+    /// <summary>--viewer-state: the newest Explorer window's media pane and layout as JSON, read as text by tests.</summary>
+    private static void WriteViewerState(string file)
+    {
+        var w = UI.Explorer.ExplorerWindow.Front; var p = w?.ActivePane;
+        if (w == null || p == null) { File.WriteAllText(file, "{}"); return; }
+        var list = p.FileList.Inner; var sel = p.FileList.SelectedItem;
+        bool inView = false;
+        if (sel != null && list.ItemContainerGenerator.ContainerFromItem(sel) is FrameworkElement c && c.IsVisible)
+        {
+            var top = c.TranslatePoint(default, list).Y;
+            inView = top >= 0 && top + c.ActualHeight <= list.ActualHeight;
+        }
+        var state = new Dictionary<string, object?>
+        {
+            ["state"] = p.ViewerState.ToString(), ["mediaWidth"] = p.Media.ActualWidth, ["listWidth"] = p.ListBorder.ActualWidth, ["navWidth"] = p.NavCol.ActualWidth,
+            ["windowMediaWidth"] = w.MediaWidth, ["savedMediaWidth"] = AppSettings.Current.Explorer.MediaPaneWidth,
+            ["listVisible"] = p.ListBorder.IsVisible, ["navVisible"] = p.NavTree.IsVisible, ["toolbarVisible"] = p.ToolbarRow.IsVisible, ["commandBarVisible"] = p.CommandBar.IsVisible,
+            ["statusBarVisible"] = p.StatusBar.IsVisible, ["tabRowVisible"] = w.TabRow.IsVisible, ["host2Visible"] = w.Host2.IsVisible && w.Host2.Content != null,
+            ["captionRowHeight"] = w.CaptionRow.ActualHeight, ["captionText"] = w.CaptionTitle.Text, ["windowTitle"] = w.Title,
+            ["shown"] = p.MediaItem?.FullPath, ["selected"] = sel?.FullPath, ["selectedInView"] = inView,
+            ["mediaFocused"] = p.Media.IsKeyboardFocusWithin, ["listFocused"] = list.IsKeyboardFocusWithin,
+        };
+        File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
     private static void ClickTestButton(string name)
@@ -530,7 +575,7 @@ public partial class App : Application
             app._hook.ReplaceStartMenu = startTap;
             app._hook.SetChords(chords);
             // FileHub's own shortcuts beat every other program while a FileHub window is in front (owner's rule, 2026-12-14)
-            var appKeys = Shortcuts.All.Where(d => d.Group != Shortcuts.Global).Select(d => Shortcuts.Get(d.Id)).Concat(s.Explorer.SortHotkeys.Values)
+            var appKeys = Shortcuts.All.Where(d => d.Group is not (Shortcuts.Global or Shortcuts.MediaViewer)).Select(d => Shortcuts.Get(d.Id)).Concat(s.Explorer.SortHotkeys.Values)
                 .Select(g => HotkeyManager.TryParse(g, out uint m, out uint v) ? (m, v) : (0u, 0u)).Where(k => k.Item2 != 0).Distinct().ToList();
             app._hook.SetAppKeys(appKeys);
             app.Activated -= app.HookToFront; app.Activated += app.HookToFront;

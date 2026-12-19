@@ -82,7 +82,7 @@
                     <ProgressBar x:Name="Busy" IsIndeterminate="True" VerticalAlignment="Top" Height="3" Visibility="Collapsed"/>
                 </Grid>
             </Border>
-            <controls:PreviewPane x:Name="Preview" Grid.Column="1" Visibility="Collapsed"/>
+            <controls:MediaPane x:Name="Preview" Grid.Column="1" Visibility="Collapsed"/>
         </Grid>
 
         <Border Grid.Row="3" Padding="16,6">

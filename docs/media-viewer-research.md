@@ -612,6 +612,28 @@ list, and FileHub's private memory back within ~20 MB of its start value a minut
      mpv). An HDR10 file shows `video-target-params` gamma `pq` with Windows HDR on. No ghost audio after switching tabs or
      closing. The first frame after a warm `loadfile` is logged under budget.
 
+**Phase 1 shipped in 0.3.194 (2026-12-19). What phases 2 and 3 build on:**
+- `enum ViewerState {Closed, Split, Full, Fullscreen}` lives in `UI\Controls\MediaPane.xaml.cs`. `ExplorerPane` has
+  `SetViewerState(s, animate)`, `ViewerStateChanged`, `LeaveViewer()`, `ToggleFullscreen()`, `StepMedia(±1)`,
+  `MediaItem`/`MediaItemChanged`. `ExplorerWindow` reacts to `ViewerStateChanged` (window snapshot, caption, fullscreen) and
+  calls `EndFull()` (Split, no animation) before a tab switch, tab close/tear-off, dual-pane toggle or window close.
+- **The picture/video host goes in `MediaPane.StageHost`** (an empty, collapsed Grid above today's preview content). Full
+  window only collapses siblings and changes column widths: `Media` never changes parent or host.
+- Keys: the "Media viewer" group (`Shortcuts.MediaViewer`, left out of `SetAppKeys`) is routed in
+  `ExplorerWindow.OnPreviewKeyDown` → `RunMediaShortcut` only while the pane is Full/Fullscreen or
+  `Media.IsKeyboardFocusWithin`; Alt+Left in Full means leave. Phase 3 adds play/pause, seek etc. to that group and switch.
+  Enter/double-click opening into Full is **not** in phase 1 (phase 2, with its setting).
+- Fullscreen swaps in a captionless `WindowChrome` and sizes the window to the monitor with `Native.SetWindowBounds`
+  (layout only in `--test`). The Back button shows only in Full, not fullscreen. Whether a bottom, non-auto-hide taskbar
+  stays above it is unchecked (both of the owner's taskbars auto-hide).
+- Measured (test mode, E-cores): state changes 12-190 ms to idle including the 180 ms settle; one `Slow viewer state
+  change Full→Closed: 334 ms` in dual pane (the other pane's list re-showing). No stall files.
+- **Testing:** `--viewer full|split|close|fullscreen|leave|next|prev` and `--viewer-state <file.json>` (state, widths,
+  what's visible, caption vs Title, selection in view). Real input (owner away, 2026-12-19, all passed): UIA AutomationIds
+  `Media`, `ExpandBtn`, `BackToFiles` (present only in their state, so they tell the state); the divider has no UIA
+  element, so grab it at `Media`'s left + 1. Fling = 300 px in 8 steps of 12 ms; slow drag = 20+ steps of 30 ms and a
+  250 ms hold. In PowerShell, type helper parameters `[int]`: a bare `-150` argument arrives as a string.
+
 **After the first pass** (each its own release, in this order unless you reorder it):
 4. **Resume positions** (per path + size + modified, in `meta.db`) and **resume bars on video thumbnails** in the list
    (a feature no standalone player can offer). HDR settings in the Hub (`target-colorspace-hint-mode`).

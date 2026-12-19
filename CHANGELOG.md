@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.194
+
+### Added
+- **The preview pane is now the media pane (media viewer, step 1 of 3).** It shows the same preview as before (sleeping drives included), and:
+  - **Its divider can be dragged.** The width is remembered per window and kept for next time. A narrow file list hides instead of squeezing, and the pane gives way when the window or dual pane makes room tight.
+  - **Drag or fling to Full window.** Fling the divider left (or drag it far left, double-click it, press the ↗ button or F) and the pane fills the window: tabs, toolbar, folders, list, status bar and the other dual pane step aside. The caption shows the file's name; the window title stays the folder's name. Fling right to go back, or fling right again to close the pane. Moves settle in about 180 ms, instantly when Windows animations are off.
+  - **Leaving Full window** with Esc, Alt+Left, the ← Back to files button or by dragging its left edge back puts everything back exactly as it was, with the last file you viewed selected and scrolled into view.
+  - **In Full window:** ← and → step through the folder's files, F11 is true fullscreen (Esc returns).
+  - **New "Media viewer" group in Hub → Shortcuts** (F, F11, Esc, ←, →). These keys act only while the media pane has focus or fills the window, so the file list keeps its own keys.
+- **Right-click → Copy/Send:** Copy to favourite folders (or Choose folder…, Add this folder to favourites) and Send to favourite programs, which starts the program with the files the way a drop on it does (Add program…, or right-click an .exe).
+
+### For testing
+- `--viewer full|split|close|fullscreen|leave|next|prev` and `--viewer-state <file.json>` (test mode).
+
 ## 0.3.193
 
 ### Fixed

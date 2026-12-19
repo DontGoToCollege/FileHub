@@ -269,6 +269,14 @@ public partial class FileListControl : UserControl
         if (List.SelectedItem != null && List.ItemContainerGenerator.ContainerFromItem(List.SelectedItem) is ListViewItem c) c.Focus();
     }
 
+    /// <summary>A list shown again after being hidden: the selected item scrolled into view, with the keys.</summary>
+    public void RevealSelected()
+    {
+        if (SelectedItem is not { } it) { FocusList(); return; }
+        List.ScrollIntoView(it);
+        FocusItem(it);
+    }
+
     public void SelectItem(FileItem item, bool scroll = true)
     {
         SelectOnly(item);

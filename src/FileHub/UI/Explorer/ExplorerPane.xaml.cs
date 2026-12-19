@@ -13,6 +13,7 @@ using FileHub.Core.Search;
 using FileHub.Core.Settings;
 using FileHub.Core.Shell;
 using FileHub.UI.Common;
+using FileHub.UI.Controls;
 
 namespace FileHub.UI.Explorer;
 
@@ -68,7 +69,11 @@ public partial class ExplorerPane : UserControl
         Loaded += (_, _) => { App.SavedSearchesChanged -= RefreshSavedSearches; App.SavedSearchesChanged += RefreshSavedSearches; RefreshSavedSearches(); };
         Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
-        Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane) { PreviewToggle.IsChecked = true; TogglePreview(true); } if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
+        Media.BackRequested += () => SetViewerState(ViewerState.Split);
+        Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
+        // a smaller window or dual pane: the Split pane gives way so the list keeps its room (the remembered width is kept)
+        ContentGrid.SizeChanged += (_, _) => { if (_viewerState == ViewerState.Split && !_dragging && _settle == null) SetPaneWidth(ClampSplit(SplitWidth)); };
+        Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane && _viewerState == ViewerState.Closed) SetViewerState(ViewerState.Split, animate: false); if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnIndexStatus);
         _sleepTimer.Tick += (_, _) => RefreshDriveSleep();
         Loaded += (_, _) => { RefreshDriveSleep(); _sleepTimer.Start(); };
@@ -191,8 +196,15 @@ public partial class ExplorerPane : UserControl
             long size = sel.Where(i => !i.IsDirectory).Sum(i => i.Size);
             SelectionText.Text = sel.Count == 1 ? $"1 item selected  {sel[0].SizeText}" : $"{sel.Count} items selected  {(size > 0 ? Core.Search.SizeRange.Format(size) : "")}";
         }
-        if (Preview.Visibility == Visibility.Visible) Preview.Show(sel.Count == 1 ? sel[0] : null);
+        if (Media.Visibility != Visibility.Visible) return;
+        MediaItem = sel.Count == 1 ? sel[0] : null;
+        Media.Show(MediaItem);
+        MediaItemChanged?.Invoke(this);
     }
+
+    /// <summary>What the media pane shows (the window's caption names it in Full window).</summary>
+    public FileItem? MediaItem { get; private set; }
+    public event Action<ExplorerPane>? MediaItemChanged;
 
     // ------------------------------------------------------------------ toolbar
 
@@ -488,14 +500,272 @@ public partial class ExplorerPane : UserControl
     }
 
     private void PreviewToggle_Click(object sender, RoutedEventArgs e) => TogglePreview(PreviewToggle.IsChecked == true);
-    public void TogglePreview(bool? show = null)
+    /// <summary>Alt+P and the toolbar toggle: Closed ⇄ Split (from Full window or fullscreen: Closed).</summary>
+    public void TogglePreview(bool? show = null) => SetViewerState((show ?? _viewerState == ViewerState.Closed) ? ViewerState.Split : ViewerState.Closed);
+
+    // ------------------------------------------------------------------ media pane: Closed / Split / Full window
+
+    private const double ListHideBelow = 120;   // the file list collapses rather than squeeze narrower than this
+    private const double ListMinOnRelease = 200; // a release leaving the list narrower than this (or ListMinShare) goes Full window
+    private const double ListMinShare = 0.15;
+    private const double PaneMinOnRelease = 200; // a release leaving the pane narrower than this closes it
+    private const double FlingSpeed = 1200;      // DIP/s
+    private const double FlingMinMove = 24;      // DIP, for a leftward fling
+    private const double VelocityWindowMs = 100;
+    private const double SettleMs = 180;
+    private const long SlowStateChangeMs = 100;
+
+    private ViewerState _viewerState;
+    public ViewerState ViewerState => _viewerState;
+    /// <summary>(pane, old, new): raised as a change starts, so the window can hide or show its own parts.</summary>
+    public event Action<ExplorerPane, ViewerState, ViewerState>? ViewerStateChanged;
+
+    // what Full window collapsed, put back exactly on the way out
+    private sealed record FullSnapshot(Visibility Toolbar, Visibility Commands, Visibility Nav, Visibility NavSplitter, Visibility Status, GridLength NavWidth);
+    private FullSnapshot? _full;
+    private EventHandler? _settle;
+
+    private static bool IsFull(ViewerState s) => s is ViewerState.Full or ViewerState.Fullscreen;
+    private double SplitWidth => (Window.GetWindow(this) as ExplorerWindow)?.MediaWidth ?? AppSettings.Current.Explorer.MediaPaneWidth;
+    /// <summary>Room for the list and the media pane together (laid-out widths).</summary>
+    private double Avail() => ContentGrid.ActualWidth - NavCol.ActualWidth - NavSplitter.ActualWidth;
+    private double PaneWidth => MediaCol.Width.IsAbsolute ? MediaCol.Width.Value : Media.ActualWidth;
+    private double ClampSplit(double w) { double a = Avail(); return a > 0 ? Math.Max(0, Math.Min(w, a - ListMinOnRelease)) : w; }
+
+    public void SetViewerState(ViewerState s, bool animate = true)
     {
-        bool s = show ?? Preview.Visibility != Visibility.Visible;
-        PreviewToggle.IsChecked = s;
-        Preview.Visibility = s ? Visibility.Visible : Visibility.Collapsed;
-        PreviewCol.Width = s ? new GridLength(300) : new GridLength(0);
-        AppSettings.Current.Explorer.ShowPreviewPane = s;
-        if (s) UpdateSelectionStatus();
+        var old = _viewerState;
+        PreviewToggle.IsChecked = s != ViewerState.Closed;
+        if (s == old) return;
+        _viewerState = s;
+        AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;
+        Media.SetState(s);
+        var clock = animate ? System.Diagnostics.Stopwatch.StartNew() : null;   // restores at load aren't timed: they wait on the whole window
+        void Finished(bool animated)
+        {
+            if (clock == null) return;
+            if (animated) LogSlow(); else Dispatcher.BeginInvoke(LogSlow, DispatcherPriority.ApplicationIdle);
+            void LogSlow()
+            {
+                long ms = clock.ElapsedMilliseconds;
+                if (ms - (animated ? SettleMs : 0) > SlowStateChangeMs) Log.Info($"Slow viewer state change {old}→{s}: {ms} ms");
+            }
+        }
+
+        if (s != ViewerState.Closed)
+        {
+            Media.Visibility = Visibility.Visible; Divider.Visibility = Visibility.Visible;
+            if (old == ViewerState.Closed) UpdateSelectionStatus();
+        }
+        if (IsFull(s))
+        {
+            if (IsFull(old)) Finished(false);   // Full ⇄ fullscreen: the window does the rest
+            else
+            {
+                EnterFullLayout();
+                Media.Focus();
+                Settle(PaneWidth, Avail(), animate, a => { FullColumns(); Finished(a); });
+            }
+        }
+        else
+        {
+            if (IsFull(old)) { LeaveFullLayout(); RevealWhenListShows(); }
+            if (s == ViewerState.Split) Settle(PaneWidth, ClampSplit(SplitWidth), animate, Finished);
+            else
+            {
+                Divider.Visibility = Visibility.Collapsed;
+                Settle(PaneWidth, 0, animate, a => { Media.Visibility = Visibility.Collapsed; Finished(a); });
+            }
+        }
+        ViewerStateChanged?.Invoke(this, old, s);
+    }
+
+    /// <summary>Esc, Back, Alt+Left: fullscreen → Full window → Split. False when neither (Esc then does what it does in Split).</summary>
+    public bool LeaveViewer()
+    {
+        if (!IsFull(_viewerState)) return false;
+        SetViewerState(_viewerState == ViewerState.Fullscreen ? ViewerState.Full : ViewerState.Split);
+        return true;
+    }
+
+    /// <summary>F11: Full window ⇄ fullscreen; from Split or Closed, Full window then fullscreen.</summary>
+    public void ToggleFullscreen()
+    {
+        if (_viewerState == ViewerState.Fullscreen) { SetViewerState(ViewerState.Full); return; }
+        if (_viewerState != ViewerState.Full) SetViewerState(ViewerState.Full);
+        SetViewerState(ViewerState.Fullscreen);
+    }
+
+    /// <summary>Next (+1) / previous (-1) in Full window or fullscreen: selects the next file in the hidden list, in
+    /// on-screen order (folders, group headers and closed groups' files skipped); the media pane follows the selection.
+    /// False at the ends or outside Full window.</summary>
+    public bool StepMedia(int dir)
+    {
+        if (!IsFull(_viewerState)) return false;
+        var shown = FileList.Inner.Items;   // what the list shows, in order (FileList.Items also holds closed groups' files)
+        int i = FileList.SelectedItem is { } cur ? shown.IndexOf(cur) : -1;
+        for (int j = i + dir; j >= 0 && j < shown.Count; j += dir)
+            if (shown[j] is FileItem { IsDirectory: false } f) { FileList.SelectItem(f, scroll: false); return true; }
+        return false;
+    }
+
+    private DependencyPropertyChangedEventHandler? _reveal;
+    /// <summary>Back from Full window: once the list shows again (part way through the settle), the last viewed item is
+    /// scrolled into view and gets the keys.</summary>
+    private void RevealWhenListShows()
+    {
+        if (_reveal != null) ListBorder.IsVisibleChanged -= _reveal;
+        _reveal = (_, _) =>
+        {
+            if (!ListBorder.IsVisible) return;
+            ListBorder.IsVisibleChanged -= _reveal; _reveal = null;
+            Dispatcher.BeginInvoke(FileList.RevealSelected, DispatcherPriority.Loaded);   // after the list's first layout
+        };
+        ListBorder.IsVisibleChanged += _reveal;
+        if (ListBorder.IsVisible) _reveal(ListBorder, default);
+    }
+
+    /// <summary>Full window collapses the pane's other parts; the media pane itself never moves in the visual tree.</summary>
+    private void EnterFullLayout()
+    {
+        if (_full != null) return;
+        _full = new(ToolbarRow.Visibility, CommandBar.Visibility, NavTree.Visibility, NavSplitter.Visibility, StatusBar.Visibility, NavCol.Width);
+        ToolbarRow.Visibility = CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = Visibility.Collapsed;
+        NavCol.Width = new GridLength(0);
+        ContentGrid.UpdateLayout();
+    }
+
+    private void LeaveFullLayout()
+    {
+        if (_full is not { } f) return;
+        _full = null;
+        double w = PaneWidth;
+        ListCol.Width = new GridLength(1, GridUnitType.Star);
+        MediaCol.Width = new GridLength(w);
+        ToolbarRow.Visibility = f.Toolbar; CommandBar.Visibility = f.Commands; NavTree.Visibility = f.Nav; NavSplitter.Visibility = f.NavSplitter; StatusBar.Visibility = f.Status;
+        NavCol.Width = f.NavWidth;
+        ContentGrid.UpdateLayout();
+        SetPaneWidth(Math.Min(w, Math.Max(0, Avail())));
+    }
+
+    /// <summary>The settled Full window layout: the pane takes the whole content area and follows window resizes.</summary>
+    private void FullColumns()
+    {
+        ListCol.Width = new GridLength(0);
+        MediaCol.Width = new GridLength(1, GridUnitType.Star);
+        ListBorder.Visibility = Visibility.Collapsed;
+    }
+
+    private void SetPaneWidth(double w)
+    {
+        w = Math.Max(0, w);
+        MediaCol.Width = new GridLength(w);
+        // the list hides rather than lays out a few pixels wide
+        if (ContentGrid.ActualWidth > 0) ListBorder.Visibility = Avail() - w < ListHideBelow ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void StopSettle()
+    {
+        if (_settle != null) { CompositionTarget.Rendering -= _settle; _settle = null; }
+    }
+
+    /// <summary>Moves the pane's width to <paramref name="to"/>: 180 ms cubic ease-out, instant when Windows' animations are off.</summary>
+    private void Settle(double from, double to, bool animate, Action<bool> done)
+    {
+        StopSettle();
+        if (!animate || !IsLoaded || !SystemParameters.ClientAreaAnimation || Math.Abs(to - from) < 1) { SetPaneWidth(to); done(false); return; }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        EventHandler h = null!;
+        h = (_, _) =>
+        {
+            double t = Math.Min(1, clock.Elapsed.TotalMilliseconds / SettleMs);
+            SetPaneWidth(from + (to - from) * (1 - Math.Pow(1 - t, 3)));
+            if (t < 1) return;
+            CompositionTarget.Rendering -= h; _settle = null;
+            done(true);
+        };
+        _settle = h;
+        CompositionTarget.Rendering += h;
+    }
+
+    private void RememberSplitWidth(double w)
+    {
+        if (Window.GetWindow(this) is ExplorerWindow win) win.MediaWidth = w;
+        AppSettings.Current.Explorer.MediaPaneWidth = w;
+    }
+
+    // ---- the divider: drag, fling, double-click
+
+    private bool _dragging, _dragMoved;
+    private double _dragStartX, _dragStartWidth;
+    private readonly List<(double T, double X)> _dragSamples = new();
+    private static double NowMs() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
+    private void Divider_MouseEnter(object sender, MouseEventArgs e) => FadeGrip(1);
+    private void Divider_MouseLeave(object sender, MouseEventArgs e) { if (!_dragging) FadeGrip(0); }
+
+    private void FadeGrip(double to)
+    {
+        if (!SystemParameters.ClientAreaAnimation) { Grip.BeginAnimation(OpacityProperty, null); Grip.Opacity = to; }
+        else Grip.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(120)));
+    }
+
+    private void Divider_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (e.ClickCount == 2) { SetViewerState(ViewerState.Full); return; }
+        _dragStartX = e.GetPosition(ContentGrid).X;
+        _dragStartWidth = PaneWidth;
+        _dragMoved = false;
+        _dragSamples.Clear();
+        _dragging = Divider.CaptureMouse();
+    }
+
+    private void Divider_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_dragging) return;
+        double x = e.GetPosition(ContentGrid).X;
+        if (!_dragMoved)
+        {
+            if (Math.Abs(x - _dragStartX) < 1) return;
+            _dragMoved = true;
+            StopSettle();
+            if (_full != null) ListCol.Width = new GridLength(1, GridUnitType.Star);   // Full window's list column opens up for the drag
+        }
+        SetPaneWidth(Math.Clamp(_dragStartWidth + _dragStartX - x, 0, Math.Max(0, Avail())));
+        double now = NowMs();
+        _dragSamples.Add((now, x));
+        _dragSamples.RemoveAll(p => now - p.T > VelocityWindowMs);
+    }
+
+    private void Divider_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => EndDrag(e.GetPosition(ContentGrid).X);
+    private void Divider_LostMouseCapture(object sender, MouseEventArgs e) => EndDrag(e.GetPosition(ContentGrid).X);
+
+    private void EndDrag(double x)
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        Divider.ReleaseMouseCapture();
+        if (!Divider.IsMouseOver) FadeGrip(0);
+        if (!_dragMoved) return;
+
+        double now = NowMs();
+        _dragSamples.Add((now, x));
+        _dragSamples.RemoveAll(p => now - p.T > VelocityWindowMs);
+        var (t0, x0) = _dragSamples[0];
+        double v = now - t0 > 0 ? (x - x0) * 1000 / (now - t0) : 0;
+        double w = PaneWidth, avail = Avail(), list = avail - w;
+
+        ViewerState target;
+        if (v < -FlingSpeed && _dragStartX - x >= FlingMinMove) target = ViewerState.Full;
+        else if (v > FlingSpeed) target = IsFull(_viewerState) ? ViewerState.Split : ViewerState.Closed;   // Split at the remembered width
+        else if (list < ListMinOnRelease || list < avail * ListMinShare) target = ViewerState.Full;
+        else if (w < PaneMinOnRelease) target = ViewerState.Closed;
+        else { target = ViewerState.Split; RememberSplitWidth(w); }
+
+        if (target == ViewerState.Split && _viewerState == ViewerState.Split) return;   // already there
+        if (target == ViewerState.Full && IsFull(_viewerState)) { Settle(w, avail, true, _ => FullColumns()); return; }
+        SetViewerState(target);
     }
 
     private void Hub_Click(object sender, RoutedEventArgs e) => App.ShowHub(Tab.IsVirtual ? null : $"infolder:\"{Tab.Path}\" ");

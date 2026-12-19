@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using FileHub.Core.Settings;
 using FileHub.UI.Common;
+using FileHub.UI.Controls;
 
 namespace FileHub.UI.Explorer;
 
@@ -33,6 +34,8 @@ public partial class ExplorerWindow : Window
     public static ExplorerWindow? Front => Application.Current.Windows.OfType<ExplorerWindow>().FirstOrDefault(w => w.IsActive) ?? (_lastUsed?.IsLoaded == true ? _lastUsed : null)
                                          ?? Application.Current.Windows.OfType<ExplorerWindow>().LastOrDefault(w => w.IsLoaded);
     public ExplorerPane? ActivePane => _active?.Pane;
+    /// <summary>The media pane's Split width for this window's panes (dragging a divider sets it and the setting).</summary>
+    public double MediaWidth { get; set; } = AppSettings.Current.Explorer.MediaPaneWidth;
     private Platform.ShellWindow? _shellWindow;
     /// <summary>A pane went to another folder: Windows' window list follows the active one.</summary>
     public void PaneNavigated(ExplorerPane pane) { if (pane == ActivePane) _shellWindow?.Located(); }
@@ -42,6 +45,12 @@ public partial class ExplorerWindow : Window
     {
         InitializeComponent();
         DataContext = this;
+        // every tab's pane, however it arrives (opened, adopted, dropped in from another window) or leaves
+        Tabs.CollectionChanged += (_, e) =>
+        {
+            foreach (TabEntry t in e.OldItems ?? Array.Empty<TabEntry>()) { t.Pane.ViewerStateChanged -= OnViewerState; t.Pane.MediaItemChanged -= OnMediaItem; }
+            foreach (TabEntry t in e.NewItems ?? Array.Empty<TabEntry>()) { t.Pane.ViewerStateChanged += OnViewerState; t.Pane.MediaItemChanged += OnMediaItem; }
+        };
         ThemeManager.ApplyToWindow(this);
         CaptionPrefix.Text = App.TitlePrefix;
         Activated += (_, _) => _lastUsed = this;
@@ -71,6 +80,7 @@ public partial class ExplorerWindow : Window
         }
         Closing += (_, _) =>
         {
+            EndFull();   // before the bounds are saved
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
             if (Tabs.Count > 0)   // a window whose last tab was dragged into another one leaves the saved tabs alone
             {
@@ -125,6 +135,7 @@ public partial class ExplorerWindow : Window
 
     private void Activate(TabEntry entry)
     {
+        if (entry.Pane != _fullPane) EndFull();
         if (_active != null) { _active.IsActive = false; _active.Pane.PersistColumns(); }
         if (!_dual) _left = entry;
         else if (_rightFocused) { if (entry == _left) _left = _right; _right = entry; }   // a tab shown in the other pane swaps over
@@ -153,11 +164,94 @@ public partial class ExplorerWindow : Window
         Host2.Content = right;
     }
 
+    // ------------------------------------------------------------------ media viewer: Full window and fullscreen
+    // Full window collapses the tab strip and, in dual pane, the other pane and the splitter. The pane never changes
+    // host (a native child window will live in it): its siblings collapse, and a snapshot puts them back exactly.
+
+    private sealed record FullSnapshot(Visibility TabRow, GridLength Left, GridLength SplitW, GridLength Right, Visibility Splitter, Visibility Host, Visibility Host2, bool InRight);
+    private sealed record ScreenSnapshot(WindowState State, Platform.Native.RECT Bounds, System.Windows.Shell.WindowChrome Chrome);
+    private FullSnapshot? _fullSnap;
+    private ScreenSnapshot? _screenSnap;
+    private ExplorerPane? _fullPane;   // the pane in Full window or fullscreen, if any
+
+    private void OnViewerState(ExplorerPane pane, ViewerState old, ViewerState s)
+    {
+        bool full = s is ViewerState.Full or ViewerState.Fullscreen;
+        if (full && _fullPane == null && (Host.Content == pane || Host2.Content == pane)) EnterFull(pane);
+        if (pane != _fullPane) return;   // a pane not on screen changes nothing here
+        if (s == ViewerState.Fullscreen) EnterFullscreen(); else LeaveFullscreen();
+        if (!full) LeaveFull();
+    }
+
+    /// <summary>Puts a Full window or fullscreen pane back to Split at once (tab switch, close, tear-off, dual pane, window closing).</summary>
+    private void EndFull() => _fullPane?.SetViewerState(ViewerState.Split, animate: false);
+
+    private void EnterFull(ExplorerPane pane)
+    {
+        bool right = Host2.Content == pane;
+        _fullPane = pane;
+        _fullSnap = new(TabRow.Visibility, LeftCol.Width, SplitCol.Width, RightCol.Width, Split.Visibility, Host.Visibility, Host2.Visibility, right);
+        TabRow.Visibility = Visibility.Collapsed;
+        Split.Visibility = Visibility.Collapsed;
+        (right ? Host : Host2).Visibility = Visibility.Collapsed;
+        LeftCol.Width = right ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        SplitCol.Width = new GridLength(0);
+        RightCol.Width = right ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        OnMediaItem(pane);
+    }
+
+    private void LeaveFull()
+    {
+        if (_fullSnap is not { } f) return;
+        TabRow.Visibility = f.TabRow;
+        LeftCol.Width = f.Left; SplitCol.Width = f.SplitW; RightCol.Width = f.Right;
+        Split.Visibility = f.Splitter; Host.Visibility = f.Host; Host2.Visibility = f.Host2;
+        _fullSnap = null; _fullPane = null;
+        CaptionTitle.SetBinding(System.Windows.Documents.Run.TextProperty, new System.Windows.Data.Binding(nameof(Title)) { Source = this, Mode = System.Windows.Data.BindingMode.OneWay });
+    }
+
+    /// <summary>In Full window the caption names the shown file; the window's Title (what AutoHotkey reads) stays the folder's name.</summary>
+    private void OnMediaItem(ExplorerPane pane)
+    {
+        if (pane == _fullPane) CaptionTitle.Text = pane.MediaItem?.Name ?? Title;
+    }
+
+    /// <summary>Fullscreen: the caption row goes too and the window covers its whole monitor (restored to Normal first,
+    /// then sized in physical pixels: a maximized WindowChrome window hangs off the edges). Test windows stay where
+    /// they are, off-screen: only the layout changes.</summary>
+    private void EnterFullscreen()
+    {
+        if (_screenSnap != null) return;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var mon = System.Windows.Forms.Screen.FromHandle(hwnd).Bounds;   // the monitor it's on now, before un-maximizing
+        var state = WindowState;
+        if (!App.TestMode && state != WindowState.Normal) WindowState = WindowState.Normal;
+        Platform.Native.GetWindowRect(hwnd, out var r);
+        _screenSnap = new(state, r, System.Windows.Shell.WindowChrome.GetWindowChrome(this));
+        CaptionRow.Height = new GridLength(0);
+        // no caption strip, frame or caption buttons: the client area is the whole window
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+            { CaptionHeight = 0, GlassFrameThickness = new Thickness(0), ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false, CornerRadius = default });
+        if (!App.TestMode) Platform.Native.SetWindowBounds(hwnd, new Platform.Native.RECT { Left = mon.Left, Top = mon.Top, Right = mon.Right, Bottom = mon.Bottom });
+    }
+
+    private void LeaveFullscreen()
+    {
+        if (_screenSnap is not { } s) return;
+        _screenSnap = null;
+        CaptionRow.Height = new GridLength(32);
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, s.Chrome);
+        if (App.TestMode) return;
+        Platform.Native.SetWindowBounds(new System.Windows.Interop.WindowInteropHelper(this).Handle, s.Bounds);
+        if (s.State == WindowState.Maximized) WindowState = WindowState.Maximized;
+    }
+
     private void ToggleDual() => SetDual(!_dual);
 
     private void SetDual(bool on)
     {
         if (_active == null || on == _dual) return;
+        EndFull();   // the window snapshot holds the dual-pane columns
         _dual = on;
         if (_dual)
         {
@@ -192,6 +286,7 @@ public partial class ExplorerWindow : Window
     {
         int idx = Tabs.IndexOf(entry);
         if (idx < 0) return;
+        if (entry.Pane == _fullPane) EndFull();   // a moved tab never lands elsewhere with half its layout hidden
         entry.Pane.PersistColumns();
         if (!moving) { entry.Tab.CancelLoads(); _closed.Push(entry.Tab.Path); }
         Tabs.Remove(entry);
@@ -356,9 +451,29 @@ public partial class ExplorerWindow : Window
                 "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
                 "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
+        // media viewer keys: only while the viewer fills the window or has the keys (in Split the list keeps its own)
+        bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+        string? media = pane != null && !inText && (viewerFull || pane.Media.IsKeyboardFocusWithin)
+            ? Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev") : null;
+        if (viewerFull && bound is "back" or "back2") { bound = null; media = "viewerleave"; }   // Alt+Left leaves Full window instead of going back a folder
+        if (media != null && RunMediaShortcut(media, pane!)) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
         else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
         base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>A "Media viewer" key; false when it does nothing here (Esc in Split keeps its usual meaning).</summary>
+    public static bool RunMediaShortcut(string id, ExplorerPane pane)
+    {
+        switch (id)
+        {
+            case "viewerfull": if (pane.ViewerState != ViewerState.Split) return false; pane.SetViewerState(ViewerState.Full); return true;
+            case "viewerfullscreen": pane.ToggleFullscreen(); return true;
+            case "viewerleave": return pane.LeaveViewer();
+            case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+            case "viewerprev": pane.StepMedia(-1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+        }
+        return false;
     }
 
     private void RunShortcut(string id, ExplorerPane? pane)

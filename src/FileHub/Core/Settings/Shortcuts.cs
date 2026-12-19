@@ -9,7 +9,8 @@ public static class Shortcuts
 {
     public sealed record Def(string Id, string Group, string Label, string Default);
 
-    public const string Global = "Anywhere in Windows", Window = "Explorer window", List = "File list (Explorer and Hub results)", Hub = "File Hub";
+    public const string Global = "Anywhere in Windows", Window = "Explorer window", List = "File list (Explorer and Hub results)", Hub = "File Hub",
+        MediaViewer = "Media viewer (while it has focus or fills the window)";
 
     public static readonly Def[] All =
     {
@@ -67,6 +68,12 @@ public static class Shortcuts
         new("delete", List, "Recycle", "Delete"),
         new("permanentdelete", List, "Delete permanently", "Shift+Delete"),
         new("openfolder", Hub, "Open the result's folder", "Ctrl+Enter"),
+        // left out of KeyboardHook.SetAppKeys: plain keys keep Windows' normal path while typing (media viewer plan, section 6)
+        new("viewerfull", MediaViewer, "Full window", "F"),
+        new("viewerfullscreen", MediaViewer, "True fullscreen", "F11"),
+        new("viewerleave", MediaViewer, "Leave fullscreen / Full window", "Esc"),
+        new("viewernext", MediaViewer, "Next file", "Right"),
+        new("viewerprev", MediaViewer, "Previous file", "Left"),
     };
 
     public static Def Find(string id) => All.First(d => d.Id == id);

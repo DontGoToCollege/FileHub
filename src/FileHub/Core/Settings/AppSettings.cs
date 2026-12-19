@@ -178,6 +178,7 @@ public sealed class ExplorerSettings : SettingsBase
     private string _startLocation = "::Home";
     private bool _showNavigationPane = true;
     private bool _showPreviewPane;
+    private double _mediaPaneWidth = 300;
     private bool _useIndexForSearch = true;
     private string _terminalCommand = "wt.exe -d \"%1\"";
 
@@ -208,6 +209,8 @@ public sealed class ExplorerSettings : SettingsBase
     public string StartLocation { get => _startLocation; set => Set(ref _startLocation, value); }
     public bool ShowNavigationPane { get => _showNavigationPane; set => Set(ref _showNavigationPane, value); }
     public bool ShowPreviewPane { get => _showPreviewPane; set => Set(ref _showPreviewPane, value); }
+    /// <summary>The media pane's width beside the list (Split), set by dragging its divider.</summary>
+    public double MediaPaneWidth { get => _mediaPaneWidth; set => Set(ref _mediaPaneWidth, value); }
     public bool UseIndexForSearch { get => _useIndexForSearch; set => Set(ref _useIndexForSearch, value); }
     public string TerminalCommand { get => _terminalCommand; set => Set(ref _terminalCommand, value); }
     public List<string> QuickAccess { get; set; } = new();
@@ -280,6 +283,9 @@ public sealed class ContextMenuSettings : SettingsBase
     /// hidden entries for that menu ("Context menu…" item).
     /// </summary>
     public Dictionary<string, MenuLayout> Layouts { get; set; } = new();
+    /// <summary>"Copy/Send": folders offered under Copy, programs (.exe) under Send.</summary>
+    public List<string> FavoriteFolders { get; set; } = new();
+    public List<string> FavoritePrograms { get; set; } = new();
     public List<CustomMenuItem> Items { get; set; } = new()
     {
         new CustomMenuItem { Label = "Open in Notepad", Command = "notepad.exe", Arguments = "\"%1\"", ForFolders = false, Extensions = "txt;log;md;json;xml;ini;cfg;cs;js;ps1;bat" },

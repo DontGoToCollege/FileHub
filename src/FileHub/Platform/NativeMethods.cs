@@ -240,6 +240,10 @@ internal static class Native
     /// lets WPF switch the window to that monitor's DPI.</summary>
     public static void MoveWindowTo(IntPtr hwnd, double x, double y) =>
         SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, 0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
+
+    /// <summary>Moves and sizes a window to a physical-pixel rect without activating it.</summary>
+    public static void SetWindowBounds(IntPtr hwnd, RECT r) =>
+        SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, 0x0004 | 0x0010);   // NOZORDER | NOACTIVATE
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool DestroyIcon(IntPtr hIcon);

@@ -3,18 +3,39 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using FileHub.Core.Search;
 using FileHub.Core.Shell;
 using FileHub.UI.Common;
 
 namespace FileHub.UI.Controls;
 
-public partial class PreviewPane : UserControl
+/// <summary>Where an Explorer pane's media pane is: hidden, beside the list, filling the pane, or the whole screen.</summary>
+public enum ViewerState { Closed, Split, Full, Fullscreen }
+
+public partial class MediaPane : UserControl
 {
     private FileItem? _current;
     private int _version;
 
-    public PreviewPane() => InitializeComponent();
+    public event Action? BackRequested, ExpandRequested;
+
+    public MediaPane()
+    {
+        InitializeComponent();
+        // a click anywhere on it gives it the keys (handled clicks too: buttons handle theirs)
+        AddHandler(MouseDownEvent, new MouseButtonEventHandler((_, _) => { if (!IsKeyboardFocusWithin) Focus(); }), true);
+    }
+
+    /// <summary>Shows the header button that fits the state: Back in Full window, Expand in Split.</summary>
+    public void SetState(ViewerState s)
+    {
+        BackToFiles.Visibility = s == ViewerState.Full ? Visibility.Visible : Visibility.Collapsed;
+        ExpandBtn.Visibility = s == ViewerState.Split ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void BackToFiles_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
+    private void ExpandBtn_Click(object sender, RoutedEventArgs e) => ExpandRequested?.Invoke();
 
     public void Show(FileItem? item)
     {
