@@ -1,6 +1,26 @@
 # FileHub Media Viewer: research and build plan
 
-Written 2026-12-15 (FileHub 0.3.184). Research only: nothing here is built yet.
+Written 2026-12-15 (FileHub 0.3.184). Reviewed and revised 2026-12-19 (FileHub 0.3.190). Research only: nothing here is
+built yet.
+
+**What the 2026-12-19 review changed** (each claim checked against FileHub's code, mpv 0.42's manual and source, and the
+current GitHub releases):
+- **mpv now comes from mpv's own stable releases**, not daily builds from third parties. Since 0.41 (Dec 2025) mpv
+  publishes official Windows builds: `mpv-v0.42.0-x86_64-pc-windows-msvc.zip`, 28.7 MB, a SHA-256 digest and a signature.
+  It's a .zip, so FileHub's existing extractor handles it: no 7-Zip step, and no nightly regressions to guard against.
+- **One wrong claim fixed:** the doc said mpv never takes focus. mpv 0.42 has `--focus-on` (default `open`), turns on
+  Windows' media flyout by default (`--media-controls`, shown as "Unknown app"), and has `--input-vo-keyboard` for exactly
+  this kind of embedding. All three are now set explicitly (section 5).
+- **The hung-mpv risk was understated.** A cross-process child window means any *synchronous* window message from
+  FileHub's UI thread to mpv's window (resize, destroy) blocks FileHub while mpv is hung. New rules cover this:
+  asynchronous resizes, and the watchdog runs off the UI thread (section 5).
+- **Missing rules added:** which keys go to the viewer and which to the file list, debouncing fast arrow-key browsing,
+  never locking the file being viewed, and sleeping drives in the side pane (section 6).
+- **The first pass is smaller.** Huge-image tiles, a hand-written GIF/WebP animator, slideshow and wallpaper are moved
+  out of it. Animations play through mpv instead, which already handles GIF frame disposal correctly. Every phase now has
+  a "done means" checklist (section 10).
+- **New spike checks:** a frozen mpv, DPI changes across monitors, and whether mpv needs the Visual C++ runtime
+  (section 9).
 
 **The goal:** the Preview pane becomes a full image viewer and video player. You can watch and browse in the side pane, and
 dragging (or flinging) its divider to the left turns the whole window into the viewer. Escape, a Back button, or dragging
@@ -17,10 +37,11 @@ and feel as fast as the rest of FileHub, so nobody needs a separate viewer or pl
 | Not VLC | libVLC 3 is old, and libVLC 4 still has no release date | VLC 4 has been "in development" for years. libVLC 3's WPF view relies on a floating overlay window, which is a known source of jank. Its seeking and frame stepping are also weaker than mpv's. |
 | Player controls | **uosc** (a polished, modern mpv control bar), themed to FileHub, plus a few FileHub buttons | See section 4: Windows can't draw FileHub's own buttons over a video surface without the floating-window jank. uosc draws the controls *in* the video, so that problem disappears, and it brings track menus, chapters, a playlist and speed control for free. |
 | Image viewer | Built in FileHub's own UI (WPF), not mpv and not GlassHouse | WPF zooms and pans pictures on the GPU very smoothly, overlays are free, and it can reuse FileHub's thumbnails as instant placeholders. GlassHouse's code can't be copied in (see section 3), but its hard-won lessons can. |
-| Image formats, first release | Windows' built-in decoders (WIC), plus the FFmpeg FileHub already has, plus the full-size JPEG that camera RAW files carry inside them | No new dependency. That covers JPG/PNG/GIF/BMP/TIFF/WebP/ICO/JXR/HEIC/AVIF/JXL/EXR/HDR/PSD (merged image)/TGA/DDS/QOI and RAW viewing. |
+| Image formats, first release | Windows' built-in decoders (WIC), plus the FFmpeg FileHub already has. The full-size JPEG that camera RAW files carry inside them comes in the next step. | No new dependency. That covers JPG/PNG/GIF/BMP/TIFF/WebP/ICO/JXR/HEIC/AVIF/JXL/EXR/HDR/PSD (merged image)/TGA/DDS/QOI. |
 | Image formats, later | A small "decode helper" process running Magick.NET | For true RAW development, layered PSD, SVG, colour profiles and HDR stills. It runs in its own process because Magick has crashed GlassHouse before (see section 3), and FileHub must never go down. |
 | Pane → full window | The viewer **never moves**: everything around it collapses | Moving a video surface to a different place in the window recreates it, which is the source of most embedding bugs. Collapsing the siblings is simple and reliable. |
-| Where mpv comes from | FileHub's existing **Library** downloader (like FFmpeg, PDFium and 7-Zip) | Same checked-download pattern (SHA-256 required). Both shinchiro's and zhongfly's Windows builds publish digests today. |
+| Where mpv comes from | FileHub's existing **Library** downloader (like FFmpeg, PDFium and 7-Zip), from **mpv's own stable releases** (`mpv-player/mpv`, `mpv-vX.Y.Z-x86_64-pc-windows-msvc.zip`) | Same checked-download pattern (SHA-256 required). Official stable builds since 0.41 (0.42.0 on 2026-11-05) replace third-party daily builds. |
+| First pass | Resizable pane + Full window, then pictures (WIC + FFmpeg), then video (mpv + uosc). Animated pictures play through mpv. | A small core that works is something you can keep improving. Tiles, RAW, slideshow and the Magick helper come after it (section 10). |
 
 **The first step is a one-day spike, not the feature** (section 9). It answers the five questions no amount of reading
 settles: HDR inside a child window, resize smoothness, keyboard and mouse focus, mpv surviving a tab tear-off, and capture
@@ -54,6 +75,21 @@ for background tests.
   viewer keys go in `Shortcuts.All` under a new group.*
 - **Default apps** (`Core/Shell/DefaultApps.cs`): already writes UserChoice with Windows' checksum, so FileHub can
   become the default viewer later.
+- **Facts the review checked in the code (0.3.190):**
+  - `ExplorerWindow`'s `WindowChrome` extends the glass frame 32 px into the client area (`GlassFrameThickness="0,32,0,0"`).
+    The video surface sits well below that, but the spike uses the same chrome.
+  - **Switching tabs takes the pane out of the window** (`Host.Content = null`, `ExplorerWindow.xaml.cs` ~line 150), it
+    doesn't just hide it. WPF then parks an `HwndHost`'s window in a hidden parking window. The spike must copy this.
+  - `KeyboardHook.SetAppKeys` swallows every non-global shortcut while a FileHub window is in front and *re-posts* it to
+    that window. That's fine for chords, but plain letter keys would also go through this re-posting while you type in the
+    search box. Viewer keys stay out of it (section 6).
+  - `ShellImaging.WicExts` is `jpg jpeg jpe jfif png bmp gif tif tiff webp`. When WIC fails on one of those, thumbnails
+    don't fall back to FFmpeg (line ~281). The viewer must: WebP needs Windows' WebP extension, which can be missing.
+  - EXIF orientation is already read (`System.Photo.Orientation`, `ShellImaging.cs` ~line 570), and
+    `Native.AllowEfficiencyMode` exists. A process in efficiency mode decodes about 3× slower (CLAUDE.md), so the viewer
+    turns it off while open.
+  - The bundled FFmpeg 9.1 has `hevc`, `libdav1d`, `libjxl`(+`_anim`), `webp_anim`, `apng`, `gif`, `psd`, `exr`, `hdr`,
+    `qoi`, `dds` and `jpeg2000` decoders (checked with `ffmpeg -decoders`).
 - **House rules the viewer must keep** (from `CLAUDE.md`):
   - Speed: under 100 ms, and anything over ~300 ms is a bug.
   - Never periodic whole-index work.
@@ -159,11 +195,22 @@ The alternatives all lose something important:
 ### Why a separate process (`mpv.exe --wid=<FileHub's child HWND>`)
 - **Crash isolation.** FileHub is now the shell (taskbar, Start menu, Explorer). A decoder or GPU-driver crash in the
   same process would take all of that down. The thumbnail pipeline already isolates FFmpeg for the same reason.
-- **mpv supports exactly this:** its Windows code has a dedicated cross-process path that tracks the parent window's
-  size through a WinEvent hook (`video/out/w32_common.c`, `install_parent_hook`). FileHub can also resize mpv's child
-  window directly for smoothness.
-- **mpv never steals keyboard focus.** It has no `SetFocus` call, so the WPF window keeps the keyboard. FileHub sends
-  keys over IPC, and mpv still gets mouse input for its controls (it captures the mouse while dragging the timeline).
+- **mpv supports exactly this:** with `--wid` it creates its own child window inside the given one. Across processes it
+  follows the parent's size through a WinEvent hook (`video/out/w32_common.c`, `install_parent_hook`). mpv's own comment
+  there says these hooks "don't seem to be as smooth" as the in-process kind. So **FileHub resizes mpv's child window
+  itself** (`GetWindow(host, GW_CHILD)` → `SetWindowPos` with `SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER`).
+  The async flag means a hung mpv can never block the call.
+- **Keyboard:** the WPF window keeps the keyboard, and FileHub turns its own shortcuts into IPC commands. mpv still gets
+  the mouse for its controls (it captures the mouse while you drag the timeline). *Correction:* the first draft said mpv
+  never takes focus. Its w32 code has no `SetFocus`, but mpv 0.42 has `--focus-on` (default `open`), so FileHub passes
+  `--focus-on=never` and `--input-vo-keyboard=no` (the manual: "useful for embedding only"). The spike checks focus after
+  clicking the video anyway.
+- **The fixed mpv command line.** Command-line options override `mpv.conf`, so a user's config can't break the
+  embedding:
+  `--wid=<hwnd> --input-ipc-server=<pipe> --idle=yes --force-window=yes --keep-open=yes --focus-on=never
+  --input-vo-keyboard=no --media-controls=no --osc=no --osd-bar=no --terminal=no --config-dir=<FileHub-Data\mpv>`
+  (`--osc=no` because uosc replaces the built-in controls; `--media-controls=no` because Windows' media flyout would show
+  "Unknown app". FileHub can take that over later).
 - **Control** goes over mpv's JSON IPC on a named pipe (`--input-ipc-server=\\.\pipe\filehub-mpv-<pid>-<n>`):
   `loadfile`, `set_property`, `observe_property` (time-pos, duration, pause, track-list, video-params…) and
   `client-message`/`script-message` for uosc button clicks.
@@ -172,28 +219,46 @@ The alternatives all lose something important:
 - **Thumbnail-on-hover over the timeline** (thumbfast) *needs* `mpv.exe`, so it works out of the box this way.
 - **Licensing is clean:** FileHub downloads mpv at runtime and runs it as a separate program. It never links it, so
   mpv's GPL doesn't touch FileHub's MIT licence.
-- **Cost:** process start. Mitigate with **one warm, idle mpv per viewer**, started when the pane first opens (or when a
-  folder with videos is shown), kept until the window closes. After that, opening a video is just `loadfile`: the first
-  frame in ~50–150 ms with hardware decoding.
-- **Risk:** a cross-process child window shares an input queue with its parent, so a *hung* mpv could make FileHub's
-  window sluggish. Mitigate with a watchdog: if IPC doesn't answer within 2 s, kill mpv, which detaches the window, and
-  start a fresh one at the same position.
+- **Cost:** process start. Mitigate with **at most one warm mpv per Explorer window**, started the first time a video is
+  shown there (not on browsing a folder that has videos: that would start processes on every navigation). It's kept
+  while the window is open, and quits after 5 minutes with no video showing. After that, opening a video is just
+  `loadfile`. The first draft guessed "~50–150 ms to first frame"; the spike measures it. In dual pane the warm mpv
+  moves to the pane that plays: its host window is re-parented, mpv's child goes with it.
+- **Risk: a hung mpv can freeze FileHub's window.** Cross-process parent and child windows share input processing, and
+  every *synchronous* message between them waits for the other side. The rules:
+  - FileHub's UI thread never sends a synchronous message to mpv's window. Resizes use `SWP_ASYNCWINDOWPOS`. Nothing else
+    touches it directly: commands go over the pipe.
+  - **The watchdog lives on a background thread**, never the UI thread. If a ping over IPC (`get_property pid`) doesn't
+    answer within 2 s, it kills mpv by its process handle and the viewer shows "Playback stopped, retry".
+  - **Closing:** send `quit` over IPC, wait up to 500 ms off the UI thread, kill if needed. Only *then* let WPF destroy the
+    host window. `DestroyWindow` on a parent destroys the children too, and a still-running hung mpv would block that.
+  - Spike item 7 freezes mpv on purpose to prove this.
 
-**In-process libmpv** (zhongfly publishes an LGPL `libmpv-2.dll`, 28 MB 7z with digests) is the fallback if the spike
-shows the out-of-process path has a problem. It is the same `--wid` embedding with the same airspace answer, just loaded
-into FileHub, and it gives up crash isolation.
+**In-process libmpv** (mpv's own release also ships `libmpv-vX.Y.Z-x86_64-w64-mingw32-lgpl.zip`, 56 MB, with digest)
+is the fallback if the spike shows the out-of-process path has a problem. It is the same `--wid` embedding with the
+same airspace answer, just loaded into FileHub. It gives up crash isolation and loses thumbfast (which needs
+`mpv.exe`).
 
 ### Getting mpv (Library piece)
-- Asset: `mpv-x86_64-<date>-git-<hash>.7z` from **shinchiro/mpv-winbuild-cmake** (the main build listed on mpv.io) or
-  **zhongfly/mpv-winbuild**. Both put a SHA-256 `digest` on every asset today (checked 2026-12-15: 30–34 MB). Prefer the
-  non-`v3` build: `v3` needs AVX2, and you work from several PCs.
-- `Library.Extract` handles zip/tgz/msi today. **A .7z needs the 7-Zip piece** (`7z x`), so 7-Zip must install first.
-- **These are daily git builds, so regressions happen.** Before a newly downloaded mpv replaces the working one, run a
-  self-test: `mpv.exe --no-config --vo=null --ao=null --frames=1` on a tiny bundled clip. **Keep the previous copy** and
-  fall back to it if the test fails. zhongfly keeps only 30 days of builds, so pinning a URL won't work.
-- **uosc** (LGPL-2.1) and **thumbfast** (MPL-2.0) are small Lua scripts. **Embed pinned, tested versions in FileHub**
-  and write them to `FileHub-Data\mpv\scripts` with their licence files, rather than downloading them. They are tested
-  together with FileHub's theme settings.
+- **Asset (revised 2026-12-19):** `^mpv-v(\d+)\.(\d+)\.(\d+)-x86_64-pc-windows-msvc\.zip$` from **`mpv-player/mpv`**
+  releases. These are mpv's own stable builds: 0.41.0 (2025-12-21), 0.42.0 (2026-11-05, 28.7 MB, `digest` set, `.asc`
+  signature beside it). It's a **.zip**, so the existing `Library.Extract` path handles it with no 7-Zip step. Keep
+  `mpv.exe` and the DLLs beside it (`vulkan-1.dll`). The official CI build (`ci/build-win32.ps1`) turns on what FileHub
+  needs: LuaJIT (uosc and thumbfast are Lua), libplacebo with D3D11, libass, dav1d, libjxl and lcms2. It turns off
+  rubberband, so speed changes use mpv's built-in `scaletempo2`, which still keeps the pitch. It's a GPL build, which is
+  fine: it's a separate program FileHub downloads and runs, never links.
+- *The first draft* chose shinchiro's or zhongfly's daily `.7z` builds. That meant nightly regressions, a 7-Zip
+  dependency and expiring URLs. They stay as a manual fallback only.
+- **Self-test before swap-in** (still worth it, since a new mpv release can break the pinned uosc): `mpv.exe --version`,
+  then `mpv.exe --no-config --vo=null --ao=null --frames=1 av://lavfi:testsrc=size=64x64:duration=1`. That's a built-in
+  test pattern, so there's no clip to bundle. Then the same run with FileHub's scripts loaded and `--msg-level=all=warn`,
+  failing on any `uosc` error line. **Keep the previous copy** and fall back to it if any step fails.
+- **uosc** (LGPL-2.1, 5.13.0 as of 2026-08-03) and **thumbfast** (MPL-2.0) are small Lua scripts. **Embed pinned, tested
+  versions in FileHub** and write them to `FileHub-Data\mpv\scripts` with their licence files, rather than downloading
+  them. They are tested together with FileHub's theme settings.
+- **Spike check:** the MSVC build may need the Visual C++ runtime (`vcruntime140.dll`), which isn't on every clean PC. Check
+  its imports (`dumpbin /dependents`). If it needs it, ship the runtime DLLs in the piece's folder (Microsoft allows
+  app-local copies) or use the release's `mpv-vX.Y.Z-x86_64-w64-mingw32-full.zip` (65.7 MB, mingw runtime).
 
 ---
 
@@ -245,8 +310,9 @@ into FileHub, and it gives up crash isolation.
 ### Tabs, dual pane, tear-off
 - **Switching tabs** removes the pane from the window, and WPF parks the native child window. **Pause** on the way out
   (no ghost audio). Optionally resume on return.
-- **Dual pane:** each pane has its own viewer, and mpv starts only in a pane that actually shows a video. Starting
-  playback in one pane pauses the other.
+- **Dual pane:** each pane has its own viewer. The window's one mpv plays in whichever pane last started a video, and
+  the other pane falls back to the video's stored thumbnail with a Play button. So "starting one pauses the other" comes
+  for free, with no second mpv process.
 - **Tab tear-off** moves the pane to a new top-level window. Whether mpv's swap chain survives that is a **spike
   question**. If it doesn't: on unload, remember position, track selection and pause state, then on load in the new
   window `loadfile ... start=<pos>`. That's a ~200 ms hiccup on a rare action.
@@ -256,6 +322,32 @@ into FileHub, and it gives up crash isolation.
 - **Enter / double-click** on a picture or video opens the viewer in **Full window** (setting: "Open pictures and videos
   in FileHub", default on). Other files open as today.
 - **Space** in the file list plays/pauses the pane's video (Quick Look style), if you want it (section 11).
+
+### Rules the first draft missed (added 2026-12-19)
+- **Which keys go where.** In **Split**, the file list keeps every key it has today (arrows move the selection, Enter
+  opens, letters jump to a name). Viewer keys act only while the viewer has keyboard focus: after a click on it, or Tab
+  into it. In **Full window** and fullscreen the viewer has every key except the Window-group shortcuts (Ctrl+T, Ctrl+W…).
+  The new "Media viewer" shortcut group is **left out of `KeyboardHook.SetAppKeys`**. Nothing outside FileHub competes for
+  those keys while FileHub is in front, so they don't need the hook's swallow-and-repost, and plain letters typed into a
+  text box keep going through Windows' normal path.
+- **Fast browsing (holding ↓ in the list, or → in the viewer):** a picture shows its stored thumbnail at once on every
+  step. The sharp decode is *latest wins*: starting a new one cancels the previous one (`CancellationToken`), and a result
+  for a file that's no longer current is dropped. A **video** waits until the selection has rested ~200 ms before
+  `loadfile`, so scrolling past ten videos doesn't start ten loads.
+- **Never lock the file being viewed.** Decode from a `FileStream` opened with `FileShare.ReadWrite | FileShare.Delete`,
+  read it fully (`BitmapCacheOption.OnLoad`), close it, then `Freeze()` the bitmap. Renaming, moving or deleting the
+  shown picture from the list must just work. For video, mpv opens files with sharing that allows rename and delete on
+  Windows. The spike confirms it: rename a playing file from the list.
+- **Sleeping drives in the side pane.** Selecting is not a real action (owner's rule), so on a sleeping drive the pane
+  shows the stored thumbnail with a "Play" or "View" button and doesn't autoplay or decode. A press of that button, Enter
+  or a double-click is a real action: `DriveState.WhenAwake`, then load.
+- **Files that change while shown:** the list's file-change events already reach the pane. If the shown file changes,
+  reload it (pictures) or leave playback alone (videos). If it's deleted, show the next item.
+- **Errors are a state, not a blank:** "Can't open this file (reason)" with Open with… and Show in folder. That covers an
+  unknown format, a corrupt file, mpv missing (with an Install button going to Hub → Dependencies), and mpv crashed.
+  GlassHouse's lesson: a load that ends without showing anything is a bug.
+- **Efficiency mode:** while a viewer is open, `Native.AllowEfficiencyMode(false)` for FileHub, and for mpv's process
+  (as `ShellImaging` already does for FFmpeg). Restore it when the last viewer closes.
 
 ---
 
@@ -268,59 +360,86 @@ into FileHub, and it gives up crash isolation.
   100%, Lock zoom across images. Double-click toggles Fit ⇄ 100% at the cursor. Drag pans, with a little inertia.
 - **Too-big images:** WPF falls back to *software* rendering for bitmaps over the GPU's maximum texture size
   ([WPF software fallback](https://learn.microsoft.com/en-us/archive/blogs/jgoldb/software-rendering-usage-in-wpf);
-  query `RenderCapability.MaxHardwareTextureSize`). Show a screen-fit version below that limit, and when zoomed in past
-  it, decode only the visible region at full resolution as tiles. This is GlassHouse's mip/tile idea, built WPF-side.
+  query `RenderCapability.MaxHardwareTextureSize`). **First pass:** decode no larger than that limit on the long side
+  (usually 16,384 px, which covers a 100 MP photo). Keep the true size for the info panel and the decoded size for zoom
+  maths (GlassHouse's lesson). **Later:** for panoramas past the limit, decode only the visible region at full
+  resolution as tiles (GlassHouse's mip/tile idea, built WPF-side).
+- **Scaling quality:** `RenderOptions.BitmapScalingMode="HighQuality"` while still, `Linear` during a zoom animation or
+  drag, back to HighQuality 150 ms after it stops. Downscaling stays sharp because the screen-fit decode is already
+  close to screen size.
 - **Background:** theme, black, or checkerboard (for transparency).
 - **Overlays** (WPF, no airspace with images):
   - prev/next arrows on hover
   - an info panel (EXIF via the existing `PropertyReader`/index props)
   - zoom %
   - for animations, a frame/play bar.
-- **Animated GIF/WebP/APNG/AVIF-sequence:** decode frames on a background thread with a small frame budget. Pause and
-  step frames with `,` and `.`.
+- **Animated GIF/WebP/APNG/AVIF/JXL (revised):** play them **through the video path** (mpv with `--loop-file=inf`).
+  FFmpeg has `gif`, `apng`, `webp_anim` and `libjxl_anim` decoders. Hand-compositing GIF frames (disposal modes, partial
+  frames, per-frame delays) is a classic source of viewer bugs, and mpv already gets it right, with pause and frame step
+  for free. To tell an animated file from a still one, read the frame count from cheap metadata (WIC frame count for
+  GIF/WebP, an `acTL` chunk for APNG). Until the video phase ships, animated files show their first frame with an
+  "Animated" badge.
 - **Rotate/flip** for viewing. Saving a lossless JPEG rotation comes later.
-- **Slideshow**, **Copy image**, **Set as wallpaper**, **Open with…**, **Show in folder** (when opened from search or
-  association).
+- **First pass:** Copy image, Open with…, Show in folder (when opened from search or as the default app). **Later:**
+  slideshow, Set as wallpaper.
 
 ### Decode pipeline (never on the UI thread)
 1. **Instant placeholder (< 16 ms):** `ShellImaging.Stored(path, 256)`, the thumbnail FileHub already has, stretched.
    It is never a file read, so it's safe on sleeping drives.
-2. **Screen-fit decode (< 100 ms for typical photos):** WIC with scaling. JPEG uses DCT scaling, so a 24 MP JPEG
-   decodes to screen size in ~20–40 ms. Apply EXIF orientation and the embedded ICC profile (`ColorConvertedBitmap` to
-   sRGB) once.
+2. **Screen-fit decode (< 100 ms for typical photos):** WIC with scaling (`DecodePixelWidth`/`Height`). JPEG uses DCT
+   scaling, so a 24 MP JPEG decodes to screen size fast (the first draft guessed ~20–40 ms; phase 2 measures it). Apply
+   EXIF orientation (the existing `System.Photo.Orientation` read) and the embedded ICC profile **once**.
+   **Colour, made concrete:** WPF's decoder can apply colour contexts by itself. So decode with
+   `BitmapCreateOptions.IgnoreColorProfile`, then convert to sRGB in one explicit step (`ColorConvertedBitmap` with the
+   frame's `ColorContexts`). That's the only place a profile is applied. CMYK JPEGs take the same step (CMYK → sRGB)
+   and must never reach the screen as CMYK. *Acceptance check:* a Display P3 test photo, a CMYK JPEG and an untagged
+   photo look right next to the same files in Windows Photos.
 3. **Full resolution** in the background, only when zoom goes past the screen-fit scale.
 4. **Routing table by extension** (like `ShellImaging.WicExts` today, never "try WIC on everything": game files named
    `.png` flooded it once):
-   - WIC: jpg/jpeg/jpe/jfif, png, gif, bmp, tif/tiff, webp, ico, jxr/wdp.
+   - WIC: jpg/jpeg/jpe/jfif, png, gif, bmp, tif/tiff, webp, ico, jxr/wdp. **If WIC fails, try FFmpeg** before showing
+     an error (Windows' WebP extension can be missing; thumbnails today don't fall back).
    - FFmpeg (existing `ffmpeg.exe`, PNG over a pipe): heic/heif, avif, jxl, exr, hdr, psd (merged image), tga, dds,
      qoi, jp2, pcx, ppm/pgm, sgi.
+   - **HEIC check:** iPhone photos are stored as a grid of 512 px tiles. FFmpeg's CLI joins tile grids since 7.1
+     (FileHub ships 9.1). Phase 2's acceptance check: an iPhone photo comes out at its full size, not as one tile.
    - **Camera RAW** (cr2, cr3, nef, arw, dng, orf, rw2, raf…): show the **embedded full-size JPEG preview**, the way
-     FastRawViewer and Photo Mechanic do. It's instant and good enough to view and cull. True RAW development waits for
-     the decode helper.
+     FastRawViewer and Photo Mechanic do. It's instant and good enough to view and cull. *How* (the first draft didn't
+     say): most RAWs are TIFF-shaped. Walk the IFDs and SubIFDs and take the largest JPEG (`JPEGInterchangeFormat` and its
+     length, or a strip with compression 6/7) for cr2/nef/nrw/arw/dng/orf/rw2/pef/srw. CR3 keeps it in the `PRVW` box
+     inside Canon's `uuid` box. RAF stores the JPEG offset and length at bytes 84–91. Orientation comes from IFD0. If none
+     is found, fall back to the stored thumbnail. That's a few hundred lines with a self-check over one sample per maker,
+     so it's **a step after the first pass**. True RAW development waits for the decode helper.
    - Decode helper (later, section 8): svg, layered psd/psb, true RAW, CMYK/ICC-heavy TIFFs, HDR stills done properly.
-5. **Prefetch in a spiral** (±1, ±2…) within a memory budget (default 512 MB, setting), with authoritative eviction and
-   decodes throttled by budget (section 3). **Never prefetch on a sleeping drive.** A real "open" wakes it first
-   (`DriveState.WhenAwake`).
+5. **Prefetch** only screen-fit decodes, never full resolution (a 4K-screen picture is ~33 MB, a full 24 MP one ~96 MB).
+   **First pass:** next and previous only, **at most 2 decodes at a time**, budget **256 MB** (FileHub's own private
+   memory after start is ~375 MB, so 512 MB would more than double it). Evict by sweeping every decoded bitmap the viewer
+   holds, not a separate list (GlassHouse's 3.6 GB leak). On viewer close, drop everything and call
+   `Native.ReleaseMemorySoon`. Later: spiral ±2, ±3 once timings show it's needed. **Never prefetch on a sleeping
+   drive.** A real "open" wakes it first (`DriveState.WhenAwake`).
 6. **HDR stills** (PQ/HLG AVIF, JXL, EXR, Ultra HDR JPEG): tone-mapped to SDR the GlassHouse way. *Later option:* on an
    HDR desktop, show HDR stills through the mpv surface (`--image-display-duration=inf`), which reuses the video path's
    HDR passthrough.
 
-### Formats and where they come from (first release)
+### Formats and where they come from (first pass)
 | Format | Decoder | Notes |
 |---|---|---|
-| JPEG, PNG, GIF, BMP, TIFF, WebP, ICO, JXR | WIC (in Windows) | Fastest path. Animated GIF/WebP frames via WIC. |
+| JPEG, PNG, GIF, BMP, TIFF, WebP, ICO, JXR | WIC (in Windows), FFmpeg if WIC fails | Fastest path. Animated GIF/WebP/APNG play through mpv (video phase). |
 | HEIC/HEIF, AVIF, JPEG XL | FFmpeg (already shipped) | FileHub's thumbnails already use this. No Microsoft Store extensions needed (HEVC's is paid). |
-| EXR, Radiance HDR | FFmpeg | Tone-mapped. |
+| EXR, Radiance HDR | FFmpeg | First pass: FFmpeg's simple conversion to 8-bit (highlights clip). Proper tone mapping comes with the decode helper. |
 | PSD | FFmpeg | Merged composite only. |
 | TGA, DDS, QOI, JPEG 2000, PCX, PPM, SGI | FFmpeg | |
-| Camera RAW | Embedded JPEG | Full development comes later. |
+| Camera RAW | Embedded JPEG (a step after the first pass) | Until then, the stored thumbnail. Full development comes later. |
 | SVG | Later (decode helper) | |
 
 ---
 
 ## 8. Later: the decode helper (Magick.NET, out of process)
 
-- `FileHub.exe --decode-host` (same exe, no window): started on demand, exits after ~60 s idle.
+- `FileHub.exe --decode-host` (same exe, no window): started on demand, exits after ~60 s idle. *Trade-off to settle
+  then:* the same exe is simplest, but it puts Magick.NET's ~25 MB of native code inside the 141 MB `FileHub.exe`, and
+  each helper start loads the whole .NET app. A small separate helper, downloaded as a Library piece, keeps FileHub's
+  exe as it is. Decide when phase 7 starts, with a measured start time for each option.
 - Protocol: a named pipe for requests (`path, maxW, maxH, frame`) and a memory-mapped file for pixels, so there's no
   copy through the pipe.
 - **Magick.NET-Q16-HDRI** (Apache-2.0, ~25 MB native) brings HEIC/AVIF/JXL via libheif, LibRaw for real RAW, layered
@@ -333,8 +452,9 @@ into FileHub, and it gives up crash isolation.
 
 ## 9. Phase 0: the spike (do this first, about a session, throwaway code in the scratchpad)
 
-A bare WPF window with `WindowChrome` (like `ExplorerWindow`), an `HwndHost`, and `mpv.exe --wid` over a JSON pipe. It
-answers:
+A bare WPF window with the same `WindowChrome` as `ExplorerWindow` (glass frame 32 px), an `HwndHost` inside a
+`ContentControl` (so it can be taken out and put back the way tab switches do with `Host.Content = null`), and
+`mpv.exe --wid` from the official 0.42 zip, with the fixed command line from section 5, over a JSON pipe. It answers:
 
 1. **HDR in a child window:** with Windows HDR on, does an HDR10 file pass through? Check `video-target-params`:
    `gamma` should read `pq`. Also check it on a second, SDR monitor. Check the green-lines and dropped-frames reports
@@ -350,35 +470,70 @@ answers:
 4. **Re-parenting:** what happens on a tab switch (WPF parks the child) and a tab tear-off (new top-level window)?
 5. **Testing in the background:** in `--test` mode (off-screen, no-activate), does mpv still render, and does
    `PrintWindow(…, 2)` capture it? If not, test with `screenshot-to-file` and property dumps instead of `--snap`.
+   In test mode the window sits at x ≈ -32768, and DXGI may skip presenting a window that's entirely off-screen. So also
+   check *progress* over IPC (`time-pos` advancing, `estimated-frame-number`), which doesn't depend on pixels.
 6. **Timings:** cold mpv start, warm `loadfile` to first frame, and memory of an idle mpv.
+7. **A frozen mpv** (new): suspend mpv's process (`NtSuspendProcess`) while FileHub resizes, switches tabs and closes
+   the viewer. FileHub's window must stay responsive (no `UI thread busy` stall file), and the background watchdog must
+   kill mpv and show "Playback stopped" within ~2 s.
+8. **DPI** (new): move the window between monitors with different scaling (the owner has two). The video must still
+   fill the host exactly, with no gap or overflow.
+9. **Packaging** (new): does `mpv.exe` need `vcruntime140.dll` (section 5)? Does renaming or deleting a playing file
+   from Explorer succeed? Does a click on the video leave keyboard focus with WPF (`--focus-on=never`,
+   `--input-vo-keyboard=no`)?
 
-**Decision gate:** if items 1–4 pass out of process, build it that way. If the input-queue coupling or tear-off
-misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearly the same either way.
+**Decision gate:** if items 1–4 and 7 pass out of process, build it that way. If the input coupling or tear-off
+misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearly the same either way. Write the
+results into this doc (a "Spike results" section) before phase 1 starts, so later chats build on measured numbers
+rather than guesses.
 
 ---
 
 ## 10. Build phases (each one ships as its own release)
 
-1. **Media pane shell.**
+**The first pass is phases 1–3.** Each is small enough to finish properly and ships as its own release. Each has a
+**done means** list, checked in the background (pc-testing) before release, plus the owner's own look at what needs
+eyes. Everything after phase 3 is an improvement on a base that already works, in the order listed, one release each.
+
+**Every phase's "done means" also includes:** no new `stall-*.txt` files, no `Slow viewer` log lines on the test
+folder, a sleeping drive (`--test-asleep`) never woken by browsing, the shown file renamable and deletable from the
+list, and FileHub's private memory back within ~20 MB of its start value a minute after the viewer closes.
+
+1. **Media pane shell** (no new dependency).
    - Replace `PreviewPane` with `MediaPane`: a resizable divider with a remembered width, the drag/fling state machine,
      Full window by collapsing siblings, the layout snapshot, Esc/Back/edge-grip, animations.
-   - It shows today's preview content (thumbnail, props, text).
-   - *Testable without any new dependency*, and it's the riskiest UX piece, so it gets right first.
-2. **Image viewer:** WIC + FFmpeg + RAW previews, placeholder → sharp, zoom/pan/rotate, tiles for huge images,
-   prefetch, animation, info overlay, slideshow, the "Open pictures in FileHub" setting.
-3. **Video player:**
-   - The mpv Library piece (+ 7z extract + self-test + keep previous), a warm mpv per viewer, IPC client, watchdog.
+   - It shows today's preview content (thumbnail, props, text). The key-routing rules (section 6) start here.
+   - It's the riskiest piece of the user experience, so it gets done right first.
+   - *Done means:* `--viewer full|split|close` and `--viewer-state` work in test mode. Leaving Full restores the layout
+     exactly (nav width, dual pane, tab strip, selection scrolled into view). The window title stays the folder name. The
+     owner has tried drag and fling with real input.
+2. **Picture viewer** (no new dependency).
+   - WIC (+ FFmpeg fallback) and FFmpeg formats, stored thumbnail → sharp, zoom/pan/rotate, the size ceiling, prefetch
+     ±1 under a 256 MB budget, colour handled once, info overlay, Copy image, the "Open pictures and videos in FileHub"
+     setting. Animated files show their first frame.
+   - *Done means:* placeholder under 16 ms and sharp under 100 ms for a 24 MP JPEG (logged), holding → through 200
+     pictures leaves no stale image and no memory growth, an iPhone HEIC at full size, and the colour acceptance check
+     (section 7).
+3. **Video player** (the mpv piece).
+   - The mpv Library piece (official zip, self-test, keep previous), one warm mpv per window, IPC client, background
+     watchdog, the fixed command line.
    - uosc themed from FileHub's accent/theme, plus FileHub buttons (Back to files, Show in folder, Open with).
-   - Subtitles and tracks, HDR settings, resume positions, right-click → FileHub menu, Shortcuts group, the Hub
-     "Media viewer" page.
-4. **Exotic images:** the Magick decode helper, real RAW, SVG, layered PSD, ICC/CMYK, HDR stills done properly.
-5. **One-stop shop:**
-   - FileHub as the default app for pictures/videos (`DefaultApps`). `FileHub.exe --view <file>` opens straight into
-     Full window on that folder (FileHub is resident, so it opens instantly), and Esc reveals the folder.
-   - Audio files with cover art.
-   - Timeline hover thumbnails (thumbfast).
-   - **Resume bars on video thumbnails in the file list** (watched-progress from FileHub's own database: a feature no
-     standalone player can offer).
+   - Subtitles and tracks (uosc menus), mute/autoplay per your call, right-click → FileHub menu, the "Media viewer"
+     Shortcuts group, a small Hub "Media viewer" page. Animated pictures play here.
+   - *Done means:* the spike's checks pass again inside the real `ExplorerPane` (tab switch, tear-off, dual pane, frozen
+     mpv). An HDR10 file shows `video-target-params` gamma `pq` with Windows HDR on. No ghost audio after switching tabs or
+     closing. The first frame after a warm `loadfile` is logged under budget.
+
+**After the first pass** (each its own release, in this order unless you reorder it):
+4. **Resume positions** (per path + size + modified, in `meta.db`) and **resume bars on video thumbnails** in the list
+   (a feature no standalone player can offer). HDR settings in the Hub (`target-colorspace-hint-mode`).
+5. **Camera RAW previews** (embedded JPEG, section 7), **huge-image tiles**, wider prefetch, slideshow, Set as wallpaper.
+6. **One-stop shop:** FileHub as the default app for pictures/videos (`DefaultApps`). `FileHub.exe --view <file>` opens
+   straight into Full window on that folder (FileHub is resident, so it opens instantly), and Esc reveals the folder.
+   Timeline hover thumbnails (thumbfast). Audio files with cover art. Media keys and Windows' media flyout handled by
+   FileHub.
+7. **Exotic images:** the Magick decode helper, real RAW development, SVG, layered PSD, heavy ICC/CMYK TIFFs, HDR stills
+   done properly.
 
 ### Data FileHub keeps
 - Resume position per video (path + size + modified), in `meta.db` rather than mpv's `watch_later` files, so it can
@@ -388,6 +543,9 @@ misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearl
   users).
 
 ### New shortcuts (group "Media viewer", rebindable)
+These act only while the viewer has focus or is in Full window (section 6), so Space, the arrows, Enter and the letters
+keep their file-list meaning in Split mode. The group stays out of `KeyboardHook.SetAppKeys`.
+
 | Key | Action |
 |---|---|
 | Space / K | Play/pause |
@@ -433,7 +591,9 @@ misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearl
 5. **Enter/double-click on pictures and videos** opens FileHub's viewer (recommended, with a setting) or the Windows
    default app.
 6. **Space in the file list** plays/pauses the pane (Quick Look style)?
-7. **Making FileHub the default app** for pictures and videos (phase 5): an opt-in button in Hub → Default apps.
+7. **Making FileHub the default app** for pictures and videos (phase 6): an opt-in button in Hub → Default apps.
+8. **Sound when going Full window** (new): if the side pane autoplays muted, does Full window unmute? Recommended yes,
+   unless you muted it yourself.
 
 ---
 
@@ -443,10 +603,15 @@ misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearl
 |---|---|
 | HDR passthrough doesn't work in a child window | Spike item 1. Tone-mapped SDR still works, and true fullscreen (F11) could hand mpv its own top-level window as a fallback. |
 | Live resize flicker | Spike item 2. Fallback: a still-frame stand-in during animation. |
-| mpv nightly regression | Self-test before swap-in, keep the previous build. |
+| A new mpv release breaks something (or the pinned uosc) | Stable releases only (about two a year), a self-test with the scripts loaded before swap-in, keep the previous build. |
+| FileHub's UI thread blocked by a synchronous message to a hung mpv | Async resizes only, commands over the pipe, quit/kill before the host window is destroyed, watchdog off the UI thread. Spike item 7. |
+| Fast arrow-key browsing piles up decodes or loads | Latest-wins cancellation for pictures, a 200 ms rest before a video's `loadfile`. |
+| The viewer locks the file it shows | `FileShare.ReadWrite \| Delete`, read fully, close, freeze. A rename while viewing is in every phase's "done means". |
+| A viewer key swallowed while typing in a text box | Viewer keys only with viewer focus or in Full window, never through the keyboard hook. |
+| mpv needs a runtime that isn't installed | Spike item 9. Ship the runtime DLLs app-local, or use the mingw build. |
 | mpv hang freezes FileHub's window | IPC watchdog kills and restarts at the same position. |
 | Decoder or driver crash | Out of process: FileHub shows "Playback stopped, retry" and stays up. |
-| Memory creep while browsing pictures | Budgeted spiral cache, authoritative eviction, `Native.ReleaseMemorySoon` after the viewer closes. |
+| Memory creep while browsing pictures | Budgeted cache (256 MB, screen-fit decodes only), authoritative eviction, `Native.ReleaseMemorySoon` after the viewer closes. |
 | Waking sleeping drives | Pane preview only reads the index and thumbnails. Opening = a real action = wake first. No prefetch on asleep drives. |
 | UI-thread stalls | All decode and IPC is off-thread. Only `Dispatcher.BeginInvoke` results come back. The watchdog's stall files show any regressions. |
 | Phone (`::WPD:`) and archive (`ZipFolder`) items | v1: opening copies to temp first (existing `DeviceActions`/7-Zip paths); the pane shows the stored thumbnail. |
@@ -457,7 +622,11 @@ misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearl
 ## Sources
 - mpv manual: <https://mpv.io/manual/master/>. libmpv API: <https://github.com/mpv-player/mpv/blob/master/include/mpv/client.h>.
   mpv's Windows embedding code: <https://github.com/mpv-player/mpv/blob/master/video/out/w32_common.c>.
-- mpv Windows builds: <https://github.com/shinchiro/mpv-winbuild-cmake/releases>,
+- mpv official releases (Windows builds since 0.41): <https://github.com/mpv-player/mpv/releases>. Their CI build
+  script: <https://github.com/mpv-player/mpv/blob/v0.42.0/ci/build-win32.ps1>. Options checked in the 0.42 manual
+  (`DOCS/man/options.rst`): `--wid`, `--focus-on`, `--input-vo-keyboard`, `--media-controls`,
+  `--target-colorspace-hint(-mode)`. `gpu-next` became the default in 0.41's release notes.
+- Third-party builds (manual fallback only): <https://github.com/shinchiro/mpv-winbuild-cmake/releases>,
   <https://github.com/zhongfly/mpv-winbuild/releases>. Install page: <https://mpv.io/installation>.
 - HDR passthrough reports: <https://forums.plex.tv/t/hdr-metadata-passthrough-plex-htpc-for-windows/794358>.
 - uosc: <https://github.com/tomasklaen/uosc>. thumbfast: <https://github.com/po5/thumbfast>. Licence listings:
