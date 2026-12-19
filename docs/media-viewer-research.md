@@ -199,7 +199,8 @@ The alternatives all lose something important:
   follows the parent's size through a WinEvent hook (`video/out/w32_common.c`, `install_parent_hook`). mpv's own comment
   there says these hooks "don't seem to be as smooth" as the in-process kind. So **FileHub resizes mpv's child window
   itself** (`GetWindow(host, GW_CHILD)` → `SetWindowPos` with `SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER`).
-  The async flag means a hung mpv can never block the call.
+  **Spike correction:** made from the UI thread, that call blocked 3 s on a frozen mpv, because the two threads share
+  input handling. It must run on a dedicated worker thread that has no windows (see "Spike results").
 - **Keyboard:** the WPF window keeps the keyboard, and FileHub turns its own shortcuts into IPC commands. mpv still gets
   the mouse for its controls (it captures the mouse while you drag the timeline). *Correction:* the first draft said mpv
   never takes focus. Its w32 code has no `SetFocus`, but mpv 0.42 has `--focus-on` (default `open`), so FileHub passes
@@ -226,7 +227,7 @@ The alternatives all lose something important:
   moves to the pane that plays: its host window is re-parented, mpv's child goes with it.
 - **Risk: a hung mpv can freeze FileHub's window.** Cross-process parent and child windows share input processing, and
   every *synchronous* message between them waits for the other side. The rules:
-  - FileHub's UI thread never sends a synchronous message to mpv's window. Resizes use `SWP_ASYNCWINDOWPOS`. Nothing else
+  - FileHub's UI thread never calls anything on mpv's window. Resizes go through a worker thread (spike item 7). Nothing else
     touches it directly: commands go over the pipe.
   - **The watchdog lives on a background thread**, never the UI thread. If a ping over IPC (`get_property pid`) doesn't
     answer within 2 s, it kills mpv by its process handle and the viewer shows "Playback stopped, retry".
@@ -486,6 +487,51 @@ A bare WPF window with the same `WindowChrome` as `ExplorerWindow` (glass frame 
 misbehaves, switch to in-process LGPL libmpv. The UI and IPC-level code is nearly the same either way. Write the
 results into this doc (a "Spike results" section) before phase 1 starts, so later chats build on measured numbers
 rather than guesses.
+
+---
+
+## Spike results (2026-12-19)
+
+Run headless (`--auto`, `--diag`) on **the owner's other PC, not the main one**: Windows 10 Pro 22H2 (19045.6456),
+AMD Radeon integrated graphics (no NVIDIA), **one** monitor 1920×1200 at 120 DPI (125%), SDR (DXGI colour space 0,
+8 bits, 270 nits). mpv 0.42.0 official msvc zip, uosc 5.13.0, thumbfast (master), all with `--hwdec=auto-safe`. Test
+clips made with FileHub's FFmpeg (libopenh264 720p SDR + .srt; 10-bit SVT-AV1 1080p tagged bt2020/PQ/bt2020nc with
+HDR10 mastering metadata, since this FFmpeg has no NVENC here and no x264). Throwaway code and full numbers:
+the scratchpad `spike\results.md` / `results-diag.md`. No foreground change was caused by the spike in any run.
+
+| # | Check | Measured | Verdict |
+|---|---|---|---|
+| 1 | HDR | Windows HDR off on the only output. mpv read the clip right (`gamma pq`, `bt.2020`, max-luma 1000, d3d11va `p010`), target `gamma2.2`/`bt.709` (tone-mapped to SDR, as it should with HDR off), `target-colorspace-hint=auto`, 0 dropped/delayed frames. | **needs-owner** (main PC, HDR on: target gamma should read `pq`) |
+| 2 | Resize, 200 ms animations, ~35 frames | (a) mpv's own hook: 4 frames still off one frame later (max 69 px). (b) UI-thread `SetWindowPos(child, ASYNC)`: 0 frames off. (c) the same call made on a worker thread: 1 frame off (48 px). All exactly 0 px after 300 ms. | **pass with (c)**; flicker look is needs-owner |
+| 3 | Focus | Starting mpv and loading files changed no focus or active window on our thread or mpv's; foreground never changed. | **pass** headless; click-on-video is needs-owner |
+| 4 | Re-parenting | Park (`Content = null`): host goes to WPF's parking HwndWrapper, mpv child survives, video and **audio keep playing** (time-pos, frame number, audio-pts all advance), fills 0 px off on return. Tear-off to a 2nd window and back: same child, keeps playing, 0 px off, also after resizing the new window. | **pass** |
+| 5 | Off-screen | At x = -32000 time-pos and frames advance normally. `PrintWindow(…, 2)` captures the video (lit area = exactly the 16:9 picture inside the host), off-screen and at HWND_BOTTOM. `screenshot-to-file` works. | **pass** |
+| 6 | Timings (median of 5) | Cold start to IPC ready **39 ms** (first run of a session 60–240 ms). Warm `loadfile` to `playback-restart` **62–68 ms**, but the **first** load after a start takes **0.56–1.1 s** (HDR AV1 1080p: 0.59 s). Idle mpv **61–63 MB** private, playing 720p **220–256 MB**. | **pass** (see plan change 3) |
+| 7 | Frozen mpv (NtSuspendProcess) | **Fails as written:** `SetWindowPos(SWP_ASYNCWINDOWPOS)` on mpv's child from the UI thread blocked **3,010 ms** (until mpv was resumed): the parent and child threads share an input queue, and Windows only posts the call for a thread on a *different* queue. From a worker thread: 0 ms. With (c): resize 17 frames in 200 ms, park/unpark 203 ms, UI worst round trip 100 ms; watchdog killed mpv 1.84 s after suspend (2.04 s after its last answer). Close in plan order: quit + 500 ms + kill 574 ms (off UI), then destroy host 2.5 ms, UI worst 0.6 ms. Wrong order (destroy host while mpv hung) blocked the UI thread **4,014 ms** (until the safety resume). `SetParent(mpvChild, NULL)` also blocks (3 s). Kill of a hung mpv: process gone in ~65 ms, its child window with it. | **pass with the worker-thread fix** |
+| 8 | DPI | Only one monitor (120 DPI): nothing to move between. On-screen at HWND_BOTTOM: 0 px off. | **needs-owner** (main PC, two monitors) |
+| 9 | Packaging | `mpv.exe` imports **VCRUNTIME140.dll, VCRUNTIME140_1.dll, MSVCP140.dll** (present here, not on a clean PC); everything else is System32 or `vulkan-1.dll` beside it. Renaming and then deleting the playing file both succeed, and playback carries on. uosc self-test (`--msg-level=all=warn`): exit 0, no warning lines at all. `--no-config --vo=null … av://lavfi:testsrc` exits 0. Subtitle `.srt` beside the clip auto-loads. | **pass**, ship the VC runtime |
+
+**Decision gate: out of process (`mpv.exe --wid`), as planned.** Items 2–5 and 7 pass once the child resize moves off
+the UI thread; nothing measured favours in-process libmpv (not measured, but its window would live on mpv's own thread,
+so the same input-queue sharing would apply). Items 1, 3 (clicking) and 8 still need the owner on the main PC
+(`spike\OWNER-TEST.md`).
+
+**Changes the results force on the plan:**
+1. **Resize mpv's child from a dedicated worker thread, never the UI thread** (section 5 said `SWP_ASYNCWINDOWPOS` makes
+   it safe from anywhere: wrong). The thread has no windows, so it isn't input-attached to mpv and Windows really posts
+   the call. Keep only the latest size per host. Same for any other call on mpv's window (`SetParent`,
+   `ShowWindow`…): none from the UI thread, and no `SetParent` on mpv's child at all.
+2. **The close order is confirmed and mandatory**, including when a whole Explorer window closes: kill/quit mpv
+   (off the UI thread) *before* WPF destroys the host, or the UI thread hangs as long as mpv does.
+3. **A warm mpv needs one real load before the first video:** the first `loadfile` after a start costs 0.5–1.1 s (GPU
+   and decoder setup), later ones ~65 ms. When the warm mpv starts, load the built-in test pattern
+   (`av://lavfi:testsrc`, paused, hidden) once, so the user's first video is fast.
+4. **A parked host keeps playing, with sound.** Tab switches must pause (or mute) explicitly; WPF's parking does
+   nothing to mpv.
+5. **Ship `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll`** app-local in the mpv Library folder (or check
+   for them and fall back to the mingw zip); add a missing-runtime check to the self-test.
+6. Testing: `PrintWindow(…, 2)` and `screenshot-to-file` both work off-screen, so `--snap` style checks of the viewer
+   are possible in the background.
 
 ---
 
