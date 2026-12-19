@@ -579,7 +579,12 @@ keep their file-list meaning in Split mode. The group stays out of `KeyboardHook
 
 ---
 
-## 11. Your calls (none needed until building starts)
+## 11. Your calls (decided 2026-12-19)
+
+**The owner picked the recommended option for all eight:** autoplay muted in the pane (never on a sleeping drive),
+hardware decoding on for playback, uosc themed to FileHub, Full window hides the tab strip, Enter/double-click opens
+FileHub's viewer (with a setting to switch back), Space plays/pauses (but never in the middle of typing a name to jump
+to it), an opt-in default-app button later, and Full window unmutes unless you muted it yourself.
 
 1. **Video in the side pane:** autoplay muted (recommended) / autoplay with sound / click to play.
 2. **Hardware decoding for playback:** recommended **on** (`hwdec=auto-safe`). Your "no GPU decode" rule was about
