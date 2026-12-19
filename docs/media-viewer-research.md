@@ -201,8 +201,10 @@ The alternatives all lose something important:
   itself** (`GetWindow(host, GW_CHILD)` → `SetWindowPos` with `SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER`).
   **Spike correction:** made from the UI thread, that call blocked 3 s on a frozen mpv, because the two threads share
   input handling. It must run on a dedicated worker thread that has no windows (see "Spike results").
-- **Keyboard:** the WPF window keeps the keyboard, and FileHub turns its own shortcuts into IPC commands. mpv still gets
-  the mouse for its controls (it captures the mouse while you drag the timeline). *Correction:* the first draft said mpv
+- **Keyboard and mouse:** the WPF window keeps the keyboard, and FileHub turns its own shortcuts into IPC commands.
+  **Hand-test correction:** mpv does *not* get the mouse itself. With `--wid` it disables its own window
+  (`EnableWindow(w32->window, 0)` in `w32_common.c`), so every click, move and wheel lands on FileHub's host window.
+  FileHub forwards them over IPC (see "Hand test" below). *Correction:* the first draft said mpv
   never takes focus. Its w32 code has no `SetFocus`, but mpv 0.42 has `--focus-on` (default `open`), so FileHub passes
   `--focus-on=never` and `--input-vo-keyboard=no` (the manual: "useful for embedding only"). The spike checks focus after
   clicking the video anyway.
@@ -513,8 +515,9 @@ the scratchpad `spike\results.md` / `results-diag.md`. No foreground change was 
 
 **Decision gate: out of process (`mpv.exe --wid`), as planned.** Items 2–5 and 7 pass once the child resize moves off
 the UI thread; nothing measured favours in-process libmpv (not measured, but its window would live on mpv's own thread,
-so the same input-queue sharing would apply). Items 1, 3 (clicking) and 8 still need the owner on the main PC
-(`spike\OWNER-TEST.md`).
+so the same input-queue sharing would apply). Clicking (item 3) passed in the hand test below. **Items 1 (HDR with
+Windows HDR on) and 8 (two monitors with different DPI) still need the main PC.** Check them at the start of phase 3,
+when the real viewer exists, rather than carrying the throwaway spike across (phases 1–2 don't depend on them).
 
 **Changes the results force on the plan:**
 1. **Resize mpv's child from a dedicated worker thread, never the UI thread** (section 5 said `SWP_ASYNCWINDOWPOS` makes
@@ -532,6 +535,45 @@ so the same input-queue sharing would apply). Items 1, 3 (clicking) and 8 still 
    for them and fall back to the mingw zip); add a missing-runtime check to the self-test.
 6. Testing: `PrintWindow(…, 2)` and `screenshot-to-file` both work off-screen, so `--snap` style checks of the viewer
    are possible in the background.
+
+### Hand test (2026-12-19, real mouse and keyboard, owner away; same PC as above)
+
+Driven with real `SendInput` clicks, keys and drags on `Spike.exe --show sdr.mp4`, checking the foreground before every
+input. Flicker was measured from screen captures (~20 per second) as black area beyond the letterbox the frame's size
+should have, not judged by eye.
+
+| Check | Result | Verdict |
+|---|---|---|
+| Click the video, then Space and Right | Keyboard focus stayed on the WPF window. Space paused (WPF saw it), Right seeked. | **pass** |
+| Seek precision | A plain `seek 5 relative` from 8 s landed on **0 s** (keyframe seek, and the clip has sparse keyframes). `relative+exact` landed on 13 s. | **fix:** exact seeks |
+| Mouse wheel over the video | Reached neither WPF's `PreviewMouseWheel` nor mpv (volume unchanged). | **fix:** host handles it |
+| uosc timeline by real mouse | Nothing: no timeline on hover, a drag didn't seek, mpv's `mouse-pos` stayed `hover:false`. Cause: mpv disables its own window under `--wid` (above). | **fix:** forward input |
+| uosc with input forwarded over IPC (`mouse x y`, `keydown`/`keyup MBTN_LEFT`) | Timeline appeared, with the thumbfast preview on hover, and a drag seeked. | **pass** |
+| Divider animation, 200 ms | With the worker-thread child resize: 1 of 29 frames had a thin black edge (worst 7% of the area). Without it: 5 of 28 (worst 9%). No full black flashes. | **pass** (keep the child resize) |
+| Fast window-edge drag (left edge, 450 px in 300–600 ms) | Video kept up: worst 2.3% extra black. | **pass** |
+| Window-edge drag where the video touches the edge (right edge) | **The window couldn't be resized from that edge:** the host window took the hit test, so Windows never saw the resize border. | **fix:** hit-test pass-through |
+| Tab out/in | Video back, filling the host exactly. Audio kept playing while parked (known, rule 4 above). | **pass** |
+| Tear-off and bring back | Video rendered in the new window (0.3% extra black) and back again, playback continuous. | **pass** |
+| Frozen mpv, with real clicks and drags | The window answered pings in 0–17 ms, a button click was handled, and the watchdog killed mpv after 2.03 s. **A window-edge drag made during the freeze didn't resize the window.** | **pass** (2 s at most, then recovered) |
+| After the watchdog kill | **thumbfast's own helper `mpv.exe` was left running**, and was still there after the spike closed. | **fix:** job object |
+| Fullscreen | Video filled the screen (0.6% extra black). | **pass** |
+
+**Changes the hand test forces on the plan (on top of 1–6 above):**
+7. **FileHub forwards the mouse to mpv.** The host window's `WndProc` turns `WM_MOUSEMOVE` into `mouse <x> <y>` (physical
+   pixels, the host's client coordinates), button down/up into `keydown`/`keyup MBTN_LEFT` (also `MBTN_MID`,
+   `MBTN_BACK`/`FORWARD`, double-click `MBTN_LEFT_DBL`), and sends them over a dedicated IPC connection without waiting
+   for replies. Right-click opens FileHub's own menu. **The wheel is FileHub's**: volume by default, rebindable. The host
+   is FileHub's own window, so this runs on FileHub's side with no cross-process calls. Still to check in phase 3: what
+   to send when the mouse leaves, so uosc hides (`TrackMouseEvent` + `WM_MOUSELEAVE`).
+8. **Seeks are exact:** the arrow keys send `seek <n> relative+exact`. A keyframe seek can jump many seconds on files
+   with few keyframes.
+9. **Keep the window's resize border reachable:** where the host touches a window edge, its `WndProc` answers
+   `WM_NCHITTEST` with `HTTRANSPARENT` inside the resize border (6 px, WindowChrome's `ResizeBorderThickness`). That
+   works because the host lives on FileHub's own UI thread.
+10. **Start mpv inside a Windows job object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), so killing mpv, a FileHub crash or
+    FileHub's exit always takes its children with it (thumbfast starts its own `mpv.exe`).
+11. Accepted: while mpv is frozen, a window-edge drag may do nothing until the watchdog's kill (≤ 2 s). Clicks and
+    rendering keep working.
 
 ---
 
