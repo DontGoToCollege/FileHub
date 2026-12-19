@@ -160,11 +160,26 @@ public sealed class ContentIndexer : IDisposable
     /// <summary>Indexes up to 200 queued changed files/folders; returns the files looked at (empty when nothing was queued).</summary>
     private HashSet<string> DrainChanged(CancellationToken ct)
     {
+        var now = DateTime.UtcNow;
         var changedBatch = new List<string>();
-        while (changedBatch.Count < 200 && _changed.Reader.TryRead(out var p)) changedBatch.Add(p);
+        while (changedBatch.Count < 200 && _changed.Reader.TryRead(out var p))
+        {
+            if (_lastRead.TryGetValue(p, out var at) && now - at < Cooldown) _deferred.TryAdd(p, at + Cooldown);
+            else changedBatch.Add(p);
+        }
+        foreach (var (p, _) in _deferred.Where(kv => kv.Value <= now).Take(200 - changedBatch.Count).ToList()) { _deferred.Remove(p); changedBatch.Add(p); }
         if (changedBatch.Count == 0) return new HashSet<string>();
-        return ProcessPaths(changedBatch.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ct);
+        var seen = ProcessPaths(changedBatch.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ct);
+        if (_lastRead.Count > 5000) foreach (var old in _lastRead.Where(kv => now - kv.Value >= Cooldown).Select(kv => kv.Key).ToList()) _lastRead.Remove(old);
+        foreach (var p in seen) _lastRead[p] = now;
+        return seen;
     }
+
+    // a file that keeps changing (another program's log being appended to every few seconds) is read again at most
+    // every 5 min: re-reading and re-indexing a 9 MB log on each write kept a core busy (0.3.191). Loop thread only.
+    private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(5);
+    private readonly Dictionary<string, DateTime> _lastRead = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTime> _deferred = new(StringComparer.OrdinalIgnoreCase);   // path → when it's due
 
     private static readonly Dictionary<char, (int rank, bool oneAtATime)> _drives = new();
 

@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.191
+
+### Fixed
+- **FileHub no longer keeps a CPU core busy while other programs write their logs.** Every write to a big text file (UniGetUI's 9 MB chocolatey.log, Discord's and Claude's logs) made the contents index read the whole file and index its text again, which on this PC used 722 of 927 CPU seconds in an hour. A file that keeps changing is now read again at most every 5 minutes; the first change after a quiet spell is still indexed at once.
+
 ## 0.3.190
 
 ### Fixed
