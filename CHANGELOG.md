@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.203
+
+### Fixed
+- **A drag picture can't get stuck on a FileHub window any more.** If one is left behind (a drag that ended without FileHub hearing about it), it disappears within half a second of no mouse button being held. A real drag always has a button held, so a slow drag that pauses over a folder or the taskbar isn't cut off. The log notes each one it clears (`Drop picture: cleared one left behind`).
+
 ## 0.3.202
 
 ### Fixed

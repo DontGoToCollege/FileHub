@@ -447,6 +447,18 @@ public static class ShellDrag
             try { a(helper ??= (IDropTargetHelper)new DragDropHelper()); }
             catch (Exception e) { Log.Warn("Drop picture: " + e.Message); }
         }
+        // the net for a picture left behind (a drag that ended with no leave or drop reaching this window): a drag always has a
+        // button held, so none held means it's over. Not a timeout: a real drag can sit still over a folder or taskbar button.
+        var net = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, root.Dispatcher) { Interval = TimeSpan.FromMilliseconds(500) };
+        net.Tick += (_, _) =>
+        {
+            if (!entered) { net.Stop(); return; }
+            if (Native.IsKeyDown(0x01) || Native.IsKeyDown(0x02) || Native.IsKeyDown(0x04)) return;   // left, right, middle
+            net.Stop();
+            entered = false; hidden = false; current = null;
+            Log.Info("Drop picture: cleared one left behind (no mouse button held)");
+            Run(h => h.DragLeave());
+        };
         void Over(object _, DragEventArgs e)
         {
             if (e.Data is not IComDataObject data) return;
@@ -457,6 +469,7 @@ public static class ShellDrag
                 if (entered) Run(h => h.DragLeave());
                 entered = true; hidden = false; current = e.Data;
                 Run(h => h.DragEnter(Hwnd(), data, ref pt, (int)e.Effects));
+                net.Start();
                 return;
             }
             if (hidden) { hidden = false; Run(h => h.Show(true)); }
