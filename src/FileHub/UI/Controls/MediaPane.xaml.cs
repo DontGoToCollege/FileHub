@@ -55,6 +55,7 @@ public partial class MediaPane : UserControl
         ExpandBtn.Visibility = s == ViewerState.Split ? Visibility.Visible : Visibility.Collapsed;
         SetFullSpeed(IsFull(s));
         _view?.SetFullscreen(s == ViewerState.Fullscreen);
+        _view?.SetHud(AppSettings.Current.Viewer.PictureHud, IsFull(s));
         Player?.SetProperty("user-data/filehub/full", IsFull(s));
         if (s == ViewerState.Closed) Release();
         else if (_video != null && !_videoAnimated)
@@ -184,6 +185,7 @@ public partial class MediaPane : UserControl
         if (_view != null) return _view;
         _view = new PictureView();
         _view.SetFullscreen(_state == ViewerState.Fullscreen);
+        _view.SetHud(AppSettings.Current.Viewer.PictureHud, IsFull(_state));
         _view.NeedFull += LoadFull;
         _view.CopyRequested += CopyImage;
         _view.OpenWithRequested += OpenWith;
@@ -480,6 +482,7 @@ public partial class MediaPane : UserControl
         h.Player.Showing = true;
         h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
+        if (!_videoAnimated) ApplyVideoHud(h.Player);
     }
 
     /// <summary>Play (a sleeping drive's or click-to-play's button, Enter, Retry): a real action, so the drive wakes, then the video loads, once.</summary>
@@ -555,6 +558,19 @@ public partial class MediaPane : UserControl
 
     private (string path, double pos, bool paused)? VideoResume() =>
         _video is { } v && !_videoAnimated && _videoStage == "video" && Player is { } p ? (v.FullPath, p.Number("time-pos") ?? 0, p.Flag("pause") ?? false) : _resume;
+
+    private static void ApplyVideoHud(MpvPlayer p) => p.Command("script-message-to", "uosc", "set-min-visibility", AppSettings.Current.Viewer.VideoHud ? "1" : "0", "timeline,controls,volume");
+
+    /// <summary>H: the shown video's or picture's HUD on/off, each remembered on its own. False when neither is shown.</summary>
+    public bool ToggleHud()
+    {
+        var v = AppSettings.Current.Viewer;
+        if (IsVideoShown) { v.VideoHud = !v.VideoHud; if (Player is { } p) ApplyVideoHud(p); }
+        else if (_view != null && StageHost.Visibility == Visibility.Visible && _view.HasPicture) { v.PictureHud = !v.PictureHud; _view.SetHud(v.PictureHud, IsFull(_state)); }
+        else return false;
+        AppSettings.Current.Save();
+        return true;
+    }
 
     private bool WantMute() => _videoAnimated || (_userMuted ?? AppSettings.Current.Viewer.Autoplay != VideoAutoplay.WithSound);
 

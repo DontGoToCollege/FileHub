@@ -79,6 +79,7 @@ public static class Shortcuts
         new("viewerrotate", MediaViewer, "Rotate right", "R"),
         new("viewerrotateleft", MediaViewer, "Rotate left", "Shift+R"),
         new("viewerinfo", MediaViewer, "Picture info", "I"),
+        new("viewerhud", MediaViewer, "Show or hide the on-screen controls (videos and pictures each remember their own)", "H"),
         new("viewercopy", MediaViewer, "Copy image", "Ctrl+C"),
         // videos only: with no video shown the key keeps its picture or list meaning (Space in the list: ExplorerWindow)
         new("viewerplay", MediaViewer, "Video: play/pause", "Space"),

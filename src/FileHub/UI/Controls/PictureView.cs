@@ -172,7 +172,17 @@ public sealed class PictureView : Grid
     private void SetBadge(string? text)
     {
         _badgeText.Text = text ?? "";
-        _badgeBox.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        _badgeBox.Visibility = text == null || !_hud ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private bool _hud = true;
+    /// <summary>The HUD (H): off hides the badge, the zoom readout and the info panel; on shows the info panel in Full window (Split lists the same details below the picture).</summary>
+    public void SetHud(bool on, bool full)
+    {
+        _hud = on;
+        _infoBox.Visibility = on && full ? Visibility.Visible : Visibility.Collapsed;
+        _badgeBox.Visibility = on && _badgeText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (!on) _zoomBox.Visibility = Visibility.Collapsed;
     }
 
     // ------------------------------------------------------------------ info overlay
@@ -277,7 +287,7 @@ public sealed class PictureView : Grid
         Moving(); ShowZoomAfter(s);
     }
 
-    private void ShowZoomAfter(double s) { _zoomText.Text = $"{Math.Round(s * Dpi * 100):0}%"; if (HasPicture && Kind != "asleep") { _zoomBox.Visibility = Visibility.Visible; _zoomHide.Stop(); _zoomHide.Start(); } }
+    private void ShowZoomAfter(double s) { _zoomText.Text = $"{Math.Round(s * Dpi * 100):0}%"; if (_hud && HasPicture && Kind != "asleep") { _zoomBox.Visibility = Visibility.Visible; _zoomHide.Stop(); _zoomHide.Start(); } }
 
     private void Hook() { if (_hooked) return; _hooked = true; _lastFrame = DateTime.UtcNow; CompositionTarget.Rendering += OnFrame; }
     private void Unhook() { if (!_hooked) return; _hooked = false; CompositionTarget.Rendering -= OnFrame; }

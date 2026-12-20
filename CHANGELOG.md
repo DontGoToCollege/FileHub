@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.205
+
+### Added
+- **H shows or hides the on-screen controls (HUD)** in the video player and picture viewer. Both start shown. Videos and pictures each remember their own choice, so hiding it for videos leaves pictures as they were.
+  - Videos: the timeline, control bar and volume slider stay on screen. With H off, they show only when the mouse is near them, as before.
+  - Pictures: the details panel (Full window), the badge and the zoom readout. With H off, the picture shows on its own.
+- Change the key under Hub → Shortcuts ("Show or hide the on-screen controls").
+
+## 0.3.204
+
+### Changed
+- **The video player's volume slider shows whenever the control bar does**, at the video's right edge. Before, it only faded in with the mouse right at that edge, so it was easy to miss. The mouse wheel over a video still changes the volume too.
+
 ## 0.3.203
 
 ### Fixed

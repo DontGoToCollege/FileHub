@@ -641,7 +641,7 @@ public partial class ExplorerWindow : Window
         "viewerplay", "viewerplay2", "viewerseekfwd", "viewerseekback", "viewerjumpfwd", "viewerjumpback", "viewernextfile", "viewerprevfile",
         "viewervolup", "viewervoldown", "viewerframe", "viewerframeback", "viewerfaster", "viewerslower", "viewermute", "viewersubs", "viewernextsub",
         "viewernextaudio", "viewershot",
-        "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy",
+        "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerhud",
     };
 
     /// <summary>A key for the media viewer: in Full window and fullscreen always, in Split only while the viewer has the
@@ -695,6 +695,7 @@ public partial class ExplorerWindow : Window
             case "viewerrotateleft": return pane.Media.PictureCommand("rotateleft");
             case "viewerinfo": return pane.Media.PictureCommand("info");
             case "viewercopy": return pane.Media.PictureCommand("copy");
+            case "viewerhud": return pane.Media.ToggleHud();
         }
         return false;
     }

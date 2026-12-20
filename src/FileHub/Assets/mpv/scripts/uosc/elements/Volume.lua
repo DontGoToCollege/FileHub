@@ -216,8 +216,9 @@ end
 
 function Volume:get_visibility()
 	if not state.is_idle and not state.has_audio then return 0 end
+	-- FileHub: also shown whenever the control bar is (alone, uosc showed it only with the cursor at the very edge: nobody found it)
 	return self.slider.pressed and 1 or Elements:maybe('timeline', 'get_is_hovered') and -1
-		or Element.get_visibility(self)
+		or math.max(Element.get_visibility(self), Elements:maybe('controls', 'get_visibility') or 0)
 end
 
 function Volume:update_dimensions()

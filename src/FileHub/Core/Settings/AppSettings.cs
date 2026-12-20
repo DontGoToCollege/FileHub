@@ -175,6 +175,11 @@ public sealed class ViewerSettings : SettingsBase
     public VideoAutoplay Autoplay { get => _autoplay; set => Set(ref _autoplay, value); }
     /// <summary>mpv decodes on the GPU (<c>--hwdec=auto-safe</c>); off: in software. Applies from the next video.</summary>
     public bool HardwareDecoding { get => _hardwareDecoding; set => Set(ref _hardwareDecoding, value); }
+    private bool _videoHud = true, _pictureHud = true;
+    /// <summary>H in the video player: uosc's timeline, control bar and volume stay shown (true, the default) or show only near the mouse.</summary>
+    public bool VideoHud { get => _videoHud; set => Set(ref _videoHud, value); }
+    /// <summary>H in the picture viewer: the info panel (Full window), the badge and the zoom readout shown (the default) or hidden. Apart from VideoHud (owner's call 2026-12-20).</summary>
+    public bool PictureHud { get => _pictureHud; set => Set(ref _pictureHud, value); }
     private bool _wheelSeeks;
     /// <summary>The mouse wheel over a video seeks 5 s instead of changing the volume.</summary>
     public bool WheelSeeks { get => _wheelSeeks; set => Set(ref _wheelSeeks, value); }
