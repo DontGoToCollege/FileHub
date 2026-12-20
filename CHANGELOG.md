@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.202
+
+### Fixed
+- **Double-clicking a picture or video no longer starts a drag.** Opening it in the Full window moved the file list under the still-pressed mouse button, which FileHub took as a drag, so the drag picture and the no-entry sign followed the mouse.
+
 ## 0.3.201
 
 0.3.200 was built and archived but never released (Play at the end of a video still did nothing in it).

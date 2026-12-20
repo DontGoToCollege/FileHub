@@ -764,6 +764,8 @@ public partial class FileListControl : UserControl
             Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BeginRename(item));   // after the click, so its mouse-up can't take focus from the box
             return;
         }
+        // an open, not a drag: the second press armed one, and the Full window moving the list under the held button started it
+        _pressedItem = null; _pressedHeader = null; _deferredSelect = false;
         ItemActivated?.Invoke(item);
     }
 
