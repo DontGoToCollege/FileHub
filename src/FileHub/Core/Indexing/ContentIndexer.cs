@@ -423,9 +423,11 @@ public sealed class ContentIndexer : IDisposable
         var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         foreach (var path in paths)
         {
+            if (Path.GetDirectoryName(path) == null) continue;   // never a whole drive: that's the full pass's job (0.3.197)
             if (!Directory.Exists(path)) { yield return path; continue; }
             List<string> files;   // listed up front: a folder deleted mid-listing mustn't throw out of the whole batch
             try { files = Directory.EnumerateFiles(path, "*", opts).ToList(); } catch { continue; }
+            if (files.Count > 20000) Log.Info($"Changed folder {path} holds {files.Count:N0} files: listing it for the content index");
             foreach (var f in files)
             {
                 string ext = FileTypes.ExtensionOf(Path.GetFileName(f));

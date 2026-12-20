@@ -1,6 +1,20 @@
-﻿# FileHub changelog
+# FileHub changelog
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
+
+## 0.3.197
+
+### Fixed
+- **No more error boxes when Windows' screen compositor restarts** (a graphics driver reset under heavy load, e.g. Photoshop plus a big copy): the windows redraw by themselves, and it's only logged now.
+- **Big copies and moves dropped into FileHub no longer freeze the drag**: the copy starts after the drop finishes, so the program you dragged from and its drag picture are free at once.
+- **Much less background work during heavy disk use**: Windows' file watcher sometimes reports a change with no name, which read as "all of C: changed" and made the content index re-list ~200k files every 15 s, nonstop. Those are ignored, and a change never re-lists a whole drive.
+- **Dropping files on another program (Discord, a browser) brings it to the front**, like Explorer, instead of FileHub keeping the keyboard.
+- **Start menu icons never block or go blank**: they load on the menu's own threads (they used to load on the window's thread, freezing it for seconds at sign-in or during big copies), showing the file type's icon until the real one arrives. Apps on other or sleeping drives stay listed after sign-in and never wake the drive for an icon.
+
+### Added
+- **Start menu search finds Windows Settings pages and Control Panel items** ("windows update", "mouse", "dark mode"…), ranked above files; words can come in any order.
+- **Tab dragging reworked**: a torn-out tab stays exactly under the cursor (on either monitor's scaling), tearing out needs a deliberate 32 px pull, a dragged window joins another window's tabs at the spot under the cursor and keeps sliding along them (pull it out again to tear it off), and reordering follows the cursor smoothly.
+- **Drag files onto tabs**: hovering a tab for a moment switches to it, and dropping on a tab copies or moves into its folder (same drive moves, Ctrl copies, Shift moves).
 
 ## 0.3.196
 

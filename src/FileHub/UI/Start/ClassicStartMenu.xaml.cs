@@ -373,10 +373,16 @@ public partial class ClassicStartMenu : Window
         var list = new System.Collections.ObjectModel.ObservableCollection<AppEntry>(s.Pinned.Select(p => Entry(ShellUtil.TerminalTarget(p.Path), p.Label)));
         if (s.ShowRecentApps)
             foreach (var r in s.RecentApps)
-                if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && (AppEntry.IsStoreId(r.Path) || (DriveState.IsAsleep(r.Path) ? App.Index.Index.FindByPath(r.Path) >= 0 : File.Exists(r.Path)))) list.Add(Entry(r.Path, r.Label));
+                if (list.Count < 14 && !list.Any(a => a.Target.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) && MayExist(r.Path)) list.Add(Entry(r.Path, r.Label));
         PinnedList.ItemsSource = list;
         if (Current == View.Pinned) ShowView(View.Pinned);
     }
+
+    /// <summary>A recent app stays unless it's known to be gone: the index, a sleeping drive or one not mounted yet (just after
+    /// sign-in) keep it, so apps on other drives don't drop out, and only an awake drive the index doesn't know is asked.</summary>
+    private static bool MayExist(string path) =>
+        AppEntry.IsStoreId(path) || DriveState.IsAsleep(path) || App.Index.Index.FindByPath(path) >= 0
+        || (Path.GetPathRoot(path) is not { Length: > 0 } root || !Directory.Exists(root)) || File.Exists(path);
 
     /// <summary>An icon for a pin that isn't a full path: FileHub's own places get FileHub's icon, "notepad.exe" is looked up
     /// in System32 and on PATH; ms-settings: and the like get none.</summary>
@@ -408,7 +414,7 @@ public partial class ClassicStartMenu : Window
         var rows = new List<AppEntry>();
         if (Calc.TryEval(text, out double sum))
             rows.Add(new AppEntry { Name = "= " + Calc.Format(sum), Target = CalcPrefix + Calc.Format(sum), Detail = "Calculator · Enter copies the result" });
-        rows.AddRange(Programs.Search(_programs, text, 8));
+        rows.AddRange(Programs.Search(_programs, text, 10));   // programs, Settings pages and Control Panel items, above files
         ResultList.ItemsSource = rows.Concat(Tail(text)).ToList();
         ResultList.SelectedIndex = ResultList.Items.Count > 0 ? 0 : -1;
         ShowView(View.Results);
@@ -444,7 +450,7 @@ public partial class ClassicStartMenu : Window
                     string path = result.Index.PathOf(id);
                     // programs already listed above (their shortcuts are in the index too)
                     if (Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".url" or ".appref-ms" && path.Contains(@"\Start Menu\", StringComparison.OrdinalIgnoreCase)) continue;
-                    files.Add(new AppEntry { Name = Path.GetFileName(path), Target = path, Detail = Path.GetDirectoryName(path) });
+                    files.Add(new AppEntry { Name = Path.GetFileName(path), Target = path, Detail = Path.GetDirectoryName(path), IsFolder = result.Index[id].IsDirectory });
                     if (files.Count == take) break;
                 }
                 // phone files (connected or not), a few, after the disk's
@@ -494,7 +500,7 @@ public partial class ClassicStartMenu : Window
             else UI.Common.DeviceActions.Open(new[] { UI.Common.FileItem.Wpd(new WpdService.Entry(t, app.Name, false, 0, default)) }, this, s => Log.Info("Start menu: " + s));
             return;
         }
-        if (t.StartsWith("::")) { StartMenuWindow.Launch(t, ""); return; }   // ::Hub, ::Explorer pins
+        if (t.StartsWith("::") || app.IsShellItem) { StartMenuWindow.Launch(t, ""); return; }   // ::Hub, ::Explorer pins; Settings pages, Control Panel items
         if (Directory.Exists(t)) { App.OpenFolderWindow(t); return; }
         if (app.IsStoreApp || Path.GetExtension(t).ToLowerInvariant() is ".exe" or ".lnk" or ".url" or ".appref-ms") StartMenuWindow.RememberApp(t, app.Name);
         if (app.Detail != null && !app.IsStoreApp && !admin) { ShellUtil.Open(t); return; }   // a file from the index: FileHub's open-with rules
@@ -588,8 +594,8 @@ public partial class ClassicStartMenu : Window
         ((MenuItem)menu.Items[0]).Header = pinned ? "Unpin from Start" : "Pin to Start";
         // programs that joined the list by being opened (not pins) can be taken off it
         ((MenuItem)menu.Items[1]).Visibility = !pinned && menu.PlacementTarget == PinnedList && IsRecent(_menuTarget.Target) ? Visibility.Visible : Visibility.Collapsed;
-        ((MenuItem)menu.Items[2]).IsEnabled = !_menuTarget.IsStoreApp;
-        ((MenuItem)menu.Items[3]).IsEnabled = !_menuTarget.IsStoreApp;
+        ((MenuItem)menu.Items[2]).IsEnabled = !_menuTarget.IsStoreApp && !_menuTarget.IsShellItem;
+        ((MenuItem)menu.Items[3]).IsEnabled = !_menuTarget.IsStoreApp && !_menuTarget.IsShellItem;
     }
 
     private void AppMenu_Closed(object sender, RoutedEventArgs e) { _ignoreDeactivate = false; if (IsVisible && !App.TestMode) Activate(); }

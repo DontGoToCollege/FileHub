@@ -79,8 +79,12 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, ex) =>
         {
-            Log.Error("Unhandled UI exception", ex.Exception);
             ex.Handled = true;
+            // Windows' compositor restarting (a GPU driver reset under heavy load) makes WPF's window frames throw for a
+            // moment; the windows redraw once it's back, so this is no error to show (2026-12-19: four boxes in two seconds)
+            if (ex.Exception is System.Runtime.InteropServices.COMException { HResult: unchecked((int)0x80263001) or unchecked((int)0xD0000701) })
+            { Log.Warn("Desktop composition restarted: " + ex.Exception.Message); return; }
+            Log.Error("Unhandled UI exception", ex.Exception);
             try { MessageBox.Show(ex.Exception.Message, "FileHub - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); };

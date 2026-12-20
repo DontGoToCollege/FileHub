@@ -1046,6 +1046,13 @@ public partial class ExplorerPane : UserControl
         return target is { Length: > 0 } && !target.StartsWith("::") ? target : null;
     }
 
+    /// <summary>Files dropped on this pane's tab (ExplorerWindow decided it takes them): into its folder, as on the address bar.</summary>
+    public void DropOnTab(DragEventArgs e, bool move)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files) OnFilesDropped(files, Tab.Path, move);
+        else SaveVirtual(e, Tab.Path);
+    }
+
     private void SaveVirtual(DragEventArgs e, string folder)
     {
         e.Effects = DragDropEffects.Copy;
@@ -1180,8 +1187,13 @@ public partial class ExplorerPane : UserControl
     private void OnFilesDropped(string[] files, string target, bool move)
     {
         if (ZipFolder.IsInside(target)) { StatusText.Text = "Adding files to a zip isn't supported."; return; }
-        if (move) FileOperations.Move(Hwnd, files, target); else FileOperations.Copy(Hwnd, files, target);
-        Tab.Refresh();
+        // after the drop returns, not inside it: the program the files came from (and its drag picture) stayed stuck in
+        // its drag until a big copy or move finished
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (move) FileOperations.Move(Hwnd, files, target); else FileOperations.Copy(Hwnd, files, target);
+            Tab.Refresh();
+        }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     public void Execute(string cmd) => ExecuteFor(cmd, FileList.SelectedItems);

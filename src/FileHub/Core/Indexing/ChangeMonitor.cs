@@ -51,6 +51,9 @@ public sealed class ChangeMonitor : IDisposable
     {
         // FileHub's own database / thumbnail cache / log writes would otherwise feed back into the indexer
         if (c.Path.StartsWith(OwnDataDir, StringComparison.OrdinalIgnoreCase)) return;
+        // the watcher sometimes loses an event's name and reports the drive root itself: as "C:\ was created" the content
+        // pass re-listed all of C: (~200k files, 15 s) every batch, nonstop under heavy disk use (0.3.197)
+        if (c.Kind != FsChangeKind.Overflow && Path.GetDirectoryName(c.Path) == null) return;
         // the watcher sometimes reports 8.3 short names (MASTER~1.XML); those would be added as duplicate entries
         if (c.Path.Contains('~')) c = c with { Path = LongPath(c.Path) };
         _channel.Writer.TryWrite(c);

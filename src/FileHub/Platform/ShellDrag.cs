@@ -99,9 +99,25 @@ public static class ShellDrag
         {
             var data = (IComDataObject)Marshal.GetObjectForIUnknown(dataPtr);
             SetPicture(data, picture);
-            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out _);
+            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out int done);
+            FrontDropTarget(done);
             return true;
         });
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Native.POINT p);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr h, uint flags);
+
+    /// <summary>Files dropped on another program (Discord, a browser) leave it in front, like Explorer does, instead of
+    /// this window keeping the keyboard. We still hold the foreground right after our own drag, so Windows allows it.</summary>
+    private static void FrontDropTarget(int effect)
+    {
+        if (effect == 0) return;
+        var c = Native.CursorScreen();
+        var top = GetAncestor(WindowFromPoint(new Native.POINT((int)c.X, (int)c.Y)), 2);   // GA_ROOT
+        if (top == IntPtr.Zero) return;
+        Native.GetWindowThreadProcessId(top, out uint pid);
+        if (pid != (uint)Environment.ProcessId) Native.SetForegroundWindow(top);
     }
 
     /// <summary>Windows' one Properties window for several files or folders of one folder (totals, shared attributes).</summary>
@@ -197,7 +213,8 @@ public static class ShellDrag
             try { ((IDataObjectAsyncCapability)data).SetAsyncMode(1); } catch (Exception e) { Log.Warn("Virtual drag: no async mode: " + e.Message); }
             SetPicture(data, picture);
             var hwnd = (PresentationSource.FromVisual(source) as HwndSource)?.Handle ?? IntPtr.Zero;
-            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)DragDropEffects.Copy, out _);
+            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)DragDropEffects.Copy, out int done);
+            FrontDropTarget(done);
         }
         catch (Exception e) { Log.Warn("Virtual drag: " + e.Message); }
         finally { Marshal.Release(ptr); }
