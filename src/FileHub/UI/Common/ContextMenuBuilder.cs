@@ -359,8 +359,8 @@ public static class ContextMenuBuilder
         return menu;
     }
 
-    /// <summary>"Copy/Send": Copy puts the items in a favourite or chosen folder; Send starts a favourite program with them,
-    /// as dropping them on the program does (the program decides what to do with them). The folder the menu was opened in
+    /// <summary>"Copy/Send": Copy puts the items in a favourite or chosen folder; Send moves them to one (same favourites), or
+    /// starts a favourite program with them, as dropping them on the program does (the program decides what to do with them). The folder the menu was opened in
     /// can be added to the favourite folders; with nothing selected only the Add entries are there.</summary>
     private static MenuItem CopySendMenu(FrameworkElement owner, List<string> paths, string? folder)
     {
@@ -369,12 +369,30 @@ public static class ContextMenuBuilder
         IntPtr Hwnd() => Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
         void Save() => AppSettings.Current.Save();
 
-        void CopyTo(string dest) => Platform.DriveState.WhenAwake(paths.Append(dest).ToList(), owner.Dispatcher, () =>
+        void Put(string dest, bool move) => Platform.DriveState.WhenAwake(paths.Append(dest).ToList(), owner.Dispatcher, () =>
         {
             // an unplugged drive or a deleted folder: say so rather than let the copy make the folder again
             if (!Directory.Exists(dest)) { MessageBox.Show($"{dest} isn't there (a drive unplugged, or the folder moved).", "FileHub"); return; }
-            FileOperations.Copy(Hwnd(), paths, dest);
+            if (move) FileOperations.Move(Hwnd(), paths, dest); else FileOperations.Copy(Hwnd(), paths, dest);
         });
+        void CopyTo(string dest) => Put(dest, false);
+        void MoveTo(string dest) => Put(dest, true);
+        string FolderName(string f) => Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } n ? n : f;
+
+        // Choose folder… and Add this folder to favourites, for Copy and Send alike
+        void FolderPicks(MenuItem m, Action<string> use, string title)
+        {
+            if (paths.Count > 0)
+            {
+                var pick = new MenuItem { Header = "Choose folder…" };
+                pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFolderDialog { Title = title }; if (d.ShowDialog(Window.GetWindow(owner)) == true) use(d.FolderName); };
+                m.Items.Add(pick);
+            }
+            bool known = folder != null && s.FavoriteFolders.Contains(folder, StringComparer.OrdinalIgnoreCase);
+            var add = new MenuItem { Header = known ? "This folder is a favourite" : "Add this folder to favourites", IsEnabled = folder != null && !known };
+            add.Click += (_, _) => { s.FavoriteFolders.Add(folder!); Save(); };
+            m.Items.Add(add);
+        }
 
         void SendTo(string exe)
         {
@@ -410,22 +428,16 @@ public static class ContextMenuBuilder
             return m;
         }
 
-        root.Items.Add(Section("Copy", s.FavoriteFolders, f => Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } n ? n : f, CopyTo, m =>
-        {
-            if (paths.Count > 0)
-            {
-                var pick = new MenuItem { Header = "Choose folder…" };
-                pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFolderDialog { Title = "Copy to…" }; if (d.ShowDialog(Window.GetWindow(owner)) == true) CopyTo(d.FolderName); };
-                m.Items.Add(pick);
-            }
-            bool known = folder != null && s.FavoriteFolders.Contains(folder, StringComparer.OrdinalIgnoreCase);
-            var add = new MenuItem { Header = known ? "This folder is a favourite" : "Add this folder to favourites", IsEnabled = folder != null && !known };
-            add.Click += (_, _) => { s.FavoriteFolders.Add(folder!); Save(); };
-            m.Items.Add(add);
-        }));
+        root.Items.Add(Section("Copy", s.FavoriteFolders, FolderName, CopyTo, m => FolderPicks(m, CopyTo, "Copy to…")));
 
         root.Items.Add(Section("Send", s.FavoritePrograms, ProgramName, SendTo, m =>
         {
+            // Send moves to a folder: the favourite folders (moved out of where they are), then Choose folder…
+            if (paths.Count > 0)
+                foreach (var f in s.FavoriteFolders)
+                { var mi = new MenuItem { Header = FolderName(f), ToolTip = "Move to " + f }; var t = f; mi.Click += (_, _) => MoveTo(t); m.Items.Add(mi); }
+            FolderPicks(m, MoveTo, "Move to…");
+            m.Items.Add(new Separator());
             // right-clicking a program itself offers it straight away
             if (paths.Count == 1 && paths[0].EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !s.FavoritePrograms.Contains(paths[0], StringComparer.OrdinalIgnoreCase))
             {

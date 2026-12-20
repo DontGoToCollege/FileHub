@@ -556,9 +556,9 @@ public partial class MediaPane : UserControl
     private (string path, double pos, bool paused)? VideoResume() =>
         _video is { } v && !_videoAnimated && _videoStage == "video" && Player is { } p ? (v.FullPath, p.Number("time-pos") ?? 0, p.Flag("pause") ?? false) : _resume;
 
-    private bool WantMute() => _videoAnimated || (_userMuted ?? (!IsFull(_state) && AppSettings.Current.Viewer.Autoplay != VideoAutoplay.WithSound));
+    private bool WantMute() => _videoAnimated || (_userMuted ?? AppSettings.Current.Viewer.Autoplay != VideoAutoplay.WithSound);
 
-    /// <summary>Split plays muted, Full window with sound, unless the user chose themselves (a mute FileHub didn't ask for, from uosc or a key).</summary>
+    /// <summary>Muted (Split and Full window alike, owner's call 2026-12-20) unless the setting says with sound or the user chose themselves (a mute FileHub didn't ask for, from uosc or a key).</summary>
     private void ApplyMute()
     {
         if (Player is not { } p || _videoStage is not ("video" or "placeholder")) return;

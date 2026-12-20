@@ -69,7 +69,7 @@ public partial class ExplorerPane : UserControl
         Loaded += (_, _) => { App.SavedSearchesChanged -= RefreshSavedSearches; App.SavedSearchesChanged += RefreshSavedSearches; RefreshSavedSearches(); };
         Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
-        Media.BackRequested += () => SetViewerState(ViewerState.Split);
+        Media.BackRequested += () => SetViewerState(_beforeFull);
         Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
         Media.Neighbor = MediaNeighbor;
         Media.ShowInFolderRequested += ShowInFolder;
@@ -524,6 +524,9 @@ public partial class ExplorerPane : UserControl
 
     private ViewerState _viewerState;
     public ViewerState ViewerState => _viewerState;
+    private ViewerState _beforeFull = ViewerState.Split;
+    /// <summary>Where leaving Full window goes back to: Closed when it was opened (a double-click) with the preview pane off, so the pane stays off.</summary>
+    public ViewerState BeforeFull => _beforeFull;
     /// <summary>(pane, old, new): raised as a change starts, so the window can hide or show its own parts.</summary>
     public event Action<ExplorerPane, ViewerState, ViewerState>? ViewerStateChanged;
 
@@ -545,7 +548,8 @@ public partial class ExplorerPane : UserControl
         PreviewToggle.IsChecked = s != ViewerState.Closed;
         if (s == old) return;
         _viewerState = s;
-        AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;
+        if (IsFull(s) && !IsFull(old)) _beforeFull = old;
+        if (!IsFull(s)) AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;   // Full window isn't the user turning the preview pane on
         Media.SetState(s);
         var clock = animate ? System.Diagnostics.Stopwatch.StartNew() : null;   // restores at load aren't timed: they wait on the whole window
         void Finished(bool animated)
@@ -591,7 +595,7 @@ public partial class ExplorerPane : UserControl
     public bool LeaveViewer()
     {
         if (!IsFull(_viewerState)) return false;
-        SetViewerState(_viewerState == ViewerState.Fullscreen ? ViewerState.Full : ViewerState.Split);
+        SetViewerState(_viewerState == ViewerState.Fullscreen ? ViewerState.Full : _beforeFull);
         return true;
     }
 
@@ -619,8 +623,8 @@ public partial class ExplorerPane : UserControl
     {
         switch (cmd)
         {
-            case "back": SetViewerState(ViewerState.Split); break;
-            case "full": SetViewerState(IsFull(_viewerState) ? ViewerState.Split : ViewerState.Full); break;
+            case "back": SetViewerState(_beforeFull); break;
+            case "full": SetViewerState(IsFull(_viewerState) ? _beforeFull : ViewerState.Full); break;
             case "fullscreen": ToggleFullscreen(); break;
             case "next" or "prev": StepMedia(cmd == "next" ? 1 : -1, inSplit: true); break;
             case "showinfolder": if (MediaItem is { } s) ShowInFolder(s.FullPath); break;
@@ -644,7 +648,7 @@ public partial class ExplorerPane : UserControl
     /// <summary>The viewer's Show in folder: back to the list, in the picture's folder (from search results too), with it selected.</summary>
     private void ShowInFolder(string path)
     {
-        if (IsFull(_viewerState)) SetViewerState(ViewerState.Split);
+        if (IsFull(_viewerState)) SetViewerState(_beforeFull);
         string? folder = Path.GetDirectoryName(path);
         if (folder != null && (Tab.IsSearch || !string.Equals(folder.TrimEnd('\\'), Tab.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
         {

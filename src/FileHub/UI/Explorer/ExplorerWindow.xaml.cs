@@ -195,8 +195,8 @@ public partial class ExplorerWindow : Window
         if (!full) LeaveFull();
     }
 
-    /// <summary>Puts a Full window or fullscreen pane back to Split at once (tab switch, close, tear-off, dual pane, window closing).</summary>
-    private void EndFull() => _fullPane?.SetViewerState(ViewerState.Split, animate: false);
+    /// <summary>Puts a Full window or fullscreen pane back to Split (or Closed, if it was) at once (tab switch, close, tear-off, dual pane, window closing).</summary>
+    private void EndFull() => _fullPane?.SetViewerState(_fullPane.BeforeFull, animate: false);
 
     private void EnterFull(ExplorerPane pane)
     {

@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.201
+
+0.3.200 was built and archived but never released (Play at the end of a video still did nothing in it).
+
+### Changed
+- **Videos in the preview pane wait for Play** (new default for Hub → Media viewer → Videos in the side pane). Opening a video in the Full window (double-click, Expand) still plays it.
+- **Videos start muted everywhere**, the Full window too. The player's control bar has a new **Mute** button (the speaker icon next to Next file); the volume slider still shows at the video's right edge, and the mouse wheel still changes the volume.
+- **Send in the right-click menu can move files to a folder**: your favourite folders, Choose folder… and Add this folder to favourites now sit above the programs. Send moves the files (they leave where they were); Copy still copies.
+
+### Fixed
+- **The preview pane stays off** after you open a picture or video with a double-click and go back to the files. It used to turn on and stay on.
+- **Play at the end of a video starts it again from the beginning** when loop is off. Before, nothing happened. A video that ends now goes back to its first frame, paused.
+
 ## 0.3.199
 
 0.3.198 was built and archived but never released (it tried to restart FileHub outside the sign-in task's job object; Task Scheduler doesn't allow that, and the job turned out not to be the problem).

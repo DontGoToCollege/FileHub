@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);
@@ -93,6 +93,7 @@ public sealed class MpvPlayer : IDisposable
             _loadPath = path; _loadT0 = t0; _loadWarm = warm;
             _entry = -1; _started = _gotFrame = false; _loadedMs = -1;
             Interlocked.Increment(ref _stopGen);   // a stop still waiting is off: loadfile replaces the file and keeps the audio device open
+            _props.TryRemove("eof-reached", out _);   // the last file's end: its replay-at-end mustn't seek this one to 0
             Send("set_property", "hwdec", Hwdec);   // the Hub's setting applies from the next video
             Send("set_property", "loop-file", loop ? "inf" : "no");
             Send("set_property", "mute", mute);
@@ -337,6 +338,10 @@ public sealed class MpvPlayer : IDisposable
                 if (root.TryGetProperty("name", out var n) && n.GetString() is { } name)
                 {
                     if (root.TryGetProperty("data", out var v)) _props[name] = v.Clone(); else _props.TryRemove(name, out _);
+                    // the end, loop off (keep-open pauses on the last frame, where Play did nothing): back to the start, paused, so any
+                    // Play (uosc, keys, menu) plays it again. A Play at the end can't be caught: mpv folds its pause→false→true into no event.
+                    if (name == "eof-reached" && Flag("eof-reached") == true)
+                        Post(() => { if (Alive) { Send("set_property", "pause", true); Send("seek", 0, "absolute+exact"); } });   // the pause first, or it plays on (a loop)
                 }
                 break;
             case "file-loaded":

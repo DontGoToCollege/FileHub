@@ -169,9 +169,9 @@ public enum VideoAutoplay { Muted, WithSound, ClickToPlay }
 /// <summary>The media viewer's video player (Hub → Media viewer).</summary>
 public sealed class ViewerSettings : SettingsBase
 {
-    private VideoAutoplay _autoplay = VideoAutoplay.Muted;
+    private VideoAutoplay _autoplay = VideoAutoplay.ClickToPlay;
     private bool _hardwareDecoding = true;
-    /// <summary>A video selected with the side pane open: plays muted (Full window unmutes), with sound, or waits for Play. Never on a sleeping drive.</summary>
+    /// <summary>A video selected with the side pane open: plays muted, with sound, or waits for Play (the default; muted, owner's call 2026-12-20). Full window plays it, muted unless WithSound. Never on a sleeping drive.</summary>
     public VideoAutoplay Autoplay { get => _autoplay; set => Set(ref _autoplay, value); }
     /// <summary>mpv decodes on the GPU (<c>--hwdec=auto-safe</c>); off: in software. Applies from the next video.</summary>
     public bool HardwareDecoding { get => _hardwareDecoding; set => Set(ref _hardwareDecoding, value); }
