@@ -26,7 +26,8 @@ public sealed class PictureView : Grid
     private readonly Button _viewBtn = new() { Content = "View", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 0, 24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _quality, _zoomHide;
 
-    public event Action? NeedFull, OpenWithRequested, ShowInFolderRequested, CopyRequested, ViewRequested;
+    public event Action? NeedFull, OpenWithRequested, ShowInFolderRequested, CopyRequested, ViewRequested, ActionRequested;
+    private readonly Button _actionBtn = new() { Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4), Visibility = Visibility.Collapsed };
 
     // true upright size (layout coordinates), the decoded bitmap's long side, zoom (DIP per true px), centre, rotation
     private double _w = 1, _h = 1;
@@ -69,7 +70,9 @@ public sealed class PictureView : Grid
         var showIn = new Button { Content = "Show in folder", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4) };
         openWith.Click += (_, _) => OpenWithRequested?.Invoke();
         showIn.Click += (_, _) => ShowInFolderRequested?.Invoke();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { openWith, showIn } };
+        _actionBtn.SetResourceReference(StyleProperty, "AccentButton");
+        _actionBtn.Click += (_, _) => ActionRequested?.Invoke();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _actionBtn, openWith, showIn } };
         _errorBox = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16), MaxWidth = 420, Visibility = Visibility.Collapsed,
             Child = new StackPanel { Children = { _errorText, buttons } } };
         _viewBtn.SetResourceReference(StyleProperty, "AccentButton");
@@ -110,14 +113,14 @@ public sealed class PictureView : Grid
     // ------------------------------------------------------------------ what's shown
 
     /// <summary>The stored thumbnail, stretched to fit, while the sharp decode runs (or for good: RAW, a sleeping drive).</summary>
-    public void ShowPlaceholder(BitmapSource? thumb, string? badge, bool asleep)
+    public void ShowPlaceholder(BitmapSource? thumb, string? badge, bool asleep, string button = "View")
     {
         _img.Source = thumb;
         _w = Math.Max(1, thumb?.PixelWidth ?? 1); _h = Math.Max(1, thumb?.PixelHeight ?? 1); _decodedLong = 0;
         _rot = 0; _fit = true; FullAsked = false; Frames = 0; Error = null;
         Kind = asleep ? "asleep" : thumb != null ? "placeholder" : "none";
         _errorBox.Visibility = Visibility.Collapsed;
-        _viewBtn.Content = "View"; _viewBtn.IsEnabled = true;
+        _viewBtn.Content = button; _viewBtn.IsEnabled = true;
         _viewBtn.Visibility = asleep ? Visibility.Visible : Visibility.Collapsed;
         SetBadge(badge);
         _img.Width = _w; _img.Height = _h;
@@ -148,10 +151,12 @@ public sealed class PictureView : Grid
         _img.Source = full; _decodedLong = Math.Max(full.PixelWidth, full.PixelHeight); Kind = "full";
     }
 
-    public void ShowError(string reason)
+    /// <summary>The error state: "Can't open this file (reason)" or <paramref name="text"/>, with an extra button (Install, Retry) when <paramref name="action"/> is given.</summary>
+    public void ShowError(string reason, string? action = null, string? text = null)
     {
         _img.Source = null; Kind = "error"; Error = reason;
-        _errorText.Text = $"Can't open this file ({reason})";
+        _errorText.Text = text ?? $"Can't open this file ({reason})";
+        _actionBtn.Content = action; _actionBtn.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
         _errorBox.Visibility = Visibility.Visible; _viewBtn.Visibility = Visibility.Collapsed;
         SetBadge(null); _zoomBox.Visibility = Visibility.Collapsed;
     }

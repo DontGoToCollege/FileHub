@@ -70,7 +70,7 @@ public sealed class DependenciesPage : UserControl, IRefreshablePage
         text.Children.Add(state);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
-        var get = new Button { Content = p.Installed ? "Update" : "Get", IsEnabled = !busy, ToolTip = p.Installed ? "Download the newest release again" : "Download it into the library" };
+        var get = new Button { Name = "Get" + p.Id.Replace("7", "Seven"), Content = p.Installed ? "Update" : "Get", IsEnabled = !busy, ToolTip = p.Installed ? "Download the newest release again" : "Download it into the library" };
         get.Click += (_, _) => Get(p);
         buttons.Children.Add(get);
         if (p.Installed)

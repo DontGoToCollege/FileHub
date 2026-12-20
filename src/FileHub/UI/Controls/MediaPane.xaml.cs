@@ -6,7 +6,10 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using FileHub.Core.Search;
+using FileHub.Core.Settings;
 using FileHub.Core.Shell;
 using FileHub.UI.Common;
 
@@ -34,7 +37,10 @@ public partial class MediaPane : UserControl
         // a click anywhere on it gives it the keys (handled clicks too: buttons handle theirs)
         AddHandler(MouseDownEvent, new MouseButtonEventHandler((_, _) => { if (!IsKeyboardFocusWithin) Focus(); }), true);
         // a tab or window going away drops every bitmap; coming back shows the item again
-        Unloaded += (_, _) => { var item = _current; Release(); _reshow = item; SetFullSpeed(false); };
+        // a video stops (a parked host keeps playing, with sound) and comes back where it was, paused or not
+        Unloaded += (_, _) => { var item = _current; var resume = VideoResume(); Release(); _reshow = item; _resume = resume; SetFullSpeed(false); DetachHost(); };
+        _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _rest.Tick += (_, _) => LoadVideo();
         Loaded += (_, _) => { SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; Show(i); } };
     }
 
@@ -50,6 +56,11 @@ public partial class MediaPane : UserControl
         SetFullSpeed(IsFull(s));
         _view?.SetFullscreen(s == ViewerState.Fullscreen);
         if (s == ViewerState.Closed) Release();
+        else if (_video != null && !_videoAnimated)
+        {
+            if (IsFull(s) && _videoStage == "play" && !DriveState.IsAsleep(_video.FullPath)) PlayNow();   // click-to-play: Full window plays
+            else ApplyMute();
+        }
         LayoutStage();
     }
 
@@ -68,12 +79,13 @@ public partial class MediaPane : UserControl
     public void Show(FileItem? item)
     {
         // the same file again (a selection event that changed nothing): no flicker; a new modified time reloads
-        if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && item.ModifiedUtc == _current.ModifiedUtc) { _current = item; return; }
+        // a playing video that changed on disk is left playing
+        if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null)) { _current = item; if (_video != null) _video = item; return; }
         _current = item;
         int v = ++_version;
         if (item == null || item.IsVirtual)
         {
-            HidePicture();
+            HideVideo(); HidePicture();
             Placeholder.Visibility = Visibility.Visible; Body.Visibility = Visibility.Collapsed;
             return;
         }
@@ -93,13 +105,14 @@ public partial class MediaPane : UserControl
         if (item.AttributesText.Length > 0) props.Add(new("Attributes", item.AttributesText));
         Props.ItemsSource = props;
 
-        bool pic = IsPicture(item);
-        if (pic) ShowPicture(item, props); else HidePicture();
+        bool pic = IsPicture(item), vid = !pic && IsVideo(item);
+        if (!vid) HideVideo();
+        if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else HidePicture();
 
         string path = item.FullPath; bool dir = item.IsDirectory; long mod = item.ModifiedUtc.Ticks; string ext = item.Extension;
         Task.Run(() =>
         {
-            var img = pic ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
+            var img = pic || vid ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
             Dictionary<string, string>? extra = null;
             string? text = null;
             bool asleep = DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
@@ -134,7 +147,7 @@ public partial class MediaPane : UserControl
                     var merged = props.ToList();
                     foreach (var kv in extra) if (kv.Key is not ("Width" or "Height" or "FrameWidth" or "FrameHeight")) merged.Add(new(kv.Key, kv.Value));
                     Props.ItemsSource = merged;
-                    if (pic) _view?.SetInfo(item.Name, merged);
+                    if (pic || vid) _view?.SetInfo(item.Name, merged);
                 }
                 if (text != null) { TextPreview.Text = text; TextPreview.Visibility = Visibility.Visible; }
             });
@@ -174,6 +187,7 @@ public partial class MediaPane : UserControl
         _view.OpenWithRequested += OpenWith;
         _view.ShowInFolderRequested += () => { if (_current != null) ShowInFolderRequested?.Invoke(_current.FullPath); };
         _view.ViewRequested += ViewNow;
+        _view.ActionRequested += OnStageAction;
         StageHost.Children.Add(_view);
         return _view;
     }
@@ -208,6 +222,7 @@ public partial class MediaPane : UserControl
             _placeholderMs = _showClock.ElapsedMilliseconds;
             view.ShowSharp(hit);
             _sharpMs = _showClock.ElapsedMilliseconds;
+            Animate(item, hit);
             Prefetch();
             return;
         }
@@ -239,6 +254,7 @@ public partial class MediaPane : UserControl
     private void Release()
     {
         bool had = _shownSince; _shownSince = false;
+        HideVideo(); _resume = null; _userMuted = null;
         HidePicture();
         foreach (var p in _pending.Values) p.cts.Cancel();
         _pending.Clear(); _cache.Clear();
@@ -289,6 +305,7 @@ public partial class MediaPane : UserControl
             if (_placeholderMs > 16 || _sharpMs > (d.ViaFfmpeg ? 400 : 100))
                 Log.Info($"Slow viewer: {Path.GetFileName(path)} placeholder {_placeholderMs} ms, sharp {_sharpMs} ms");
             if (d.Image == null) Log.Info($"Viewer can't open {path}: {d.Error}");
+            if (_current is { } cur && KeyOf(cur) == key) Animate(cur, d);
             Prefetch();
         }
         Trim();
@@ -345,6 +362,7 @@ public partial class MediaPane : UserControl
     /// <summary>The sleeping drive's View button, Enter or a double-click: a real action, so the drive wakes, then the picture loads.</summary>
     public void ViewNow()
     {
+        if (_video != null) { PlayNow(); return; }
         if (_current is not { } item || _view?.Kind != "asleep" || _shownKey is not { } key) return;
         _view.Waking();
         string path = item.FullPath;
@@ -393,6 +411,256 @@ public partial class MediaPane : UserControl
         return true;
     }
 
+    // ------------------------------------------------------------------ the video player (and animated pictures)
+
+    private VideoHost? _host;               // the window's video host, as this pane last used it
+    private FileItem? _video;               // the video or animated picture shown
+    private bool _videoAnimated;
+    private string _videoStage = "none";    // placeholder (until mpv's first frame), video, asleep, play (waits for Play), waking, error, stopped
+    private string? _videoError;
+    private BitmapSource? _videoThumb;
+    private long _firstFrameMs = -1, _muteSetAt;
+    private bool? _firstWarm;
+    private readonly DispatcherTimer _rest;   // a video loads once the selection has rested 200 ms (fast browsing starts no loads)
+    private (string path, double pos, bool paused)? _resume;
+    private bool? _userMuted;               // the user's own mute choice in this pane, once they made one
+    private bool _mutedByUs, _videoSpeed;
+
+    /// <summary>uosc's FileHub buttons: <c>script-message filehub &lt;cmd&gt; …</c> (the arguments after "filehub").</summary>
+    public event Action<string[]>? VideoMessage;
+    /// <summary>A right-click on the video; with no handler the pane shows a small menu of its own.</summary>
+    public event Action? VideoMenuRequested;
+    /// <summary>A video (or an animated picture) is shown: viewer keys can go to it.</summary>
+    public bool IsVideoShown => _video != null;
+    /// <summary>The window's player while this pane holds it: any mpv command or property (Command, SetProperty).</summary>
+    public MpvPlayer? Player => _host?.User == this ? _host.Player : null;
+
+    public static bool IsVideo(FileItem i) => !i.IsDirectory && !i.IsVirtual && !i.IsDevice && !i.InArchive && FileTypes.IsIn("video", i.Extension);
+
+    private void ShowVideo(FileItem item, IReadOnlyList<KeyValuePair<string, string>> props)
+    {
+        HideVideo();
+        _shownSince = true;
+        _fullCts?.Cancel(); _shownKey = null;   // a picture decode still running is dropped when it lands
+        var view = EnsureView();
+        if (StageHost.Visibility != Visibility.Visible) { StageHost.Visibility = Visibility.Visible; LayoutStage(); }
+        view.SetInfo(item.Name, props);
+        _video = item; _videoAnimated = false; _firstFrameMs = -1; _firstWarm = null;
+        _videoThumb = App.Imaging.Stored(item.FullPath, false, 256, item.ModifiedUtc.Ticks);
+        bool resume = _resume?.path == item.FullPath;
+        if (!Library.Mpv.Installed) { ShowVideoError("error", "the video player, mpv, isn't installed", "Install"); return; }
+        bool asleep = DriveState.IsAsleep(item.FullPath);
+        bool click = !resume && !IsFull(_state) && AppSettings.Current.Viewer.Autoplay == VideoAutoplay.ClickToPlay;
+        view.ShowPlaceholder(_videoThumb, null, asleep || click, "Play");
+        _videoStage = asleep ? "asleep" : click ? "play" : "placeholder";
+        if (asleep || click) return;   // selecting isn't a real action on a sleeping drive: Play wakes it
+        ClaimHost()?.Player.Start();   // the window's mpv starts (and warms up) while the selection rests
+        if (resume) LoadVideo(); else _rest.Start();
+    }
+
+    /// <summary>An animated GIF/WebP/APNG: its first frame stays as the placeholder while mpv loads it, looped and muted.</summary>
+    private void Animate(FileItem item, DecodedPicture d)
+    {
+        if (d.Frames <= 1 || d.Image == null || _video != null || !Library.Mpv.Installed) return;
+        _video = item; _videoAnimated = true; _videoStage = "placeholder"; _firstFrameMs = -1; _firstWarm = null;
+        ClaimHost()?.Player.Start();
+        _rest.Start();
+    }
+
+    private void LoadVideo()
+    {
+        _rest.Stop();
+        if (_video is not { } item || ClaimHost() is not { } h) return;
+        var r = _resume is { } x && x.path == item.FullPath ? x : default; _resume = null;
+        _videoStage = "placeholder"; _videoError = null; _firstFrameMs = -1; _firstWarm = null;
+        if (!_videoAnimated && _view != null) { _view.Visibility = Visibility.Visible; _view.ShowPlaceholder(_videoThumb, null, false); }
+        h.Visibility = Visibility.Hidden;   // until mpv's first frame
+        _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
+        h.Player.Showing = true;
+        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated);
+    }
+
+    /// <summary>Play (a sleeping drive's or click-to-play's button, Enter, Retry): a real action, so the drive wakes, then the video loads, once.</summary>
+    private void PlayNow()
+    {
+        if (_video is not { } item || _videoStage is not ("asleep" or "play" or "stopped")) return;
+        if (_videoStage == "asleep") _view?.Waking();
+        _videoStage = "waking";
+        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () => { if (_video == item) LoadVideo(); });
+    }
+
+    /// <summary>The shown video goes (another file, nothing, the viewer closing): mpv stops, the picture view is back.</summary>
+    private void HideVideo()
+    {
+        _rest.Stop();
+        if (_video == null) return;
+        _video = null; _videoAnimated = false; _videoStage = "none"; _videoError = null; _videoThumb = null;
+        if (_host?.User == this) { _host.Player.Showing = false; _host.Player.Stop(); _host.Visibility = Visibility.Hidden; }
+        if (_view != null) _view.Visibility = Visibility.Visible;
+        SetVideoSpeed(false);
+    }
+
+    private void ShowVideoError(string stage, string reason, string? action, string? text = null)
+    {
+        _rest.Stop();
+        _videoStage = stage; _videoError = reason;
+        if (_host?.User == this) { _host.Player.Showing = false; _host.Visibility = Visibility.Hidden; }
+        SetVideoSpeed(false);
+        if (_view != null) { _view.Visibility = Visibility.Visible; _view.ShowError(reason, action, text); }
+    }
+
+    private void OnStageAction()
+    {
+        if (_videoStage == "error" && !Library.Mpv.Installed) App.ShowHub(null, "dependencies");
+        else if (_videoStage == "stopped") PlayNow();
+    }
+
+    /// <summary>The window's video host (and its one mpv), moved into this pane; the pane that had it keeps its thumbnail and a Play button.</summary>
+    private VideoHost? ClaimHost()
+    {
+        if (Window.GetWindow(this) is not UI.Explorer.ExplorerWindow w) return null;
+        // a tab torn off into a window with no player brings the one it was using along
+        if (w.Video == null && _host is { Closing: false } mine && mine.User == this && mine.OwnerWindow is UI.Explorer.ExplorerWindow from && from != w && from.Video == mine)
+        { from.Video = null; mine.OwnerWindow = w; w.Video = mine; }
+        var h = w.Video ??= new VideoHost(w);
+        if (h.Closing) return null;
+        if (h.User != this) { h.User?.LostVideo(h); h.User = this; }
+        _host = h;
+        if (h.Parent != StageHost)
+        {
+            (h.Parent as Panel)?.Children.Remove(h);
+            h.Visibility = Visibility.Hidden;
+            StageHost.Children.Add(h);   // the first time, WPF makes its window here (mpv needs it for --wid)
+        }
+        return h;
+    }
+
+    /// <summary>The tab is leaving the window (switch, close, tear-off): the host is parked by WPF, its window and mpv's kept.</summary>
+    private void DetachHost() { if (_host != null && _host.Parent == StageHost) StageHost.Children.Remove(_host); }
+
+    /// <summary>The window's other pane started a video: this one shows its thumbnail and Play, and plays on from the same place.</summary>
+    internal void LostVideo(VideoHost h)
+    {
+        if (_video is not { } item || _videoStage is "error" or "stopped" or "asleep") return;   // those stay as they are
+        _rest.Stop();
+        if (_videoStage == "video") _resume = (item.FullPath, h.Player.Number("time-pos") ?? 0, h.Player.Flag("pause") ?? false);
+        SetVideoSpeed(false);
+        if (_view != null) _view.Visibility = Visibility.Visible;
+        if (_videoAnimated) { _video = null; _videoAnimated = false; _videoStage = "none"; return; }   // its first frame stays
+        _videoStage = "play";
+        _view?.ShowPlaceholder(_videoThumb, null, true, "Play");
+    }
+
+    private (string path, double pos, bool paused)? VideoResume() =>
+        _video is { } v && !_videoAnimated && _videoStage == "video" && Player is { } p ? (v.FullPath, p.Number("time-pos") ?? 0, p.Flag("pause") ?? false) : _resume;
+
+    private bool WantMute() => _videoAnimated || (_userMuted ?? (!IsFull(_state) && AppSettings.Current.Viewer.Autoplay != VideoAutoplay.WithSound));
+
+    /// <summary>Split plays muted, Full window with sound, unless the user chose themselves (a mute FileHub didn't ask for, from uosc or a key).</summary>
+    private void ApplyMute()
+    {
+        if (Player is not { } p || _videoStage is not ("video" or "placeholder")) return;
+        if (_videoStage == "video" && Environment.TickCount64 - _muteSetAt > 500 && p.Flag("mute") is { } now && now != _mutedByUs) _userMuted = now;
+        bool want = WantMute();
+        if (want == _mutedByUs) return;
+        _mutedByUs = want; _muteSetAt = Environment.TickCount64;
+        p.SetProperty("mute", want);
+    }
+
+    private void SetVideoSpeed(bool on)
+    {
+        if (on == _videoSpeed) return;
+        _videoSpeed = on;
+        Native.FullSpeed(on);
+    }
+
+    internal void OnFirstFrame(VideoHost h, string path, long ms, bool warm)
+    {
+        if (h != _host || h.User != this || _video?.FullPath != path || _videoStage != "placeholder") return;
+        _videoStage = "video"; _firstFrameMs = ms; _firstWarm = warm;
+        h.Visibility = Visibility.Visible;
+        if (_view != null) _view.Visibility = Visibility.Collapsed;
+        SetVideoSpeed(true);
+        string name = Path.GetFileName(path);
+        Log.Info($"Viewer video: {name} first frame {ms} ms ({(warm ? "warm" : "cold")}, file open at {h.Player.LoadedMs} ms)");
+        // budget 250 ms: a warm load is ~60 ms of mpv plus ~100 ms opening the audio device for each file (measured 2026-12-20)
+        if (warm && ms > 250) Log.Info($"Slow viewer: {name} first frame {ms} ms");
+    }
+
+    internal void OnLoadFailed(VideoHost h, string path, string why)
+    {
+        if (h != _host || h.User != this || _video?.FullPath != path) return;
+        Log.Info($"Viewer can't play {path}: {why}");
+        if (_videoAnimated) HideVideo();   // the first frame stays
+        else ShowVideoError("error", why, null);
+    }
+
+    internal void OnStopped(VideoHost h, string why)
+    {
+        if (h != _host || h.User != this || _video is not { } item || _videoStage is not ("placeholder" or "video")) return;
+        _resume = (item.FullPath, h.Player.Number("time-pos") ?? 0, h.Player.Flag("pause") ?? false);
+        if (_videoAnimated) HideVideo();
+        else ShowVideoError("stopped", why, "Retry", "Playback stopped");
+    }
+
+    internal void OnClientMessage(VideoHost h, string[] args)
+    {
+        if (h.User == this && args.Length > 0 && args[0] == "filehub") VideoMessage?.Invoke(args[1..]);
+    }
+
+    internal void OnVideoClick() { if (!IsKeyboardFocusWithin) Focus(); }
+    internal void OnVideoDoubleClick() { if (_state == ViewerState.Full) BackRequested?.Invoke(); else if (_state == ViewerState.Split) ExpandRequested?.Invoke(); }
+    internal void OnVideoWheel(int delta) => Player?.Command("add", "volume", delta > 0 ? 5 : -5);
+
+    internal void OnVideoRightClick()
+    {
+        if (VideoMenuRequested != null) { VideoMenuRequested(); return; }
+        var menu = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        void Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
+        Item("Open with…", OpenWith);
+        Item("Show in folder", () => { if (_current != null) ShowInFolderRequested?.Invoke(_current.FullPath); });
+        menu.IsOpen = true;
+    }
+
+    /// <summary>A video command (keys, test hooks); false when no video is shown, so the key keeps its usual meaning.</summary>
+    public bool VideoCommand(string cmd, double arg = 0)
+    {
+        if (_video == null) return false;
+        if (cmd is "retry" or "view") { PlayNow(); return true; }
+        if (Player is not { } p) return false;
+        switch (cmd)
+        {
+            case "play": p.SetProperty("pause", false); break;
+            case "pause": p.SetProperty("pause", true); break;
+            case "toggle": p.Command("cycle", "pause"); break;
+            case "seek": p.Command("seek", arg, "absolute+exact"); break;
+            case "seekby": p.Command("seek", arg, "relative+exact"); break;   // keyframe seeks jumped many seconds on sparse-keyframe files
+            case "mute": _userMuted = _mutedByUs = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64; p.SetProperty("mute", _mutedByUs); break;
+            case "volume": p.SetProperty("volume", arg); break;
+            case "freeze": p.Freeze(true); break;
+            case "thaw": p.Freeze(false); break;
+            default: return false;
+        }
+        return true;
+    }
+
+    private Dictionary<string, object?> MpvInfo()
+    {
+        var p = _host?.Player; bool mine = _host?.User == this;
+        object? P(string n) => mine ? p?.Prop(n) : null;
+        var tracks = mine && p?.Prop("track-list") is { ValueKind: JsonValueKind.Array } tl
+            ? tl.EnumerateArray().Select(t => string.Join(" ", new[] { "id", "type", "codec", "lang", "title", "external", "selected" }
+                .Where(k => t.TryGetProperty(k, out _)).Select(k => $"{k}={t.GetProperty(k)}"))).ToList() : null;
+        return new()
+        {
+            ["pid"] = p?.Pid, ["alive"] = p?.Alive, ["holdsPlayer"] = mine, ["stage"] = _videoStage, ["error"] = _videoError, ["animated"] = _videoAnimated,
+            ["firstFrameMs"] = _firstFrameMs, ["warm"] = _firstWarm, ["userMuted"] = _userMuted,
+            ["time-pos"] = P("time-pos"), ["duration"] = P("duration"), ["pause"] = P("pause"), ["mute"] = P("mute"), ["volume"] = P("volume"),
+            ["video-params"] = P("video-params"), ["video-target-params"] = P("video-target-params"), ["hwdec-current"] = P("hwdec-current"),
+            ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,
+        };
+    }
+
     /// <summary>For --viewer-state.</summary>
     public Dictionary<string, object?> ViewerInfo()
     {
@@ -400,7 +668,7 @@ public partial class MediaPane : UserControl
         using var me = System.Diagnostics.Process.GetCurrentProcess();
         return new()
         {
-            ["stage"] = v?.Kind ?? "none", ["decodedSize"] = v is { DecodedSize: var (dw, dh) } ? $"{dw}x{dh}" : null,
+            ["stage"] = _video != null ? _videoStage : v?.Kind ?? "none", ["mpv"] = _video != null ? MpvInfo() : null,["decodedSize"] = v is { DecodedSize: var (dw, dh) } ? $"{dw}x{dh}" : null,
             ["trueSize"] = v is { TrueSize: var (tw, th) } ? $"{tw}x{th}" : null, ["zoom"] = v == null ? null : Math.Round(v.ZoomPercent, 1),
             ["rotation"] = v?.Rotation, ["frames"] = v?.Frames, ["error"] = v?.Error, ["infoShown"] = v?.InfoShown,
             ["prefetchCount"] = _cache.Count, ["prefetchMB"] = Math.Round(_cache.Values.Sum(d => d.Bytes) / 1048576.0, 1), ["pendingDecodes"] = _pending.Count,

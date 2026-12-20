@@ -164,6 +164,19 @@ public sealed class FolderView
     public string GroupBy { get; set; } = "";
 }
 
+public enum VideoAutoplay { Muted, WithSound, ClickToPlay }
+
+/// <summary>The media viewer's video player (Hub page: phase 3 part 2).</summary>
+public sealed class ViewerSettings : SettingsBase
+{
+    private VideoAutoplay _autoplay = VideoAutoplay.Muted;
+    private bool _hardwareDecoding = true;
+    /// <summary>A video selected with the side pane open: plays muted (Full window unmutes), with sound, or waits for Play. Never on a sleeping drive.</summary>
+    public VideoAutoplay Autoplay { get => _autoplay; set => Set(ref _autoplay, value); }
+    /// <summary>mpv decodes on the GPU (<c>--hwdec=auto-safe</c>); off: in software. Applies when a window's mpv next starts.</summary>
+    public bool HardwareDecoding { get => _hardwareDecoding; set => Set(ref _hardwareDecoding, value); }
+}
+
 public sealed class ExplorerSettings : SettingsBase
 {
     private ViewMode _defaultView = ViewMode.Details;
@@ -455,6 +468,7 @@ public sealed class AppSettings : SettingsBase
     public IndexSettings Index { get; set; } = new();
     public SearchSettings Search { get; set; } = new();
     public ExplorerSettings Explorer { get; set; } = new();
+    public ViewerSettings Viewer { get; set; } = new();
     public ContextMenuSettings ContextMenu { get; set; } = new();
     public StartMenuSettings StartMenu { get; set; } = new();
     public TaskbarSettings Taskbar { get; set; } = new();

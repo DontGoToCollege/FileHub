@@ -207,10 +207,10 @@ public partial class App : Application
                 case "--viewer" when TestMode && i + 1 < args.Length:
                 {
                     // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; pictures: fit, actual,
-                    // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View button), hold <n> <ms> (next n times, one every ms,
-                    // like holding →); logs the time until idle
+                    // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View/Play button), hold <n> <ms> (next n times, one every ms,
+                    // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
                     string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
-                    double vArg = vCmd == "zoom" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
+                    double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
                     if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
                     {
                         i += 2;
@@ -223,6 +223,12 @@ public partial class App : Application
                             case "fit" or "actual" or "rotate" or "rotateleft" or "zoom" or "copy" or "view":
                                 if (!vp.Media.PictureCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no picture shown");
                                 break;
+                            case "input" when i + 1 < args.Length:   // a raw mpv input line (mouse 10 20, keypress MOUSE_LEAVE, set pause yes)
+                                if (vp.Media.Player is { } ip) ip.Input(args[++i]); else Log.Warn("--viewer input: no video shown");
+                                break;
+                            case "play" or "pause" or "toggle" or "seek" or "seekby" or "mute" or "volume" or "freeze" or "thaw" or "retry":
+                                if (!vp.Media.VideoCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no video shown");
+                                break;
                             case "full": vp.SetViewerState(UI.Controls.ViewerState.Full); break;
                             case "split": vp.SetViewerState(UI.Controls.ViewerState.Split); break;
                             case "close": vp.SetViewerState(UI.Controls.ViewerState.Closed); break;
@@ -234,6 +240,8 @@ public partial class App : Application
                     Dispatcher.BeginInvoke(() => Log.Info($"Test viewer {vCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                     any = true; break;
                 }
+                case "--window-command" when TestMode && i + 1 < args.Length:
+                    UI.Explorer.ExplorerWindow.Front?.TestCommand(args[++i]); any = true; break;
                 case "--viewer-state" when TestMode && i + 1 < args.Length:
                     WriteViewerState(args[++i]); any = true; break;
                 case "--click" when TestMode && i + 1 < args.Length:
@@ -373,6 +381,10 @@ public partial class App : Application
             ["mediaFocused"] = p.Media.IsKeyboardFocusWithin, ["listFocused"] = list.IsKeyboardFocusWithin,
         };
         foreach (var kv in p.Media.ViewerInfo()) state[kv.Key] = kv.Value;
+        // the window's player whichever pane holds it (ghost-audio checks after a tab switch)
+        if (w.Video?.Player is { } wp)
+            state["windowMpv"] = new Dictionary<string, object?> { ["pid"] = wp.Pid, ["alive"] = wp.Alive, ["pause"] = wp.Prop("pause"), ["time-pos"] = wp.Prop("time-pos"),
+                                                                   ["idle"] = wp.Prop("time-pos") == null, ["showing"] = wp.Showing, ["heldBy"] = w.Video.User == p.Media ? "this pane" : w.Video.User == null ? "none" : "another pane" };
         File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -715,6 +727,7 @@ public partial class App : Application
         // Safe: meta.db and thumbs.db use a write-ahead log, so an unfinished write is simply rolled back
         new Thread(() => { Thread.Sleep(15000); Log.Warn("Exit took over 15 s; ending the process"); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
         try { Settings.Save(); } catch { }
+        try { Core.Shell.MpvPlayer.KillAll(); } catch { }   // before any window (and its video host) is destroyed
         try { app._start?.Close(); } catch { }
         try { app._classic?.Close(); } catch { }
         foreach (var w in app._explorers.ToList()) { try { w.Close(); } catch { } }

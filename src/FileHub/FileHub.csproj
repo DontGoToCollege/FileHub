@@ -50,6 +50,10 @@
   <ItemGroup>
     <Resource Include="Assets\FileHub.ico" />
   </ItemGroup>
+  <!-- the video player's controls (uosc 5.13.0, LGPL-2.1, pinned and tested with FileHub), written to FileHub-Data\mpv by Core\Shell\Mpv -->
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\mpv\**\*" LogicalName="mpv/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\','/'))" />
+  </ItemGroup>
   <!-- From Springboard: the C++ helper that runs inside Explorer (src\FileHubHook), built first with the MSVC x64 Build
        Tools whenever its source changes, then embedded (Platform\ExplorerHelper saves it next to the data at startup). -->
   <ItemGroup>

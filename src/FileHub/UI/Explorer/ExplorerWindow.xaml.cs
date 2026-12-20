@@ -37,6 +37,8 @@ public partial class ExplorerWindow : Window
     /// <summary>The media pane's Split width for this window's panes (dragging a divider sets it and the setting).</summary>
     public double MediaWidth { get; set; } = AppSettings.Current.Explorer.MediaPaneWidth;
     private Platform.ShellWindow? _shellWindow;
+    /// <summary>This window's video host and its one mpv (made the first time a video shows here; MediaPane moves it between panes).</summary>
+    public VideoHost? Video { get; set; }
     /// <summary>A pane went to another folder: Windows' window list follows the active one.</summary>
     public void PaneNavigated(ExplorerPane pane) { if (pane == ActivePane) _shellWindow?.Located(); }
     private readonly Stack<string> _closed = new();   // Ctrl+Shift+T
@@ -57,7 +59,7 @@ public partial class ExplorerWindow : Window
         Platform.ShellDrag.ShowImagesOver(this);
         // on Windows' list of open Explorer windows, so other programs' "Explorer sort order" follows this one
         SourceInitialized += (_, _) => _shellWindow = Platform.ShellWindow.Register(this);
-        Closed += (_, _) => _shellWindow?.Revoke();
+        Closed += (_, _) => { _shellWindow?.Revoke(); Video?.Dispose(); Video = null; };
         // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
         // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
         void FitMaximized()
@@ -78,8 +80,18 @@ public partial class ExplorerWindow : Window
             foreach (var p in last) OpenTab(p, activate: false);
             Activate(Tabs[Math.Clamp(ex.LastActiveTab, 0, Tabs.Count - 1)]);
         }
-        Closing += (_, _) =>
+        // mpv quits first, off this thread: destroying the video host while mpv hangs would hang this window as long as mpv does
+        Closing += (_, e) =>
         {
+            if (Video is not { Player.Alive: true } v || App.Exiting) return;   // ExitApp kills every mpv first
+            e.Cancel = true;
+            if (v.Closing) return;
+            v.Closing = true;
+            Task.Run(v.Player.Shutdown).ContinueWith(_ => Dispatcher.BeginInvoke(Close), TaskScheduler.Default);
+        };
+        Closing += (_, e) =>
+        {
+            if (e.Cancel) return;
             EndFull();   // before the bounds are saved
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
             if (Tabs.Count > 0)   // a window whose last tab was dragged into another one leaves the saved tabs alone
@@ -482,6 +494,17 @@ public partial class ExplorerWindow : Window
             case "viewercopy": return pane.Media.PictureCommand("copy");
         }
         return false;
+    }
+
+    /// <summary>Test mode (--window-command): a window shortcut id (newtab, closetab, nexttab, dual…), or tearoff, focusleft, focusright.</summary>
+    public void TestCommand(string id)
+    {
+        switch (id)
+        {
+            case "tearoff": if (_active != null) TearOff(_active); break;
+            case "focusleft" or "focusright": PaneFocused(id == "focusright"); break;
+            default: RunShortcut(id, ActivePane); break;
+        }
     }
 
     private void RunShortcut(string id, ExplorerPane? pane)

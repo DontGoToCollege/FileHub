@@ -26,6 +26,10 @@ public static class Library
         public bool Installed => MainPath != null;
         /// <summary>The release file it came from, e.g. "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip".</summary>
         public string? Version => File.Exists(Path.Combine(Folder, "version.txt")) ? File.ReadAllText(Path.Combine(Folder, "version.txt")).Trim() : null;
+        /// <summary>Windows' own copies of these are put beside it (runtime DLLs Microsoft allows app-local).</summary>
+        public string[] FromSystem { get; init; } = Array.Empty<string>();
+        /// <summary>Run on the unpacked folder before it replaces the old one: null = passed, else why not.</summary>
+        public Func<string, string?>? SelfTest { get; init; }
     }
 
     public static string Dir { get; } = Environment.GetEnvironmentVariable("FILEHUB_LIBRARY") is { Length: > 0 } o ? o : Path.Combine(AppContext.BaseDirectory, "FileHub-Library");
@@ -40,7 +44,15 @@ public static class Library
     public static readonly Piece SevenZip = new("7zip", "7-Zip", "Opening .7z, .rar, .tar, .iso and .cab files like folders in FileHub Explorer",
         "ip7z/7zip", new(@"^7z(\d+)-x64\.msi$"), new[] { "7z.exe", "7z.dll" }, "7z.exe");
 
-    public static readonly Piece[] All = { FFmpeg, Pdfium, SevenZip };
+    // mpv's own stable msvc build: LuaJIT (uosc), libplacebo/D3D11 (HDR), libass; it needs the VC++ runtime (media viewer plan, section 5)
+    public static readonly Piece Mpv = new("mpv", "mpv", "Playing videos and animated pictures in FileHub's viewer, with subtitles, audio tracks and HDR",
+        "mpv-player/mpv", new(@"^mpv-v(\d+)\.(\d+)\.(\d+)-x86_64-pc-windows-msvc\.zip$"), new[] { "mpv.exe", ".dll" }, "mpv.exe")
+    {
+        FromSystem = new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll" },
+        SelfTest = Shell.Mpv.SelfTest,
+    };
+
+    public static readonly Piece[] All = { FFmpeg, Pdfium, SevenZip, Mpv };
 
     /// <summary>Raised (on any thread) when a piece is added, removed or its download moves on.</summary>
     public static event Action? Changed;
@@ -107,6 +119,14 @@ public static class Library
             Extract(temp, name, staging, p.Keep);
             File.WriteAllText(Path.Combine(staging, "version.txt"), name);
             if (!File.Exists(Path.Combine(staging, p.Main))) throw new InvalidOperationException($"{name} has no {p.Main}");
+            foreach (var dll in p.FromSystem)
+                if (File.Exists(Path.Combine(Environment.SystemDirectory, dll))) File.Copy(Path.Combine(Environment.SystemDirectory, dll), Path.Combine(staging, dll), true);
+            // a new build that fails its self-test never replaces the one that works
+            if (p.SelfTest != null)
+            {
+                Busy[p.Id] = "Testing…"; Changed?.Invoke();
+                if (p.SelfTest(staging) is { } why) throw new InvalidOperationException($"{name} failed its self-test, kept the copy you had: {why}");
+            }
             // swap in: a running ffmpeg keeps its folder busy only for the moment it runs
             for (int i = 0; ; i++)
             {
