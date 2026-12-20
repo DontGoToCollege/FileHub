@@ -2,6 +2,30 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.195
+
+### Added
+- **Picture viewer (media viewer, step 2 of 3).** Pictures now show in the media pane itself, sharp, and fill the window when opened:
+  - **Enter or a double-click on a picture opens it in Full window** (new setting "Open pictures and videos in FileHub", on by default, in Hub → Folder defaults and the Explorer options menu; off opens its default program as before). Videos keep opening in their own program until the video player comes.
+  - **Instant, then sharp:** the stored thumbnail shows at once and the full picture replaces it, decoded in the background at screen size (a 24 MP photo in about 50-160 ms; progressive web JPEGs take longer). The next and previous pictures are made ready ahead, so stepping through a folder with ← → is instant. Holding → never leaves an old picture behind.
+  - **Zoom, pan, rotate:** the wheel zooms to the mouse, drag pans (with a little glide), double-click switches Fit ⇄ 100%, 0 fits, 1 is 100%, R and Shift+R rotate. Zooming past screen size loads the full resolution.
+  - **Formats:** JPEG, PNG, GIF, BMP, TIFF, WebP, ICO, JPEG XR through Windows (FFmpeg if Windows can't read one), and HEIC/HEIF, AVIF, JPEG XL, EXR, HDR, PSD, TGA, DDS, QOI, JPEG 2000, PCX, PPM and SGI through FileHub's FFmpeg. Camera RAW shows its preview thumbnail. Animated GIF/WebP/APNG show their first frame with an "Animated" badge.
+  - **Colour right:** pictures with a colour profile (wide-gamut phone photos) are converted once to the screen's sRGB, CMYK JPEGs show in proper colour, and photos turned by the camera show upright.
+  - **Info panel** (I, or the button in the pane's header): size, date, camera details. **Right-click:** Copy image (full size), Open with…, Show in folder, Rotate. Ctrl+C copies the picture while the viewer has focus.
+  - A file that can't be shown says why ("Can't open this file (…)") with Open with… and Show in folder, never a blank.
+  - The shown picture is never locked: rename, move or delete it from the list at any time.
+  - **Sleeping drives stay asleep:** selecting a picture there shows its stored thumbnail with a View button; View, Enter or a double-click wakes the drive and loads it.
+  - Closing the viewer hands its memory back to Windows within seconds.
+- New keys in Hub → Shortcuts → Media viewer: Fit (0), 100% (1), Rotate right (R), Rotate left (Shift+R), Picture info (I), Copy image (Ctrl+C).
+
+### Fixed
+- The preview pane read text files (.txt, .md, .csv, .log) on a sleeping drive, which could wake it.
+- A file action on a drive that still reported itself asleep right after being woken (Open, Delete, Paste… from the menu) could wake it again and again instead of running once.
+
+### For testing
+- `--viewer fit|actual|rotate|rotateleft|copy|view|zoom <factor>|hold <n> <ms>`; `--viewer-state` now reports the picture (stage, decoded and true size, zoom, rotation, frames, error, prefetch, timings, private memory).
+- `Slow viewer: <file> placeholder N ms, sharp N ms` in the log when a picture is over budget (16 ms / 100 ms, FFmpeg formats 400 ms).
+
 ## 0.3.194
 
 ### Added

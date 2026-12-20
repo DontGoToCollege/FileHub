@@ -71,6 +71,8 @@ public partial class ExplorerPane : UserControl
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
         Media.BackRequested += () => SetViewerState(ViewerState.Split);
         Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
+        Media.Neighbor = MediaNeighbor;
+        Media.ShowInFolderRequested += ShowInFolder;
         // a smaller window or dual pane: the Split pane gives way so the list keeps its room (the remembered width is kept)
         ContentGrid.SizeChanged += (_, _) => { if (_viewerState == ViewerState.Split && !_dragging && _settle == null) SetPaneWidth(ClampSplit(SplitWidth)); };
         Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane && _viewerState == ViewerState.Closed) SetViewerState(ViewerState.Split, animate: false); if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
@@ -441,6 +443,10 @@ public partial class ExplorerPane : UserControl
                                 ToolTip = "Double-click an archive to look inside it here (.7z, .rar, .tar, .iso and .cab need 7-Zip from Hub → Dependencies). Off: its default program opens it." };
         zf.Click += (_, _) => { x.OpenZipAsFolder = zf.IsChecked; AppSettings.Current.Save(); };
         menu.Items.Add(zf);
+        var om = new MenuItem { Header = "Open pictures and videos in FileHub", IsCheckable = true, IsChecked = x.OpenMediaInFileHub,
+                                ToolTip = "Enter or a double-click on a picture opens it in FileHub's viewer, filling the window. Off: its default program opens it." };
+        om.Click += (_, _) => { x.OpenMediaInFileHub = om.IsChecked; AppSettings.Current.Save(); };
+        menu.Items.Add(om);
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = "All settings…" };
         all.Click += (_, _) => App.ShowHub(null, "general");
@@ -601,12 +607,32 @@ public partial class ExplorerPane : UserControl
     /// False at the ends or outside Full window.</summary>
     public bool StepMedia(int dir)
     {
-        if (!IsFull(_viewerState)) return false;
+        if (!IsFull(_viewerState) || MediaNeighbor(dir) is not { } f) return false;
+        FileList.SelectItem(f, scroll: false);
+        return true;
+    }
+
+    /// <summary>The file after (+1) or before (-1) the selected one in on-screen order (StepMedia, and the viewer's prefetch).</summary>
+    private FileItem? MediaNeighbor(int dir)
+    {
         var shown = FileList.Inner.Items;   // what the list shows, in order (FileList.Items also holds closed groups' files)
         int i = FileList.SelectedItem is { } cur ? shown.IndexOf(cur) : -1;
         for (int j = i + dir; j >= 0 && j < shown.Count; j += dir)
-            if (shown[j] is FileItem { IsDirectory: false } f) { FileList.SelectItem(f, scroll: false); return true; }
-        return false;
+            if (shown[j] is FileItem { IsDirectory: false } f) return f;
+        return null;
+    }
+
+    /// <summary>The viewer's Show in folder: back to the list, in the picture's folder (from search results too), with it selected.</summary>
+    private void ShowInFolder(string path)
+    {
+        if (IsFull(_viewerState)) SetViewerState(ViewerState.Split);
+        string? folder = Path.GetDirectoryName(path);
+        if (folder != null && (Tab.IsSearch || !string.Equals(folder.TrimEnd('\\'), Tab.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+        {
+            Tab.Navigate(folder);
+            Tab.RequestSelect(path);
+        }
+        else FileList.SelectPath(path);
     }
 
     private DependencyPropertyChangedEventHandler? _reveal;
@@ -1059,8 +1085,20 @@ public partial class ExplorerPane : UserControl
             else Tab.Navigate(item.FullPath);
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
+        // pictures open in FileHub's viewer (videos keep their default app until the video player comes, phase 3)
+        else if (AppSettings.Current.Explorer.OpenMediaInFileHub && PictureDecoder.Decodes(item.Extension) && FileList.SelectedItems.Count <= 1)
+        {
+            if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
+            else OpenInViewer(item);
+        }
         else if (AppSettings.Current.Explorer.OpenZipAsFolder && ZipFolder.CanBrowse(item.FullPath) && !DriveState.IsAsleep(item.FullPath)) Tab.Navigate(item.FullPath);
         else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
+    }
+
+    private void OpenInViewer(FileItem item)
+    {
+        if (FileList.SelectedItem != item) FileList.SelectItem(item, scroll: false);
+        SetViewerState(ViewerState.Full);
     }
 
     /// <summary>Opens a device file through its local copy (it isn't on disk), then hands it to its default app.</summary>
@@ -1223,7 +1261,8 @@ public partial class ExplorerPane : UserControl
         catch (Exception e) { StatusText.Text = "Couldn't extract: " + e.Message; return null; }
     }
 
-    private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel)
+    /// <param name="woken">after a wake: runs once, never re-checking (a drive still reported asleep looped here)</param>
+    private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel, bool woken = false)
     {
         if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies (DeviceActions)
         {
@@ -1237,18 +1276,18 @@ public partial class ExplorerPane : UserControl
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
         // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
-        if (cmd is "open" or "openwith" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
+        if (!woken && cmd is "open" or "openwith" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
             && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
             && !(cmd == "open" && sel.All(i => i.IsDirectory)))
         {
             // Properties on a sleeping drive: FileHub's own window from the index; its button wakes the drive for Windows' window
             if (cmd == "properties")
             {
-                var w = new UI.Tools.PropertiesWindow(touched, () => WakeThen(touched, "show properties", () => ExecuteFor(cmd, sel))) { Owner = Window.GetWindow(this) };
+                var w = new UI.Tools.PropertiesWindow(touched, () => WakeThen(touched, "show properties", () => ExecuteFor(cmd, sel, woken: true))) { Owner = Window.GetWindow(this) };
                 App.Present(w);
                 return;
             }
-            WakeThen(touched, cmd switch { "delete" or "permanentdelete" => "delete", "paste" or "pasteinto" => "paste", "properties" => "show properties", _ => cmd == "open" ? "open" : "run that" }, () => ExecuteFor(cmd, sel));
+            WakeThen(touched, cmd switch { "delete" or "permanentdelete" => "delete", "paste" or "pasteinto" => "paste", "properties" => "show properties", _ => cmd == "open" ? "open" : "run that" }, () => ExecuteFor(cmd, sel, woken: true));
             return;
         }
         if (InZip)

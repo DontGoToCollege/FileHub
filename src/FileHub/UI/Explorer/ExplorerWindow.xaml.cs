@@ -454,7 +454,8 @@ public partial class ExplorerWindow : Window
         // media viewer keys: only while the viewer fills the window or has the keys (in Split the list keeps its own)
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
         string? media = pane != null && !inText && (viewerFull || pane.Media.IsKeyboardFocusWithin)
-            ? Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev") : null;
+            ? Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key),   // numpad digits act as top-row ones
+                "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy") : null;
         if (viewerFull && bound is "back" or "back2") { bound = null; media = "viewerleave"; }   // Alt+Left leaves Full window instead of going back a folder
         if (media != null && RunMediaShortcut(media, pane!)) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
@@ -472,6 +473,13 @@ public partial class ExplorerWindow : Window
             case "viewerleave": return pane.LeaveViewer();
             case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
             case "viewerprev": pane.StepMedia(-1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+            // pictures only: with none shown the key keeps its usual meaning (Ctrl+C copies the file)
+            case "viewerfit": return pane.Media.PictureCommand("fit");
+            case "viewer100": return pane.Media.PictureCommand("actual");
+            case "viewerrotate": return pane.Media.PictureCommand("rotate");
+            case "viewerrotateleft": return pane.Media.PictureCommand("rotateleft");
+            case "viewerinfo": return pane.Media.PictureCommand("info");
+            case "viewercopy": return pane.Media.PictureCommand("copy");
         }
         return false;
     }

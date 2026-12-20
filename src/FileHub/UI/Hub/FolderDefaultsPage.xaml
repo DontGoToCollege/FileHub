@@ -46,6 +46,7 @@
                     <CheckBox x:Name="RestoreTabs" Content="Reopen the last tabs when Explorer opens (Ctrl+Shift+T reopens a closed tab)"/>
                     <CheckBox x:Name="OwnTab" Content="Open folders in a new tab (double-clicking a folder opens it in a new tab)"/>
                     <CheckBox x:Name="CopyAcross" Content="Copy files when moved to another drive (like Windows; hold Shift to move)"/>
+                    <CheckBox x:Name="OpenMedia" Content="Open pictures and videos in FileHub (Enter or a double-click opens the viewer; off: their default app)"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <TextBlock Text="Terminal command" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="TerminalBox" Width="360" ToolTip="%1 is replaced with the folder"/>

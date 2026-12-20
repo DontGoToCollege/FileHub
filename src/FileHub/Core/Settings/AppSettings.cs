@@ -230,6 +230,9 @@ public sealed class ExplorerSettings : SettingsBase
     private bool _openZipAsFolder = true;
     /// <summary>Double-clicking a .zip browses inside it like a folder (off: its default program opens it).</summary>
     public bool OpenZipAsFolder { get => _openZipAsFolder; set => Set(ref _openZipAsFolder, value); }
+    private bool _openMediaInFileHub = true;
+    /// <summary>Enter or a double-click on a picture opens FileHub's viewer in Full window (off: its default app). Videos follow with the video player.</summary>
+    public bool OpenMediaInFileHub { get => _openMediaInFileHub; set => Set(ref _openMediaInFileHub, value); }
     /// <summary>Where and how big the last Explorer window was when it closed; new windows open the same way (null: the default).</summary>
     public SavedWindow? LastWindow { get; set; }
     /// <summary>How many file actions the History menu keeps (and Alt+Z can undo), 1-100.</summary>

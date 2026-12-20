@@ -634,6 +634,52 @@ list, and FileHub's private memory back within ~20 MB of its start value a minut
   element, so grab it at `Media`'s left + 1. Fling = 300 px in 8 steps of 12 ms; slow drag = 20+ steps of 30 ms and a
   250 ms hold. In PowerShell, type helper parameters `[int]`: a bare `-150` argument arrives as a string.
 
+**Phase 2 shipped in 0.3.195 (2026-12-19). What phase 3 builds on:**
+- `Core\Shell\PictureDecoder.Decode(path, maxLongSide, ct)` → `DecodedPicture` (frozen bitmap, true upright size, frames,
+  error, ViaFfmpeg). Routing by extension (`WicExts`, `FfmpegExts`, `RawExts`); WIC failures fall back to FFmpeg. Files are
+  read whole with ReadWrite|Delete sharing, then closed. **Colour:** WIC applies a non-sRGB embedded profile while decoding
+  (`BitmapCreateOptions.None`); untagged and sRGB files (matched by their rXYZ/gXYZ/bXYZ primaries, `IsSrgb`, not by name:
+  Windows' calibrated display profile mentions "sRGB") decode with `IgnoreColorProfile` (the transform costs ~60 ms on a
+  24 MP photo at 1920 px). `ColorConvertedBitmap` refuses the decoder's own `ColorContext` ("not valid"), so the plan's
+  explicit step doesn't work. CMYK → `FormatConvertedBitmap` Bgra32. Checked: a red patch tagged with
+  CalibratedDisplayProfile-4 shows 250,12,1 (Windows' own engine: 251,13,2), CMYK cyan 0,159,214.
+- `UI\Controls\PictureView` (in `MediaPane.StageHost`): Image at true size under one MatrixTransform; `Kind` =
+  placeholder/sharp/full/error/asleep/none. `MediaPane` owns the pipeline: stored thumbnail (`App.Imaging.Stored`, on the
+  UI thread, 0-2 ms warm, ~20 ms first) → screen-fit decode at the **window's** long side (latest wins, `_pending` per key
+  with its CTS) → prefetch ±1 through `Neighbor` (= `ExplorerPane.MediaNeighbor`, shared with `StepMedia`), at most 2
+  decodes at once (static `Gate`), 256 MB budget. Stepping clears the selection for a moment (`Show(null)`), so hiding a
+  picture keeps the cache; only `Release` (Closed, Unloaded) drops it and calls `ReleaseMemorySoon`. Full/fullscreen hold
+  `Native.FullSpeed(true)`. `ExplorerPane.OnItemActivated` opens a single picture in Full when
+  `Explorer.OpenMediaInFileHub` is on (sleeping drive: `WakeThen`, then `Media.ViewNow`).
+- Keys `viewerfit/vieweractual/viewerrotate/viewerrotateleft/viewerinfo/viewercopy` (0, 1, R, Shift+R, I, Ctrl+C) return
+  false with no picture shown, so the list keeps them. `ExecuteFor(cmd, sel, woken)` now runs once after a wake (it looped
+  under `--test-asleep`).
+- Measured (test mode, this PC): 24 MP baseline JPEG 52 ms (smooth, 1.5 MB) to 140-165 ms (noise-heavy, 12.6 MB; a plain
+  console decode is 127-144 ms, so it's WIC's own speed); a progressive 14 MP web JPEG ~500 ms at any size (FFmpeg
+  ~280 ms but ignores ICC: left as a `shortcut:` in `Decode`); prefetched steps 0-1 ms; 12 MP 36 ms; AVIF via FFmpeg
+  ~150 ms. Holding → through 200 pictures (`--viewer hold 199 33`) ended on the right picture, sharp; private memory back
+  within 1 MB of its start a minute after the viewer closed (838 MB while showing a 6000×4000 at full resolution). No
+  stall files. `--test-asleep C`: browsing with the pane open woke nothing; View and Enter woke once and loaded.
+- **Unchecked:** an iPhone HEIC tile grid at full size (no HEIC on this PC; `FromFfmpeg` uses no `-map` so FFmpeg joins the
+  grid itself — `ShellImaging.FromFfmpeg`'s thumbnails use `-map 0:V:0`, which may give one 512 px tile), animated WebP
+  frame counts, and everything that needs a real mouse (wheel feel, pan glide, double-click, right-click menu) and eyes
+  (colour next to Windows Photos): the owner tests these after release. Not done: "shown file deleted → show the next
+  item" (the list just clears its selection) and Enter as the View action inside a sleeping-drive Full window.
+- **Test gotchas:** every `/select,<file>` launch opens a new window; `--viewer-state` reads the newest window but
+  `--pane-command` runs in `ExplorerWindow.Front`, so keep one test window (close the others with WM_CLOSE by title).
+  Colour: `--snap` then read pixel runs along the patch row with System.Drawing (synthetic patches, no private photos).
+
+**What phase 3 needs from phase 2:**
+- Videos: add a video branch beside `IsPicture` in `MediaPane.Show` (a video host in `StageHost` next to `PictureView`,
+  never re-parented); route `OnItemActivated`'s video case (now its default app) through `OpenInViewer`.
+- Animated GIF/WebP/APNG: `DecodedPicture.Frames > 1` already marks them; hand those to mpv with `--loop-file=inf` and
+  keep the first frame as the placeholder.
+- Sleeping drives: reuse the `asleep` stage and `ViewNow` (a Play button instead of View); prefetch never touches videos.
+- The 200 ms rest before `loadfile` fits `Show`'s latest-wins: start the timer where `Decode` is called for pictures.
+- Keys: add play/pause, seek and the rest to `Shortcuts` and the id list in `ExplorerWindow.OnPreviewKeyDown`; ← → there
+  are already `viewernext/viewerprev` (pictures), so seek needs its own ids with a "video shown" check in `RunMediaShortcut`.
+- `Release()` is the place to pause/stop mpv on tab switch and close (no ghost audio).
+
 **After the first pass** (each its own release, in this order unless you reorder it):
 4. **Resume positions** (per path + size + modified, in `meta.db`) and **resume bars on video thumbnails** in the list
    (a feature no standalone player can offer). HDR settings in the Hub (`target-colorspace-hint-mode`).

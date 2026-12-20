@@ -206,11 +206,23 @@ public partial class App : Application
                 }
                 case "--viewer" when TestMode && i + 1 < args.Length:
                 {
-                    // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; logs the time until idle
+                    // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; pictures: fit, actual,
+                    // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View button), hold <n> <ms> (next n times, one every ms,
+                    // like holding →); logs the time until idle
                     string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
+                    double vArg = vCmd == "zoom" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
+                    if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
+                    {
+                        i += 2;
+                        if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } hp) HoldViewerNext(hp, holdN, holdMs);
+                        any = true; break;
+                    }
                     if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } vp)
                         switch (vCmd)
                         {
+                            case "fit" or "actual" or "rotate" or "rotateleft" or "zoom" or "copy" or "view":
+                                if (!vp.Media.PictureCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no picture shown");
+                                break;
                             case "full": vp.SetViewerState(UI.Controls.ViewerState.Full); break;
                             case "split": vp.SetViewerState(UI.Controls.ViewerState.Split); break;
                             case "close": vp.SetViewerState(UI.Controls.ViewerState.Closed); break;
@@ -324,6 +336,20 @@ public partial class App : Application
         Log.Warn("--set-text: no visible text box named " + name);
     }
 
+    /// <summary>--viewer hold: steps to the next file n times, one every ms, in-process (like holding →), then logs the total.</summary>
+    private static void HoldViewerNext(UI.Explorer.ExplorerPane pane, int n, int ms)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew(); int done = 0;
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms)) };
+        t.Tick += (_, _) =>
+        {
+            if (done++ < n && pane.StepMedia(1)) return;
+            t.Stop();
+            Current.Dispatcher.BeginInvoke(() => Log.Info($"Test viewer hold: {done - 1} steps in {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        };
+        t.Start();
+    }
+
     /// <summary>--viewer-state: the newest Explorer window's media pane and layout as JSON, read as text by tests.</summary>
     private static void WriteViewerState(string file)
     {
@@ -346,6 +372,7 @@ public partial class App : Application
             ["shown"] = p.MediaItem?.FullPath, ["selected"] = sel?.FullPath, ["selectedInView"] = inView,
             ["mediaFocused"] = p.Media.IsKeyboardFocusWithin, ["listFocused"] = list.IsKeyboardFocusWithin,
         };
+        foreach (var kv in p.Media.ViewerInfo()) state[kv.Key] = kv.Value;
         File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 

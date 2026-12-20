@@ -74,6 +74,12 @@ public static class Shortcuts
         new("viewerleave", MediaViewer, "Leave fullscreen / Full window", "Esc"),
         new("viewernext", MediaViewer, "Next file", "Right"),
         new("viewerprev", MediaViewer, "Previous file", "Left"),
+        new("viewerfit", MediaViewer, "Fit the picture", "0"),
+        new("viewer100", MediaViewer, "Picture at 100%", "1"),
+        new("viewerrotate", MediaViewer, "Rotate right", "R"),
+        new("viewerrotateleft", MediaViewer, "Rotate left", "Shift+R"),
+        new("viewerinfo", MediaViewer, "Picture info", "I"),
+        new("viewercopy", MediaViewer, "Copy image", "Ctrl+C"),
     };
 
     public static Def Find(string id) => All.First(d => d.Id == id);

@@ -4,20 +4,23 @@
              Focusable="True" FocusVisualStyle="{x:Null}">
     <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
       <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="StageRow" Height="Auto"/><RowDefinition x:Name="InfoRow" Height="*"/></Grid.RowDefinitions>
         <Grid Margin="4,4,4,0">
             <Button x:Name="BackToFiles" Style="{StaticResource CommandButton}" HorizontalAlignment="Left" Visibility="Collapsed" Click="BackToFiles_Click">
                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72B;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Back to files"/></StackPanel>
             </Button>
-            <Button x:Name="ExpandBtn" Style="{StaticResource IconButton}" Content="&#xE740;" ToolTip="Full window (F)" AutomationProperties.Name="Full window" HorizontalAlignment="Right" Visibility="Collapsed" Click="ExpandBtn_Click"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="InfoBtn" Style="{StaticResource IconButton}" Content="&#xE946;" ToolTip="Picture info (I)" AutomationProperties.Name="Picture info" Visibility="Collapsed" Click="InfoBtn_Click"/>
+                <Button x:Name="ExpandBtn" Style="{StaticResource IconButton}" Content="&#xE740;" ToolTip="Full window (F)" AutomationProperties.Name="Full window" Visibility="Collapsed" Click="ExpandBtn_Click"/>
+            </StackPanel>
         </Grid>
-        <!-- phase 2's picture viewer and phase 3's video host go here -->
+        <!-- the picture viewer (PictureView) goes here; phase 3's video host too -->
         <Grid x:Name="StageHost" Grid.Row="1" Visibility="Collapsed"/>
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ScrollViewer x:Name="PropsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
             <StackPanel Margin="16">
                 <TextBlock x:Name="Placeholder" Text="Select a file to preview" Style="{StaticResource Secondary}" HorizontalAlignment="Center" Margin="0,40,0,0"/>
                 <StackPanel x:Name="Body" Visibility="Collapsed">
-                    <Border Background="{DynamicResource ControlBackgroundBrush}" CornerRadius="8" Padding="12" HorizontalAlignment="Stretch">
+                    <Border x:Name="ThumbBox" Background="{DynamicResource ControlBackgroundBrush}" CornerRadius="8" Padding="12" HorizontalAlignment="Stretch">
                         <Image x:Name="Thumb" MaxHeight="260" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     </Border>
                     <TextBlock x:Name="NameText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,2"/>
