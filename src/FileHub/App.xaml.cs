@@ -210,7 +210,7 @@ public partial class App : Application
                     // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View/Play button), hold <n> <ms> (next n times, one every ms,
                     // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
                     string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
-                    double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
+                    double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
                     if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
                     {
                         i += 2;
@@ -226,8 +226,24 @@ public partial class App : Application
                             case "input" when i + 1 < args.Length:   // a raw mpv input line (mouse 10 20, keypress MOUSE_LEAVE, set pause yes)
                                 if (vp.Media.Player is { } ip) ip.Input(args[++i]); else Log.Warn("--viewer input: no video shown");
                                 break;
-                            case "play" or "pause" or "toggle" or "seek" or "seekby" or "mute" or "volume" or "freeze" or "thaw" or "retry":
+                            case "play" or "pause" or "toggle" or "seek" or "seekby" or "mute" or "volume" or "freeze" or "thaw" or "retry"
+                                or "volumeby" or "speed" or "speedby" or "sid" or "aid" or "frame" or "frameback" or "subs" or "nextsub" or "nextaudio" or "screenshot":
                                 if (!vp.Media.VideoCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no video shown");
+                                break;
+                            case "key" when i + 1 < args.Length:   // a key as the window routes it: key <gesture> [viewer|list] (which has the keys)
+                            {
+                                string gesture = args[++i], focus = i + 1 < args.Length && args[i + 1] is "viewer" or "list" ? args[++i] : "";
+                                Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
+                                break;
+                            }
+                            case "listtype" when i + 1 < args.Length:   // types into the list's jump-to-name, as TextInput would
+                                foreach (char ch in args[++i])
+                                    vp.FileList.Inner.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                                        new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, vp.FileList.Inner, ch.ToString())) { RoutedEvent = System.Windows.Input.TextCompositionManager.TextInputEvent });
+                                break;
+                            case "menu":   // the video's right-click menu, built but not opened (a popup would take the focus)
+                                Log.Info("Test video menu: " + string.Join(" | ", vp.Media.VideoMenu().Items.OfType<System.Windows.Controls.MenuItem>().Select(m =>
+                                    $"{m.Header}{(m.IsChecked ? "*" : "")}{(m.Items.Count > 0 ? " [" + string.Join(", ", m.Items.OfType<System.Windows.Controls.MenuItem>().Select(s => s.Header + (s.IsChecked ? "*" : ""))) + "]" : "")}")));
                                 break;
                             case "full": vp.SetViewerState(UI.Controls.ViewerState.Full); break;
                             case "split": vp.SetViewerState(UI.Controls.ViewerState.Split); break;

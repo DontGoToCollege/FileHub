@@ -80,6 +80,26 @@ public static class Shortcuts
         new("viewerrotateleft", MediaViewer, "Rotate left", "Shift+R"),
         new("viewerinfo", MediaViewer, "Picture info", "I"),
         new("viewercopy", MediaViewer, "Copy image", "Ctrl+C"),
+        // videos only: with no video shown the key keeps its picture or list meaning (Space in the list: ExplorerWindow)
+        new("viewerplay", MediaViewer, "Video: play/pause", "Space"),
+        new("viewerplay2", MediaViewer, "Video: play/pause (second key)", "K"),
+        new("viewerseekfwd", MediaViewer, "Video: forward 5 seconds", "Right"),
+        new("viewerseekback", MediaViewer, "Video: back 5 seconds", "Left"),
+        new("viewerjumpfwd", MediaViewer, "Video: forward 10 seconds", "L"),
+        new("viewerjumpback", MediaViewer, "Video: back 10 seconds", "J"),
+        new("viewernextfile", MediaViewer, "Video: next file", "Ctrl+Right"),
+        new("viewerprevfile", MediaViewer, "Video: previous file", "Ctrl+Left"),
+        new("viewervolup", MediaViewer, "Video: volume up", "Up"),
+        new("viewervoldown", MediaViewer, "Video: volume down", "Down"),
+        new("viewerframe", MediaViewer, "Video: next frame (.)", "OemPeriod"),
+        new("viewerframeback", MediaViewer, "Video: previous frame (,)", "OemComma"),
+        new("viewerfaster", MediaViewer, "Video: faster (])", "Oem6"),
+        new("viewerslower", MediaViewer, "Video: slower ([)", "OemOpenBrackets"),
+        new("viewermute", MediaViewer, "Video: mute", "M"),
+        new("viewersubs", MediaViewer, "Video: subtitles on/off", "C"),
+        new("viewernextsub", MediaViewer, "Video: next subtitle track", "V"),
+        new("viewernextaudio", MediaViewer, "Video: next audio track", "A"),
+        new("viewershot", MediaViewer, "Video: screenshot (to Pictures\\Screenshots)", "S"),
     };
 
     public static Def Find(string id) => All.First(d => d.Id == id);

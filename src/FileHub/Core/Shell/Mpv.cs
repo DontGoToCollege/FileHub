@@ -12,6 +12,25 @@ namespace FileHub.Core.Shell;
 public static class Mpv
 {
     public static string ConfigDir => Path.Combine(Paths.DataDir, "mpv");
+    /// <summary>Where the viewer's Screenshot saves: Windows' own screenshots folder.</summary>
+    public static string ScreenshotDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+
+    /// <summary>uosc's <c>color</c> option from FileHub's theme, set on the UI thread (VideoHost) and written at each mpv start.</summary>
+    public static volatile string UoscColors = "";
+
+    /// <summary>uosc's options: FileHub's colours, its own buttons in the controls bar (they send <c>script-message filehub
+    /// &lt;cmd&gt;</c>; Back and the Full window toggle follow <c>user-data/filehub/full</c>), exact seeks, and nothing
+    /// that needs mpv's own window (top bar, window border, its fullscreen) or helpers FileHub doesn't ship (open-file, menu).</summary>
+    public static string UoscConf => $"""
+        # Written by FileHub before each mpv start (changes here are replaced). Your own uosc options go in mpv.conf as
+        # script-opts-append=uosc-<option>=<value>, which win over this file.
+        color={UoscColors}
+        opacity=timeline=0.85,speed=0.6,menu=0.97,submenu=0.5,curtain=0.6,tooltip=0.95
+        controls=<user-data/filehub/full>command:arrow_back:script-message filehub back?Back to files,gap,command:skip_previous:script-message filehub prev?Previous file,play-pause,command:skip_next:script-message filehub next?Next file,gap,<video,audio>subtitles,<has_many_audio>audio,<has_many_video>video,<has_many_edition>editions,gap,space,<video,audio>speed,space,loop-file,gap,command:folder_open:script-message filehub showinfolder?Show in folder,command:open_in_new:script-message filehub openwith?Open with…,<!user-data/filehub/full>command:open_in_full:script-message filehub full?Full window,<user-data/filehub/full>command:close_fullscreen:script-message filehub full?Back to files
+        timeline_step=5!
+        top_bar=never
+        disable_elements=window_border,top_bar,idle_indicator
+        """;
 
     private static readonly object WriteLock = new();
     private static string? _written;

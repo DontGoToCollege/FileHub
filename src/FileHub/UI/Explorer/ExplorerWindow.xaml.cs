@@ -463,23 +463,64 @@ public partial class ExplorerWindow : Window
                 "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
                 "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
-        // media viewer keys: only while the viewer fills the window or has the keys (in Split the list keeps its own)
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
-        string? media = pane != null && !inText && (viewerFull || pane.Media.IsKeyboardFocusWithin)
-            ? Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key),   // numpad digits act as top-row ones
-                "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy") : null;
-        if (viewerFull && bound is "back" or "back2") { bound = null; media = "viewerleave"; }   // Alt+Left leaves Full window instead of going back a folder
-        if (media != null && RunMediaShortcut(media, pane!)) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
+        string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
+        if (pane != null && !inText && (bound == "viewerleave" ? RunMediaShortcut(bound, pane) : bound == null && MediaKey(pane, g, pane.Media.IsKeyboardFocusWithin, pane.FileList.IsKeyboardFocusWithin)))
+        { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
         else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
 
+    // video ids first: with a video shown ← → seek, with a picture they step (each returns false when it doesn't apply)
+    private static readonly string[] MediaIds =
+    {
+        "viewerplay", "viewerplay2", "viewerseekfwd", "viewerseekback", "viewerjumpfwd", "viewerjumpback", "viewernextfile", "viewerprevfile",
+        "viewervolup", "viewervoldown", "viewerframe", "viewerframeback", "viewerfaster", "viewerslower", "viewermute", "viewersubs", "viewernextsub",
+        "viewernextaudio", "viewershot",
+        "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy",
+    };
+
+    /// <summary>A key for the media viewer: in Full window and fullscreen always, in Split only while the viewer has the
+    /// keys, except play/pause (Space), which also works from the list unless the user is typing a name to jump to it.
+    /// True when it was used.</summary>
+    public static bool MediaKey(ExplorerPane pane, string gesture, bool viewerFocused, bool listFocused)
+    {
+        if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
+        {
+            foreach (var id in MediaIds)
+                if (Shortcuts.Is(id, gesture) && RunMediaShortcut(id, pane)) return true;
+            return false;
+        }
+        return pane.ViewerState == ViewerState.Split && listFocused && !pane.FileList.TypingAhead && pane.Media.IsVideoShown
+               && gesture == "Space" && Shortcuts.Is("viewerplay", gesture) && pane.Media.VideoCommand("toggle");
+    }
+
     /// <summary>A "Media viewer" key; false when it does nothing here (Esc in Split keeps its usual meaning).</summary>
     public static bool RunMediaShortcut(string id, ExplorerPane pane)
     {
+        var m = pane.Media;
+        if (id is "viewernextfile" or "viewerprevfile") return m.IsVideoShown && pane.StepMedia(id == "viewernextfile" ? 1 : -1, inSplit: true);
+        bool V(string cmd, double arg = 0) => m.IsVideoShown && m.VideoCommand(cmd, arg);   // a video key with no video keeps its usual meaning
         switch (id)
         {
+            case "viewerplay" or "viewerplay2": return V("toggle");
+            case "viewerseekfwd": return V("seekby", 5);
+            case "viewerseekback": return V("seekby", -5);
+            case "viewerjumpfwd": return V("seekby", 10);
+            case "viewerjumpback": return V("seekby", -10);
+            case "viewervolup": return V("volumeby", 5);
+            case "viewervoldown": return V("volumeby", -5);
+            case "viewerframe": return V("frame");
+            case "viewerframeback": return V("frameback");
+            case "viewerfaster": return V("speedby", 1.1);
+            case "viewerslower": return V("speedby", 1 / 1.1);
+            case "viewermute": return V("mute");
+            case "viewersubs": return V("subs");
+            case "viewernextsub": return V("nextsub");
+            case "viewernextaudio": return V("nextaudio");
+            case "viewershot": return V("screenshot");
             case "viewerfull": if (pane.ViewerState != ViewerState.Split) return false; pane.SetViewerState(ViewerState.Full); return true;
             case "viewerfullscreen": pane.ToggleFullscreen(); return true;
             case "viewerleave": return pane.LeaveViewer();

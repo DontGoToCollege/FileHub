@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.196
+
+### Added
+- **Video player (media viewer, step 3 of 3).** Videos now play in the media pane and fill the window when opened, with mpv doing the playing:
+  - **mpv comes into FileHub's library** (Hub → Dependencies): mpv 0.42's own Windows build from its GitHub releases, checked against GitHub's SHA-256 and tested before it replaces the copy you have (a new version that fails keeps the old one). It's fetched by itself at start like the other decoders.
+  - **In the side pane a video plays muted** once the selection has rested for a moment (scrolling past ten videos doesn't start ten). **Enter or a double-click opens it in Full window** with sound (unless you muted it yourself), when "Open pictures and videos in FileHub" is on.
+  - **Controls drawn in the video** (uosc), in FileHub's colours (they follow light/dark at once), with FileHub's own buttons: Back to files, previous/next file, Show in folder, Open with…, Full window. Subtitles, audio tracks and speed come from its menus; subtitles beside the video load by themselves.
+  - **Right-click** a video for FileHub's menu: Play/Pause, Mute, Subtitles, Audio track, Speed, Full window, Fullscreen, Screenshot (saved to Pictures\Screenshots), Show in folder, Open with…, Properties.
+  - **Keys** (Hub → Shortcuts → Media viewer, rebindable): Space or K play/pause, ← → 5 s, J L 10 s, ↑ ↓ volume, , . frame step, [ ] speed, M mute, C subtitles on/off, V next subtitle, A next audio track, S screenshot, Ctrl+← → previous/next file. In the side pane they work once you click the video; in Full window always. **Space in the file list** plays/pauses the pane's video, except while you're typing a name to jump to it.
+  - **Animated GIF/WebP/APNG play** (looping, silent) instead of showing their first frame.
+  - **New Hub → Media viewer page:** autoplay in the side pane (muted, with sound, or click to play), hardware decoding, what the mouse wheel does over a video (volume or seek), and Edit mpv settings (FileHub-Data\mpv, for your own mpv.conf and scripts).
+  - **Never in the way:** mpv runs as its own program (one per window, started at the first video, gone 5 minutes after the last), so a crash or hang can't take FileHub down: a frozen mpv is stopped within about 2 seconds and the pane offers Retry at the same place. Switching tabs or closing pauses at once, so there's no sound left playing. The playing file can be renamed or deleted from the list. On a sleeping drive the pane shows the stored thumbnail with a Play button and the drive wakes only when you press it.
+
 ## 0.3.195
 
 ### Added

@@ -73,6 +73,7 @@ public partial class ExplorerPane : UserControl
         Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
         Media.Neighbor = MediaNeighbor;
         Media.ShowInFolderRequested += ShowInFolder;
+        Media.VideoMessage += a => { if (a.Length > 0) VideoAction(a[0]); };
         // a smaller window or dual pane: the Split pane gives way so the list keeps its room (the remembered width is kept)
         ContentGrid.SizeChanged += (_, _) => { if (_viewerState == ViewerState.Split && !_dragging && _settle == null) SetPaneWidth(ClampSplit(SplitWidth)); };
         Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane && _viewerState == ViewerState.Closed) SetViewerState(ViewerState.Split, animate: false); if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
@@ -604,12 +605,28 @@ public partial class ExplorerPane : UserControl
 
     /// <summary>Next (+1) / previous (-1) in Full window or fullscreen: selects the next file in the hidden list, in
     /// on-screen order (folders, group headers and closed groups' files skipped); the media pane follows the selection.
-    /// False at the ends or outside Full window.</summary>
-    public bool StepMedia(int dir)
+    /// False at the ends or outside Full window (<paramref name="inSplit"/>: in Split too, scrolled into view: a video's buttons and keys).</summary>
+    public bool StepMedia(int dir, bool inSplit = false)
     {
-        if (!IsFull(_viewerState) || MediaNeighbor(dir) is not { } f) return false;
-        FileList.SelectItem(f, scroll: false);
+        bool split = inSplit && _viewerState == ViewerState.Split;
+        if (!IsFull(_viewerState) && !split || MediaNeighbor(dir) is not { } f) return false;
+        FileList.SelectItem(f, scroll: split);
         return true;
+    }
+
+    /// <summary>uosc's FileHub buttons (<c>script-message filehub &lt;cmd&gt;</c>) and the video menu's window commands.</summary>
+    private void VideoAction(string cmd)
+    {
+        switch (cmd)
+        {
+            case "back": SetViewerState(ViewerState.Split); break;
+            case "full": SetViewerState(IsFull(_viewerState) ? ViewerState.Split : ViewerState.Full); break;
+            case "fullscreen": ToggleFullscreen(); break;
+            case "next" or "prev": StepMedia(cmd == "next" ? 1 : -1, inSplit: true); break;
+            case "showinfolder": if (MediaItem is { } s) ShowInFolder(s.FullPath); break;
+            case "openwith" or "properties": if (MediaItem is { } i) ExecuteFor(cmd, new[] { i }); break;
+            default: Log.Info($"Viewer: unknown FileHub button '{cmd}'"); break;
+        }
     }
 
     /// <summary>The file after (+1) or before (-1) the selected one in on-screen order (StepMedia, and the viewer's prefetch).</summary>
@@ -617,8 +634,10 @@ public partial class ExplorerPane : UserControl
     {
         var shown = FileList.Inner.Items;   // what the list shows, in order (FileList.Items also holds closed groups' files)
         int i = FileList.SelectedItem is { } cur ? shown.IndexOf(cur) : -1;
+        // from a picture or video, the next picture or video: the .srt beside a video isn't something to view
+        bool media = FileList.SelectedItem is FileItem c && MediaPane.IsMedia(c);
         for (int j = i + dir; j >= 0 && j < shown.Count; j += dir)
-            if (shown[j] is FileItem { IsDirectory: false } f) return f;
+            if (shown[j] is FileItem { IsDirectory: false } f && (!media || MediaPane.IsMedia(f))) return f;
         return null;
     }
 

@@ -800,6 +800,9 @@ public partial class FileListControl : UserControl
         CommandRequested?.Invoke(cmd);
     }
 
+    /// <summary>The user is typing a name to jump to it (a Space now is part of the name, not play/pause).</summary>
+    public bool TypingAhead => _typeAhead.Length > 0 && (DateTime.UtcNow - _typeAheadAt).TotalMilliseconds <= 900;
+
     private void List_TextInput(object sender, TextCompositionEventArgs e)
     {
         if (RenamePopup.IsOpen || _items == null || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;

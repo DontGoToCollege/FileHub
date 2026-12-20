@@ -166,15 +166,18 @@ public sealed class FolderView
 
 public enum VideoAutoplay { Muted, WithSound, ClickToPlay }
 
-/// <summary>The media viewer's video player (Hub page: phase 3 part 2).</summary>
+/// <summary>The media viewer's video player (Hub → Media viewer).</summary>
 public sealed class ViewerSettings : SettingsBase
 {
     private VideoAutoplay _autoplay = VideoAutoplay.Muted;
     private bool _hardwareDecoding = true;
     /// <summary>A video selected with the side pane open: plays muted (Full window unmutes), with sound, or waits for Play. Never on a sleeping drive.</summary>
     public VideoAutoplay Autoplay { get => _autoplay; set => Set(ref _autoplay, value); }
-    /// <summary>mpv decodes on the GPU (<c>--hwdec=auto-safe</c>); off: in software. Applies when a window's mpv next starts.</summary>
+    /// <summary>mpv decodes on the GPU (<c>--hwdec=auto-safe</c>); off: in software. Applies from the next video.</summary>
     public bool HardwareDecoding { get => _hardwareDecoding; set => Set(ref _hardwareDecoding, value); }
+    private bool _wheelSeeks;
+    /// <summary>The mouse wheel over a video seeks 5 s instead of changing the volume.</summary>
+    public bool WheelSeeks { get => _wheelSeeks; set => Set(ref _wheelSeeks, value); }
 }
 
 public sealed class ExplorerSettings : SettingsBase

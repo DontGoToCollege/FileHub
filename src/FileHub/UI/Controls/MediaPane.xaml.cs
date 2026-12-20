@@ -55,6 +55,7 @@ public partial class MediaPane : UserControl
         ExpandBtn.Visibility = s == ViewerState.Split ? Visibility.Visible : Visibility.Collapsed;
         SetFullSpeed(IsFull(s));
         _view?.SetFullscreen(s == ViewerState.Fullscreen);
+        Player?.SetProperty("user-data/filehub/full", IsFull(s));
         if (s == ViewerState.Closed) Release();
         else if (_video != null && !_videoAnimated)
         {
@@ -168,7 +169,8 @@ public partial class MediaPane : UserControl
     private const long BudgetBytes = 256L << 20;
     private static bool _maxRead;
 
-    private static bool IsPicture(FileItem i) => !i.IsDirectory && !i.IsVirtual && !i.IsDevice && !i.InArchive && PictureDecoder.Handles(i.Extension);
+    public static bool IsPicture(FileItem i) => !i.IsDirectory && !i.IsVirtual && !i.IsDevice && !i.InArchive && PictureDecoder.Handles(i.Extension);
+    public static bool IsMedia(FileItem i) => IsPicture(i) || IsVideo(i);
     private static string KeyOf(FileItem i) => i.FullPath + "|" + i.ModifiedUtc.Ticks;
 
     private PictureView EnsureView()
@@ -426,12 +428,11 @@ public partial class MediaPane : UserControl
     private bool? _userMuted;               // the user's own mute choice in this pane, once they made one
     private bool _mutedByUs, _videoSpeed;
 
-    /// <summary>uosc's FileHub buttons: <c>script-message filehub &lt;cmd&gt; …</c> (the arguments after "filehub").</summary>
+    /// <summary>uosc's FileHub buttons: <c>script-message filehub &lt;cmd&gt; …</c> (the arguments after "filehub"), and the
+    /// video menu's window commands (back, full, fullscreen, next, prev, showinfolder, openwith, properties).</summary>
     public event Action<string[]>? VideoMessage;
-    /// <summary>A right-click on the video; with no handler the pane shows a small menu of its own.</summary>
-    public event Action? VideoMenuRequested;
-    /// <summary>A video (or an animated picture) is shown: viewer keys can go to it.</summary>
-    public bool IsVideoShown => _video != null;
+    /// <summary>A video is shown (not an animated picture, whose keys stay the picture's): video keys can go to it.</summary>
+    public bool IsVideoShown => _video != null && !_videoAnimated;
     /// <summary>The window's player while this pane holds it: any mpv command or property (Command, SetProperty).</summary>
     public MpvPlayer? Player => _host?.User == this ? _host.Player : null;
 
@@ -478,6 +479,7 @@ public partial class MediaPane : UserControl
         _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
         h.Player.Showing = true;
         h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated);
+        h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
     }
 
     /// <summary>Play (a sleeping drive's or click-to-play's button, Enter, Retry): a real action, so the drive wakes, then the video loads, once.</summary>
@@ -610,29 +612,102 @@ public partial class MediaPane : UserControl
 
     internal void OnVideoClick() { if (!IsKeyboardFocusWithin) Focus(); }
     internal void OnVideoDoubleClick() { if (_state == ViewerState.Full) BackRequested?.Invoke(); else if (_state == ViewerState.Split) ExpandRequested?.Invoke(); }
-    internal void OnVideoWheel(int delta) => Player?.Command("add", "volume", delta > 0 ? 5 : -5);
+    internal void OnVideoWheel(int delta)
+    {
+        if (AppSettings.Current.Viewer.WheelSeeks) Player?.Command("seek", delta > 0 ? 5 : -5, "relative+exact");
+        else Player?.Command("add", "volume", delta > 0 ? 5 : -5);
+    }
 
     internal void OnVideoRightClick()
     {
-        if (VideoMenuRequested != null) { VideoMenuRequested(); return; }
-        var menu = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
-        void Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
-        Item("Open with…", OpenWith);
-        Item("Show in folder", () => { if (_current != null) ShowInFolderRequested?.Invoke(_current.FullPath); });
-        menu.IsOpen = true;
+        var menu = VideoMenu();
+        menu.PlacementTarget = this; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.IsOpen = true;   // a popup window of its own, so it shows over the video
+    }
+
+    /// <summary>The video's right-click menu (built from mpv's current tracks, speed and mute).</summary>
+    internal ContextMenu VideoMenu()
+    {
+        var menu = new ContextMenu();
+        var p = Player;
+        MenuItem Item(ItemsControl to, string header, Action a, bool check = false, string? keys = null)
+        {
+            var mi = new MenuItem { Header = header, IsChecked = check, InputGestureText = keys ?? "" };
+            mi.Click += (_, _) => a();
+            to.Items.Add(mi);
+            return mi;
+        }
+        string Key(string id) => Shortcuts.Get(id);
+        void Send(string cmd) => VideoMessage?.Invoke(new[] { cmd });
+        bool paused = p?.Flag("pause") ?? true;
+        Item(menu, paused ? "Play" : "Pause", () => VideoCommand("toggle"), keys: Key("viewerplay"));
+        Item(menu, "Mute", () => VideoCommand("mute"), p?.Flag("mute") ?? false, Key("viewermute"));
+        var tracks = Tracks();
+        var subs = new MenuItem { Header = "Subtitles", IsEnabled = tracks.Any(t => t.type == "sub") };
+        Item(subs, "Off", () => VideoCommand("sid", 0), !tracks.Any(t => t.type == "sub" && t.selected));
+        foreach (var t in tracks.Where(t => t.type == "sub")) Item(subs, t.label, () => VideoCommand("sid", t.id), t.selected);
+        menu.Items.Add(subs);
+        var audio = new MenuItem { Header = "Audio track", IsEnabled = tracks.Count(t => t.type == "audio") > 1 };
+        foreach (var t in tracks.Where(t => t.type == "audio")) Item(audio, t.label, () => VideoCommand("aid", t.id), t.selected);
+        menu.Items.Add(audio);
+        var speed = new MenuItem { Header = "Speed" };
+        double now = p?.Number("speed") ?? 1;
+        foreach (var s in new[] { 0.5, 1, 1.25, 1.5, 2 }) Item(speed, s == 1 ? "Normal" : $"{s}×", () => VideoCommand("speed", s), Math.Abs(now - s) < 0.01);
+        menu.Items.Add(speed);
+        menu.Items.Add(new Separator());
+        if (_state == ViewerState.Split) Item(menu, "Full window", () => Send("full"), keys: Key("viewerfull"));
+        else Item(menu, "Back to files", () => Send("back"));
+        Item(menu, _state == ViewerState.Fullscreen ? "Leave fullscreen" : "Fullscreen", () => Send("fullscreen"), keys: Key("viewerfullscreen"));
+        Item(menu, "Screenshot", () => VideoCommand("screenshot"), keys: Key("viewershot"));
+        menu.Items.Add(new Separator());
+        Item(menu, "Show in folder", () => Send("showinfolder"));
+        Item(menu, "Open with…", () => Send("openwith"));
+        Item(menu, "Properties", () => Send("properties"), keys: Shortcuts.Get("properties"));
+        return menu;
+    }
+
+    /// <summary>mpv's audio and subtitle tracks, labelled for a menu.</summary>
+    private List<(long id, string type, string label, bool selected)> Tracks()
+    {
+        var list = new List<(long, string, string, bool)>();
+        if (Player?.Prop("track-list") is not { ValueKind: JsonValueKind.Array } tl) return list;
+        foreach (var t in tl.EnumerateArray())
+        {
+            string? S(string k) => t.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            if (S("type") is not ("audio" or "sub") || !t.TryGetProperty("id", out var idv) || !idv.TryGetInt64(out long id)) continue;
+            var parts = new[] { S("title"), S("lang"), S("codec") }.Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+            if (t.TryGetProperty("external", out var ext) && ext.ValueKind == JsonValueKind.True) parts.Add("external");
+            list.Add((id, S("type")!, parts.Count > 0 ? string.Join(" · ", parts) : $"Track {id}", t.TryGetProperty("selected", out var sel) && sel.ValueKind == JsonValueKind.True));
+        }
+        return list;
     }
 
     /// <summary>A video command (keys, test hooks); false when no video is shown, so the key keeps its usual meaning.</summary>
     public bool VideoCommand(string cmd, double arg = 0)
     {
         if (_video == null) return false;
-        if (cmd is "retry" or "view") { PlayNow(); return true; }
+        if (cmd is "retry" or "view" || cmd is "toggle" or "play" && _videoStage is "play" or "asleep" or "stopped") { PlayNow(); return true; }
         if (Player is not { } p) return false;
         switch (cmd)
         {
             case "play": p.SetProperty("pause", false); break;
             case "pause": p.SetProperty("pause", true); break;
             case "toggle": p.Command("cycle", "pause"); break;
+            case "volumeby": p.Command("add", "volume", arg); break;
+            case "frame": p.Command("frame-step"); break;
+            case "frameback": p.Command("frame-back-step"); break;
+            case "speed": p.SetProperty("speed", arg); break;
+            case "speedby": p.Command("multiply", "speed", arg); break;
+            case "sid": p.SetProperty("sid", arg > 0 ? arg : "no"); break;
+            case "aid": p.SetProperty("aid", arg); break;
+            case "subs":   // on/off: off if one is showing, else the first track
+                var tracks = Tracks().Where(t => t.type == "sub").ToList();
+                if (tracks.Count == 0) return false;
+                p.SetProperty("sid", tracks.Any(t => t.selected) ? "no" : tracks[0].id);
+                break;
+            case "nextsub": p.Command("cycle", "sub"); break;
+            case "nextaudio": p.Command("cycle", "audio"); break;
+            case "screenshot": p.Command("screenshot"); Log.Info($"Viewer screenshot of {Path.GetFileName(_video.FullPath)} to {Mpv.ScreenshotDir}"); break;
             case "seek": p.Command("seek", arg, "absolute+exact"); break;
             case "seekby": p.Command("seek", arg, "relative+exact"); break;   // keyframe seeks jumped many seconds on sparse-keyframe files
             case "mute": _userMuted = _mutedByUs = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64; p.SetProperty("mute", _mutedByUs); break;
@@ -655,7 +730,7 @@ public partial class MediaPane : UserControl
         {
             ["pid"] = p?.Pid, ["alive"] = p?.Alive, ["holdsPlayer"] = mine, ["stage"] = _videoStage, ["error"] = _videoError, ["animated"] = _videoAnimated,
             ["firstFrameMs"] = _firstFrameMs, ["warm"] = _firstWarm, ["userMuted"] = _userMuted,
-            ["time-pos"] = P("time-pos"), ["duration"] = P("duration"), ["pause"] = P("pause"), ["mute"] = P("mute"), ["volume"] = P("volume"),
+            ["time-pos"] = P("time-pos"), ["duration"] = P("duration"), ["pause"] = P("pause"), ["mute"] = P("mute"), ["volume"] = P("volume"), ["speed"] = P("speed"),
             ["video-params"] = P("video-params"), ["video-target-params"] = P("video-target-params"), ["hwdec-current"] = P("hwdec-current"),
             ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,
         };

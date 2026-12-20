@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);
@@ -58,7 +58,7 @@ public sealed class MpvPlayer : IDisposable
     // the current load: its loadfile request, playlist entry, and whether mpv started it and showed a frame yet
     private long _loadReq = -1, _entry = -1, _lastStarted = -1, _loadT0, _loadedMs = -1;
     private int _stopGen;
-    private bool _started, _gotFrame, _loadWarm;
+    private bool _started, _gotFrame, _loadWarm, _shownOne;
     private string _loadPath = "";
 
     public MpvPlayer()
@@ -73,6 +73,7 @@ public sealed class MpvPlayer : IDisposable
     }
 
     private void Post(Action a) { if (!_control.IsAddingCompleted) _control.Add(a); }
+    private static string Hwdec => AppSettings.Current.Viewer.HardwareDecoding ? "auto-safe" : "no";
 
     // ------------------------------------------------------------------ what the viewer calls (any thread, never blocks)
 
@@ -86,11 +87,13 @@ public sealed class MpvPlayer : IDisposable
         long t0 = Stopwatch.GetTimestamp();
         Post(() =>
         {
-            bool warm = Alive && _readyAt <= t0;
+            // warm = this mpv has shown a real video before: the test-pattern warm-up doesn't set up the hardware decoder or the audio device (~0.5 s)
+            bool warm = Alive && _readyAt <= t0 && _shownOne;
             EnsureStarted();
             _loadPath = path; _loadT0 = t0; _loadWarm = warm;
             _entry = -1; _started = _gotFrame = false; _loadedMs = -1;
             Interlocked.Increment(ref _stopGen);   // a stop still waiting is off: loadfile replaces the file and keeps the audio device open
+            Send("set_property", "hwdec", Hwdec);   // the Hub's setting applies from the next video
             Send("set_property", "loop-file", loop ? "inf" : "no");
             Send("set_property", "mute", mute);
             Send("set_property", "pause", pause);
@@ -105,7 +108,8 @@ public sealed class MpvPlayer : IDisposable
     {
         int gen = Interlocked.Increment(ref _stopGen);
         Post(() => { _entry = -1; if (Alive) Send("set_property", "pause", true); });
-        Task.Delay(1000).ContinueWith(_ => Post(() => { if (gen == _stopGen && Alive) Send("stop"); }));
+        // once stopped, the decoder and audio device are closed, so the next load is cold again
+        Task.Delay(1000).ContinueWith(_ => Post(() => { if (gen == _stopGen && Alive) { Send("stop"); _shownOne = false; } }));
     }
 
     /// <summary>Any mpv command, in order with the others (dropped while mpv isn't running).</summary>
@@ -170,17 +174,17 @@ public sealed class MpvPlayer : IDisposable
         string exe = Library.Mpv.MainPath ?? throw new FileNotFoundException("mpv isn't installed");
         for (int i = 0; i < 100 && Host == IntPtr.Zero; i++) Thread.Sleep(10);   // WPF makes the host's window at its next layout
         if (Host == IntPtr.Zero) throw new InvalidOperationException("no video window yet");
-        Mpv.WriteConfig();
+        Mpv.WriteConfig(Mpv.UoscConf);
         var sw = Stopwatch.StartNew();
         string pipe = $"filehub-mpv-{Environment.ProcessId}-{Interlocked.Increment(ref _pipeN)}";
         // command-line options override the user's mpv.conf, so nothing there can break the embedding
         string args = $@"--wid={Host.ToInt64()} --input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=yes --keep-open=yes --focus-on=never " +
                       "--input-vo-keyboard=no --input-default-bindings=no --media-controls=no --osc=no --osd-bar=no --terminal=no " +
-                      $"--config-dir=\"{Mpv.ConfigDir}\" --hwdec={(AppSettings.Current.Viewer.HardwareDecoding ? "auto-safe" : "no")}";
+                      $"--config-dir=\"{Mpv.ConfigDir}\" --hwdec={Hwdec} --screenshot-dir=\"{Mpv.ScreenshotDir}\" \"--screenshot-template=%F %wH.%wM.%wS\"";
         var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! })!;
         AssignProcessToJobObject(Job.Value, p.Handle);
         Native.AllowEfficiencyMode(p.Handle, false);
-        _proc = p; _expectedExit = false; _killReason = null; _readyAt = long.MaxValue; _props.Clear();
+        _proc = p; _expectedExit = false; _killReason = null; _readyAt = long.MaxValue; _shownOne = false; _props.Clear();
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) => OnExited(p);
 
@@ -346,7 +350,7 @@ public sealed class MpvPlayer : IDisposable
                 if (_warming) { _warmed.Set(); break; }
                 if (_started && !_gotFrame)
                 {
-                    _gotFrame = true;
+                    _gotFrame = true; _shownOne = true;
                     FirstFrame?.Invoke(_loadPath, (long)Stopwatch.GetElapsedTime(_loadT0).TotalMilliseconds, _loadWarm);
                 }
                 break;

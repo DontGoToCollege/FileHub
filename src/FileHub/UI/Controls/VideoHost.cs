@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Shell;
 using FileHub.Core.Shell;
+using FileHub.UI.Common;
 
 namespace FileHub.UI.Controls;
 
@@ -34,6 +36,19 @@ public sealed class VideoHost : HwndHost
         Player.LoadFailed += (path, why) => Dispatcher.BeginInvoke(() => User?.OnLoadFailed(this, path, why));
         Player.Stopped += why => Dispatcher.BeginInvoke(() => User?.OnStopped(this, why));
         Player.ClientMessage += args => Dispatcher.BeginInvoke(() => User?.OnClientMessage(this, args));
+        Retheme();
+        ThemeManager.Changed += OnTheme;
+    }
+
+    /// <summary>uosc in FileHub's colours: a running mpv takes them at once (uosc re-reads its options when
+    /// <c>script-opts</c> changes), and uosc.conf gets them at the next mpv start.</summary>
+    private void OnTheme() { Retheme(); Player.Command("change-list", "script-opts", "append", "uosc-color=" + Mpv.UoscColors); }
+
+    private static void Retheme()
+    {
+        static string Hex(string key) => Application.Current?.TryFindResource(key) is SolidColorBrush { Color: var c } ? $"{c.R:x2}{c.G:x2}{c.B:x2}" : "808080";
+        Mpv.UoscColors = $"foreground={Hex("AccentBrush")},foreground_text={Hex("AccentTextBrush")},background={Hex("MenuBackgroundBrush")}," +
+                         $"background_text={Hex("TextBrush")},curtain={Hex("WindowBackgroundBrush")}";
     }
 
     protected override HandleRef BuildWindowCore(HandleRef parent)
@@ -59,6 +74,7 @@ public sealed class VideoHost : HwndHost
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        ThemeManager.Changed -= OnTheme;
         Player.Dispose();
     }
 

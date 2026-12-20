@@ -54,6 +54,7 @@ public partial class HubWindow : Window
                 "filetypes" => new FileTypesPage(),
                 "defaultapps" => new DefaultAppsPage(),
                 "dependencies" => new DependenciesPage(),
+                "mediaviewer" => new MediaViewerPage(),
                 "folders" => new FolderDefaultsPage(),
                 "startmenu" => new StartMenuPage(),
                 "general" => new GeneralPage(),
