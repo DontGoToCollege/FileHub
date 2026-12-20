@@ -628,6 +628,7 @@ public partial class ExplorerPane : UserControl
             case "fullscreen": ToggleFullscreen(); break;
             case "next" or "prev": StepMedia(cmd == "next" ? 1 : -1, inSplit: true); break;
             case "showinfolder": if (MediaItem is { } s) ShowInFolder(s.FullPath); break;
+            case "defaultvolume": Media.SaveDefaultVolume(); break;
             case "openwith" or "properties": if (MediaItem is { } i) ExecuteFor(cmd, new[] { i }); break;
             default: Log.Info($"Viewer: unknown FileHub button '{cmd}'"); break;
         }

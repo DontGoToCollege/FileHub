@@ -82,7 +82,7 @@ public sealed class MpvPlayer : IDisposable
 
     /// <summary>Loads a file: <paramref name="start"/> seconds in (0 = the start), paused or playing, muted or not, looped
     /// (animated pictures) or not. The first frame raises <see cref="FirstFrame"/>, a failure <see cref="LoadFailed"/>.</summary>
-    public void Load(string path, double start, bool pause, bool mute, bool loop)
+    public void Load(string path, double start, bool pause, bool mute, bool loop, double? volume = null)
     {
         long t0 = Stopwatch.GetTimestamp();
         Post(() =>
@@ -97,6 +97,7 @@ public sealed class MpvPlayer : IDisposable
             Send("set_property", "hwdec", Hwdec);   // the Hub's setting applies from the next video
             Send("set_property", "loop-file", loop ? "inf" : "no");
             Send("set_property", "mute", mute);
+            if (volume is { } v) Send("set_property", "volume", v);   // the default volume (here, as a command before mpv starts is dropped)
             Send("set_property", "pause", pause);
             Send("set_property", "start", start > 0 ? start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "none");
             Send(out _loadReq, "loadfile", path);

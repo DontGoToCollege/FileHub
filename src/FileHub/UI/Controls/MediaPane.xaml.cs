@@ -55,7 +55,7 @@ public partial class MediaPane : UserControl
         ExpandBtn.Visibility = s == ViewerState.Split ? Visibility.Visible : Visibility.Collapsed;
         SetFullSpeed(IsFull(s));
         _view?.SetFullscreen(s == ViewerState.Fullscreen);
-        _view?.SetHud(AppSettings.Current.Viewer.PictureHud, IsFull(s));
+        ApplyPictureHud();
         Player?.SetProperty("user-data/filehub/full", IsFull(s));
         if (s == ViewerState.Closed) Release();
         else if (_video != null && !_videoAnimated)
@@ -110,6 +110,7 @@ public partial class MediaPane : UserControl
         bool pic = IsPicture(item), vid = !pic && IsVideo(item);
         if (!vid) HideVideo();
         if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else HidePicture();
+        ApplyPictureHud();
 
         string path = item.FullPath; bool dir = item.IsDirectory; long mod = item.ModifiedUtc.Ticks; string ext = item.Extension;
         Task.Run(() =>
@@ -185,8 +186,9 @@ public partial class MediaPane : UserControl
         if (_view != null) return _view;
         _view = new PictureView();
         _view.SetFullscreen(_state == ViewerState.Fullscreen);
-        _view.SetHud(AppSettings.Current.Viewer.PictureHud, IsFull(_state));
+        ApplyPictureHud();
         _view.NeedFull += LoadFull;
+        _view.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // the toolbar's window buttons go where the video's do
         _view.CopyRequested += CopyImage;
         _view.OpenWithRequested += OpenWith;
         _view.ShowInFolderRequested += () => { if (_current != null) ShowInFolderRequested?.Invoke(_current.FullPath); };
@@ -406,6 +408,10 @@ public partial class MediaPane : UserControl
             case "actual": _view.Actual(); break;
             case "rotate": _view.Rotate(1); break;
             case "rotateleft": _view.Rotate(-1); break;
+            case "zoomin": _view.ZoomBy(1.2); break;   // one wheel notch
+            case "zoomout": _view.ZoomBy(1 / 1.2); break;
+            case "fliph": _view.Flip(true); break;
+            case "flipv": _view.Flip(false); break;
             case "zoom": _view.ZoomBy(arg > 0 ? arg : 1); break;
             case "info": _view.ToggleInfo(); break;
             case "copy": CopyImage(); break;
@@ -480,7 +486,7 @@ public partial class MediaPane : UserControl
         h.Visibility = Visibility.Hidden;   // until mpv's first frame
         _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
         h.Player.Showing = true;
-        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated);
+        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated, volume: _videoAnimated ? null : AppSettings.Current.Viewer.DefaultVolume);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
         if (!_videoAnimated) ApplyVideoHud(h.Player);
     }
@@ -561,15 +567,35 @@ public partial class MediaPane : UserControl
 
     private static void ApplyVideoHud(MpvPlayer p) => p.Command("script-message-to", "uosc", "set-min-visibility", AppSettings.Current.Viewer.VideoHud ? "1" : "0", "timeline,controls,volume");
 
+    /// <summary>The picture HUD; its toolbar only in Full window and fullscreen, and never over a video's placeholder.</summary>
+    private void ApplyPictureHud() => _view?.SetHud(AppSettings.Current.Viewer.PictureHud, IsFull(_state) && !IsVideoShown);
+
     /// <summary>H: the shown video's or picture's HUD on/off, each remembered on its own. False when neither is shown.</summary>
     public bool ToggleHud()
     {
         var v = AppSettings.Current.Viewer;
         if (IsVideoShown) { v.VideoHud = !v.VideoHud; if (Player is { } p) ApplyVideoHud(p); }
-        else if (_view != null && StageHost.Visibility == Visibility.Visible && _view.HasPicture) { v.PictureHud = !v.PictureHud; _view.SetHud(v.PictureHud, IsFull(_state)); }
+        else if (_view != null && StageHost.Visibility == Visibility.Visible && _view.HasPicture) { v.PictureHud = !v.PictureHud; ApplyPictureHud(); }
         else return false;
         AppSettings.Current.Save();
         return true;
+    }
+
+    /// <summary>A volume change unmutes (keys, wheel; uosc's slider does the same in Volume.lua), as the user's own choice.</summary>
+    private void Unmute(MpvPlayer p)
+    {
+        if ((p.Flag("mute") ?? _mutedByUs) == false) return;
+        _userMuted = _mutedByUs = false; _muteSetAt = Environment.TickCount64;
+        p.SetProperty("mute", false);
+    }
+
+    /// <summary>The player's "Make this volume the default" button: every video starts at this volume from now on.</summary>
+    public void SaveDefaultVolume()
+    {
+        if (Player is not { } p || p.Number("volume") is not double v) return;
+        AppSettings.Current.Viewer.DefaultVolume = Math.Round(v);
+        AppSettings.Current.Save();
+        p.Command("show-text", $"Default volume: {Math.Round(v)}%", 1500);
     }
 
     private bool WantMute() => _videoAnimated || (_userMuted ?? AppSettings.Current.Viewer.Autoplay != VideoAutoplay.WithSound);
@@ -631,7 +657,7 @@ public partial class MediaPane : UserControl
     internal void OnVideoWheel(int delta)
     {
         if (AppSettings.Current.Viewer.WheelSeeks) Player?.Command("seek", delta > 0 ? 5 : -5, "relative+exact");
-        else Player?.Command("add", "volume", delta > 0 ? 5 : -5);
+        else if (Player is { } p) { Unmute(p); p.Command("add", "volume", delta > 0 ? 5 : -5); }
     }
 
     internal void OnVideoRightClick()
@@ -709,7 +735,7 @@ public partial class MediaPane : UserControl
             case "play": p.SetProperty("pause", false); break;
             case "pause": p.SetProperty("pause", true); break;
             case "toggle": p.Command("cycle", "pause"); break;
-            case "volumeby": p.Command("add", "volume", arg); break;
+            case "volumeby": Unmute(p); p.Command("add", "volume", arg); break;
             case "frame": p.Command("frame-step"); break;
             case "frameback": p.Command("frame-back-step"); break;
             case "speed": p.SetProperty("speed", arg); break;
@@ -727,7 +753,7 @@ public partial class MediaPane : UserControl
             case "seek": p.Command("seek", arg, "absolute+exact"); break;
             case "seekby": p.Command("seek", arg, "relative+exact"); break;   // keyframe seeks jumped many seconds on sparse-keyframe files
             case "mute": _userMuted = _mutedByUs = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64; p.SetProperty("mute", _mutedByUs); break;
-            case "volume": p.SetProperty("volume", arg); break;
+            case "volume": Unmute(p); p.SetProperty("volume", arg); break;
             case "freeze": p.Freeze(true); break;
             case "thaw": p.Freeze(false); break;
             default: return false;

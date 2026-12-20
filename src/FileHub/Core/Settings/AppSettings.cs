@@ -180,6 +180,9 @@ public sealed class ViewerSettings : SettingsBase
     public bool VideoHud { get => _videoHud; set => Set(ref _videoHud, value); }
     /// <summary>H in the picture viewer: the info panel (Full window), the badge and the zoom readout shown (the default) or hidden. Apart from VideoHud (owner's call 2026-12-20).</summary>
     public bool PictureHud { get => _pictureHud; set => Set(ref _pictureHud, value); }
+    private double _defaultVolume = 100;
+    /// <summary>The volume every video starts at (mpv's 0-130), set by the player's "Make this volume the default" button.</summary>
+    public double DefaultVolume { get => _defaultVolume; set => Set(ref _defaultVolume, value); }
     private bool _wheelSeeks;
     /// <summary>The mouse wheel over a video seeks 5 s instead of changing the volume.</summary>
     public bool WheelSeeks { get => _wheelSeeks; set => Set(ref _wheelSeeks, value); }

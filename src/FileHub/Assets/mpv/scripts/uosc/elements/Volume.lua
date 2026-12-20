@@ -25,6 +25,8 @@ function VolumeSlider:get_visibility() return Elements.volume:get_visibility(sel
 
 function VolumeSlider:set_volume(volume)
 	volume = round(volume / options.volume_step) * options.volume_step
+	-- FileHub: changing the volume unmutes, as it would anywhere else (owner's call 2026-12-20)
+	if state.mute then mp.set_property_native('mute', false) end
 	if state.volume == volume then return end
 	mp.commandv('set', 'volume', clamp(0, volume, state.volume_max))
 end

@@ -369,7 +369,9 @@ public partial class ExplorerWindow : Window
         int from = Tabs.IndexOf(t);
         if (Container(from) is not { } c) return;
         double w = c.ActualWidth, left = Math.Clamp(x - _grab.X, 0, Math.Max(0, TabStrip.ActualWidth - w));
-        int to = InsertIndex(left + w / 2, t);
+        // by its left edge against the others laid out without it: left past a tab's middle goes before it, and its right edge
+        // past the next one's real middle (that same test) goes after. By its middle, a tab wider than the first never got first.
+        int to = InsertIndex(left, t);
         if (to != from)
         {
             Tabs.Move(from, to);
@@ -381,7 +383,8 @@ public partial class ExplorerWindow : Window
         Panel.SetZIndex(c, 1);
     }
 
-    /// <summary>The place among the tabs (leaving <paramref name="skip"/> out) for a tab whose middle is at x, strip coordinates.</summary>
+    /// <summary>The place among the tabs (leaving <paramref name="skip"/> out, laid out without it) for x, strip coordinates:
+    /// the number of tabs whose middle is left of x.</summary>
     private int InsertIndex(double mid, TabEntry? skip)
     {
         int to = 0;
@@ -493,9 +496,8 @@ public partial class ExplorerWindow : Window
     {
         if (Tabs.Count != 1) return;
         var t = Tabs[0];
-        double width = Container(0)?.ActualWidth ?? 0;
         double x = w.TabStrip.PointFromScreen(Platform.Native.CursorScreen()).X;
-        int at = Math.Clamp(w.InsertIndex(x - grab.X + width / 2, null), 0, w.Tabs.Count);
+        int at = Math.Clamp(w.InsertIndex(x - grab.X, null), 0, w.Tabs.Count);   // by its left edge, as FollowMouse goes on to
         CloseTab(t, moving: true);   // closes this window
         w.Tabs.Insert(at, t);
         w.Activate(t);
@@ -642,6 +644,7 @@ public partial class ExplorerWindow : Window
         "viewervolup", "viewervoldown", "viewerframe", "viewerframeback", "viewerfaster", "viewerslower", "viewermute", "viewersubs", "viewernextsub",
         "viewernextaudio", "viewershot",
         "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerhud",
+        "viewerzoomin", "viewerzoomin2", "viewerzoomout", "viewerzoomout2", "viewerfliph", "viewerflipv",
     };
 
     /// <summary>A key for the media viewer: in Full window and fullscreen always, in Split only while the viewer has the
@@ -693,6 +696,10 @@ public partial class ExplorerWindow : Window
             case "viewer100": return pane.Media.PictureCommand("actual");
             case "viewerrotate": return pane.Media.PictureCommand("rotate");
             case "viewerrotateleft": return pane.Media.PictureCommand("rotateleft");
+            case "viewerzoomin" or "viewerzoomin2": return pane.Media.PictureCommand("zoomin");
+            case "viewerzoomout" or "viewerzoomout2": return pane.Media.PictureCommand("zoomout");
+            case "viewerfliph": return pane.Media.PictureCommand("fliph");
+            case "viewerflipv": return pane.Media.PictureCommand("flipv");
             case "viewerinfo": return pane.Media.PictureCommand("info");
             case "viewercopy": return pane.Media.PictureCommand("copy");
             case "viewerhud": return pane.Media.ToggleHud();

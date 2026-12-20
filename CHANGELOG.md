@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.206
+
+### Added
+- **Picture viewer toolbar** (part of the HUD, so H shows or hides it; on by default), at the bottom of the Full window and fullscreen, modelled on GlassHouse's: previous/next file, zoom out/in, fit, 100%, rotate left/right, flip horizontally/vertically, picture info, copy image, Open with…, Show in folder, fullscreen and back to files. Each button's tooltip names its key.
+- **New picture keys:** zoom in `=` or numpad `+`, zoom out `-` or numpad `-`, flip horizontally Ctrl+;, flip vertically Ctrl+' (all changeable in Hub → Shortcuts).
+- **"Make this volume the default" button** in the video player's control bar (the sliders icon next to Mute): every video starts at that volume from then on.
+
+### Changed
+- **Changing a video's volume unmutes it**: the volume slider, the mouse wheel and the arrow keys all do.
+- **The picture details panel is no longer part of the HUD**: only I or the info button shows it. In 0.3.205 it kept appearing in the Full window.
+
+### Fixed
+- **Any tab can be moved to the far left**, including one dragged in from another window. A tab moved past another only once its middle passed the other's middle, so a tab wider than the first one could never become first.
+
 ## 0.3.205
 
 ### Added
