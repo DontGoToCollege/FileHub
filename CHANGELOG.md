@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.199
+
+0.3.198 was built and archived but never released (it tried to restart FileHub outside the sign-in task's job object; Task Scheduler doesn't allow that, and the job turned out not to be the problem).
+
+### Changed
+- **Freeze records say when all of FileHub was stalled**: when even the stack tool can't attach for 15 s, the log now says so. On 2026-12-20 two one-minute freezes matched Windows' own services hanging on start and Windows Update downloading, so the whole PC was stalled, not FileHub's window.
+
 ## 0.3.197
 
 ### Fixed

@@ -48,7 +48,9 @@ public static class UiWatchdog
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
             var output = p.StandardOutput.ReadToEndAsync();
-            if (!p.WaitForExit(15_000)) { try { p.Kill(); } catch { } return null; }
+            // the tool couldn't even attach: the whole process wasn't running, not just its window thread (2026-12-20: Windows'
+            // own services hung on starting at the same moment, so the PC as a whole was stalled)
+            if (!p.WaitForExit(15_000)) { try { p.Kill(); } catch { } Log.Warn("Stack dump got no answer in 15 s: all of FileHub was stalled, most likely the whole PC"); return null; }
             File.WriteAllText(file, output.Result + p.StandardError.ReadToEnd());
             return Path.GetFileName(file);
         }
