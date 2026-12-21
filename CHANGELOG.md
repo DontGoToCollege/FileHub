@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.214
+
+### Added
+- **Audio player.** Songs and other audio files (mp3, flac, wav, m4a, ogg, opus and more) now play in FileHub's viewer, in a player of their own, separate from the video player. It shows the cover art (the picture inside the file, else cover/folder/front.jpg or .png beside it), title, artist and album, a seek bar with times, play/pause, previous/next, mute, volume and loop. Opening a song (Enter, double-click) plays it at once in Full window; in the side pane it waits for Play. Volume and loop are remembered. The usual viewer keys work: Space or K play/pause, Left/Right 5 s, J/L 10 s, Up/Down volume, M mute, Ctrl+Left/Right previous/next file. Selecting a song on a sleeping drive doesn't wake it; Play does.
+
+### Fixed
+- **One "Open with" in the right-click menu.** Windows' own Open with entry is no longer added below FileHub's.
+
 ## 0.3.213
 
 ### Fixed

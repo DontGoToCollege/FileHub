@@ -16,9 +16,9 @@ namespace FileHub.UI.Common;
 public static class ContextMenuBuilder
 {
     private static readonly HashSet<string> DedupeVerbs = new(StringComparer.OrdinalIgnoreCase)
-    { "open", "explore", "cut", "copy", "paste", "pastelink", "delete", "rename", "properties", "opennewwindow", "opencontaining", ShellPaths.Verb };
+    { "open", "explore", "cut", "copy", "paste", "pastelink", "delete", "rename", "properties", "opennewwindow", "opencontaining", "openas", "openwith", ShellPaths.Verb };
     private static readonly HashSet<string> DedupeLabels = new(StringComparer.OrdinalIgnoreCase)
-    { "Open", "Cut", "Copy", "Paste", "Delete", "Rename", "Properties", "Refresh", "View", "Sort by", "Group by", "Paste shortcut", "Undo", "Open in new tab", "Open in new window", "Open in Terminal", "Copy as path" };
+    { "Open", "Cut", "Copy", "Paste", "Delete", "Rename", "Properties", "Refresh", "View", "Sort by", "Group by", "Paste shortcut", "Undo", "Open in new tab", "Open in new window", "Open in Terminal", "Copy as path", "Open with", "Open with...", "Open with…" };   // FileHub has its own Open with (owner: one, not two)
 
     /// <summary>The Sort by entries to show, in the owner's order (unknown keys ignored).</summary>
     public static IEnumerable<(string Label, string Key)> ShownSortKeys(IReadOnlyCollection<string> choices)

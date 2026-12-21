@@ -63,6 +63,7 @@ public partial class MediaPane : UserControl
             if (IsFull(s) && _videoStage == "play" && !DriveState.IsAsleep(_video.FullPath)) PlayNow();   // click-to-play: Full window plays
             else ApplyMute();
         }
+        if (s != ViewerState.Closed) _audio?.FullChanged(IsFull(s));
         LayoutStage();
     }
 
@@ -87,7 +88,7 @@ public partial class MediaPane : UserControl
         int v = ++_version;
         if (item == null || item.IsVirtual)
         {
-            HideVideo(); HidePicture();
+            HideVideo(); HideAudio(); HidePicture();
             Placeholder.Visibility = Visibility.Visible; Body.Visibility = Visibility.Collapsed;
             return;
         }
@@ -107,15 +108,16 @@ public partial class MediaPane : UserControl
         if (item.AttributesText.Length > 0) props.Add(new("Attributes", item.AttributesText));
         Props.ItemsSource = props;
 
-        bool pic = IsPicture(item), vid = !pic && IsVideo(item);
+        bool pic = IsPicture(item), vid = !pic && IsVideo(item), aud = !pic && !vid && IsAudio(item);
         if (!vid) HideVideo();
-        if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else HidePicture();
+        if (!aud) HideAudio();
+        if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else if (aud) ShowAudio(item, props); else HidePicture();
         ApplyPictureHud();
 
         string path = item.FullPath; bool dir = item.IsDirectory; long mod = item.ModifiedUtc.Ticks; string ext = item.Extension;
         Task.Run(() =>
         {
-            var img = pic || vid ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
+            var img = pic || vid || aud ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
             Dictionary<string, string>? extra = null;
             string? text = null;
             bool asleep = DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
@@ -151,6 +153,7 @@ public partial class MediaPane : UserControl
                     foreach (var kv in extra) if (kv.Key is not ("Width" or "Height" or "FrameWidth" or "FrameHeight")) merged.Add(new(kv.Key, kv.Value));
                     Props.ItemsSource = merged;
                     if (pic || vid) _view?.SetInfo(item.Name, merged);
+                    if (aud) _audio?.SetTags(merged);
                 }
                 if (text != null) { TextPreview.Text = text; TextPreview.Visibility = Visibility.Visible; }
             });
@@ -172,7 +175,7 @@ public partial class MediaPane : UserControl
     private static bool _maxRead;
 
     public static bool IsPicture(FileItem i) => !i.IsDirectory && !i.IsVirtual && !i.IsDevice && !i.InArchive && PictureDecoder.Handles(i.Extension);
-    public static bool IsMedia(FileItem i) => IsPicture(i) || IsVideo(i);
+    public static bool IsMedia(FileItem i) => IsPicture(i) || IsVideo(i) || IsAudio(i);
     private static string KeyOf(FileItem i) => i.FullPath + "|" + i.ModifiedUtc.Ticks;
 
     private PictureView EnsureView()
@@ -207,7 +210,7 @@ public partial class MediaPane : UserControl
         // in Full window and fullscreen the info overlay replaces the details below
         PropsScroll.Visibility = pic && IsFull(_state) ? Visibility.Collapsed : Visibility.Visible;
         ThumbBox.Visibility = pic ? Visibility.Collapsed : Visibility.Visible;
-        InfoBtn.Visibility = pic && _state != ViewerState.Fullscreen ? Visibility.Visible : Visibility.Collapsed;
+        InfoBtn.Visibility = pic && !IsAudioShown && _state != ViewerState.Fullscreen ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowPicture(FileItem item, IReadOnlyList<KeyValuePair<string, string>> props)
@@ -261,7 +264,7 @@ public partial class MediaPane : UserControl
     {
         bool had = _shownSince; _shownSince = false;
         HideVideo(); _resume = null; _userMuted = null;
-        HidePicture();
+        HideAudio(); HidePicture();
         foreach (var p in _pending.Values) p.cts.Cancel();
         _pending.Clear(); _cache.Clear();
         _view?.Clear();
@@ -369,6 +372,7 @@ public partial class MediaPane : UserControl
     public void ViewNow()
     {
         if (_video != null) { PlayNow(); return; }
+        if (_audio is { IsShown: true } a) { a.Play(); return; }
         if (_current is not { } item || _view?.Kind != "asleep" || _shownKey is not { } key) return;
         _view.Waking();
         string path = item.FullPath;
@@ -730,6 +734,7 @@ public partial class MediaPane : UserControl
     /// <summary>A video command (keys, test hooks); false when no video is shown, so the key keeps its usual meaning.</summary>
     public bool VideoCommand(string cmd, double arg = 0)
     {
+        if (_audio is { IsShown: true } a) return a.Command(cmd, arg);   // the audio player takes the same keys
         if (_video == null) return false;
         if (cmd is "retry" or "view" || cmd is "toggle" or "play" && _videoStage is "play" or "asleep" or "stopped") { PlayNow(); return true; }
         if (Player is not { } p) return false;
@@ -788,7 +793,7 @@ public partial class MediaPane : UserControl
         using var me = System.Diagnostics.Process.GetCurrentProcess();
         return new()
         {
-            ["stage"] = _video != null ? _videoStage : v?.Kind ?? "none", ["mpv"] = _video != null ? MpvInfo() : null,["decodedSize"] = v is { DecodedSize: var (dw, dh) } ? $"{dw}x{dh}" : null,
+            ["stage"] = _video != null ? _videoStage : IsAudioShown ? "audio" : v?.Kind ?? "none", ["mpv"] = _video != null ? MpvInfo() : null, ["audio"] = _audio is { IsShown: true } au ? au.Info() : null, ["audioEngine"] = AudioView.EngineInfo(), ["decodedSize"] = v is { DecodedSize: var (dw, dh) } ? $"{dw}x{dh}" : null,
             ["trueSize"] = v is { TrueSize: var (tw, th) } ? $"{tw}x{th}" : null, ["zoom"] = v == null ? null : Math.Round(v.ZoomPercent, 1),
             ["rotation"] = v?.Rotation, ["frames"] = v?.Frames, ["error"] = v?.Error, ["infoShown"] = v?.InfoShown,
             ["prefetchCount"] = _cache.Count, ["prefetchMB"] = Math.Round(_cache.Values.Sum(d => d.Bytes) / 1048576.0, 1), ["pendingDecodes"] = _pending.Count,

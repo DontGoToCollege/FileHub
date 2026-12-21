@@ -64,8 +64,12 @@ public sealed class MpvPlayer : IDisposable
     private bool _started, _gotFrame, _loadWarm, _shownOne;
     private string _loadPath = "";
 
-    public MpvPlayer()
+    private readonly bool _audioOnly;
+
+    /// <param name="audioOnly">The audio player's mpv: no window, no video, no uosc, no warm-up (nothing to draw into).</param>
+    public MpvPlayer(bool audioOnly = false)
     {
+        _audioOnly = audioOnly;
         var t = new Thread(() =>
         {
             foreach (var a in _control.GetConsumingEnumerable())
@@ -177,13 +181,19 @@ public sealed class MpvPlayer : IDisposable
         if (Alive) return;
         CloseConnections();
         string exe = Library.Mpv.MainPath ?? throw new FileNotFoundException("mpv isn't installed");
-        for (int i = 0; i < 100 && Host == IntPtr.Zero; i++) Thread.Sleep(10);   // WPF makes the host's window at its next layout
-        if (Host == IntPtr.Zero) throw new InvalidOperationException("no video window yet");
-        Mpv.WriteConfig(Mpv.UoscConf);
+        if (!_audioOnly)
+        {
+            for (int i = 0; i < 100 && Host == IntPtr.Zero; i++) Thread.Sleep(10);   // WPF makes the host's window at its next layout
+            if (Host == IntPtr.Zero) throw new InvalidOperationException("no video window yet");
+            Mpv.WriteConfig(Mpv.UoscConf);
+        }
         var sw = Stopwatch.StartNew();
         string pipe = $"filehub-mpv-{Environment.ProcessId}-{Interlocked.Increment(ref _pipeN)}";
         // command-line options override the user's mpv.conf, so nothing there can break the embedding
-        string args = $@"--wid={Host.ToInt64()} --input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=yes --keep-open=yes --focus-on=never " +
+        string args = _audioOnly
+            ? $@"--input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=no --vo=null --vid=no --audio-display=no --keep-open=yes " +
+              $"--input-default-bindings=no --media-controls=no --osc=no --load-scripts=no --terminal=no --config-dir=\"{Mpv.ConfigDir}\""
+            : $@"--wid={Host.ToInt64()} --input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=yes --keep-open=yes --focus-on=never " +
                       "--input-vo-keyboard=no --input-default-bindings=no --media-controls=no --osc=no --osd-bar=no --terminal=no " +
                       $"--config-dir=\"{Mpv.ConfigDir}\" --hwdec={Hwdec} --screenshot-dir=\"{Mpv.ScreenshotDir}\" \"--screenshot-template=%F %wH.%wM.%wS\"";
         var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! })!;
@@ -207,6 +217,7 @@ public sealed class MpvPlayer : IDisposable
         }) { IsBackground = true, Name = "mpv input" }.Start();
         for (int i = 0; i < Observed.Length; i++) Send("observe_property", i + 1, Observed[i]);
         new Thread(() => Watch(p)) { IsBackground = true, Name = "mpv watchdog" }.Start();
+        if (_audioOnly) { _readyAt = Stopwatch.GetTimestamp(); Log.Info($"mpv {p.Id} started for audio: IPC {ipcMs} ms"); return; }
 
         // the first load after a start costs 0.5-1.1 s (GPU and decoder setup), later ones ~65 ms: a test pattern takes that hit now
         _warmed.Reset(); _warming = true;

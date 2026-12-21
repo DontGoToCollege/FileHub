@@ -6,9 +6,11 @@ namespace FileHub.Platform;
 /// <summary>Mutex + named pipe so a second launch forwards its arguments to the running instance.</summary>
 public sealed class SingleInstance : IDisposable
 {
-    internal const string MutexName = "Local\\FileHub.SingleInstance.v1";
-    private const string PipeName = "FileHub.Pipe.v1";
-    private const string QueryPipeName = "FileHub.Query.v1";
+    // FILEHUB_INSTANCE (background tests): a test copy of its own beside the owner's running FileHub; launches with the same variable reach it
+    private static readonly string Suffix = Environment.GetEnvironmentVariable("FILEHUB_INSTANCE") is { Length: > 0 } v ? "." + v : "";
+    internal static readonly string MutexName = "Local\\FileHub.SingleInstance.v1" + Suffix;
+    private static readonly string PipeName = "FileHub.Pipe.v1" + Suffix;
+    private static readonly string QueryPipeName = "FileHub.Query.v1" + Suffix;
     private Mutex? _mutex;
     private CancellationTokenSource? _cts;
 

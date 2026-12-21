@@ -158,6 +158,7 @@ public static class SelfTest
         Eq("type groups", () => $"{FileTypes.IsIn("picture", "JPG")} {FileTypes.IsIn("nope", "jpg")} {FileTypes.HasThumbnail("pdf")} {FileTypes.HasThumbnail("txt")}", "True False True False");
         Eq("type aliases", () => $"{FileTypes.Canonical("Photos")} {FileTypes.Canonical("movies")} {FileTypes.Canonical("dir")} {FileTypes.Canonical("xyz") ?? "null"}", "picture video folder null");
         Eq("every alias known", () => string.Join(",", FileTypes.Aliases.Where(a => FileTypes.Canonical(a) == null)), "");
+        Eq("audio times", () => string.Join(" ", new[] { 0, 5.9, 65, 599.99, 3725, -1, double.NaN }.Select(AudioFile.FormatTime)), "0:00 0:05 1:05 9:59 1:02:05 0:00 0:00");
 
         // shortcuts and paths
         Eq("shortcut ids unique", () => string.Join(",", Shortcuts.All.GroupBy(d => d.Id).Where(g => g.Count() > 1).Select(g => g.Key)), "");

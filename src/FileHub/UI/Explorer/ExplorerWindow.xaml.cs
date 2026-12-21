@@ -682,7 +682,7 @@ public partial class ExplorerWindow : Window
                 if (Shortcuts.Is(id, gesture) && RunMediaShortcut(id, pane)) return true;
             return false;
         }
-        return pane.ViewerState == ViewerState.Split && listFocused && !pane.FileList.TypingAhead && pane.Media.IsVideoShown
+        return pane.ViewerState == ViewerState.Split && listFocused && !pane.FileList.TypingAhead && (pane.Media.IsVideoShown || pane.Media.IsAudioShown)
                && gesture == "Space" && Shortcuts.Is("viewerplay", gesture) && pane.Media.VideoCommand("toggle");
     }
 
@@ -690,8 +690,14 @@ public partial class ExplorerWindow : Window
     public static bool RunMediaShortcut(string id, ExplorerPane pane)
     {
         var m = pane.Media;
-        if (id is "viewernextfile" or "viewerprevfile") return m.IsVideoShown && pane.StepMedia(id == "viewernextfile" ? 1 : -1, inSplit: true);
-        bool V(string cmd, double arg = 0) => m.IsVideoShown && m.VideoCommand(cmd, arg);   // a video key with no video keeps its usual meaning
+        if (id is "viewernextfile" or "viewerprevfile")
+        {
+            if (!m.IsVideoShown && !m.IsAudioShown) return false;
+            m.MarkAudioStep();   // a playing audio file: the next one plays too
+            return pane.StepMedia(id == "viewernextfile" ? 1 : -1, inSplit: true);
+        }
+        // a video key with no video or audio file keeps its usual meaning (the audio player takes the ones it has)
+        bool V(string cmd, double arg = 0) => (m.IsVideoShown || m.IsAudioShown) && m.VideoCommand(cmd, arg);
         switch (id)
         {
             case "viewerplay" or "viewerplay2": return V("toggle");

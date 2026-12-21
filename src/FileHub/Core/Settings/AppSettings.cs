@@ -200,6 +200,17 @@ public sealed class ViewerSettings : SettingsBase
     public bool WheelSeeks { get => _wheelSeeks; set => Set(ref _wheelSeeks, value); }
 }
 
+/// <summary>The media viewer's audio player, kept apart from the video player's settings (owner, 2026-12-21).</summary>
+public sealed class AudioSettings : SettingsBase
+{
+    private double _volume = 100;
+    private bool _loop;
+    /// <summary>The volume every audio file plays at (mpv's 0-130), kept across files and restarts.</summary>
+    public double Volume { get => _volume; set => Set(ref _volume, value); }
+    /// <summary>The audio file repeats; kept across files and restarts.</summary>
+    public bool Loop { get => _loop; set => Set(ref _loop, value); }
+}
+
 public sealed class ExplorerSettings : SettingsBase
 {
     private ViewMode _defaultView = ViewMode.Details;
@@ -492,6 +503,7 @@ public sealed class AppSettings : SettingsBase
     public SearchSettings Search { get; set; } = new();
     public ExplorerSettings Explorer { get; set; } = new();
     public ViewerSettings Viewer { get; set; } = new();
+    public AudioSettings Audio { get; set; } = new();
     public ContextMenuSettings ContextMenu { get; set; } = new();
     public StartMenuSettings StartMenu { get; set; } = new();
     public TaskbarSettings Taskbar { get; set; } = new();

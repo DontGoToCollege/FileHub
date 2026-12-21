@@ -1136,8 +1136,8 @@ public partial class ExplorerPane : UserControl
             else Tab.Navigate(item.FullPath);
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
-        // pictures and videos open in FileHub's viewer (without mpv, its error state offers Install)
-        else if (AppSettings.Current.Explorer.OpenMediaInFileHub && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item)) && FileList.SelectedItems.Count <= 1)
+        // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
+        else if (AppSettings.Current.Explorer.OpenMediaInFileHub && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item)) && FileList.SelectedItems.Count <= 1)
         {
             if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
             else OpenInViewer(item);
