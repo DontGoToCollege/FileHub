@@ -155,86 +155,10 @@ public partial class FileListControl : UserControl
 
     public string EmptyMessage { set => EmptyText.Text = value; }
 
-    // ---------------------------------------------------------------- groups (Explorer's Group by)
-    // Header rows sit in the list itself, so the tile panel keeps virtualizing; Items and SelectedItems only ever hold files.
-
     private Func<FileItem, (int Rank, string Label)>? _grouping;
     private HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private HashSet<FileItem> _hidden = new();
     private Dictionary<GroupHeader, List<FileItem>> _groupItems = new();
-
-    /// <summary>Which group each file is in (null = no groups).</summary>
-    public Func<FileItem, (int Rank, string Label)>? Grouping
-    {
-        get => _grouping;
-        set { _grouping = value; Regroup(); }
-    }
-
-    /// <summary>The closed groups' labels; the caller keeps one set per folder, so they stay closed when you come back.</summary>
-    public void SetCollapsedGroups(HashSet<string> labels) => _collapsed = labels;
-
-    public void CollapseAll()
-    {
-        if (_grouping == null || _items == null) return;
-        foreach (var it in _items) _collapsed.Add(_grouping(it).Label);
-        Regroup();
-    }
-
-    public void ExpandAll() { if (_collapsed.Count == 0) return; _collapsed.Clear(); Regroup(); }
-
-    private void ToggleGroup(GroupHeader h)
-    {
-        if (!_collapsed.Remove(h.Label)) _collapsed.Add(h.Label);
-        Regroup();
-    }
-
-    /// <summary>Shows _items; grouped, they're put in group order under a header row each, leaving out collapsed groups' files.</summary>
-    private void ShowItems()
-    {
-        _hidden = new(); _groupItems = new();
-        if (_items == null || _grouping == null) { List.ItemsSource = _items; return; }
-        var groups = new Dictionary<(int Rank, string Label), List<FileItem>>();
-        foreach (var it in _items)
-        {
-            var g = _grouping(it);
-            if (!groups.TryGetValue(g, out var list)) groups[g] = list = new();
-            list.Add(it);   // keeps the tab's sort inside each group
-        }
-        var ordered = new List<FileItem>(_items.Count);
-        var shown = new List<object>(_items.Count + groups.Count);
-        foreach (var (g, list) in groups.OrderBy(kv => kv.Key.Rank).ThenBy(kv => kv.Key.Label, StringComparer.CurrentCultureIgnoreCase))
-        {
-            bool collapsed = _collapsed.Contains(g.Label);
-            var header = new GroupHeader(g.Label, list.Count, collapsed);
-            _groupItems[header] = list;
-            shown.Add(header);
-            ordered.AddRange(list);
-            if (collapsed) _hidden.UnionWith(list); else shown.AddRange(list);
-        }
-        _items = new System.Collections.ObjectModel.ObservableCollection<FileItem>(ordered);   // Items = the order on screen (Shell Windows reads it)
-        List.ItemsSource = shown;
-    }
-
-    /// <summary>Shows the groups again (one opened or closed, or grouping changed), keeping the selection and scroll position.</summary>
-    private void Regroup()
-    {
-        if (_items == null) return;
-        var selected = SelectedItems;
-        var sv = FindScrollViewer(List);
-        double offset = sv?.VerticalOffset ?? 0;
-        ShowItems();
-        var was = new HashSet<FileItem>(selected);
-        Reselect(was.Contains);
-        if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
-    }
-
-    /// <summary>Selects the shown files that were selected, and the header of a closed group whose files all were.</summary>
-    private void Reselect(Func<FileItem, bool> wasSelected)
-    {
-        foreach (var it in _items!) if (wasSelected(it) && !_hidden.Contains(it)) List.SelectedItems.Add(it);
-        foreach (var (h, files) in _groupItems) if (h.Collapsed && files.All(wasSelected)) List.SelectedItems.Add(h);
-    }
-
     /// <summary>Selected files; a selected closed group's header stands for all its files.</summary>
     public IReadOnlyList<FileItem> SelectedItems
     {
@@ -306,147 +230,11 @@ public partial class FileListControl : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    // ---------------------------------------------------------------- view / columns
-
-    public ViewMode ViewMode
-    {
-        get => _viewMode;
-        set { _viewMode = value; ApplyView(); }
-    }
-
-    public List<ColumnSpec> Columns
-    {
-        get => _columns;
-        set { _columns = value; BuildColumns(); }
-    }
-
-    public bool ShowLocationColumn
-    {
-        get => _showLocation;
-        set { _showLocation = value; BuildColumns(); }
-    }
-
-    /// <summary>Recycle Bin: always shows the original location, and the date column is the deletion time (kept out of saved columns).</summary>
-    public bool RecycleBinView
-    {
-        get => _binView;
-        set { if (_binView == value) return; _binView = value; BuildColumns(); }
-    }
-    private bool _binView;
-
-    private string HeaderFor(string key) => (_binView, key) switch
-    {
-        (true, "Modified") => "Date deleted",
-        (true, "Location") => "Original location",
-        _ => AllColumns.First(c => c.Key == key).Header,
-    };
-
-    public void SetSort(string sortBy, bool descending)
-    {
-        _sortBy = sortBy; _sortDesc = descending;
-        UpdateHeaderArrows();
-    }
-
-    private void ApplyView()
-    {
-        bool details = _viewMode is ViewMode.Details or ViewMode.List;
-        int lines;
-        (_iconPx, TileWidth, lines) = _viewMode switch
-        {
-            ViewMode.SmallIcons => (32, 96.0, 2),
-            ViewMode.MediumIcons => (64, 116.0, 3),
-            ViewMode.LargeIcons => (128, 170.0, 3),
-            ViewMode.ExtraLargeIcons => (256, 272.0, 3),   // 256 icon + the tile's 12 px margin and padding, about Windows' spacing
-            _ => (20, 110.0, 2),
-        };
-        // the tile fits the icon (+10 margin), whole lines of name (17 px each) and its own 12 px margin and padding, so a
-        // name is never cut through a line: it ends in "…" instead (the tooltip has the whole path)
-        NameHeight = lines * 17;
-        TileHeight = _iconPx + 10 + NameHeight + 14;
-        if (details)
-        {
-            List.View = Grid;
-            List.ItemTemplate = null;
-            List.ItemContainerStyleSelector = new RowStyles((Style)FindResource("DetailsItemStyle"), (Style)FindResource("GroupHeaderStyle"));
-            List.ItemsPanel = (ItemsPanelTemplate)FindResource("DetailsPanel");
-            ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Auto);
-            BuildColumns();
-        }
-        else
-        {
-            List.View = null;
-            List.ItemContainerStyleSelector = new RowStyles((Style)FindResource("TileItemStyle"), (Style)FindResource("GroupHeaderStyle"));
-            List.ItemTemplate = (DataTemplate)FindResource("TileTemplate");
-            List.ItemsPanel = (ItemsPanelTemplate)FindResource("TilePanel");
-            ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Disabled);
-        }
-        ApplyIconSize();
-    }
-
-    private void ApplyIconSize()
-    {
-        if (_items == null) return;
-        bool thumb = _viewMode is ViewMode.SmallIcons or ViewMode.MediumIcons or ViewMode.LargeIcons or ViewMode.ExtraLargeIcons;
-        foreach (var it in _items) it.SetIconSize(_iconPx, thumb);
-    }
-
     public static readonly (string Key, string Header, double Width)[] AllColumns =
     {
         ("Name", "Name", 340), ("Modified", "Date modified", 150), ("Type", "Type", 150), ("Size", "Size", 90),
         ("Created", "Date created", 150), ("Extension", "Extension", 80), ("Location", "Location", 320), ("Attributes", "Attributes", 80),
     };
-
-    private void BuildColumns()
-    {
-        if (List.View != Grid) return;
-        Grid.Columns.Clear();
-        var specs = _columns.Count > 0 ? _columns : AllColumns.Take(4).Select(c => new ColumnSpec { Key = c.Key, Width = c.Width }).ToList();
-        if (_viewMode == ViewMode.List) specs = new List<ColumnSpec> { new() { Key = "Name", Width = 600 } };
-        var list = specs.ToList();
-        if ((_showLocation || _binView) && !list.Any(c => c.Key == "Location")) list.Insert(1, new ColumnSpec { Key = "Location", Width = 320 });
-        foreach (var spec in list)
-        {
-            var def = AllColumns.FirstOrDefault(c => c.Key == spec.Key);
-            if (def.Key == null) continue;
-            var header = new GridViewColumnHeader { Content = HeaderFor(spec.Key), Tag = spec.Key };
-            header.Click += Header_Click;
-            var col = new GridViewColumn { Header = header, Width = spec.Width > 20 ? spec.Width : def.Width };
-            switch (spec.Key)
-            {
-                case "Name": col.CellTemplate = (DataTemplate)FindResource("NameCell"); break;
-                case "Modified": col.DisplayMemberBinding = new System.Windows.Data.Binding("ModifiedText"); break;
-                case "Created": col.DisplayMemberBinding = new System.Windows.Data.Binding("CreatedText"); break;
-                case "Type": col.DisplayMemberBinding = new System.Windows.Data.Binding("TypeName"); break;
-                case "Size":
-                    col.DisplayMemberBinding = new System.Windows.Data.Binding("SizeText");
-                    break;
-                case "Extension": col.DisplayMemberBinding = new System.Windows.Data.Binding("Extension"); break;
-                case "Location": col.DisplayMemberBinding = new System.Windows.Data.Binding("Location"); break;
-                case "Attributes": col.DisplayMemberBinding = new System.Windows.Data.Binding("AttributesText"); break;
-            }
-            Grid.Columns.Add(col);
-        }
-        UpdateHeaderArrows();
-    }
-
-    private void UpdateHeaderArrows()
-    {
-        foreach (var col in Grid.Columns)
-        {
-            if (col.Header is not GridViewColumnHeader h) continue;
-            string key = (string)h.Tag;
-            string text = HeaderFor(key);
-            h.Content = key.Equals(_sortBy, StringComparison.OrdinalIgnoreCase) ? text + (_sortDesc ? "  ˅" : "  ˄") : text;
-        }
-    }
-
-    public List<ColumnSpec> SnapshotColumns()
-        => Grid.Columns.Where(c => c.Header is GridViewColumnHeader).Select(c => new ColumnSpec { Key = (string)((GridViewColumnHeader)c.Header).Tag, Width = c.ActualWidth }).Where(c => c.Key != "Location" || _showLocation).ToList();
-
-    private void Header_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is GridViewColumnHeader h && h.Tag is string key) SortRequested?.Invoke(key);
-    }
 
     // ---------------------------------------------------------------- mouse
 
@@ -576,147 +364,12 @@ public partial class FileListControl : UserControl
         return t;
     }
 
-    // ---------------------------------------------------------------- drag-select (rubber band)
-    // Hits are computed from the panel's regular layout (row height / tile grid), not from realized
-    // containers, so items scrolled out of view during the drag are selected too.
-
     private bool _marquee, _marqueeMoved;
     private Point _marqueeAnchor;                 // in content coordinates (scroll offset included)
     private FileItem? _marqueeRowItem;            // details view: press started on this row's blank area
     private GroupHeader? _marqueeHeader;          // press started on a group's header
     private HashSet<object> _marqueeBase = new();   // selection kept from before the drag (Ctrl/Shift), headers included
     private readonly DispatcherTimer _marqueeScroll = new() { Interval = TimeSpan.FromMilliseconds(40) };
-
-    private bool IsDetails => _viewMode is ViewMode.Details or ViewMode.List;
-
-    private Panel? ItemsHost() => FindChild<Panel>(List, p => p.IsItemsHost);
-
-    private static T? FindChild<T>(DependencyObject root, Func<T, bool> match) where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var c = VisualTreeHelper.GetChild(root, i);
-            if (c is T t && match(t)) return t;
-            if (FindChild(c, match) is { } found) return found;
-        }
-        return null;
-    }
-
-    private static double RowHeight(Panel panel) => panel.Children.OfType<ListViewItem>().FirstOrDefault(r => r.DataContext is FileItem)?.ActualHeight is > 0 and var h ? h : 28;
-
-    /// <summary>Scroll position in pixels. Details view scrolls by item, so its vertical offset is rows × row height.</summary>
-    private Vector ScrollOffset(Panel panel) => panel is IScrollInfo si
-        ? new Vector(si.HorizontalOffset, IsDetails ? si.VerticalOffset * RowHeight(panel) : si.VerticalOffset)
-        : default;
-
-    private bool StartMarquee(MouseButtonEventArgs e, FileItem? rowItem)
-    {
-        var panel = ItemsHost();
-        if (panel == null) return false;
-        _marqueeAnchor = e.GetPosition(panel) + ScrollOffset(panel);
-        _marqueeBase = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)
-            ? new HashSet<object>(List.SelectedItems.Cast<object>()) : new();
-        _marqueeRowItem = rowItem;
-        _marquee = true; _marqueeMoved = false;
-        List.Focus();
-        List.CaptureMouse();
-        return true;
-    }
-
-    private void UpdateMarquee()
-    {
-        var panel = ItemsHost();
-        if (panel == null) { EndMarquee(); return; }
-        var off = ScrollOffset(panel);
-        var cur = Mouse.GetPosition(panel) + off;
-        if (!_marqueeMoved)
-        {
-            if (Math.Abs(cur.X - _marqueeAnchor.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(cur.Y - _marqueeAnchor.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-            _marqueeMoved = true;
-            if (_marqueeRowItem != null) List.UnselectAll();
-        }
-        var r = new Rect(_marqueeAnchor, cur);
-
-        // items under the rectangle, by layout position
-        var hits = new HashSet<object>();
-        int n = List.Items.Count;
-        if (IsDetails)
-        {
-            double rh = RowHeight(panel);
-            int a = Math.Max(0, (int)Math.Floor(r.Top / rh)), b = Math.Min(n - 1, (int)Math.Floor(r.Bottom / rh));
-            for (int i = a; i <= b; i++) AddHit(hits, List.Items[i]);
-        }
-        else if (panel is VirtualizingWrapPanel wp)
-            foreach (int i in wp.ItemsIn(r)) if (i < n) AddHit(hits, List.Items[i]);
-
-        // Ctrl toggles against the earlier selection, Shift adds to it, no modifier replaces it
-        var want = new HashSet<object>(_marqueeBase);
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) want.SymmetricExceptWith(hits); else want.UnionWith(hits);
-        var sel = List.SelectedItems;
-        for (int i = sel.Count - 1; i >= 0; i--) if (!want.Contains(sel[i]!)) sel.RemoveAt(i);
-        var have = new HashSet<object>(sel.Cast<object>());
-        foreach (var it in want) if (!have.Contains(it)) sel.Add(it);
-
-        // draw the rectangle (viewport coordinates, clipped to the item area)
-        var view = Rect.Intersect(new Rect(r.TopLeft - off, r.BottomRight - off), new Rect(0, 0, panel.ActualWidth, panel.ActualHeight));
-        if (view.IsEmpty) { MarqueeRect.Visibility = Visibility.Collapsed; return; }
-        var tl = panel.TranslatePoint(view.TopLeft, Overlay);
-        Canvas.SetLeft(MarqueeRect, tl.X); Canvas.SetTop(MarqueeRect, tl.Y);
-        MarqueeRect.Width = view.Width; MarqueeRect.Height = view.Height;
-        MarqueeRect.Visibility = Visibility.Visible;
-    }
-
-    /// <summary>A file the box touches, or a group's header and its shown files (a closed group's header stands for its files).</summary>
-    private void AddHit(HashSet<object> hits, object? row)
-    {
-        if (row is FileItem it) hits.Add(it);
-        else if (row is GroupHeader h && _groupItems.TryGetValue(h, out var files)) { hits.Add(h); foreach (var f in files) if (!_hidden.Contains(f)) hits.Add(f); }
-    }
-
-    /// <summary>A group's header and its files in or out of the selection (Ctrl+click), or with <paramref name="range"/> every row
-    /// from the selection through that group (Shift+click; just the group when nothing is selected).</summary>
-    private void SelectGroup(GroupHeader h, bool range)
-    {
-        var items = List.Items; var sel = List.SelectedItems;
-        int start = items.IndexOf(h), end = start;
-        if (start < 0) return;
-        while (end + 1 < items.Count && items[end + 1] is not GroupHeader) end++;
-        var hits = new HashSet<object>();
-        if (range)
-        {
-            var selected = new HashSet<object>(sel.Cast<object>());
-            int lo = start, hi = end;
-            for (int i = 0; i < items.Count; i++) if (selected.Contains(items[i]!)) { lo = Math.Min(lo, i); hi = Math.Max(hi, i); }
-            for (int i = lo; i <= hi; i++) AddHit(hits, items[i]);
-        }
-        else
-        {
-            AddHit(hits, h);
-            if (sel.Contains(h)) { foreach (var o in hits) sel.Remove(o); return; }
-        }
-        var have = new HashSet<object>(sel.Cast<object>());
-        foreach (var o in hits) if (!have.Contains(o)) sel.Add(o);
-        List.Focus();
-    }
-
-    /// <summary>Scrolls while the pointer is held above or below the list during a drag-select.</summary>
-    private void MarqueeAutoScroll()
-    {
-        if (!_marquee || ItemsHost() is not { } panel || FindScrollViewer(List) is not { } sv) { _marqueeScroll.Stop(); return; }
-        double y = Mouse.GetPosition(panel).Y;
-        if (y < 0) sv.LineUp(); else if (y > panel.ActualHeight) sv.LineDown(); else { _marqueeScroll.Stop(); return; }
-        List.UpdateLayout();
-        UpdateMarquee();
-    }
-
-    private void EndMarquee()
-    {
-        if (!_marquee) return;
-        _marquee = false;
-        _marqueeScroll.Stop();
-        MarqueeRect.Visibility = Visibility.Collapsed;
-        if (List.IsMouseCaptured) List.ReleaseMouseCapture();
-    }
 
     private void List_MouseMove(object sender, MouseEventArgs e)
     {
@@ -831,62 +484,6 @@ public partial class FileListControl : UserControl
         e.Handled = true;
     }
 
-    // ---------------------------------------------------------------- rename
-
-    public void BeginRename(FileItem? item)
-    {
-        item ??= SelectedItem;
-        if (item == null || item.IsVirtual) return;
-        List.ScrollIntoView(item);
-        List.UpdateLayout();
-        if (List.ItemContainerGenerator.ContainerFromItem(item) is not ListViewItem container) return;
-        _renaming = item;
-        RenamePopup.PlacementTarget = container;
-        bool rows = _viewMode is ViewMode.Details or ViewMode.List;
-        if (rows)
-        {
-            RenamePopup.HorizontalOffset = 36;
-            RenamePopup.VerticalOffset = 1;
-            RenameBox.Width = double.NaN;
-            RenameBox.MinWidth = Math.Max(160, (Grid.Columns.FirstOrDefault()?.ActualWidth ?? 300) - 40);
-        }
-        else
-        {
-            // like Explorer: a box the tile's width, over the name, text centred and wrapping
-            var name = FindChild<TextBlock>(container, t => t.DataContext == item && t.Text == item.DisplayName);
-            RenamePopup.HorizontalOffset = 4;
-            RenamePopup.VerticalOffset = name != null ? name.TranslatePoint(new Point(0, 0), container).Y - 3 : container.ActualHeight - 44;
-            RenameBox.MinWidth = 0;
-            RenameBox.Width = Math.Max(60, container.ActualWidth - 8);
-        }
-        RenameBox.TextAlignment = rows ? TextAlignment.Left : TextAlignment.Center;
-        RenameBox.TextWrapping = rows ? TextWrapping.NoWrap : TextWrapping.Wrap;
-        RenameBox.Text = item.Name;
-        RenamePopup.IsOpen = true;
-        RenameBox.Focus();
-        int dot = item.IsDirectory ? -1 : item.Name.LastIndexOf('.');
-        RenameBox.Select(0, dot > 0 ? dot : item.Name.Length);
-    }
-
-    private void RenameBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) { e.Handled = true; CommitRename(); }
-        else if (e.Key == Key.Escape) { e.Handled = true; CancelRename(); }
-    }
-
-    private void RenameBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) { if (RenamePopup.IsOpen) CommitRename(); }
-
-    private void CommitRename()
-    {
-        var item = _renaming; _renaming = null;
-        RenamePopup.IsOpen = false;
-        string newName = RenameBox.Text.Trim();
-        if (item != null && newName.Length > 0 && !string.Equals(newName, item.Name, StringComparison.Ordinal)) RenameCommitted?.Invoke(item, newName);
-        FocusList();
-    }
-
-    private void CancelRename() { _renaming = null; RenamePopup.IsOpen = false; FocusList(); }
-
     // ---------------------------------------------------------------- drop
 
     private void List_DragOver(object sender, DragEventArgs e)
@@ -955,18 +552,3 @@ public partial class FileListControl : UserControl
     }
 }
 
-/// <summary>A group's header row in a grouped file list.</summary>
-public sealed class GroupHeader(string label, int count, bool collapsed)
-{
-    public string Label { get; } = label;
-    public string Title { get; } = $"{label} ({count})";
-    public bool Collapsed { get; } = collapsed;
-    public string Chevron => Collapsed ? "\uE76C" : "\uE70D";
-    public double Opacity => 1;   // the row styles bind it
-}
-
-/// <summary>Header rows get their own style; files get the view's.</summary>
-internal sealed class RowStyles(Style item, Style header) : StyleSelector
-{
-    public override Style SelectStyle(object item1, DependencyObject container) => item1 is GroupHeader ? header : item;
-}

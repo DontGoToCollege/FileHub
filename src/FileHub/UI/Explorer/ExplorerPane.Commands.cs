@@ -1,0 +1,374 @@
+using FileHub.Platform;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FileHub.Core.Indexing;
+using FileHub.Core.Search;
+using FileHub.Core.Settings;
+using FileHub.Core.Shell;
+using FileHub.UI.Common;
+using FileHub.UI.Controls;
+
+namespace FileHub.UI.Explorer;
+
+/// <summary>The Explorer pane's file list events and commands (open, context menu, rename, drop, Execute, views for a tree).</summary>
+public partial class ExplorerPane
+{
+    // ------------------------------------------------------------------ list events
+
+    private IntPtr Hwnd => Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
+
+
+    private void OnItemActivated(FileItem item)
+    {
+        if (item.FullPath.StartsWith(ExplorerTab.WpdPrefix, StringComparison.Ordinal))
+        {
+            if (item.IsDirectory)
+            {
+                if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
+                else Tab.Navigate(item.FullPath, title: item.Name);
+            }
+            else OpenDeviceFile(item);
+            return;
+        }
+        if (item.IsDirectory)
+        {
+            if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
+            else Tab.Navigate(item.FullPath);
+        }
+        else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
+        // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
+        else if (AppSettings.Current.Explorer.OpenMediaInFileHub && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item)) && FileList.SelectedItems.Count <= 1)
+        {
+            if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
+            else OpenInViewer(item);
+        }
+        else if (AppSettings.Current.Explorer.OpenZipAsFolder && ZipFolder.CanBrowse(item.FullPath) && !DriveState.IsAsleep(item.FullPath)) Tab.Navigate(item.FullPath);
+        else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
+    }
+
+    private void OpenInViewer(FileItem item)
+    {
+        if (FileList.SelectedItem != item) FileList.SelectItem(item, scroll: false);
+        SetViewerState(ViewerState.Full);
+    }
+
+    /// <summary>Opens a device file through its local copy (it isn't on disk), then hands it to its default app.</summary>
+    private void OpenDeviceFile(FileItem item) => DeviceActions.Open(new[] { item }, FileList, s => StatusText.Text = s);
+
+
+    private bool InBin => Tab.Path == RecycleBin.Path;
+    private static List<BinItem> BinItems(IEnumerable<string> dataPaths) => dataPaths.Select(RecycleBin.ForDataPath).OfType<BinItem>().ToList();
+
+    private void OnContextMenu(IReadOnlyList<FileItem> items, bool background)
+    {
+        var sel = background ? Array.Empty<FileItem>() : items;
+        if (InBin)   // recycled items: Windows' file menu would act on the hidden $R copies, so the bin has its own
+        {
+            var bin = new ContextMenu();
+            void Add(string header, string cmd, bool enabled = true) { var mi = new MenuItem { Header = header, IsEnabled = enabled }; mi.Click += (_, _) => ExecuteFor(cmd, sel); bin.Items.Add(mi); }
+            if (sel.Count > 0) { Add("Restore", "restore"); Add("Delete for good", "delete"); bin.Items.Add(new Separator()); }
+            Add("Restore all items", "restoreall"); Add("Empty Recycle Bin", "emptybin"); Add("Refresh", "refresh");
+            bin.PlacementTarget = FileList; bin.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; bin.IsOpen = true;
+            return;
+        }
+        if (InZip)   // nothing here is on disk: Windows' menu and the file commands don't apply
+        {
+            var zm = new ContextMenu();
+            void Add(string header, string cmd) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => ExecuteFor(cmd, sel); zm.Items.Add(mi); }
+            if (sel.Count > 0) { Add("Open", "open"); Add("Copy", "copy"); }
+            Add($"Extract {(sel.Count > 0 ? "selected" : "all")} to \"{ZipExtractFolderName()}\"", "zipextract");
+            zm.Items.Add(new Separator());
+            Add("Refresh", "refresh");
+            zm.PlacementTarget = FileList; zm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; zm.IsOpen = true;
+            return;
+        }
+        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual && !Core.Shell.WpdService.IsWpd(Tab.Path) ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending, Tab.GroupBy);
+        menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
+    }
+
+    /// <summary>Runs an action that reads or writes files; a sleeping drive is woken first, off the window's thread, with a note
+    /// in the status bar, so the window never hangs while the disk spins up.</summary>
+    private void WakeThen(IReadOnlyCollection<string> paths, string what, Action action)
+    {
+        string waking = DriveState.WhenAwake(paths, Dispatcher, () => { if (StatusText.Text.StartsWith("Waking")) StatusText.Text = ""; action(); });
+        if (waking.Length > 0) StatusText.Text = $"Waking {waking} to {what}…";
+    }
+
+    private void OnRename(FileItem item, string newName) => OnRename(item, newName, woken: false);
+
+    private void OnRename(FileItem item, string newName, bool woken)
+    {
+        if (item.InArchive) return;
+        // once only: a drive still reported asleep after the wake just gets the rename (Windows spins it up itself)
+        if (!woken && DriveState.IsAsleep(item.FullPath)) { WakeThen(new[] { item.FullPath }, "rename", () => OnRename(item, newName, woken: true)); return; }
+        if (FileOperations.Rename(Hwnd, item.FullPath, newName))
+        {
+            string newPath = Path.Combine(Path.GetDirectoryName(item.FullPath) ?? "", newName);
+            _pendingSelect = newPath;
+            Tab.Refresh();
+        }
+    }
+
+    private void OnFilesDropped(string[] files, string target, bool move)
+    {
+        if (ZipFolder.IsInside(target)) { StatusText.Text = "Adding files to a zip isn't supported."; return; }
+        // after the drop returns, not inside it: the program the files came from (and its drag picture) stayed stuck in
+        // its drag until a big copy or move finished
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (move) FileOperations.Move(Hwnd, files, target); else FileOperations.Copy(Hwnd, files, target);
+            Tab.Refresh();
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    public void Execute(string cmd) => ExecuteFor(cmd, FileList.SelectedItems);
+    public IEnumerable<string> SelectedPaths => FileList.SelectedItems.Select(i => i.FullPath);
+
+    /// <summary>
+    /// "Set view for this folder and subfolders": writes the view into the folder's and every subfolder's own saved
+    /// view, a one-time copy. Nothing is inherited afterwards, so changing a subfolder later only changes that folder,
+    /// and folders created later start with the default view.
+    /// </summary>
+    private void SetViewForTree(string? root, ViewMode mode) =>
+        SetForTree(root, fv => fv.View = mode, () => Tab.SetView(mode), ContextMenuBuilder.ViewModes.FirstOrDefault(v => v.Mode == mode).Label ?? mode.ToString());
+
+    /// <summary>"Set group for this folder and subfolders": the same one-time copy, for the grouping ("" = none).</summary>
+    private void SetGroupForTree(string? root, string key)
+    {
+        if (!FileGroups.IsKnown(key)) key = "";
+        string label = key.Length == 0 ? "No grouping" : "Group by " + FileGroups.All.FirstOrDefault(g => g.Key == key).Label;
+        SetForTree(root, fv => fv.GroupBy = key, () => Tab.SetGroupBy(key), label);
+    }
+
+    /// <summary>"Set sort for this folder and subfolders": the same one-time copy as the view, for the sort field and order.</summary>
+    private void SetSortForTree(string? root, string key, bool desc)
+    {
+        string label = $"Sort by {Core.Search.SortFields.Label(key)} ({(desc ? "descending" : "ascending")})";
+        string note = AppSettings.Current.Explorer.SortAllFolders ? " (one sort for all folders is on: it shows once that's off)" : "";
+        SetForTree(root, fv => { fv.SortBy = key; fv.SortDescending = desc; }, () => Tab.SetSort(key, desc), label, note);
+    }
+
+    private void SetForTree(string? root, Action<FolderView> set, Action showHere, string label, string note = "")
+    {
+        if (root == null) return;
+        bool phone = Core.Shell.WpdService.IsWpd(root);
+        string prefix = root.TrimEnd('\\') + "\\";
+        if (phone ? Tab.Path == root || Core.Shell.WpdService.IsUnder(Tab.Path, root)
+                  : !Tab.IsVirtual && (string.Equals(Tab.Path.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || Tab.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            showHere();   // this tab is in the tree: show it now
+        var ex = AppSettings.Current.Explorer;
+        Task.Run(() =>
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var folders = new List<string> { root };
+            // a phone's folders come from its kept listings (the phone index walks every one), saved under their stable keys
+            if (phone) folders = folders.Concat(Core.Shell.WpdService.FoldersUnder(root)).Select(ExplorerTab.ViewKey).OfType<string>().Distinct().ToList();
+            // a sleeping drive: the subfolders FileHub's index knows, so only FileHub's own data changes and the disk sleeps on
+            else if (DriveState.IsAsleep(root)) folders.AddRange(IndexedSubfolders(root));
+            else try { folders.AddRange(Directory.EnumerateDirectories(root, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint })); }
+            catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root}: {e.Message}"); }
+            try
+            {
+                App.Db.UpdateFolderViews(folders, json =>
+                {
+                    var fv = (json != null ? System.Text.Json.JsonSerializer.Deserialize<FolderView>(json) : null)
+                             ?? new FolderView { SortBy = ex.DefaultSortBy, SortDescending = ex.DefaultSortDescending };   // its sort and columns stay as they were
+                    set(fv);
+                    return System.Text.Json.JsonSerializer.Serialize(fv);
+                });
+                Platform.Log.Info($"{label} set for {folders.Count:N0} folders under {root} in {sw.ElapsedMilliseconds} ms");
+                Dispatcher.BeginInvoke(() => StatusText.Text = $"{label} set for {folders.Count:N0} folder{(folders.Count == 1 ? "" : "s")}{note}");
+            }
+            catch (Exception e) { Platform.Log.Warn($"Set view for subfolders of {root} failed: {e.Message}"); }
+        });
+    }
+
+    /// <summary>Every subfolder under <paramref name="root"/> in the name index (junctions skipped, as the disk walk does).</summary>
+    private static List<string> IndexedSubfolders(string root)
+    {
+        var index = App.Index.Index;
+        var list = new List<string>();
+        int top = index.FindDirectory(root);
+        if (top < 0) return list;
+        var stack = new Stack<int>(); stack.Push(top);
+        while (stack.Count > 0)
+            foreach (int id in index.Children(stack.Pop()))
+            {
+                ref var e = ref index[id];
+                if (e.IsDeleted || !e.IsDirectory || (e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                list.Add(index.PathOf(id));
+                stack.Push(id);
+            }
+        return list;
+    }
+
+    /// <summary>The folder "for this folder and subfolders" starts at: the one folder selected, else this folder (a phone's too).</summary>
+    private string? TreeRoot(IReadOnlyList<FileItem> sel, string? folder)
+        => sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder ?? (Core.Shell.WpdService.IsWpd(Tab.Path) ? Tab.Path : null);
+
+    private bool InZip => !Tab.IsVirtual && !Tab.IsSearch && (Tab.Items.Count > 0 ? Tab.Items[0].InArchive : ZipFolder.IsInside(Tab.Path));
+
+    /// <summary>The folder "Extract to" makes beside the zip: the zip's name without .zip.</summary>
+    private string ZipExtractFolderName() => ZipFolder.TrySplit(Tab.Path, out var zip, out _) ? Path.GetFileNameWithoutExtension(zip) : "";
+
+    private string[]? ExtractOrSay(IReadOnlyList<FileItem> items)
+    {
+        try { return ZipFolder.Extract(items.Select(i => i.FullPath).ToList()); }
+        catch (Exception e) { StatusText.Text = "Couldn't extract: " + e.Message; return null; }
+    }
+
+    /// <param name="woken">after a wake: runs once, never re-checking (a drive still reported asleep looped here)</param>
+    private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel, bool woken = false)
+    {
+        if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies (DeviceActions)
+        {
+            switch (cmd)
+            {
+                case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); return;   // a folder opens in this tab
+                case "newtab": if (sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow tw) tw.OpenTab(sel[0].FullPath); return;
+            }
+            if (DeviceActions.Run(cmd, sel, FileList, s => StatusText.Text = s)) return;
+        }
+        var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
+        string? folder = Tab.IsVirtual ? null : Tab.Path;
+        // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
+        if (!woken && cmd is "open" or "openwith" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
+            && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
+            && !(cmd == "open" && sel.All(i => i.IsDirectory)))
+        {
+            // Properties on a sleeping drive: FileHub's own window from the index; its button wakes the drive for Windows' window
+            if (cmd == "properties")
+            {
+                var w = new UI.Tools.PropertiesWindow(touched, () => WakeThen(touched, "show properties", () => ExecuteFor(cmd, sel, woken: true))) { Owner = Window.GetWindow(this) };
+                App.Present(w);
+                return;
+            }
+            WakeThen(touched, cmd switch { "delete" or "permanentdelete" => "delete", "paste" or "pasteinto" => "paste", "properties" => "show properties", _ => cmd == "open" ? "open" : "run that" }, () => ExecuteFor(cmd, sel, woken: true));
+            return;
+        }
+        if (InZip)
+        {
+            switch (cmd)
+            {
+                case "copy": if (sel.Count > 0 && ExtractOrSay(sel) is { Length: > 0 } copied) FileOperations.CopyToClipboard(copied, false); return;
+                case "zipextract":
+                    if (ZipFolder.TrySplit(Tab.Path, out var zip, out _) && ExtractOrSay(sel.Count > 0 ? sel : Tab.Items) is { Length: > 0 } all)
+                    {
+                        string dest = Path.Combine(Path.GetDirectoryName(zip)!, Path.GetFileNameWithoutExtension(zip));
+                        Directory.CreateDirectory(dest);
+                        if (FileOperations.Copy(Hwnd, all, dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
+                    }
+                    return;
+                case "cut" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "rename" or "newfolder" or "newfile" or "properties"
+                    or "openterminal" or "showinexplorer" or "openwith" or "copypath" or "undo":
+                    return;
+            }
+        }
+        switch (cmd)
+        {
+            case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
+            case "openwith": if (paths.Count > 0) ShellUtil.OpenWith(paths[0], Hwnd); break;
+            case "newtab": if (sel.Count > 0 && sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(sel[0].FullPath); break;
+            case "newwindow": if (sel.Count > 0 && sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
+            case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;
+            case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
+            case "paste": if (folder != null && FileOperations.Paste(Hwnd, folder)) Tab.Refresh(); break;
+            case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory && FileOperations.Paste(Hwnd, sel[0].FullPath)) Tab.Refresh(); break;
+            case "delete" or "permanentdelete" when InBin: if (RecycleBin.DeleteForever(Hwnd, BinItems(paths))) Tab.Refresh(); break;   // already recycled: for good
+            case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) Tab.Refresh(); break;
+            case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) Tab.Refresh(); break;
+            case "restore": if (RecycleBin.Restore(BinItems(paths)) > 0) Tab.Refresh(); break;
+            case "restoreall": if (RecycleBin.Restore(RecycleBin.Items()) > 0 && InBin) Tab.Refresh(); break;
+            case "emptybin": RecycleBin.Empty(Hwnd); if (InBin) Tab.Refresh(); break;
+            case "recyclebin": Tab.Navigate(RecycleBin.Path); break;
+            case "rename":
+                if (sel.Count > 1 && !sel.Any(i => i.IsVirtual))
+                {
+                    var br = new BatchRenameWindow(paths) { Owner = Window.GetWindow(this) };
+                    if (br.ShowDialog() == true && FileOperations.RenameMany(Hwnd, br.Plan)) Tab.Refresh();
+                    FocusList();   // the dialog leaves the keyboard on the window: Ctrl+Z, arrows and Delete need the list
+                }
+                else FileList.BeginRename(sel.Count == 1 ? sel[0] : null);
+                break;
+            case "undo": if (ActionHistory.UndoLatest(Hwnd)) Tab.Refresh(); FocusList(); break;
+            case "properties":
+                if (paths.Count > 1 && Platform.ShellDrag.ShowProperties(paths)) break;   // several: Windows' one window with their totals
+                if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);
+                else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);
+                break;
+            case "selectall": FileList.SelectAll(); break;
+            case "importdevice": if (Core.Shell.WpdService.IsWpd(Tab.Path)) App.Present(new UI.Tools.ImportDeviceWindow(Core.Shell.WpdService.Parse(Tab.Path).Pnp)); break;
+            case "refresh": Refresh(); break;
+            case "back": Tab.Back(); break;
+            case "forward": Tab.Forward(); break;
+            case "up": Tab.Up(); break;
+            case "newfolder":
+                if (folder != null && FileOperations.NewFolder(folder) is { } nf) { _pendingSelect = nf; Tab.Refresh(); Dispatcher.BeginInvoke(() => FileList.BeginRename(FileList.SelectedItem), DispatcherPriority.ApplicationIdle); }
+                break;
+            case "newfile":
+                if (folder != null && FileOperations.NewFile(folder) is { } nfile) { _pendingSelect = nfile; Tab.Refresh(); Dispatcher.BeginInvoke(() => FileList.BeginRename(FileList.SelectedItem), DispatcherPriority.ApplicationIdle); }
+                break;
+            case "copypath":
+                FileOperations.CopyText(paths.Count > 0 ? string.Join(Environment.NewLine, paths.Select(p => "\"" + p + "\"")) : folder ?? "");
+                break;
+            case "showinexplorer": if (paths.Count > 0) ShellUtil.OpenInWindowsExplorer(paths[0]); break;
+            case "openterminal":
+            {
+                string? dir = sel.Count == 1 && sel[0].IsDirectory ? sel[0].FullPath : paths.Count > 0 ? Path.GetDirectoryName(paths[0]) : folder;
+                if (dir != null) ShellUtil.OpenTerminal(dir);
+                break;
+            }
+            case "openhub":
+            {
+                string? dir = sel.Count == 1 && sel[0].IsDirectory ? sel[0].FullPath : folder;
+                App.ShowHub(dir != null ? $"infolder:\"{dir}\" " : null);
+                break;
+            }
+            case "collapsegroups": FileList.CollapseAll(); break;
+            case "expandgroups": FileList.ExpandAll(); break;
+            case "zoomin": ZoomView(1); break;
+            case "zoomout": ZoomView(-1); break;
+            default:
+                if (cmd.StartsWith("view:") && Enum.TryParse<ViewMode>(cmd[5..], out var vm)) Tab.SetView(vm);
+                else if (cmd.StartsWith("group:")) Tab.SetGroupBy(cmd[6..]);
+                else if (cmd.StartsWith("viewtree:") && Enum.TryParse<ViewMode>(cmd[9..], out var tv))
+                    SetViewForTree(TreeRoot(sel, folder), tv);
+                else if (cmd.StartsWith("sorttree:"))
+                    // the same start order as picking the sort here; the sort already shown keeps its order
+                    SetSortForTree(TreeRoot(sel, folder), cmd[9..], string.Equals(Tab.SortBy, cmd[9..], StringComparison.OrdinalIgnoreCase) ? Tab.SortDescending : SortFields.StartDescending(cmd[9..]));
+                else if (cmd.StartsWith("grouptree:"))
+                    SetGroupForTree(TreeRoot(sel, folder), cmd[10..]);
+                else if (cmd.StartsWith("sorttreedir:"))
+                    SetSortForTree(TreeRoot(sel, folder), Tab.SortBy, cmd == "sorttreedir:desc");
+                else if (cmd.StartsWith("sort:")) PickSort(cmd[5..]);
+                else if (cmd == "sortdir:asc") Tab.SetSort(Tab.SortBy, false);
+                else if (cmd == "sortdir:desc") Tab.SetSort(Tab.SortBy, true);
+                else if (cmd == "sortscope:folder" || cmd == "sortscope:all") SetSortScope(cmd == "sortscope:all");
+                else if (cmd == "sortreset") Tab.ResetSort();
+                else if (cmd == "sortwindow") OpenSortWindow();
+                break;
+        }
+    }
+
+    private void ZoomView(int delta)
+    {
+        var order = new[] { ViewMode.Details, ViewMode.List, ViewMode.SmallIcons, ViewMode.MediumIcons, ViewMode.LargeIcons, ViewMode.ExtraLargeIcons };
+        int i = Array.IndexOf(order, Tab.View);
+        int n = Math.Clamp(i + delta, 0, order.Length - 1);
+        if (n != i) Tab.SetView(order[n]);
+    }
+
+    public void PersistColumns()
+    {
+        if (FileList.ViewMode == ViewMode.Details && !Tab.IsSearch) Tab.SaveColumns(FileList.SnapshotColumns());
+    }
+
+    public void FocusList() => FileList.FocusList();
+}

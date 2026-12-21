@@ -1,0 +1,174 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using FileHub.Core.Settings;
+using FileHub.UI.Common;
+using FileHub.UI.Controls;
+
+namespace FileHub.UI.Explorer;
+
+/// <summary>The Explorer window's keyboard shortcuts, media keys and mouse back/forward buttons.</summary>
+public partial class ExplorerWindow
+{
+    /// <summary>The owner's sort hotkeys (Sort options): "sort:&lt;key&gt;" or "sortdir:asc/desc", or null.</summary>
+    private static string? SortHotkeyCommand(Key key)
+    {
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return null;
+        // in a text box, Ctrl+Alt is AltGr (typing characters) and plain keys are typing
+        var mods = Keyboard.Modifiers;
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase && (mods == ModifierKeys.None || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt) || mods == ModifierKeys.Shift)) return null;
+        string g = ListEditorWindow.FormatGesture(mods, key);
+        foreach (var (k, v) in AppSettings.Current.Explorer.SortHotkeys)
+            if (string.Equals(v, g, StringComparison.OrdinalIgnoreCase))
+                return k == "Ascending" ? "sortdir:asc" : k == "Descending" ? "sortdir:desc" : "sort:" + k;
+        return null;
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
+        var pane = _active?.Pane;
+        // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
+        bool inText = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+        var mods = Keyboard.Modifiers;
+        bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24 or Key.BrowserBack or Key.BrowserForward) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
+        string? bound = typing ? null
+            : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "dual", "newfolder",
+                "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up",
+                "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
+                "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
+        if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
+        bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+        if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
+        string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
+        if (pane != null && !inText && (bound == "viewerleave" ? RunMediaShortcut(bound, pane) : bound == null && MediaKey(pane, g, pane.Media.IsKeyboardFocusWithin, pane.FileList.IsKeyboardFocusWithin)))
+        { e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
+        else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
+        base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>A key for the media viewer: in Full window and fullscreen always, in Split only while the viewer has the
+    /// keys, except play/pause (Space), which also works from the list unless the user is typing a name to jump to it.
+    /// True when it was used.</summary>
+    public static bool MediaKey(ExplorerPane pane, string gesture, bool viewerFocused, bool listFocused)
+    {
+        if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
+        {
+            foreach (var id in MediaIds)
+                if (Shortcuts.Is(id, gesture) && RunMediaShortcut(id, pane)) return true;
+            return false;
+        }
+        return pane.ViewerState == ViewerState.Split && listFocused && !pane.FileList.TypingAhead && (pane.Media.IsVideoShown || pane.Media.IsAudioShown)
+               && gesture == "Space" && Shortcuts.Is("viewerplay", gesture) && pane.Media.VideoCommand("toggle");
+    }
+
+    /// <summary>A "Media viewer" key; false when it does nothing here (Esc in Split keeps its usual meaning).</summary>
+    public static bool RunMediaShortcut(string id, ExplorerPane pane)
+    {
+        var m = pane.Media;
+        if (id is "viewernextfile" or "viewerprevfile")
+        {
+            if (!m.IsVideoShown && !m.IsAudioShown) return false;
+            m.MarkAudioStep();   // a playing audio file: the next one plays too
+            return pane.StepMedia(id == "viewernextfile" ? 1 : -1, inSplit: true);
+        }
+        // a video key with no video or audio file keeps its usual meaning (the audio player takes the ones it has)
+        bool V(string cmd, double arg = 0) => (m.IsVideoShown || m.IsAudioShown) && m.VideoCommand(cmd, arg);
+        switch (id)
+        {
+            case "viewerplay" or "viewerplay2": return V("toggle");
+            case "viewerseekfwd": return V("seekby", 5);
+            case "viewerseekback": return V("seekby", -5);
+            case "viewerjumpfwd": return V("seekby", 10);
+            case "viewerjumpback": return V("seekby", -10);
+            case "viewervolup": return V("volumeby", 5);
+            case "viewervoldown": return V("volumeby", -5);
+            case "viewerframe": return V("frame");
+            case "viewerframeback": return V("frameback");
+            case "viewerfaster": return V("speedby", 1.1);
+            case "viewerslower": return V("speedby", 1 / 1.1);
+            case "viewermute": return V("mute");
+            case "viewersubs": return V("subs");
+            case "viewernextsub": return V("nextsub");
+            case "viewernextaudio": return V("nextaudio");
+            case "viewershot": return V("screenshot");
+            // F: Split → Full window; in Full window and fullscreen it toggles fullscreen, like F11 (owner, 2026-12-21)
+            case "viewerfull": if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen) { pane.ToggleFullscreen(); return true; } if (pane.ViewerState != ViewerState.Split) return false; pane.SetViewerState(ViewerState.Full); return true;
+            case "viewerfullscreen": pane.ToggleFullscreen(); return true;
+            case "viewerframeless":
+                if (pane.ViewerState is not (ViewerState.Full or ViewerState.Fullscreen)) return false;
+                AppSettings.Current.Viewer.Frameless = !AppSettings.Current.Viewer.Frameless; AppSettings.Current.Save();
+                (GetWindow(pane) as ExplorerWindow)?.ApplyFrameless();
+                pane.Media.ApplyChrome();
+                return true;
+            case "viewerleave": return pane.LeaveViewer();
+            case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+            case "viewerprev": pane.StepMedia(-1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+            // pictures only: with none shown the key keeps its usual meaning (Ctrl+C copies the file)
+            case "viewerfit": return pane.Media.PictureCommand("fit");
+            case "viewer100": return pane.Media.PictureCommand("actual");
+            case "viewerrotate": return pane.Media.PictureCommand("rotate");
+            case "viewerrotateleft": return pane.Media.PictureCommand("rotateleft");
+            case "viewerzoomin" or "viewerzoomin2": return pane.Media.PictureCommand("zoomin");
+            case "viewerzoomout" or "viewerzoomout2": return pane.Media.PictureCommand("zoomout");
+            case "viewerfliph": return pane.Media.PictureCommand("fliph");
+            case "viewerflipv": return pane.Media.PictureCommand("flipv");
+            case "viewerinfo": return pane.Media.PictureCommand("info");
+            case "viewercopy": return pane.Media.PictureCommand("copy");
+            case "viewerhud": return pane.Media.ToggleHud();
+        }
+        return false;
+    }
+
+    /// <summary>Test mode (--window-command): a window shortcut id (newtab, closetab, nexttab, dual…), or tearoff, focusleft, focusright.</summary>
+    public void TestCommand(string id)
+    {
+        switch (id)
+        {
+            case "tearoff": if (_active != null) TearOff(_active); break;
+            case "focusleft" or "focusright": PaneFocused(id == "focusright"); break;
+            default: RunShortcut(id, ActivePane); break;
+        }
+    }
+
+    private void RunShortcut(string id, ExplorerPane? pane)
+    {
+        switch (id)
+        {
+            case "reopentab": if (_closed.Count > 0) OpenTab(_closed.Pop()); break;
+            case "newtab": OpenTab(_active?.Tab.Path); break;
+            case "closetab": if (_active != null) CloseTab(_active); break;
+            case "nexttab": case "prevtab":
+                if (Tabs.Count > 1 && _active != null)
+                {
+                    int i = Tabs.IndexOf(_active);
+                    Activate(Tabs[(i + (id == "prevtab" ? Tabs.Count - 1 : 1)) % Tabs.Count]);
+                }
+                break;
+            case "dual": ToggleDual(); break;
+            case ['t', 'a', 'b', var d] when char.IsDigit(d): if (d - '1' < Tabs.Count) Activate(Tabs[d - '1']); break;
+            case ['v', 'i', 'e', 'w', var v] when char.IsDigit(v): pane?.Execute("view:" + ContextMenuBuilder.ViewModes[v - '1'].Mode); break;
+            case "address2": pane?.BeginAddressEdit(); break;
+            case "search2": pane?.FocusSearch(); break;
+            case "undo2": pane?.Execute("undo"); break;
+            case "back2": pane?.Execute("back"); break;
+            case "forward2": pane?.Execute("forward"); break;
+            case "help": App.ShowHub(null, "help"); break;
+            case "newwindow": App.ShowExplorer(_active?.Tab.Path, newWindow: true); break;
+            case "address": pane?.BeginAddressEdit(); break;
+            case "search": pane?.FocusSearch(); break;
+            case "preview": pane?.TogglePreview(); break;
+            default: pane?.Execute(id); break;   // undo, newfolder, copypath, refresh, back, forward, up, collapse/expand groups
+        }
+    }
+
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.XButton1) { _active?.Pane.Execute("back"); e.Handled = true; }
+        else if (e.ChangedButton == MouseButton.XButton2) { _active?.Pane.Execute("forward"); e.Handled = true; }
+        base.OnPreviewMouseDown(e);
+    }
+}

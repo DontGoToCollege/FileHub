@@ -1,0 +1,246 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using FileHub.Core.Database;
+using FileHub.Core.Indexing;
+using FileHub.Core.Search;
+using FileHub.Core.Settings;
+using FileHub.Core.Shell;
+using FileHub.Platform;
+using FileHub.UI;
+using FileHub.UI.Common;
+using FileHub.UI.Explorer;
+using FileHub.UI.Hub;
+using FileHub.UI.Start;
+
+namespace FileHub;
+
+/// <summary>The --test command-line hooks (--viewer, --click, --snap…) and the helpers they drive.</summary>
+public partial class App
+{
+    /// <summary>The test switches of <see cref="HandleArgs"/> (each needs --test), which calls this for any other "--" argument.</summary>
+    private void HandleTestHook(string[] args, ref int i, ref bool any)
+    {
+        switch (args[i].ToLowerInvariant())
+        {
+            case "--jumplist" when TestMode:   // logs every window's jump list, for checking without a right-click
+                foreach (var t in FileHub.UI.Taskbar.TaskList.Items)
+                    foreach (var (cat, items) in FileHub.UI.Taskbar.JumpList.For(t.Hwnd))
+                        Log.Info($"Jump list '{t.Title}' {cat}: {string.Join(" | ", items.Select(j => j.Separator ? "---" : j.Title + (j.Icon == null ? "" : "*")))}");
+                any = true; break;
+            case "--tray-dump" when TestMode:   // logs every tray icon: key (GUID or window:id), owner, tooltip
+                foreach (var ti in FileHub.UI.Taskbar.TaskbarManager.Tray?.Items ?? [])
+                    Log.Info($"Tray icon {ti.Key} {ti.Exe} hidden={ti.Hidden} promoted={ti.Promoted} v{ti.Version} '{ti.Tip.Replace('\n', ' ')}'");
+                any = true; break;
+            case "--defaults-selftest" when TestMode:   // checks the UserChoice checksum and a set on a made-up type, then removes it
+            {
+                using (var ow = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"Software\Classes\.fhtest\OpenWithProgids"))   // two apps compete: unset until a UserChoice picks one
+                { ow.SetValue("inifile", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); ow.SetValue("VLC.avi", Array.Empty<byte>(), Microsoft.Win32.RegistryValueKind.None); }
+                string before = FileHub.Core.Shell.DefaultApps.CurrentProgId(".fhtest");
+                bool matches = FileHub.Core.Shell.DefaultApps.ChecksumMatchesWindows();
+                bool set = matches && FileHub.Core.Shell.DefaultApps.Set(new Dictionary<string, string> { [".fhtest"] = "txtfilelegacy" }).Count == 0;
+                Log.Info($"Defaults self-test: checksum matches Windows = {matches}; .fhtest was '{before}', set = {set} (now '{FileHub.Core.Shell.DefaultApps.CurrentProgId(".fhtest")}'); " +
+                         $"apps for videos: {string.Join(", ", FileHub.Core.Shell.DefaultApps.AppsFor(new[] { ".mp4", ".avi", ".mkv" }).Select(a => $"{a.Name} [{string.Join(" ", a.ProgIds.Keys)}]"))}");
+                using (var uc = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.fhtest\UserChoice"))
+                {
+                    uint n = 512; var sb = new System.Text.StringBuilder(512);
+                    int hr = Native.AssocQueryStringW(0, 20, ".fhtest", null, sb, ref n);
+                    Log.Info($"Defaults self-test detail: UserChoice ProgId={uc?.GetValue("ProgId")} Hash={uc?.GetValue("Hash")}; raw lookup hr={hr:X8} '{sb}'; .txt is '{FileHub.Core.Shell.DefaultApps.CurrentProgId(".txt")}'");
+                }
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.fhtest", false);
+                Microsoft.Win32.Registry.LocalMachine.DeleteSubKeyTree(@"Software\Classes\.fhtest", false);   // (this PC runs UAC off: Windows reads only HKLM classes)
+                any = true; break;
+            }
+            case "--snap" when TestMode && i + 2 < args.Length:
+                // PrintWindow comes back blank while the session isn't composing (locked, screen off); WPF can always render itself
+                SnapTestWindow(args[i + 1], args[i + 2]); i += 2; any = true; break;
+            case "--pane-command" when TestMode && i + 1 < args.Length:
+            {
+                // runs a menu command (group:Type, view:LargeIcons, collapsegroups…) in the newest Explorer window, as tests can't open menus;
+                // logs how long it took until the window was idle again
+                string paneCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
+                UI.Explorer.ExplorerWindow.Front?.ActivePane?.Execute(paneCmd);
+                Dispatcher.BeginInvoke(() => Log.Info($"Test pane command {paneCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                any = true; break;
+            }
+            case "--viewer" when TestMode && i + 1 < args.Length:
+            {
+                // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; pictures: fit, actual,
+                // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View/Play button), hold <n> <ms> (next n times, one every ms,
+                // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
+                string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
+                double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
+                if (vCmd is "pointer" or "drag" && (vCmd == "pointer" ? 3 : 5) is var pn && i + pn < args.Length)   // the mouse over the viewer's stage (MediaPane.TestPointer)
+                { UI.Explorer.ExplorerWindow.Front?.ActivePane?.Media.TestPointer(vCmd, args[(i + 1)..(i + 1 + pn)]); i += pn; any = true; break; }
+                if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
+                {
+                    i += 2;
+                    if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } hp) HoldViewerNext(hp, holdN, holdMs);
+                    any = true; break;
+                }
+                if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } vp)
+                    switch (vCmd)
+                    {
+                        case "fit" or "actual" or "rotate" or "rotateleft" or "zoom" or "copy" or "view":
+                            if (!vp.Media.PictureCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no picture shown");
+                            break;
+                        case "input" when i + 1 < args.Length:   // a raw mpv input line (mouse 10 20, keypress MOUSE_LEAVE, set pause yes)
+                            if (vp.Media.Player is { } ip) ip.Input(args[++i]); else Log.Warn("--viewer input: no video shown");
+                            break;
+                        case "play" or "pause" or "toggle" or "seek" or "seekby" or "mute" or "volume" or "freeze" or "thaw" or "retry"
+                            or "volumeby" or "speed" or "speedby" or "sid" or "aid" or "frame" or "frameback" or "subs" or "nextsub" or "nextaudio" or "screenshot":
+                            if (!vp.Media.VideoCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no video shown");
+                            break;
+                        case "key" when i + 1 < args.Length:   // a key as the window routes it: key <gesture> [viewer|list] (which has the keys)
+                        {
+                            string gesture = args[++i], focus = i + 1 < args.Length && args[i + 1] is "viewer" or "list" ? args[++i] : "";
+                            Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
+                            break;
+                        }
+                        case "listtype" when i + 1 < args.Length:   // types into the list's jump-to-name, as TextInput would
+                            foreach (char ch in args[++i])
+                                vp.FileList.Inner.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                                    new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, vp.FileList.Inner, ch.ToString())) { RoutedEvent = System.Windows.Input.TextCompositionManager.TextInputEvent });
+                            break;
+                        case "menu":   // the video's right-click menu, built but not opened (a popup would take the focus)
+                            Log.Info("Test video menu: " + string.Join(" | ", vp.Media.VideoMenu().Items.OfType<System.Windows.Controls.MenuItem>().Select(m =>
+                                $"{m.Header}{(m.IsChecked ? "*" : "")}{(m.Items.Count > 0 ? " [" + string.Join(", ", m.Items.OfType<System.Windows.Controls.MenuItem>().Select(s => s.Header + (s.IsChecked ? "*" : ""))) + "]" : "")}")));
+                            break;
+                        case "full": vp.SetViewerState(UI.Controls.ViewerState.Full); break;
+                        case "split": vp.SetViewerState(UI.Controls.ViewerState.Split); break;
+                        case "close": vp.SetViewerState(UI.Controls.ViewerState.Closed); break;
+                        case "fullscreen": vp.ToggleFullscreen(); break;
+                        case "leave": vp.LeaveViewer(); break;
+                        case "next": vp.StepMedia(1); break;
+                        case "prev": vp.StepMedia(-1); break;
+                    }
+                Dispatcher.BeginInvoke(() => Log.Info($"Test viewer {vCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                any = true; break;
+            }
+            case "--window-command" when TestMode && i + 1 < args.Length:
+                UI.Explorer.ExplorerWindow.Front?.TestCommand(args[++i]); any = true; break;
+            case "--viewer-state" when TestMode && i + 1 < args.Length:
+                WriteViewerState(args[++i]); any = true; break;
+            case "--click" when TestMode && i + 1 < args.Length:
+                // raises a named button's Click without focusing or activating anything ("TitlePart:Name" picks the window)
+                ClickTestButton(args[i + 1]); i += 1; any = true; break;
+            case "--search-bench" when TestMode && i + 1 < args.Length:   // times name searches and GC on the real index (SearchBench)
+                var benchOut = args[++i];
+                SetPassPaused(false, true); SetPassPaused(true, true);   // the background passes would skew the timings
+                _ = Task.Run(() => { while (Index.State != IndexState.Ready) Thread.Sleep(500); SearchBench.Run(benchOut); });
+                any = true; break;
+            case "--drag-probe" when TestMode && i + 2 < args.Length:   // hands a phone file's drag data to a folder's drop handler (no mouse) and logs what it accepts
+            {
+                string wpd = args[++i], dest = args[++i];
+                var en = Core.Shell.WpdService.EntryOf(wpd);
+                Platform.ShellDrag.Probe(new[] { new Platform.ShellDrag.VirtualFile(en?.Name ?? Core.Shell.WpdService.NameOf(wpd), en?.Size ?? 0, en?.ModifiedUtc ?? default, () => Core.Shell.WpdService.LocalCopy(wpd)) }, dest);
+                any = true; break;
+            }
+            case "--test-overflow" when TestMode && i + 2 < args.Length && int.TryParse(args[i + 2], out int overflowSecs):   // <folder> <seconds>: watchers miss that long, then an overflow (IndexService.TestOverflowAsync)
+                _ = Index.TestOverflowAsync(args[i + 1], overflowSecs); i += 2; any = true; break;
+            case "--query-selftest" when TestMode:   // logs what the Query builder makes for every kind of line, and what the search makes of it
+                QueryBuilderWindow.SelfTest(); any = true; break;
+            case "--set-text" when TestMode && i + 2 < args.Length:
+                // UI Automation's SetValue focuses the box (and so the window); this fills it without any focus change
+                SetTestText(args[i + 1], args[i + 2]); i += 2; any = true; break;
+            case "--menu-sources" when TestMode && i + 1 < args.Length:
+                // logs which program each right-click entry of this file comes from (the menu editor's From column)
+                var sources = Core.Shell.ShellMenuSources.Resolve(new[] { args[++i] }, null);
+                Log.Info("Menu sources: " + string.Join("; ", sources.Select(kv => kv.Key + " = " + kv.Value))); any = true; break;
+        }
+    }
+
+    /// <summary>--test: sets the text of a visible TextBox by x:Name, newest window first; "TitlePart:Name" picks the window.</summary>
+    private static void SetTestText(string name, string text)
+    {
+        string? title = null;
+        if (name.IndexOf(':') is int c and > 0) { title = name[..c]; name = name[(c + 1)..]; }
+        foreach (var w in Current.Windows.Cast<Window>().Reverse())
+            if (w.IsVisible && (title == null || w.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
+                && FindVisible<System.Windows.Controls.TextBox>(w, name) is { } box) { box.Text = text; return; }
+        Log.Warn("--set-text: no visible text box named " + name);
+    }
+
+    /// <summary>--viewer hold: steps to the next file n times, one every ms, in-process (like holding →), then logs the total.</summary>
+    private static void HoldViewerNext(UI.Explorer.ExplorerPane pane, int n, int ms)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew(); int done = 0;
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms)) };
+        t.Tick += (_, _) =>
+        {
+            if (done++ < n && pane.StepMedia(1)) return;
+            t.Stop();
+            Current.Dispatcher.BeginInvoke(() => Log.Info($"Test viewer hold: {done - 1} steps in {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        };
+        t.Start();
+    }
+
+    /// <summary>--viewer-state: the newest Explorer window's media pane and layout as JSON, read as text by tests.</summary>
+    private static void WriteViewerState(string file)
+    {
+        var w = UI.Explorer.ExplorerWindow.Front; var p = w?.ActivePane;
+        if (w == null || p == null) { File.WriteAllText(file, "{}"); return; }
+        var list = p.FileList.Inner; var sel = p.FileList.SelectedItem;
+        bool inView = false;
+        if (sel != null && list.ItemContainerGenerator.ContainerFromItem(sel) is FrameworkElement c && c.IsVisible)
+        {
+            var top = c.TranslatePoint(default, list).Y;
+            inView = top >= 0 && top + c.ActualHeight <= list.ActualHeight;
+        }
+        var state = new Dictionary<string, object?>
+        {
+            ["state"] = p.ViewerState.ToString(), ["mediaWidth"] = p.Media.ActualWidth, ["listWidth"] = p.ListBorder.ActualWidth, ["navWidth"] = p.NavCol.ActualWidth,
+            ["windowMediaWidth"] = w.MediaWidth, ["savedMediaWidth"] = AppSettings.Current.Explorer.MediaPaneWidth,
+            ["listVisible"] = p.ListBorder.IsVisible, ["navVisible"] = p.NavTree.IsVisible, ["toolbarVisible"] = p.ToolbarRow.IsVisible, ["commandBarVisible"] = p.CommandBar.IsVisible,
+            ["statusBarVisible"] = p.StatusBar.IsVisible, ["tabRowVisible"] = w.TabRow.IsVisible, ["host2Visible"] = w.Host2.IsVisible && w.Host2.Content != null,
+            ["captionRowHeight"] = w.CaptionRow.ActualHeight, ["captionText"] = w.CaptionTitle.Text, ["windowTitle"] = w.Title,
+            ["shown"] = p.MediaItem?.FullPath, ["selected"] = sel?.FullPath, ["selectedInView"] = inView,
+            ["mediaFocused"] = p.Media.IsKeyboardFocusWithin, ["listFocused"] = list.IsKeyboardFocusWithin,
+        };
+        foreach (var kv in p.Media.ViewerInfo()) state[kv.Key] = kv.Value;
+        // the window's player whichever pane holds it (ghost-audio checks after a tab switch)
+        if (w.Video?.Player is { } wp)
+            state["windowMpv"] = new Dictionary<string, object?> { ["pid"] = wp.Pid, ["alive"] = wp.Alive, ["pause"] = wp.Prop("pause"), ["time-pos"] = wp.Prop("time-pos"),
+                                                                   ["idle"] = wp.Prop("time-pos") == null, ["showing"] = wp.Showing, ["heldBy"] = w.Video.User == p.Media ? "this pane" : w.Video.User == null ? "none" : "another pane" };
+        File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static void ClickTestButton(string name)
+    {
+        string? title = null;
+        if (name.IndexOf(':') is int c and > 0) { title = name[..c]; name = name[(c + 1)..]; }
+        foreach (var w in Current.Windows.Cast<Window>().Reverse())
+            if (w.IsVisible && (title == null || w.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
+                && FindVisible<System.Windows.Controls.Primitives.ButtonBase>(w, name) is { } b)
+            {
+                if (b is System.Windows.Controls.Primitives.ToggleButton t) t.IsChecked = t.IsChecked != true;
+                b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b));
+                return;
+            }
+        Log.Warn("--click: no visible button named " + name);
+    }
+
+    /// <summary>--test: saves the newest visible window whose title contains <paramref name="title"/> as a PNG.</summary>
+    private static void SnapTestWindow(string title, string file)
+    {
+        var w = Current.Windows.Cast<Window>().Reverse().FirstOrDefault(x => x.IsVisible && x.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+        if (w is not { } root) { Log.Warn("--snap: no visible window titled " + title); return; }
+        var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        rtb.Render(root);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+        using var fs = File.Create(file);
+        png.Save(fs);
+    }
+
+    private static T? FindVisible<T>(DependencyObject root, string name) where T : FrameworkElement
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is T t && t.Name == name && t.IsVisible) return t;
+            if (FindVisible<T>(c, name) is { } found) return found;
+        }
+        return null;
+    }
+}
