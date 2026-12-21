@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using FileHub.Core.Search;
@@ -43,8 +45,6 @@ public static class PictureDecoder
         string? wicError = null;
         if (WicExts.Contains(ext))
         {
-            // shortcut: progressive JPEGs (web downloads) take WIC ~500 ms at any size (DCT scaling doesn't help them);
-            // FFmpeg is ~280 ms but ignores ICC profiles. Route them there only if the Slow viewer lines show it matters.
             try { return FromWic(ReadAll(path, ct), ext, max, ct); }
             catch (OperationCanceledException) { throw; }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return Fail("it's gone"); }
@@ -87,7 +87,11 @@ public static class PictureDecoder
         ct.ThrowIfCancellationRequested();
 
         BitmapSource bmp;
+        bool convert = profile != null && !IsSrgb(profile);
         if (ext.Equals("ico", StringComparison.OrdinalIgnoreCase)) bmp = frame;
+        // a full-size buffer is held for a moment (3 bytes a pixel): panoramas past 50 MP decode the usual way
+        else if (!convert && JpegExts.Contains(ext) && (long)w * h <= 50_000_000 && ProgressiveScans(data) is var scans and > 1
+                 && FromProgressive(data, scans, w, h, max, orientation) is { } fast) bmp = fast;
         else
         {
             ms.Position = 0;
@@ -97,11 +101,11 @@ public static class PictureDecoder
             bi.CacheOption = BitmapCacheOption.OnLoad;
             // colour, once: WIC applies a non-sRGB profile while decoding (ColorConvertedBitmap refuses the decoder's own
             // ColorContext: "not valid"); untagged and sRGB pictures skip the transform
-            bi.CreateOptions = profile != null && !IsSrgb(profile) ? BitmapCreateOptions.None : BitmapCreateOptions.IgnoreColorProfile;
+            bi.CreateOptions = convert ? BitmapCreateOptions.None : BitmapCreateOptions.IgnoreColorProfile;
             // the decode size is of the stored (unrotated) image; Rotation turns it after scaling (checked 2026-12-19)
             if (Math.Max(w, h) > max) { if (w >= h) bi.DecodePixelWidth = max; else bi.DecodePixelHeight = max; }
             // shortcut: mirrored EXIF orientations (2, 4, 5, 7) show unmirrored, as thumbnails do; add a flip if one turns up
-            bi.Rotation = orientation switch { 6 or 5 => Rotation.Rotate90, 3 or 4 => Rotation.Rotate180, 8 or 7 => Rotation.Rotate270, _ => Rotation.Rotate0 };
+            bi.Rotation = (Rotation)(Degrees(orientation) / 90);
             bi.EndInit();
             bmp = bi;
         }
@@ -110,6 +114,111 @@ public static class PictureDecoder
         bmp.Freeze();
         bool turned = orientation is 5 or 6 or 7 or 8;
         return new(bmp, turned ? h : w, turned ? w : h, frames, null, viaFfmpeg);
+    }
+
+    private static int Degrees(ushort orientation) => orientation switch { 6 or 5 => 90, 3 or 4 => 180, 8 or 7 => 270, _ => 0 };
+
+    /// <summary>A progressive JPEG (web downloads, Instagram's): WIC decodes the whole file once just to count its scans
+    /// unless the last level is set first, so it's set from our own count: the same pixels in about half the time
+    /// (10 MP 130 → 70 ms, 24 MP 625 → 320 ms, measured 2026-12-21). WPF can't reach the level, so this is WIC's own COM.
+    /// Scaled and turned upright in WPF afterwards (WIC's scaler pulls rows in strips, which brings the slow decode back).
+    /// Null when anything is unusual (not 24-bit BGR, the count refused): the caller decodes the usual way.</summary>
+    private static BitmapSource? FromProgressive(byte[] data, int scans, int w, int h, int max, ushort orientation)
+    {
+        IntPtr stream = IntPtr.Zero;
+        IWICBitmapDecoder? dec = null; IWICBitmapFrameDecode? f = null;
+        try
+        {
+            stream = SHCreateMemStream(data, (uint)data.Length);
+            if (stream == IntPtr.Zero) return null;
+            Wic.Value.CreateDecoderFromStream(stream, IntPtr.Zero, 0, out dec);
+            dec.GetFrame(0, out f);
+            f.GetPixelFormat(out var pf);
+            if (pf != Bgr24) return null;
+            Debug.Assert(LevelCount(f) == scans, "scan count differs from WIC's level count");
+            ((IWICProgressiveLevelControl)f).SetCurrentLevel((uint)scans - 1);
+            var wb = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr24, null);
+            wb.Lock();
+            try { f.CopyPixels(IntPtr.Zero, (uint)wb.BackBufferStride, (uint)(wb.BackBufferStride * h), wb.BackBuffer); }
+            finally { wb.Unlock(); }
+            int deg = Degrees(orientation);
+            var t = new TransformGroup();
+            if (Math.Max(w, h) > max) t.Children.Add(new ScaleTransform((double)max / Math.Max(w, h), (double)max / Math.Max(w, h)));
+            if (deg != 0) t.Children.Add(new RotateTransform(deg));
+            if (t.Children.Count == 0) return wb;
+            return new CachedBitmap(new TransformedBitmap(wb, t), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+        catch { return null; }
+        finally
+        {
+            // the decoder holds the whole picture's coefficients (~70 MB at 24 MP): let go now, not at the next GC
+            if (f != null) Marshal.ReleaseComObject(f);
+            if (dec != null) Marshal.ReleaseComObject(dec);
+            if (stream != IntPtr.Zero) Marshal.Release(stream);
+        }
+    }
+
+    private static uint LevelCount(IWICBitmapFrameDecode f) { ((IWICProgressiveLevelControl)f).GetLevelCount(out uint n); return n; }
+
+    /// <summary>A progressive JPEG's scan count (= WIC's progressive levels); 0 for a baseline one. Walks the marker
+    /// segments (an EXIF thumbnail's scans sit inside APP1 and are skipped with it) and steps over each scan's entropy
+    /// data, where 0xFF is only ever followed by 0x00 or a restart marker.</summary>
+    private static int ProgressiveScans(byte[] d)
+    {
+        bool progressive = false; int scans = 0;
+        for (int i = 2; i + 4 <= d.Length;)
+        {
+            if (d[i] != 0xFF) { i++; continue; }
+            byte m = d[i + 1];
+            if (m is 0xFF or 0x00 or >= 0xD0 and <= 0xD7) { i += m == 0xFF ? 1 : 2; continue; }   // fill byte, stuffed zero, restart
+            if (m == 0xD9) break;   // end of image
+            if (m is 0xC0 or 0xC1 or 0xC3) return 0;   // baseline, extended or lossless
+            if (m == 0xC2) progressive = true;
+            i += 2 + (d[i + 2] << 8 | d[i + 3]);
+            if (m != 0xDA) continue;
+            if (!progressive) return 0;
+            scans++;
+            while (i + 1 < d.Length && !(d[i] == 0xFF && d[i + 1] != 0x00 && d[i + 1] is not (>= 0xD0 and <= 0xD7))) i++;
+        }
+        return progressive ? scans : 0;
+    }
+
+    private static readonly HashSet<string> JpegExts = new(StringComparer.OrdinalIgnoreCase) { "jpg", "jpeg", "jpe", "jfif" };
+    private static readonly Guid Bgr24 = new("6fddc324-4e03-4bfe-b185-3d77768dc90c");   // GUID_WICPixelFormat24bppBGR
+    private static readonly Lazy<IWICImagingFactory> Wic = new(() => (IWICImagingFactory)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("cacaf262-9370-4615-a13b-9f5539da4c0a"))!)!);
+
+    [DllImport("shlwapi.dll")] private static extern IntPtr SHCreateMemStream(byte[] data, uint len);
+
+    [ComImport, Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IWICImagingFactory
+    {
+        void CreateDecoderFromFilename();
+        void CreateDecoderFromStream(IntPtr stream, IntPtr vendor, int options, out IWICBitmapDecoder decoder);
+    }
+
+    [ComImport, Guid("9EDDE9E7-8DEE-47ea-99DF-E6FAF2ED44BF"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IWICBitmapDecoder
+    {
+        void QueryCapability(); void Initialize(); void GetContainerFormat(); void GetDecoderInfo(); void CopyPalette();
+        void GetMetadataQueryReader(); void GetPreview(); void GetColorContexts(); void GetThumbnail(); void GetFrameCount();
+        void GetFrame(uint index, out IWICBitmapFrameDecode frame);
+    }
+
+    [ComImport, Guid("3B16811B-6A43-4ec9-A813-3D930C13B940"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IWICBitmapFrameDecode
+    {
+        void GetSize(out uint w, out uint h);
+        void GetPixelFormat(out Guid format);
+        void GetResolution(); void CopyPalette();
+        void CopyPixels(IntPtr rect, uint stride, uint size, IntPtr buffer);
+    }
+
+    [ComImport, Guid("DAAC296F-7AA5-4dbf-8D15-225C5976F891"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IWICProgressiveLevelControl
+    {
+        void GetLevelCount(out uint levels);
+        void GetCurrentLevel(out uint level);
+        void SetCurrentLevel(uint level);
     }
 
     /// <summary>An sRGB profile changes nothing: skip the transform (~60 ms on a 24 MP photo at 1920 px). Matched by its

@@ -656,7 +656,9 @@ list, and FileHub's private memory back within ~20 MB of its start value a minut
   under `--test-asleep`).
 - Measured (test mode, this PC): 24 MP baseline JPEG 52 ms (smooth, 1.5 MB) to 140-165 ms (noise-heavy, 12.6 MB; a plain
   console decode is 127-144 ms, so it's WIC's own speed); a progressive 14 MP web JPEG ~500 ms at any size (FFmpeg
-  ~280 ms but ignores ICC: left as a `shortcut:` in `Decode`); prefetched steps 0-1 ms; 12 MP 36 ms; AVIF via FFmpeg
+  ~280 ms but ignores ICC: left as a `shortcut:` in `Decode`; fixed 2026-12-21: WIC decodes a progressive JPEG twice, once
+  just to count its scans, unless the last level is set first, so `FromProgressive` counts the scans itself and sets it
+  through WIC's COM: 10 MP 145 → 97 ms, 24 MP 620 → 370 ms at 1920 px, same pixels; FFmpeg was slower than that, 115-340 ms); prefetched steps 0-1 ms; 12 MP 36 ms; AVIF via FFmpeg
   ~150 ms. Holding → through 200 pictures (`--viewer hold 199 33`) ended on the right picture, sharp; private memory back
   within 1 MB of its start a minute after the viewer closed (838 MB while showing a 6000×4000 at full resolution). No
   stall files. `--test-asleep C`: browsing with the pane open woke nothing; View and Enter woke once and loaded.
