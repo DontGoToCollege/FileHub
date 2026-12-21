@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.207
+
+### Changed
+- **The log now records what the media viewer opens**: the file you open, each viewer state change, any selection change while the viewer is up (with the code that caused it), and the file it loads. This is to find why opening one picture or video sometimes shows another. These lines come out again once that's fixed.
+
 ## 0.3.206
 
 ### Added

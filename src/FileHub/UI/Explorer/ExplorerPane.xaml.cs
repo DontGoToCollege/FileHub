@@ -193,6 +193,8 @@ public partial class ExplorerPane : UserControl
     private void UpdateSelectionStatus()
     {
         var sel = FileList.SelectedItems;
+        // shortcut: diagnostics for "double-click opens another file" (2026-12-20); remove once that's found
+        if (IsFull(_viewerState)) Log.Info($"Viewer: selection changed while viewing to {(sel.Count == 1 ? sel[0].Name : sel.Count + " items")} from {Caller()}");
         if (sel.Count == 0) { SelectionText.Text = ""; }
         else
         {
@@ -547,6 +549,7 @@ public partial class ExplorerPane : UserControl
         var old = _viewerState;
         PreviewToggle.IsChecked = s != ViewerState.Closed;
         if (s == old) return;
+        Log.Info($"Viewer: {old} → {s}, selected {FileList.SelectedItem?.Name ?? "nothing"} ({FileList.SelectedItems.Count}), tab {Tab.Path}");
         _viewerState = s;
         if (IsFull(s) && !IsFull(old)) _beforeFull = old;
         if (!IsFull(s)) AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;   // Full window isn't the user turning the preview pane on
@@ -614,6 +617,7 @@ public partial class ExplorerPane : UserControl
     {
         bool split = inSplit && _viewerState == ViewerState.Split;
         if (!IsFull(_viewerState) && !split || MediaNeighbor(dir) is not { } f) return false;
+        Log.Info($"Viewer: step {dir} to {f.Name} from {Caller()}");
         FileList.SelectItem(f, scroll: split);
         return true;
     }
@@ -1098,8 +1102,12 @@ public partial class ExplorerPane : UserControl
 
     private IntPtr Hwnd => Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
 
+    /// <summary>The first frames outside this class that led here, for the viewer diagnostics.</summary>
+    private static string Caller() => string.Join(" < ", new System.Diagnostics.StackTrace(2, false).GetFrames().Select(f => f.GetMethod()).Where(m => m?.DeclaringType?.Namespace?.StartsWith("FileHub") == true).Take(4).Select(m => m!.DeclaringType!.Name + "." + m.Name));
+
     private void OnItemActivated(FileItem item)
     {
+        Log.Info($"Open: {item.Name} (selected {FileList.SelectedItem?.Name ?? "nothing"}, {FileList.SelectedItems.Count}) in {Tab.Path}");
         if (item.FullPath.StartsWith(ExplorerTab.WpdPrefix, StringComparison.Ordinal))
         {
             if (item.IsDirectory)
