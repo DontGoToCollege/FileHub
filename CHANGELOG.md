@@ -2,6 +2,20 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.210
+
+### Fixed
+- **Folders open instantly while other programs are writing files.** Looking up a folder's contents in the index used to scan the whole index (2.8 million entries) each time, and bursts of file changes ran many of those scans back to back, holding up opening a folder by 0.5-10 s. Each folder now keeps its own list of contents (about 3 µs instead of 5 ms).
+- **Explorer windows in icon views open faster.** A new window built its tiles twice, the first time at the wrong size, making about six times as many as fit and throwing them away; Downloads in Extra large icons now opens in about 60 ms instead of 100-190 ms.
+- **Taskbar clicks no longer freeze FileHub.** Switching to a window from FileHub's taskbar or its thumbnail previews now happens in the background; a slow program coming to the front used to stall FileHub for over a second.
+- **The Start menu opens without waiting on other programs.** Bringing the Classic Start menu to the front used to wait on whichever program was in front first (hundreds of milliseconds, more with a full-screen game). It now appears straight away; the log says when taking the foreground takes over 100 ms.
+- **Changes are no longer lost when Windows' watcher overflows.** When too many files changed at once on a drive, FileHub missed them until a later full rebuild (allowed at most every 30 minutes). It now reads the missed changes from the drive's NTFS change journal within a few seconds, and keeps the rebuild only where the journal can't be read.
+- **Web pictures turn sharp sooner in the viewer.** Progressive JPEGs (most downloads) were decoded twice by Windows; now once, so a 10-12 MP one is sharp in about two-thirds of the time (24 MP: 620 → 370 ms).
+- **Freeze records only when there's a freeze.** No stall record for time spent dragging files, pinned tiles, tray icons or taskbar buttons, and none when the stacks caught FileHub already idle again.
+- **Mirrored photos show the right way round.** Pictures whose camera tag says "mirrored" (or mirrored and turned) were shown unflipped in the viewer and thumbnails. Thumbnails already saved for such files stay until the file changes or thumbnails are rebuilt.
+- **Colour tags survive saving in Word and similar programs** (they save by renaming the old file aside and the new copy into place), and renames of files outside the index keep their tags too.
+- **"Show in folder" from other programs brings the whole selection.** When FileHub takes over an Explorer window, every item selected there is now selected in FileHub, not just the first.
+
 ## 0.3.209
 
 ### Fixed
