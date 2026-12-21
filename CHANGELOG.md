@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.209
+
+### Fixed
+- **Leaving the viewer puts the folder back where it was** instead of jumping to the bottom. The Full window squeezes the file list to nothing, and in icon views that rewrapped the files into one long column and lost the scroll position. FileHub now remembers it and restores it once the list has its width back. It scrolls further only if the file you ended on (after next/previous) isn't on screen.
+
+### Changed
+- The temporary viewer log lines from 0.3.207 are gone (the wrong-file bug is fixed, confirmed by the owner).
+
 ## 0.3.208
 
 ### Fixed

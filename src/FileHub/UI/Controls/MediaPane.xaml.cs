@@ -84,7 +84,6 @@ public partial class MediaPane : UserControl
         // a playing video that changed on disk is left playing
         if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null)) { _current = item; if (_video != null) _video = item; return; }
         _current = item;
-        if (IsFull(_state)) Log.Info($"Viewer: showing {item?.Name ?? "nothing"}");
         int v = ++_version;
         if (item == null || item.IsVirtual)
         {
@@ -487,7 +486,6 @@ public partial class MediaPane : UserControl
         h.Visibility = Visibility.Hidden;   // until mpv's first frame
         _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
         h.Player.Showing = true;
-        Log.Info($"Viewer: loading {Path.GetFileName(item.FullPath)} ({_state})");
         h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated, volume: _videoAnimated ? null : AppSettings.Current.Viewer.DefaultVolume);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
         if (!_videoAnimated) ApplyVideoHud(h.Player);

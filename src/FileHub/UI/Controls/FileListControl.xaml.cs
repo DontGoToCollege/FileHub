@@ -270,6 +270,9 @@ public partial class FileListControl : UserControl
     }
 
     /// <summary>A list shown again after being hidden: the selected item scrolled into view, with the keys.</summary>
+    /// <summary>The list's scroll position (details view: rows, icon views: pixels), kept while the viewer hides the list.</summary>
+    public double ListScroll { get => FindScrollViewer(List)?.VerticalOffset ?? 0; set => FindScrollViewer(List)?.ScrollToVerticalOffset(value); }
+
     public void RevealSelected()
     {
         if (SelectedItem is not { } it) { FocusList(); return; }

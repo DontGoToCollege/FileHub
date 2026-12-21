@@ -193,8 +193,6 @@ public partial class ExplorerPane : UserControl
     private void UpdateSelectionStatus()
     {
         var sel = FileList.SelectedItems;
-        // shortcut: diagnostics for "double-click opens another file" (2026-12-20); remove once that's found
-        if (IsFull(_viewerState)) Log.Info($"Viewer: selection changed while viewing to {(sel.Count == 1 ? sel[0].Name : sel.Count + " items")} from {Caller()}");
         if (sel.Count == 0) { SelectionText.Text = ""; }
         else
         {
@@ -527,6 +525,7 @@ public partial class ExplorerPane : UserControl
     private ViewerState _viewerState;
     public ViewerState ViewerState => _viewerState;
     private ViewerState _beforeFull = ViewerState.Split;
+    private double _listOffset;
     /// <summary>Where leaving Full window goes back to: Closed when it was opened (a double-click) with the preview pane off, so the pane stays off.</summary>
     public ViewerState BeforeFull => _beforeFull;
     /// <summary>(pane, old, new): raised as a change starts, so the window can hide or show its own parts.</summary>
@@ -549,7 +548,6 @@ public partial class ExplorerPane : UserControl
         var old = _viewerState;
         PreviewToggle.IsChecked = s != ViewerState.Closed;
         if (s == old) return;
-        Log.Info($"Viewer: {old} → {s}, selected {FileList.SelectedItem?.Name ?? "nothing"} ({FileList.SelectedItems.Count}), tab {Tab.Path}");
         _viewerState = s;
         if (IsFull(s) && !IsFull(old)) _beforeFull = old;
         if (!IsFull(s)) AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;   // Full window isn't the user turning the preview pane on
@@ -576,6 +574,7 @@ public partial class ExplorerPane : UserControl
             if (IsFull(old)) Finished(false);   // Full ⇄ fullscreen: the window does the rest
             else
             {
+                _listOffset = FileList.ListScroll;   // squeezed to nothing, icon views rewrap into one column and lose their place
                 EnterFullLayout();
                 Media.Focus();
                 Settle(PaneWidth, Avail(), animate, a => { FullColumns(); Finished(a); });
@@ -583,12 +582,14 @@ public partial class ExplorerPane : UserControl
         }
         else
         {
-            if (IsFull(old)) { LeaveFullLayout(); RevealWhenListShows(); }
-            if (s == ViewerState.Split) Settle(PaneWidth, ClampSplit(SplitWidth), animate, Finished);
+            if (IsFull(old)) LeaveFullLayout();
+            // back where the list was, once it has its width again (mid-slide it's still narrow); then only as far as the shown file needs
+            void Back(bool a) { if (IsFull(old)) RevealWhenListShows(); Finished(a); }
+            if (s == ViewerState.Split) Settle(PaneWidth, ClampSplit(SplitWidth), animate, Back);
             else
             {
                 Divider.Visibility = Visibility.Collapsed;
-                Settle(PaneWidth, 0, animate, a => { Media.Visibility = Visibility.Collapsed; Finished(a); });
+                Settle(PaneWidth, 0, animate, a => { Media.Visibility = Visibility.Collapsed; Back(a); });
             }
         }
         ViewerStateChanged?.Invoke(this, old, s);
@@ -617,7 +618,6 @@ public partial class ExplorerPane : UserControl
     {
         bool split = inSplit && _viewerState == ViewerState.Split;
         if (!IsFull(_viewerState) && !split || MediaNeighbor(dir) is not { } f) return false;
-        Log.Info($"Viewer: step {dir} to {f.Name} from {Caller()}");
         FileList.SelectItem(f, scroll: split);
         return true;
     }
@@ -673,7 +673,11 @@ public partial class ExplorerPane : UserControl
         {
             if (!ListBorder.IsVisible) return;
             ListBorder.IsVisibleChanged -= _reveal; _reveal = null;
-            Dispatcher.BeginInvoke(FileList.RevealSelected, DispatcherPriority.Loaded);   // after the list's first layout
+            Dispatcher.BeginInvoke(() =>   // after the list's first layout
+            {
+                FileList.ListScroll = _listOffset;
+                Dispatcher.BeginInvoke(FileList.RevealSelected, DispatcherPriority.Loaded);   // after that scroll is laid out: a no-op when the file shows
+            }, DispatcherPriority.Loaded);
         };
         ListBorder.IsVisibleChanged += _reveal;
         if (ListBorder.IsVisible) _reveal(ListBorder, default);
@@ -1102,12 +1106,9 @@ public partial class ExplorerPane : UserControl
 
     private IntPtr Hwnd => Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
 
-    /// <summary>The first frames outside this class that led here, for the viewer diagnostics.</summary>
-    private static string Caller() => string.Join(" < ", new System.Diagnostics.StackTrace(2, false).GetFrames().Select(f => f.GetMethod()).Where(m => m?.DeclaringType?.Namespace?.StartsWith("FileHub") == true).Take(4).Select(m => m!.DeclaringType!.Name + "." + m.Name));
 
     private void OnItemActivated(FileItem item)
     {
-        Log.Info($"Open: {item.Name} (selected {FileList.SelectedItem?.Name ?? "nothing"}, {FileList.SelectedItems.Count}) in {Tab.Path}");
         if (item.FullPath.StartsWith(ExplorerTab.WpdPrefix, StringComparison.Ordinal))
         {
             if (item.IsDirectory)
