@@ -299,11 +299,15 @@ public static class TaskList
         Activate(t.Hwnd);
     }
 
-    public static void Activate(IntPtr h)
+    private static Task _activating = Task.CompletedTask;
+
+    /// <summary>Brings a window to the front off the UI thread: raising another program's window waits on that
+    /// program (stall records showed clicks freezing FileHub ~1.3 s inside ForceForeground). Chained, so clicks land in order.</summary>
+    public static void Activate(IntPtr h) => _activating = _activating.ContinueWith(_ =>
     {
         if (IsIconic(h)) ShowWindowAsync(h, 9);   // SW_RESTORE
         if (!Native.ForceForeground(h)) SwitchToThisWindow(h, true);
-    }
+    }, TaskScheduler.Default);
 
     public static void Command(IntPtr h, int sc) => PostMessageW(h, 0x112, (IntPtr)sc, IntPtr.Zero);   // WM_SYSCOMMAND
 
