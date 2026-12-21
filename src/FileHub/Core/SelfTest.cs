@@ -33,6 +33,8 @@ public static class SelfTest
         Eq("calc leading dots", () => C(".5+.5"), 1.0);
         Eq("calc nested", () => C("((2+3)*(4-1))"), 15.0);
         Eq("calc date is no sum", () => C("2026-12-10"), double.NaN);
+        Eq("calc year-month is no sum", () => C("2026-12"), double.NaN);
+        Eq("calc short minus is a sum", () => C("10-3"), 7.0);
         Eq("calc lone negative", () => C("-5"), double.NaN);
         Eq("calc words", () => C("report"), double.NaN);
         Eq("calc open bracket", () => C("(1+2"), double.NaN);
@@ -81,6 +83,8 @@ public static class SelfTest
         Eq("q quoted phrase", () => Q("\"report final\""), "Report final.docx");
         Eq("q quoted phrase order", () => Q("\"final report\""), "");
         Eq("q OR", () => Q("notes|report"), "notes.txt,Report final.docx");
+        Eq("q trailing OR is not match-all", () => Q("notes|"), "notes.txt");
+        Eq("q leading and double OR", () => Q("|notes||report"), "notes.txt,Report final.docx");
         Eq("q NOT", () => Q("file !file10"), "file9.txt");
         Eq("q group", () => Q("(notes|file9) txt"), "notes.txt,file9.txt");
         Eq("q NOT wildcard", () => Q("!*.txt"), "Photos,Holiday 2024.JPG,Report final.docx,Résumé.pdf");
@@ -118,6 +122,9 @@ public static class SelfTest
         Eq("q empty matches all", () => QueryParser.Parse("  ", new SearchOptions(), Fx.Ix).Root.IsMatchAll, true);
         Eq("q bad size is an error", () => QueryParser.Parse("size:abc", new SearchOptions(), Fx.Ix).Error != null, true);
         Eq("q bad date is an error", () => QueryParser.Parse("dm:garbage", new SearchOptions(), Fx.Ix).Error != null, true);
+        Eq("date impossible month is no date", () => DateRange.TryParse("2024-13", out _, out _), false);
+        Eq("date impossible day is no date", () => DateRange.TryParse("2024-02-30", out _, out _), false);
+        Eq("q impossible date is a Bad date error", () => QueryParser.Parse("dm:2024-13", new SearchOptions(), Fx.Ix).Error?.Contains("Bad date") == true, true);
         Eq("q content: flagged", () => QueryParser.Parse("content:foo", new SearchOptions(), Fx.Ix).HasContentTerm, true);
         Eq("q type filter chip", () => Q("", new SearchOptions { TypeFilter = "pictures" }), "Holiday 2024.JPG");
         Eq("q scope folder", () => Q("", new SearchOptions { ScopePath = @"C:\Photos\" }), "Holiday 2024.JPG,Résumé.pdf");

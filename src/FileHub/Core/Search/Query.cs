@@ -334,14 +334,14 @@ public static class QueryParser
                 if (Peek == '|')
                 {
                     _i++;
-                    ors.Add(Wrap(terms)); terms = new List<QueryNode>();
+                    if (terms.Count > 0) ors.Add(Wrap(terms));   // an empty side ("notes|" while typing) adds nothing, not match-all
+                    terms = new List<QueryNode>();
                     continue;
                 }
                 terms.Add(ParseUnary());
             }
-            if (ors.Count == 0) return Wrap(terms);
-            ors.Add(Wrap(terms));
-            return new OrNode(ors);
+            if (terms.Count > 0 || ors.Count == 0) ors.Add(Wrap(terms));
+            return ors.Count == 1 ? ors[0] : new OrNode(ors);
         }
 
         private static QueryNode Wrap(List<QueryNode> terms) => terms.Count == 0 ? TrueNode.Instance : terms.Count == 1 ? terms[0] : new AndNode(terms);
@@ -636,6 +636,12 @@ public static class DateRange
 
     /// <summary>Parses "2024", "2024-05", "2024-05-13", "5/13/2024" into a [start, end) window.</summary>
     private static bool TryPoint(string s, out DateTime start, out DateTime end)
+    {
+        try { return TryPointCore(s, out start, out end); }
+        catch (ArgumentOutOfRangeException) { start = default; end = default; return false; }   // month 13, day 32, year 0 or 9999's end
+    }
+
+    private static bool TryPointCore(string s, out DateTime start, out DateTime end)
     {
         start = default; end = default;
         if (Regex.IsMatch(s, @"^\d{4}$")) { start = new DateTime(int.Parse(s), 1, 1); end = start.AddYears(1); return true; }

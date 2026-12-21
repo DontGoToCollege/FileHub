@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.213
+
+### Fixed
+- **A trailing `|` no longer matches every file.** Typing `notes|` (on the way to `notes|report`) used to list the whole index for a moment; an empty side of `|` now adds nothing, so it shows the `notes` results.
+- **The Start menu calculator leaves `2026-12` alone.** A year and month is a file name, not a sum (it used to answer 2014); `2026-12-10` already was, and sums like `10-3` still work.
+- **Impossible dates are a plain "Bad date"**: `dm:2024-13` or `dm:2024-02-30` used to fail with a range exception inside the date parser.
+- The self-test now has 132 checks, including one for each of these.
+
 ## 0.3.212
 
 ### Fixed

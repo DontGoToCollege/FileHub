@@ -8,7 +8,7 @@ namespace FileHub.Core.Search;
 public static class Calc
 {
     private static readonly Regex Allowed = new(@"^[0-9.+\-*/%^()]+$");
-    private static readonly Regex DateLike = new(@"^\d+-\d+-\d+$");   // 2026-12-10 is a file name, not a sum
+    private static readonly Regex DateLike = new(@"^(\d+-\d+-\d+|\d{4}-\d{1,2})$");   // 2026-12-10 and 2026-12 are file names, not sums
 
     public static bool TryEval(string text, out double value)
     {
