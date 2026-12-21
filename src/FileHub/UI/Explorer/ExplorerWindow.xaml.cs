@@ -723,6 +723,7 @@ public partial class ExplorerWindow : Window
                 if (pane.ViewerState is not (ViewerState.Full or ViewerState.Fullscreen)) return false;
                 AppSettings.Current.Viewer.Frameless = !AppSettings.Current.Viewer.Frameless; AppSettings.Current.Save();
                 (GetWindow(pane) as ExplorerWindow)?.ApplyFrameless();
+                pane.Media.ApplyChrome();
                 return true;
             case "viewerleave": return pane.LeaveViewer();
             case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;

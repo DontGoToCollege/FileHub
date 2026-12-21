@@ -47,12 +47,22 @@ public partial class MediaPane : UserControl
     private FileItem? _reshow;
     private static bool IsFull(ViewerState s) => s is ViewerState.Full or ViewerState.Fullscreen;
 
+    /// <summary>Fullscreen and frameless Full window: no header row (Back to files, info) and no left border line, so the
+    /// picture or video runs edge to edge. Esc and I still work. Called again when T flips frameless.</summary>
+    public void ApplyChrome()
+    {
+        bool bare = _state == ViewerState.Fullscreen || (_state == ViewerState.Full && AppSettings.Current.Viewer.Frameless);
+        HeaderBar.Visibility = bare ? Visibility.Collapsed : Visibility.Visible;
+        Frame.BorderThickness = IsFull(_state) ? default : new Thickness(1, 0, 0, 0);
+    }
+
     /// <summary>Shows the header button that fits the state: Back in Full window, Expand in Split.</summary>
     public void SetState(ViewerState s)
     {
         _state = s;
         BackToFiles.Visibility = s == ViewerState.Full ? Visibility.Visible : Visibility.Collapsed;
         ExpandBtn.Visibility = s == ViewerState.Split ? Visibility.Visible : Visibility.Collapsed;
+        ApplyChrome();
         SetFullSpeed(IsFull(s));
         _view?.SetFullscreen(s == ViewerState.Fullscreen);
         ApplyPictureHud();

@@ -701,6 +701,7 @@ public partial class ExplorerPane : UserControl
         _full = new(ToolbarRow.Visibility, CommandBar.Visibility, NavTree.Visibility, NavSplitter.Visibility, StatusBar.Visibility, NavCol.Width);
         ToolbarRow.Visibility = CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = Visibility.Collapsed;
         NavCol.Width = new GridLength(0);
+        ContentGrid.Margin = default;   // edge to edge: no 8 px strips beside the picture or video (owner, 2026-12-21)
         ContentGrid.UpdateLayout();
     }
 
@@ -713,6 +714,7 @@ public partial class ExplorerPane : UserControl
         MediaCol.Width = new GridLength(w);
         ToolbarRow.Visibility = f.Toolbar; CommandBar.Visibility = f.Commands; NavTree.Visibility = f.Nav; NavSplitter.Visibility = f.NavSplitter; StatusBar.Visibility = f.Status;
         NavCol.Width = f.NavWidth;
+        ContentGrid.Margin = new Thickness(8, 0, 8, 0);
         ContentGrid.UpdateLayout();
         SetPaneWidth(Math.Min(w, Math.Max(0, Avail())));
     }
