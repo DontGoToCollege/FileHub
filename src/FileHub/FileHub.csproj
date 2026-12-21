@@ -14,13 +14,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <StartupObject>FileHub.Program</StartupObject>
-    <Version>0.3.210</Version>
+    <Version>0.3.211</Version>
     <Authors>FileHub</Authors>
     <Product>FileHub</Product>
     <Description>Fast, indexed Windows file explorer replacement</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>embedded</DebugType>
-    <NoWarn>$(NoWarn);CA1416;WFO1000</NoWarn>
+    <NoWarn>$(NoWarn);CA1416;WFO1000;WFAC010</NoWarn>   <!-- WFAC010: WPF needs the manifest DPI setting -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
 
     <!-- Self-contained, single-file publish (win-x64). `dotnet publish -c Release` uses these. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

@@ -1,0 +1,6 @@
+# Media viewer (pictures and mpv video)
+
+Moved verbatim from CLAUDE.md on 2026-12-21. Add new notes for this area here, not in CLAUDE.md.
+
+- **Media viewer (0.3.194-0.3.196):** pane shell, picture viewer, and the video player (out-of-process mpv per Explorer window, `Core\Shell\MpvPlayer` + `UI\Controls\VideoHost`, uosc embedded in `Assets\mpv`). What each phase built, its measurements, test hooks and what's unchecked are in `docs\media-viewer-research.md` section 10 ("Phase N shipped in …"); read that before touching the viewer. Never call anything on mpv's window from the UI thread, and kill/quit mpv before WPF destroys its host. **FileHub's uosc is patched (0.3.204):** `elements\Volume.lua` `get_visibility` also shows the volume slider whenever the control bar shows (owner couldn't find it at the edge); carry that over when updating uosc. Owner's calls 2026-12-20 (0.3.201): videos start muted everywhere, the side pane waits for Play by default, a video that ends with loop off rewinds to its start paused (mpv folds a Play at the end into no event), and leaving Full window goes back to Closed if the pane was off.
+Full design history and per-phase notes: [media-viewer-research.md](../media-viewer-research.md) section 10.

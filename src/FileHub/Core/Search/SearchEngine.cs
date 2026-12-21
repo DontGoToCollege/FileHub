@@ -192,7 +192,8 @@ public sealed class SearchEngine
         var top = new T[Math.Min(k, shares.Sum(s => s.Length))];
         for (int i = 0; i < top.Length; i++)
         {
-            next.TryDequeue(out var at, out top[i]);
+            if (!next.TryDequeue(out var at, out var item)) break;   // never: top.Length <= items in the shares
+            top[i] = item;
             if (at.pos + 1 < shares[at.share].Length) next.Enqueue((at.share, at.pos + 1), shares[at.share][at.pos + 1]);
         }
         return top;

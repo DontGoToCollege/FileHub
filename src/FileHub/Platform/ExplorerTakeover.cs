@@ -81,7 +81,7 @@ internal static class ExplorerTakeover
             _shell ??= Activator.CreateInstance(System.Type.GetTypeFromProgID("Shell.Application")!)!;
             foreach (dynamic w in _shell!.Windows())
             {
-                if (w == null || (long)w.HWND != (long)hwnd) continue;
+                if (w is null || (long)w.HWND != (long)hwnd) continue;
                 dynamic doc = w.Document;
                 string? folder = doc?.Folder?.Self?.Path;
                 dynamic? sel = doc?.SelectedItems();

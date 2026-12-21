@@ -53,7 +53,6 @@ public partial class FileListControl : UserControl
     public event Action<FileItem, string>? RenameCommitted;
     public event Action<string[], string, bool>? FilesDropped;   // paths, target folder, move
     public event Action<string>? CommandRequested;
-    public event Action<List<ColumnSpec>>? ColumnsChanged;
 
     public string? CurrentFolder { get; set; }
     public ListView Inner => List;

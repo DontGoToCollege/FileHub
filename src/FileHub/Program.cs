@@ -10,6 +10,10 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // --selftest [report]: checks on plain logic, no windows (publish.ps1 runs it). Exit code 0: every check passed.
+        int test = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
+        if (test >= 0)
+            return Core.SelfTest.Run(test + 1 < args.Length ? args[test + 1] : Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "selftest.txt"));
         // --selected [file]: for scripts (AutoHotkey). Prints the paths selected in the FileHub window in front (or the
         // last one used), one per line, as UTF-8, or writes them to the file (UTF-8 with BOM). Exit code 2: no window open.
         int sel = Array.FindIndex(args, a => a.Equals("--selected", StringComparison.OrdinalIgnoreCase));

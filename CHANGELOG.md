@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.211
+
+### Changed
+- **A safety check before every release.** FileHub has a built-in self-test (`FileHub.exe --selftest [report]`, no windows) with 125 checks on the search syntax, sizes, dates, the calculator, name sorting, file types and shortcuts. The release script runs it and refuses to publish if any check fails or the build has a compiler warning.
+- **Possible-null mistakes now stop the build** instead of being warnings; the four that were there are fixed (Explorer takeover's window check, the list editor's tool buttons, the top-results merge in sorting).
+- Notes for Claude are split into short area notes (`docs\notes`) plus a one-line-per-file map (`docs\MAP.md`, made by `tools\map.ps1`), so work on one part of FileHub no longer loads notes on all of it.
+
 ## 0.3.210
 
 ### Fixed

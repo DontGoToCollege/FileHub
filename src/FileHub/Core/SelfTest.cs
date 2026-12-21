@@ -1,0 +1,241 @@
+﻿using System.IO;
+using System.Text;
+using FileHub.Core.Indexing;
+using FileHub.Core.Search;
+using FileHub.Core.Settings;
+using FileHub.Core.Shell;
+
+namespace FileHub.Core;
+
+/// <summary>
+/// --selftest [report]: checks on plain logic (calculator, search syntax, sizes, dates, name sort, file types, shortcuts),
+/// run before every release by publish.ps1. Touches no disk (but the report), registry, network, WPF, COM or the real
+/// index: queries run against a small index made in memory. Each check pins today's behaviour.
+/// </summary>
+public static class SelfTest
+{
+    private static readonly List<string> Lines = new();
+    private static int _failed;
+
+    public static int Run(string? reportPath)
+    {
+        Lines.Clear(); _failed = 0;
+
+        // calculator
+        Eq("calc precedence", () => C("2+3*4"), 14.0);
+        Eq("calc brackets", () => C("(1+2)*3"), 9.0);
+        Eq("calc power before minus", () => C("-2^2"), -4.0);
+        Eq("calc power right to left", () => C("2^3^2"), 512.0);
+        Eq("calc negative power", () => C("2^-1"), 0.5);
+        Eq("calc division", () => C("7/2"), 3.5);
+        Eq("calc remainder", () => C("10 % 4"), 2.0);
+        Eq("calc × ÷", () => C("6×7÷2"), 21.0);
+        Eq("calc leading dots", () => C(".5+.5"), 1.0);
+        Eq("calc nested", () => C("((2+3)*(4-1))"), 15.0);
+        Eq("calc date is no sum", () => C("2026-12-10"), double.NaN);
+        Eq("calc lone negative", () => C("-5"), double.NaN);
+        Eq("calc words", () => C("report"), double.NaN);
+        Eq("calc open bracket", () => C("(1+2"), double.NaN);
+        Eq("calc divide by zero", () => C("1/0"), double.NaN);
+        Eq("calc dangling operator", () => C("1+"), double.NaN);
+        Eq("calc two dots", () => C("1..2+1"), double.NaN);
+        Eq("calc empty", () => C(""), double.NaN);
+        Eq("calc comma", () => C("1,5+1"), double.NaN);
+        Eq("calc format whole", () => Calc.Format(42), "42");
+
+        // sizes
+        Eq("size exact 1mb", () => S("1mb"), "1048576..2097151");
+        Eq("size exact bytes", () => S("10"), "10..10");
+        Eq("size >1mb", () => S(">1mb"), "1048577..max");
+        Eq("size <1kb", () => S("<1kb"), "0..1023");
+        Eq("size >=1kb", () => S(">=1kb"), "1024..max");
+        Eq("size range", () => S("1kb..2kb"), "1024..2048");
+        Eq("size open range", () => S("..5mb"), "0..5242880");
+        Eq("size decimal + space", () => S("1.5 mb"), "1572864..2621439");
+        Eq("size word empty", () => S("empty"), "0..0");
+        Eq("size word gigantic", () => S("Gigantic"), "134217728..max");
+        Eq("size bad unit", () => S("1xb"), "false");
+        Eq("size negative", () => S("-5"), "false");
+        Eq("size empty text", () => S(""), "false");
+        Eq("size kib tb", () => SizeRange.TryBytes("1kib", out var k) && SizeRange.TryBytes("2tb", out var t) ? $"{k} {t}" : "false", "1024 2199023255552");
+        Eq("size format bytes", () => SizeRange.Format(500), "500 B");
+        Eq("size format kb", () => SizeRange.Format(1536), 1.5.ToString("0.#") + " KB");
+        Eq("size format mb", () => SizeRange.Format(1024 * 1024), "1 MB");
+
+        // dates (local days, UTC ticks)
+        Eq("date year", () => D("2024"), R(L(2024, 1, 1), L(2025, 1, 1)));
+        Eq("date month", () => D("2024-05"), R(L(2024, 5, 1), L(2024, 6, 1)));
+        Eq("date day", () => D("2024-05-13"), R(L(2024, 5, 13), L(2024, 5, 14)));
+        Eq("date after day", () => D(">2024-01-01"), R(L(2024, 1, 2), DateTime.MaxValue));
+        Eq("date before day", () => D("<2024-01-01"), R(DateTime.MinValue, L(2024, 1, 1)));
+        Eq("date range years", () => D("2024..2025"), R(L(2024, 1, 1), L(2026, 1, 1)));
+        Eq("date today holds now", () => DateRange.TryParse("today", out var a, out var b) && a <= DateTime.UtcNow.Ticks && DateTime.UtcNow.Ticks <= b, true);
+        Eq("date last3days", () => DateRange.TryParse("last3days", out var a, out var b) && Math.Abs(a - DateTime.UtcNow.AddDays(-3).Ticks) < TimeSpan.TicksPerMinute && b == long.MaxValue, true);
+        Eq("date garbage", () => DateRange.TryParse("garbage", out _, out _), false);
+
+        // search syntax, against the in-memory index (hits in index order, drive root left out)
+        Eq("q word", () => Q("holiday"), "Holiday 2024.JPG");
+        Eq("q ignores case", () => Q("HOLIDAY"), "Holiday 2024.JPG");
+        Eq("q case:", () => Q("case:HOLIDAY"), "");
+        Eq("q words AND", () => Q("report final"), "Report final.docx");
+        Eq("q quoted phrase", () => Q("\"report final\""), "Report final.docx");
+        Eq("q quoted phrase order", () => Q("\"final report\""), "");
+        Eq("q OR", () => Q("notes|report"), "notes.txt,Report final.docx");
+        Eq("q NOT", () => Q("file !file10"), "file9.txt");
+        Eq("q group", () => Q("(notes|file9) txt"), "notes.txt,file9.txt");
+        Eq("q NOT wildcard", () => Q("!*.txt"), "Photos,Holiday 2024.JPG,Report final.docx,Résumé.pdf");
+        Eq("q wildcard *", () => Q("*.txt"), "notes.txt,file9.txt,file10.txt,한국.txt");
+        Eq("q wildcard ?", () => Q("file?.txt"), "file9.txt");
+        Eq("q ext: list", () => Q("ext:txt;pdf"), "notes.txt,file9.txt,file10.txt,Résumé.pdf,한국.txt");
+        Eq("q ext: dot and case", () => Q("ext:.JPG"), "Holiday 2024.JPG");
+        Eq("q type: alias", () => Q("type:photos"), "Holiday 2024.JPG");
+        Eq("q type:folder", () => Q("type:folder"), "Photos");
+        Eq("q folder:", () => Q("folder:"), "Photos");
+        Eq("q file:", () => Q("file:notes"), "notes.txt");
+        Eq("q size:>1mb", () => Q("size:>1mb"), "Holiday 2024.JPG");
+        Eq("q size:1kb", () => Q("size:1kb"), "file9.txt,file10.txt");
+        Eq("q size:empty", () => Q("size:empty"), "notes.txt");
+        Eq("q empty:", () => Q("empty:"), "notes.txt");
+        Eq("q dm:year", () => Q("dm:2024"), "Holiday 2024.JPG");
+        Eq("q dm:after", () => Q("dm:>2024-12-31"), "notes.txt");
+        Eq("q dc:day", () => Q("dc:2024-05-13"), "Holiday 2024.JPG");
+        Eq("q attrib:h", () => Q("attrib:h"), "Report final.docx");
+        Eq("q path:", () => Q("path:photos"), "Photos,Holiday 2024.JPG,Résumé.pdf");
+        Eq("q backslash means path", () => Q(@"photos\hol"), "Holiday 2024.JPG");
+        Eq("q infolder:", () => Q(@"infolder:C:\Photos"), "Holiday 2024.JPG,Résumé.pdf");
+        Eq("q parent: drive", () => Q(@"parent:c:\"), "Photos,notes.txt,Report final.docx,file9.txt,file10.txt,한국.txt");
+        Eq("q accents ignore case", () => Q("RÉSUMÉ"), "Résumé.pdf");
+        Eq("q 2-byte name", () => Q("한국"), "한국.txt");
+        Eq("q sw:", () => Q("sw:file"), "file9.txt,file10.txt");
+        Eq("q ew:", () => Q("ew:.docx"), "Report final.docx");
+        Eq("q regex:", () => Q(@"regex:^file\d+\.txt$"), "file9.txt,file10.txt");
+        Eq("q ww:", () => Q("ww:final"), "Report final.docx");
+        Eq("q ww: part word", () => Q("ww:fin"), "");
+        Eq("q len:", () => Q("len:9"), "notes.txt,file9.txt");
+        Eq("q unclosed bracket", () => Q("(notes"), "notes.txt");
+        Eq("q unclosed quote", () => Q("\"notes"), "notes.txt");
+        Eq("q unknown key is text", () => Q("zz:notes"), "");
+        Eq("q empty matches all", () => QueryParser.Parse("  ", new SearchOptions(), Fx.Ix).Root.IsMatchAll, true);
+        Eq("q bad size is an error", () => QueryParser.Parse("size:abc", new SearchOptions(), Fx.Ix).Error != null, true);
+        Eq("q bad date is an error", () => QueryParser.Parse("dm:garbage", new SearchOptions(), Fx.Ix).Error != null, true);
+        Eq("q content: flagged", () => QueryParser.Parse("content:foo", new SearchOptions(), Fx.Ix).HasContentTerm, true);
+        Eq("q type filter chip", () => Q("", new SearchOptions { TypeFilter = "pictures" }), "Holiday 2024.JPG");
+        Eq("q scope folder", () => Q("", new SearchOptions { ScopePath = @"C:\Photos\" }), "Holiday 2024.JPG,Résumé.pdf");
+        Eq("q match case option", () => Q("holiday", new SearchOptions { MatchCase = true }), "");
+
+        // name pool and paths
+        Eq("index path", () => Fx.Ix.PathOf(Fx.Holiday), @"C:\Photos\Holiday 2024.JPG");
+        Eq("index find path ignores case", () => Fx.Ix.FindByPath(@"c:\PHOTOS\résumé.pdf") == Fx.Resume, true);
+
+        // sorting
+        Eq("sort numbers by value", () => Math.Sign(SearchEngine.CompareNames("file9", "file10")), -1);
+        Eq("sort ignores case", () => SearchEngine.CompareNames("File1", "file1"), 0);
+        Eq("sort leading zeros", () => SearchEngine.CompareNames("file01", "file1"), 0);
+        Eq("sort prefix first", () => Math.Sign(SearchEngine.CompareNames("abc", "abcd")), -1);
+        Eq("sort number mid-name", () => Math.Sign(SearchEngine.CompareNames("x2y", "x10y")), -1);
+        Eq("sort empty first", () => Math.Sign(SearchEngine.CompareNames("", "a")), -1);
+        Eq("sort name keys agree", () => NameKeysAgree(), "");
+        Eq("sort by name", () => Sorted(SortKey.Name, false), "file9.txt,file10.txt,Holiday 2024.JPG,notes.txt,Photos,Report final.docx,Résumé.pdf,한국.txt");
+        Eq("sort by size desc", () => Sorted(SortKey.Size, true).Split(',')[0], "Holiday 2024.JPG");
+        Eq("sort by type: folders first", () => Sorted(SortKey.Type, false).Split(',')[0], "Photos");
+        Eq("sort then by", () => Sorted(SortKey.Extension, false, (SortKey.Size, true)), "Photos,Report final.docx,Holiday 2024.JPG,Résumé.pdf,file9.txt,file10.txt,한국.txt,notes.txt");
+        Eq("sort smallest k", () => string.Join(",", SearchEngine.SmallestSorted(new[] { 5, 3, 9, 1, 7 }, Comparer<int>.Default, 3)), "1,3,5");
+        Eq("sort fields dates", () => $"{SortFields.IsDate("Modified")} {SortFields.IsDate("Name")} {SortFields.IsDate("prop:DateTaken")}", "True False True");
+        Eq("sort fields start order", () => $"{SortFields.StartDescending("Date")} {SortFields.StartDescending("Size")}", "True False");
+        Eq("sort fields labels", () => $"{SortFields.Label("Modified")}|{SortFields.Label("prop:DateTaken")}|{SortFields.Label("nope")}", "Date modified|Date taken|nope");
+        Eq("sort fields known", () => SortFields.IsKnown("size") && !SortFields.IsKnown("weight"), true);
+
+        // file types
+        Eq("ext of", () => string.Join("|", new[] { "a.JPG", "noext", "trailing.", ".gitignore", "a.tar.gz" }.Select(FileTypes.ExtensionOf)), "JPG|||gitignore|gz");
+        Eq("ext span same", () => FileTypes.ExtensionSpan("a.tar.gz").ToString(), "gz");
+        Eq("type groups", () => $"{FileTypes.IsIn("picture", "JPG")} {FileTypes.IsIn("nope", "jpg")} {FileTypes.HasThumbnail("pdf")} {FileTypes.HasThumbnail("txt")}", "True False True False");
+        Eq("type aliases", () => $"{FileTypes.Canonical("Photos")} {FileTypes.Canonical("movies")} {FileTypes.Canonical("dir")} {FileTypes.Canonical("xyz") ?? "null"}", "picture video folder null");
+        Eq("every alias known", () => string.Join(",", FileTypes.Aliases.Where(a => FileTypes.Canonical(a) == null)), "");
+
+        // shortcuts and paths
+        Eq("shortcut ids unique", () => string.Join(",", Shortcuts.All.GroupBy(d => d.Id).Where(g => g.Count() > 1).Select(g => g.Key)), "");
+        Eq("shortcut defaults unique", () => string.Join(",", Shortcuts.All.Where(d => d.Group != Shortcuts.MediaViewer).GroupBy(d => d.Default, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key)), "");
+        Eq("sort hotkeys free", () => string.Join(",", SortFields.DefaultHotkeys().Values.Where(k => Shortcuts.All.Any(d => d.Default.Equals(k, StringComparison.OrdinalIgnoreCase)))), "");
+        Eq("shell names", () => $"{ShellPaths.IsShellName("shell:Downloads")} {ShellPaths.IsShellName("::{ABC}")} {ShellPaths.IsShellName(@"C:\")}", "True True False");
+        Eq("this pc", () => ShellPaths.IsThisPc(" \"shell:MyComputerFolder\" ") && ShellPaths.IsThisPc("::{20d04fe0-3aea-1069-a2d8-08002b30309d}") && !ShellPaths.IsThisPc(@"C:\"), true);
+        Eq("phone path parse", () => WpdService.Parse("::WPD:dev1>o12") + " " + WpdService.Parse("::WPD:dev1").Obj, "(dev1, o12) DEVICE");
+        Eq("phone path make", () => WpdService.Make("dev1", "DEVICE") + " " + WpdService.Make("dev1", "o12"), "::WPD:dev1 ::WPD:dev1>o12");
+        Eq("phone path test", () => $"{WpdService.IsWpd("::WPD:x")} {WpdService.IsWpd(null)} {WpdService.IsWpd("::{x}")}", "True False False");
+
+        Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
+        if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Eq<T>(string name, Func<T> actual, T expected)
+    {
+        string got;
+        bool ok;
+        try { var v = actual(); ok = EqualityComparer<T>.Default.Equals(v, expected); got = Show(v); }
+        catch (Exception e) { ok = false; got = e.GetType().Name + ": " + e.Message; }
+        if (!ok) _failed++;
+        Lines.Add(ok ? $"PASS {name}: {got}" : $"FAIL {name}: got {got}, expected {Show(expected)}");
+    }
+
+    private static string Show<T>(T v) => v is string s ? "\"" + s + "\"" : v?.ToString() ?? "null";
+
+    private static double C(string t) => Calc.TryEval(t, out var v) ? v : double.NaN;
+    private static string S(string t) => SizeRange.TryParse(t, out var a, out var b) ? $"{a}..{(b == long.MaxValue ? "max" : b)}" : "false";
+    private static string D(string t) => DateRange.TryParse(t, out var a, out var b) ? $"{a}..{b}" : "false";
+    private static DateTime L(int y, int m, int d) => new(y, m, d, 0, 0, 0, DateTimeKind.Local);
+    // the inclusive tick range DateRange gives for [a, b)
+    private static string R(DateTime a, DateTime b) => $"{(a == DateTime.MinValue ? 0 : a.ToUniversalTime().Ticks)}..{(b == DateTime.MaxValue ? long.MaxValue : b.ToUniversalTime().Ticks - 1)}";
+
+    private static string Q(string query, SearchOptions? o = null)
+    {
+        var root = QueryParser.Parse(query, o ?? new SearchOptions(), Fx.Ix).Root;
+        var hits = new List<string>();
+        var buf = new char[256];
+        for (int i = 0; i < Fx.Ix.Count; i++)
+        {
+            ref var e = ref Fx.Ix[i];
+            string? path = null;
+            if (e.Parent >= 0 && root.Match(Fx.Ix, i, ref e, Fx.Ix.Name(in e, buf), ref path)) hits.Add(Fx.Ix.NameOf(i));
+        }
+        return string.Join(",", hits);
+    }
+
+    private static string Sorted(SortKey key, bool desc, (SortKey, bool)? then = null)
+    {
+        var ids = Enumerable.Range(1, Fx.Ix.Count - 1).ToArray();
+        Array.Sort(ids, SearchEngine.MakeComparer(Fx.Ix, key, desc, then is { } t ? new[] { t } : null));
+        return string.Join(",", ids.Select(Fx.Ix.NameOf));
+    }
+
+    // the packed 8-letter keys never order two names differently from the full comparison (0 = "can't tell")
+    private static string NameKeysAgree()
+    {
+        string[] names = { "abc", "ABD", "file9", "file10", "a", "", "Zeta", "é", "z", "ı", "x_1", "X-1", "photo 2024", "Photo2024", "한국" };
+        return string.Join(",", from a in names from b in names
+                                let k = SearchEngine.CompareNameKeys(SearchEngine.NameKey(a), SearchEngine.NameKey(b))
+                                where k != 0 && Math.Sign(k) != Math.Sign(SearchEngine.CompareNames(a, b))
+                                select a + "/" + b);
+    }
+
+    /// <summary>The in-memory index the queries run on (made on first use, so a failure shows as failed checks).</summary>
+    private static class Fx
+    {
+        public static readonly FileIndex Ix = new(64);
+        public static readonly int Holiday, Resume;
+
+        static Fx()
+        {
+            long T(int y, int m, int d) => L(y, m, d).AddHours(12).ToUniversalTime().Ticks;
+            long old = T(2020, 1, 1);
+            int root = Ix.AddRoot(@"C:\");
+            int photos = Ix.Add("Photos", root, 0, old, old, FileAttributes.Directory);
+            Holiday = Ix.Add("Holiday 2024.JPG", photos, 2L << 20, T(2024, 5, 13), T(2024, 5, 13), FileAttributes.Archive);
+            Ix.Add("notes.txt", root, 0, T(2025, 1, 1), old, FileAttributes.Archive);
+            Ix.Add("Report final.docx", root, 50 << 10, old, old, FileAttributes.Archive | FileAttributes.Hidden);
+            Ix.Add("file9.txt", root, 1024, old, old, FileAttributes.Archive);
+            Ix.Add("file10.txt", root, 1024, old, old, FileAttributes.Archive);
+            Resume = Ix.Add("Résumé.pdf", photos, 100 << 10, old, old, FileAttributes.Archive);
+            Ix.Add("한국.txt", root, 10, old, old, FileAttributes.Archive);
+        }
+    }
+}
