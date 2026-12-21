@@ -574,11 +574,11 @@ public sealed class ShellImaging
             bi.StreamSource = s;
             bi.CacheOption = BitmapCacheOption.OnLoad;
             if (w >= h) bi.DecodePixelWidth = Math.Min(size, w); else bi.DecodePixelHeight = Math.Min(size, h);
-            // shortcut: mirrored EXIF orientations (2, 4, 5, 7, rare outside scanners) show unmirrored; add a flip if one turns up
-            bi.Rotation = orientation switch { 6 => Rotation.Rotate90, 3 => Rotation.Rotate180, 8 => Rotation.Rotate270, _ => Rotation.Rotate0 };
+            bi.Rotation = (Rotation)(PictureDecoder.Degrees(orientation) / 90);
             bi.EndInit();
-            bi.Freeze();
-            return bi;
+            var pic = PictureDecoder.Mirror(bi, orientation);
+            pic.Freeze();
+            return pic;
         }
         catch { return null; }
     }

@@ -104,10 +104,9 @@ public static class PictureDecoder
             bi.CreateOptions = convert ? BitmapCreateOptions.None : BitmapCreateOptions.IgnoreColorProfile;
             // the decode size is of the stored (unrotated) image; Rotation turns it after scaling (checked 2026-12-19)
             if (Math.Max(w, h) > max) { if (w >= h) bi.DecodePixelWidth = max; else bi.DecodePixelHeight = max; }
-            // shortcut: mirrored EXIF orientations (2, 4, 5, 7) show unmirrored, as thumbnails do; add a flip if one turns up
             bi.Rotation = (Rotation)(Degrees(orientation) / 90);
             bi.EndInit();
-            bmp = bi;
+            bmp = Mirror(bi, orientation);
         }
         // CMYK never reaches the screen as CMYK (WIC's CMYK to sRGB)
         if (bmp.Format == PixelFormats.Cmyk32) bmp = new CachedBitmap(new FormatConvertedBitmap(bmp, PixelFormats.Bgra32, null, 0), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -116,7 +115,14 @@ public static class PictureDecoder
         return new(bmp, turned ? h : w, turned ? w : h, frames, null, viaFfmpeg);
     }
 
-    private static int Degrees(ushort orientation) => orientation switch { 6 or 5 => 90, 3 or 4 => 180, 8 or 7 => 270, _ => 0 };
+    /// <summary>EXIF orientation as a clockwise turn; the mirrored ones (2, 4, 5, 7) are that turn then a left-right flip
+    /// (5, transpose: 90 + flip; 7, transverse: 270 + flip).</summary>
+    internal static int Degrees(ushort orientation) => orientation switch { 6 or 5 => 90, 3 or 4 => 180, 8 or 7 => 270, _ => 0 };
+    internal static bool Mirrored(ushort orientation) => orientation is 2 or 4 or 5 or 7;
+
+    /// <summary>The left-right flip a mirrored orientation needs after its turn (<see cref="Degrees"/>); others unchanged.</summary>
+    internal static BitmapSource Mirror(BitmapSource turned, ushort orientation) => !Mirrored(orientation) ? turned
+        : new CachedBitmap(new TransformedBitmap(turned, new ScaleTransform(-1, 1)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
     /// <summary>A progressive JPEG (web downloads, Instagram's): WIC decodes the whole file once just to count its scans
     /// unless the last level is set first, so it's set from our own count: the same pixels in about half the time
@@ -145,6 +151,7 @@ public static class PictureDecoder
             var t = new TransformGroup();
             if (Math.Max(w, h) > max) t.Children.Add(new ScaleTransform((double)max / Math.Max(w, h), (double)max / Math.Max(w, h)));
             if (deg != 0) t.Children.Add(new RotateTransform(deg));
+            if (Mirrored(orientation)) t.Children.Add(new ScaleTransform(-1, 1));
             if (t.Children.Count == 0) return wb;
             return new CachedBitmap(new TransformedBitmap(wb, t), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         }

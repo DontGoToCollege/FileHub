@@ -57,10 +57,10 @@ public sealed class ExplorerTab : ObservableObject
     public bool CanGoUp => !IsVirtual || _path == ThisPcPath || WpdService.IsWpd(_path);
 
     public event Action? Navigated;
-    public event Action<string>? SelectAfterLoad;
+    public event Action<string, IReadOnlyList<string>?>? SelectAfterLoad;
 
-    /// <summary>Asks the pane to select this path once the current listing has loaded.</summary>
-    public void RequestSelect(string path) => SelectAfterLoad?.Invoke(path);
+    /// <summary>Asks the pane to select this path (and <paramref name="also"/> with it) once the current listing has loaded.</summary>
+    public void RequestSelect(string path, IReadOnlyList<string>? also = null) => SelectAfterLoad?.Invoke(path, also);
 
     public ExplorerTab(string? path = null) => Navigate(path ?? AppSettings.Current.Explorer.StartLocation, false);
 
@@ -108,7 +108,7 @@ public sealed class ExplorerTab : ObservableObject
         if (parent == null && _path.StartsWith(@"\\")) parent = _path[..(_path.IndexOf('\\', 2) is > 2 and var k ? k : _path.Length)];   // a share's computer
         string child = _path;
         Navigate(parent ?? ThisPcPath);
-        SelectAfterLoad?.Invoke(child);
+        SelectAfterLoad?.Invoke(child, null);
     }
 
     public void Refresh()

@@ -43,6 +43,7 @@ internal static class ExplorerTakeover
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         string? folder = null, select = null;
+        int count = 0;
         long stableSince = -1;
         // wait for its folder, then for "show in folder" to select the file (it does that once the view has loaded;
         // a window in front selects its first item before that, so wait for the selection to settle)
@@ -50,7 +51,7 @@ internal static class ExplorerTakeover
         {
             await Task.Delay(40);
             if (!IsWindow(hwnd)) return;
-            var (path, selected, ready) = Read(hwnd);
+            var (path, selected, n, ready) = Read(hwnd, all: false);
             if (path == null) continue;   // still navigating
             if (folder == null)
             {
@@ -61,17 +62,19 @@ internal static class ExplorerTakeover
                 SetLayeredWindowAttributes(hwnd, 0, 0, 2 /*LWA_ALPHA*/);
             }
             if (!ready) { stableSince = -1; continue; }
-            if (stableSince < 0 || selected != select) { select = selected; stableSince = sw.ElapsedMilliseconds; continue; }
+            if (stableSince < 0 || selected?[0] != select || n != count) { select = selected?[0]; count = n; stableSince = sw.ElapsedMilliseconds; continue; }
             if (sw.ElapsedMilliseconds - stableSince >= (select != null ? 250 : 400)) break;   // settled (nothing selected: a plain folder window)
         }
         if (folder == null) return;
+        var also = count > 1 ? Read(hwnd, all: true).Selected?.Skip(1).ToList() : null;   // the whole selection, read once
         Native.PostMessageW(hwnd, 0x0010 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
-        Log.Info($"Explorer window on {folder} taken over in {sw.ElapsedMilliseconds} ms" + (select != null ? $", selecting {Path.GetFileName(select)}" : ""));
-        App.OpenFolderWindow(folder, select);
+        Log.Info($"Explorer window on {folder} taken over in {sw.ElapsedMilliseconds} ms" + (select != null ? $", selecting {Path.GetFileName(select)}" + (also is { Count: > 0 } ? $" and {also.Count} more" : "") : ""));
+        App.OpenFolderWindow(folder, select, also);
     }
 
-    /// <summary>An Explorer window's folder, its first selected item and whether it has finished loading (Shell Windows).</summary>
-    private static (string? Folder, string? Selected, bool Ready) Read(IntPtr hwnd)
+    /// <summary>An Explorer window's folder, its first (or every) selected item, how many are selected and whether it has
+    /// finished loading (Shell Windows).</summary>
+    private static (string? Folder, List<string>? Selected, int Count, bool Ready) Read(IntPtr hwnd, bool all)
     {
         try
         {
@@ -82,13 +85,14 @@ internal static class ExplorerTakeover
                 dynamic doc = w.Document;
                 string? folder = doc?.Folder?.Self?.Path;
                 dynamic? sel = doc?.SelectedItems();
-                // shortcut: only the first selected item comes along; Explorer's /select and "show in folder" pick one
-                string? first = sel != null && (int)sel.Count > 0 ? (string)sel.Item(0).Path : null;
-                return (folder, first, !(bool)w.Busy && (int)w.ReadyState == 4);
+                int n = sel != null ? (int)sel.Count : 0;
+                List<string>? items = n == 0 ? null : new();
+                for (int i = 0; i < (all ? n : Math.Min(n, 1)); i++) items!.Add((string)sel!.Item(i).Path);
+                return (folder, items, n, !(bool)w.Busy && (int)w.ReadyState == 4);
             }
         }
         catch (Exception) { /* mid-navigation: try again on the next tick */ }
-        return (null, null, false);
+        return (null, null, 0, false);
     }
 
     private const uint EVENT_OBJECT_SHOW = 0x8002, WINEVENT_SKIPOWNPROCESS = 2;

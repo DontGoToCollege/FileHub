@@ -5,7 +5,9 @@ using FileHub.Platform;
 namespace FileHub.Core.Shell;
 
 /// <summary>Colour tags on files and folders (`tag:red` in searches), kept in FileHub-Data\tags.json by full path.
-/// shortcut: a tag follows renames made in FileHub only; a move or a rename in another program drops it. Keep them by NTFS file id if that matters.</summary>
+/// Tags follow FileHub's own renames and moves, other programs' renames (the watcher) and journal-replayed moves.
+/// shortcut: another program's move to a different folder reaches the watcher as Deleted + Created and drops the tag;
+/// pair them through the change journal (admin, a journal read per tagged delete) or key tags by NTFS file id if that matters.</summary>
 public static class Tags
 {
     public static readonly (string Name, string Color)[] Colors =
@@ -16,6 +18,7 @@ public static class Tags
 
     private static readonly object Lock = new();
     private static Dictionary<string, string>? _tags;
+    private static readonly Dictionary<string, (string Tag, long At)> MovedAway = new(StringComparer.OrdinalIgnoreCase);   // under Lock
     private static string FilePath => Path.Combine(Paths.DataDir, "tags.json");
 
     public static event Action? Changed;
@@ -81,6 +84,10 @@ public static class Tags
                     t.Remove(key);
                     any = true;
                 }
+                // a safe-save (Word: x.docx → ~WRL0001.tmp, then the new copy → x.docx) moves the tag away and straight back
+                long now = Environment.TickCount64;
+                if (t.TryGetValue(to, out var tag)) { if (MovedAway.Count > 64) MovedAway.Clear(); MovedAway[from] = (tag, now); }
+                else if (MovedAway.Remove(to, out var away) && now - away.At < 10_000) { t[to] = away.Tag; any = true; }
             }
         }
         if (any) Save();

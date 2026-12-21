@@ -24,6 +24,7 @@ public partial class ExplorerPane : UserControl
     private readonly ObservableCollection<NavNode> _navRoots = new();
     private bool _suppressNav;
     private string? _pendingSelect;
+    private List<string>? _pendingAlso;   // added to the selection once _pendingSelect is selected
     private double _navWidth = 220;
 
     private sealed record Crumb(string Name, string Path, bool HasNext);
@@ -45,7 +46,7 @@ public partial class ExplorerPane : UserControl
 
         Tab.PropertyChanged += Tab_PropertyChanged;
         Tab.Navigated += () => { UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
-        Tab.SelectAfterLoad += p => _pendingSelect = p;
+        Tab.SelectAfterLoad += (p, also) => { _pendingSelect = p; _pendingAlso = also?.ToList(); };
 
         BuildNavTree();
         NavTree.ItemsSource = _navRoots;
@@ -111,13 +112,15 @@ public partial class ExplorerPane : UserControl
                 UpdateSelectionStatus();
                 // a listing can arrive in parts (index first, then the disk): keep trying until the file is there or loading ends
                 if (_pendingSelect != null && FileList.SelectPath(_pendingSelect)) _pendingSelect = null;
+                if (_pendingSelect == null) _pendingAlso?.RemoveAll(p => FileList.SelectPath(p, add: true));
                 break;
             case nameof(ExplorerTab.IsLoading):
                 Busy.Visibility = Tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
-                if (!Tab.IsLoading && _pendingSelect != null)
+                if (!Tab.IsLoading && (_pendingSelect != null || _pendingAlso != null))
                 {
-                    if (!FileList.SelectPath(_pendingSelect)) Log.Info("Couldn't select " + _pendingSelect + ": not in the folder's listing");
-                    _pendingSelect = null;
+                    if (_pendingSelect != null && !FileList.SelectPath(_pendingSelect)) Log.Info("Couldn't select " + _pendingSelect + ": not in the folder's listing");
+                    else _pendingAlso?.RemoveAll(p => FileList.SelectPath(p, add: true));
+                    _pendingSelect = null; _pendingAlso = null;
                 }
                 break;
             case nameof(ExplorerTab.Status):

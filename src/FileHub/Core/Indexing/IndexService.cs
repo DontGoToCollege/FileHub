@@ -551,9 +551,10 @@ public sealed class IndexService : IDisposable
                         AddPath(index, c.Path);
                     }
                     FileChanged?.Invoke(c.Path, isDir);
-                    Core.Shell.Tags.Moved(new[] { (c.OldPath!, c.Path) });   // a rename or move by any program keeps its colour tag
                 }
                 else AddPath(index, c.Path);
+                // a rename by any program keeps its colour tag, also on items the index leaves out (never the bogus root)
+                if (c.OldPath != null && !rootOld && Path.GetDirectoryName(c.OldPath) != null) Core.Shell.Tags.Moved(new[] { (c.OldPath, c.Path) });
                 // drop the old path's content rows (and a folder's children); skip case-only renames, which would re-add the old casing
                 // never the bogus drive-root old path: the content pass would expand it into every file on the drive (0.3.34)
                 if (c.OldPath != null && !rootOld && !string.Equals(c.OldPath, c.Path, StringComparison.OrdinalIgnoreCase))
