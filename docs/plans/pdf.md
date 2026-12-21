@@ -179,3 +179,5 @@ Common to all: new files get a `/// <summary>` and a `docs\MAP.md` line; notes g
 | 4 Saving and forms | 350-450k | | **Total** | **1.8-2.5M** |
 
 One phase per run, one after another (they share files), all on the chat's own model. By your "about two features per 5-hour window" rule, that's four windows or so.
+
+**Owner's answers (2026-12-21):** accepted the recommended answers in section 8 ("Start step 1"). Build order: file split, PDF phases 1-3, snap layout, PDF phases 4-7. Still needed before phase 4 ships: 10-15 real PDFs and forms.

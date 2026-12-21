@@ -183,3 +183,5 @@ Token sizes are rough guesses for one subagent, from the amount of code to read 
 
 Left out on purpose: saved layouts, tearing a tile off into its own window, dragging tiles between windows, linked playback, top/bottom drop areas.
 Total: about 1M subagent tokens over five releases; phases 1–4 give everything in your message except seamless frameless, sound rules and overload protection.
+
+**Owner's answers (2026-12-21):** accepted the recommended answers in section 7. Build order: file split, PDF phases 1-3, then this plan (its phase 1 splits are done with the file split; the TilePanel commit stays with this plan).
