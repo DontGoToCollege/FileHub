@@ -33,7 +33,7 @@ public partial class MediaPane
         {
             _pdf = new PdfView();
             _pdf.OpenWithRequested += OpenWith;
-            _pdf.KeysBack += () => Focus();
+            _pdf.KeysBack += () => { if (!App.TestMode) Focus(); };   // tests drive a window that must not take focus
             _pdf.SetFullscreen(_state == ViewerState.Fullscreen);
             StageHost.Children.Add(_pdf);
         }
@@ -111,4 +111,14 @@ public partial class MediaPane
 
     /// <summary>Up/Down, Page Up/Down, Space, Home/End while the viewer has the keys.</summary>
     public bool PdfScroll(string gesture) => IsPdfShown && _pdf!.ScrollKey(gesture);
+
+    /// <summary>A key the PDF sidebar's list or tree uses itself while it has the keys.</summary>
+    public bool PdfSidebarKey(string gesture) => IsPdfShown && _pdf!.SidebarHasKeys
+        && gesture is "Up" or "Down" or "Left" or "Right" or "PageUp" or "PageDown" or "Home" or "End" or "Space" or "Enter";
+
+    /// <summary>Ctrl+F while the viewer has the keys: the PDF's own find.</summary>
+    public bool PdfFind() => IsPdfShown && _pdf!.CanFind && _pdf.Command("find");
+
+    /// <summary>--viewer pdf &lt;command&gt; [argument].</summary>
+    public bool PdfTest(string command, string arg) => IsPdfShown && _pdf!.Test(command, arg);
 }

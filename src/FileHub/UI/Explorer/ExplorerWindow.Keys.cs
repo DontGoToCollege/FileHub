@@ -17,7 +17,7 @@ public partial class ExplorerWindow
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return null;
         // in a text box, Ctrl+Alt is AltGr (typing characters) and plain keys are typing
         var mods = Keyboard.Modifiers;
-        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase && (mods == ModifierKeys.None || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt) || mods == ModifierKeys.Shift)) return null;
+        if (InTextBox && (mods == ModifierKeys.None || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt) || mods == ModifierKeys.Shift)) return null;
         string g = ListEditorWindow.FormatGesture(mods, key);
         foreach (var (k, v) in AppSettings.Current.Explorer.SortHotkeys)
             if (string.Equals(v, g, StringComparison.OrdinalIgnoreCase))
@@ -25,13 +25,16 @@ public partial class ExplorerWindow
         return null;
     }
 
+    /// <summary>A box that's being typed in (a password box isn't a TextBoxBase).</summary>
+    private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox;
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
         var pane = _active?.Pane;
         // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
-        bool inText = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
+        bool inText = InTextBox;
         var mods = Keyboard.Modifiers;
         bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24 or Key.BrowserBack or Key.BrowserForward) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
         string? bound = typing ? null
@@ -42,6 +45,8 @@ public partial class ExplorerWindow
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
         if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
+        // Ctrl+F finds in the PDF while its viewer has the keys (in Full window and fullscreen it always does)
+        if (bound == "search" && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfFind()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
         if (pane != null && !inText && (bound == "viewerleave" ? RunMediaShortcut(bound, pane) : bound == null && MediaKey(pane, g, pane.Media.IsKeyboardFocusWithin, pane.FileList.IsKeyboardFocusWithin)))
         { e.Handled = true; base.OnPreviewKeyDown(e); return; }
@@ -57,6 +62,7 @@ public partial class ExplorerWindow
     {
         if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
         {
+            if (viewerFocused && pane.Media.PdfSidebarKey(gesture)) return false;
             if (pane.Media.PdfScroll(gesture)) return true;   // Up/Down, Page Up/Down, Space, Home/End scroll a PDF
             foreach (var id in MediaIds)
                 if (Shortcuts.Is(id, gesture) && RunMediaShortcut(id, pane)) return true;

@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.219
+
+### Added
+- **Read PDFs properly.** Select text by dragging (double-click a word, triple-click a line, Shift+click to extend, `Ctrl+A` for everything) and copy it with `Ctrl+C` or the right-click menu.
+- **Find in a PDF** (`Ctrl+F` while the viewer has the focus): a results count, marks on every hit and next/previous, starting from the page you're on.
+- **Links** open: web and e-mail links show their address when you point at them, and links inside the document jump to the page. Anything that would start a program or open a file is ignored.
+- A sidebar with the **outline** and **page thumbnails**, **document properties** (`I`), and a **password box** for locked PDFs. The password isn't saved anywhere.
+
 ## 0.3.218
 
 ### Added

@@ -67,7 +67,7 @@ public partial class App
             {
                 // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; pictures: fit, actual,
                 // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View/Play button), hold <n> <ms> (next n times, one every ms,
-                // PDFs: page <n>, fitpage, pdfretry (and fit, actual, zoom, rotate);
+                // PDFs: page <n>, fitpage, pdfretry (and fit, actual, zoom, rotate), pdf <command> [argument] (PdfView.Test), pointer/drag;
                 // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
                 string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
                 double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" or "page" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
@@ -82,6 +82,12 @@ public partial class App
                 if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } vp)
                     switch (vCmd)
                     {
+                        case "pdf" when i + 1 < args.Length:
+                        {
+                            string pdfCmd = args[++i], pdfArg = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i] : "";
+                            if (!vp.Media.PdfTest(pdfCmd, pdfArg)) Log.Warn($"--viewer pdf {pdfCmd}: not done");
+                            break;
+                        }
                         case "pdfretry":
                             if (!vp.Media.PictureCommand("retry")) Log.Warn("--viewer pdfretry: no PDF shown");
                             break;

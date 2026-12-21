@@ -89,6 +89,42 @@ public sealed class PdfLayout
         return new(b.X + (x - a.X) / a.Width * b.Width - pointer.X, b.Y + (y - a.Y) / a.Height * b.Height - pointer.Y);
     }
 
+    /// <summary>A point of the page as shown (points, from its top left) after <paramref name="rotate"/> quarter turns of the
+    /// view.</summary>
+    public static Point Turned(Point p, (float W, float H) page, int rotate) => (rotate & 3) switch
+    {
+        1 => new(page.H - p.Y, p.X),
+        2 => new(page.W - p.X, page.H - p.Y),
+        3 => new(p.Y, page.W - p.X),
+        _ => p,
+    };
+
+    /// <summary>The other way: from the turned page back to the page's own points.</summary>
+    public static Point Unturned(Point p, (float W, float H) page, int rotate) => (rotate & 3) switch
+    {
+        1 => new(p.Y, page.H - p.X),
+        2 => new(page.W - p.X, page.H - p.Y),
+        3 => new(page.W - p.Y, p.X),
+        _ => p,
+    };
+
+    /// <summary>A rectangle of the page (points) where it is in the layout.</summary>
+    public Rect Place(int page, Rect area, (float W, float H) points, int rotate)
+    {
+        double s = PerPoint * Zoom;
+        Point a = Turned(area.TopLeft, points, rotate), b = Turned(area.BottomRight, points, rotate);
+        var r = this[page];
+        return new(new Point(r.X + a.X * s, r.Y + a.Y * s), new Point(r.X + b.X * s, r.Y + b.Y * s));
+    }
+
+    /// <summary>A point of the layout as a point of that page (points).</summary>
+    public Point OnPage(int page, Point at, (float W, float H) points, int rotate)
+    {
+        double s = PerPoint * Zoom;
+        var r = this[page];
+        return Unturned(new Point((at.X - r.X) / s, (at.Y - r.Y) / s), points, rotate);
+    }
+
     /// <summary>The pictures to ask the helper for, most wanted first. <paramref name="page"/> is drawn pixels wide/high; a
     /// page over 4,096 px gets a smaller picture of the whole page and 1,024 px tiles where <paramref name="seen"/> (the
     /// part in view, in the page's pixels) falls.</summary>

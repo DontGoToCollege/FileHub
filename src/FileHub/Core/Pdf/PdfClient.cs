@@ -14,11 +14,12 @@ namespace FileHub.Core.Pdf;
 /// thread only posts the list of pictures it wants (<see cref="Want"/>) and never waits; the events are raised on the
 /// client's thread. Disposing ends the helper, which is also how a render is cancelled for good.
 /// </summary>
-public sealed unsafe class PdfClient : IDisposable
+public sealed unsafe partial class PdfClient : IDisposable
 {
     private readonly object _gate = new();
     private readonly List<PdfJob> _wanted = new();
     private readonly string _path;
+    private string? _password;                  // only until it has gone to the helper
     private PdfHelper? _helper;
     private PdfJob? _inFlight;
     private int _request;
@@ -33,7 +34,7 @@ public sealed unsafe class PdfClient : IDisposable
     public int HelperId { get; private set; }
     public long LastRenderMs { get; private set; }
 
-    public PdfClient(string path) => _path = path;
+    public PdfClient(string path, string? password = null) => (_path, _password) = (path, password);
 
     public void Start() => new Thread(Run) { IsBackground = true, Name = "pdf client" }.Start();
 
@@ -45,8 +46,9 @@ public sealed unsafe class PdfClient : IDisposable
             if (_disposed) return;
             _wanted.Clear();
             _wanted.AddRange(jobs);
-            // a render already cancelled stays in the list: wanted again (scrolled back), it has to be drawn again
-            if (_inFlight != null && !_cancelled && !_wanted.Remove(_inFlight)) { _cancelled = true; _helper?.Cancel(_request); }
+            // a render already cancelled stays in the list: wanted again (scrolled back), it has to be drawn again.
+            // A thumbnail under way gives way to any page.
+            if (_inFlight != null && !_cancelled && (_inFlight.Thumb ? _wanted.Count > 0 : !_wanted.Remove(_inFlight))) CancelInFlight();
             Monitor.PulseAll(_gate);
         }
     }
@@ -58,6 +60,7 @@ public sealed unsafe class PdfClient : IDisposable
             if (_disposed) return;
             _disposed = true;
             _wanted.Clear();
+            _password = null;
             _helper?.Kill();   // the thread's blocked read ends, and it releases the rest
             Monitor.PulseAll(_gate);
         }
@@ -86,7 +89,8 @@ public sealed unsafe class PdfClient : IDisposable
             {
                 if (helper.In.ReadByte() != PdfHost.Ready) throw new InvalidDataException("the helper didn't start");
                 Log.Info($"PDF helper {HelperId} ready in {clock.ElapsedMilliseconds} ms");
-                helper.Out.Write(PdfHost.OpenCommand); helper.Out.Write(_path); helper.Out.Flush();
+                helper.Out.Write(PdfHost.OpenCommand); helper.Out.Write(_path); helper.Out.Write(_password ?? ""); helper.Out.Flush();
+                _password = null;
                 byte status = helper.In.ReadByte();
                 if (status != PdfHost.Ok)
                 {
@@ -99,39 +103,9 @@ public sealed unsafe class PdfClient : IDisposable
                 for (int i = 0; i < sizes.Length; i++) sizes[i] = (helper.In.ReadSingle(), helper.In.ReadSingle());
             }
             if (IsDisposed) return;
+            lock (_gate) _pages = sizes.Length;
             Opened?.Invoke(sizes);
-            var render = new Stopwatch();
-            while (true)
-            {
-                PdfJob job; int id;
-                lock (_gate)
-                {
-                    while (!_disposed && !_exited && _wanted.Count == 0) Monitor.Wait(_gate);
-                    if (_disposed) return;
-                    if (_exited) throw new EndOfStreamException("the helper ended");
-                    job = _wanted[0]; _wanted.RemoveAt(0);
-                    _inFlight = job; _cancelled = false; id = ++_request;
-                }
-                if (job.W > PdfHost.MaxSide || job.H > PdfHost.MaxSide || job.W < 1 || job.H < 1) continue;
-                render.Restart();
-                byte status;
-                using (helper.Deadline(30_000))
-                {
-                    var o = helper.Out;
-                    o.Write(PdfHost.RenderCommand); o.Write(id); o.Write(job.Page); o.Write(job.FullW); o.Write(job.FullH);
-                    o.Write(job.X); o.Write(job.Y); o.Write(job.W); o.Write(job.H); o.Write(job.Rotate); o.Flush();
-                    status = helper.In.ReadByte();
-                }
-                BitmapSource? bitmap = null;
-                if (status == PdfHost.Ok)
-                {
-                    bitmap = BitmapSource.Create(job.W, job.H, 96, 96, PixelFormats.Bgr32, null, (IntPtr)(helper.Shared + PdfHost.PixelsAt), job.W * 4 * job.H, job.W * 4);
-                    bitmap.Freeze();
-                    LastRenderMs = render.ElapsedMilliseconds;
-                }
-                lock (_gate) { _inFlight = null; if (_disposed) return; }
-                if (status != PdfHost.Cancelled) Rendered?.Invoke(job, bitmap);
-            }
+            Serve(helper);
         }
         catch (Exception e)
         {
@@ -205,8 +179,8 @@ internal sealed unsafe class PdfHelper : IDisposable
 }
 
 /// <summary>One picture the view wants: the tile (X, Y, W, H) of a page drawn FullW × FullH device pixels, turned Rotate
-/// quarter turns.</summary>
-public sealed record PdfJob(int Page, int FullW, int FullH, int X, int Y, int W, int H, int Rotate);
+/// quarter turns. Thumb marks a sidebar thumbnail, drawn when no page is wanted.</summary>
+public sealed record PdfJob(int Page, int FullW, int FullH, int X, int Y, int W, int H, int Rotate, bool Thumb = false);
 
 /// <summary>Why a PDF can't be shown.</summary>
 public enum PdfProblem { Damaged, Password, Unreadable, Stopped }

@@ -12,12 +12,12 @@ namespace FileHub.Core.Pdf;
 /// stdout, one at a time; pixels go into the shared memory, whose first int is the request FileHub wants cancelled.
 /// It ends when stdin closes (FileHub closed the file, or is gone) and is in FileHub's kill-on-close job besides.
 /// </summary>
-internal static unsafe class PdfHost
+internal static unsafe partial class PdfHost
 {
     public const int PixelsAt = 4096;          // the shared memory: a header page (the cancel slot), then BGRx pixels
     public const int MaxSide = 4096;           // the biggest bitmap one request may ask for
     public const long SharedBytes = PixelsAt + (long)MaxSide * MaxSide * 4;
-    public const byte Ready = 0x52, OpenCommand = 1, RenderCommand = 2;
+    public const byte Ready = 0x52, OpenCommand = 1, RenderCommand = 2, TextCommand = 3, FindCommand = 4, OutlineCommand = 5, InfoCommand = 6;
     public const byte Ok = 0, Cancelled = 1, Failed = 2, NeedsPassword = 3, Unreadable = 4;
     private const int PagesKept = 6;           // parsed pages kept open: tiles of one page don't reparse it
     private const long InMemoryMax = 512L << 20;
@@ -25,6 +25,7 @@ internal static unsafe class PdfHost
     private static IntPtr _doc, _form;
     private static byte* _data;                // the file, alive as long as the document
     private static FileStream? _file;          // only over InMemoryMax
+    private static long _length;
     private static readonly List<(int index, IntPtr page)> Pages = new();
 
     public static int Run(string mapName, string pdfiumDll)
@@ -44,11 +45,16 @@ internal static unsafe class PdfHost
             {
                 switch (input.ReadByte())
                 {
-                    case OpenCommand: Open(input.ReadString(), output); break;
+                    case OpenCommand: Open(input.ReadString(), input.ReadString(), output); break;
+                    case TextCommand: Text(input.ReadInt32(), input.ReadBoolean(), output); break;
+                    case FindCommand: Find(input.ReadInt32(), input.ReadString(), output); break;
+                    case OutlineCommand: Outline(output); break;
+                    case InfoCommand: Info(output); break;
                     case RenderCommand:
                         int id = input.ReadInt32(), page = input.ReadInt32(), fullW = input.ReadInt32(), fullH = input.ReadInt32(),
                             x = input.ReadInt32(), y = input.ReadInt32(), w = input.ReadInt32(), h = input.ReadInt32(), rotate = input.ReadInt32();
-                        output.Write(Render(shared, id, page, fullW, fullH, x, y, w, h, rotate));
+                        bool keep = input.ReadBoolean();
+                        output.Write(Render(shared, id, page, fullW, fullH, x, y, w, h, rotate, keep));
                         break;
                     default: return 2;
                 }
@@ -59,20 +65,21 @@ internal static unsafe class PdfHost
         catch (Exception) { return 1; }
     }
 
-    private static void Open(string path, BinaryWriter output)
+    private static void Open(string path, string password, BinaryWriter output)
     {
         if (_doc != IntPtr.Zero) throw new InvalidOperationException("one PDF per helper");
+        byte[] key = Encoding.UTF8.GetBytes(password + "\0");
         try
         {
             var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.SequentialScan);
-            long length = RandomAccess.GetLength(handle);
+            long length = _length = RandomAccess.GetLength(handle);
             if (length > InMemoryMax)
             {
                 if (length > uint.MaxValue) throw new IOException("the file is over 4 GB");
                 _file = new FileStream(handle, FileAccess.Read, 1 << 16);
                 var access = (PdfNative.FileAccessInfo*)NativeMemory.Alloc((nuint)sizeof(PdfNative.FileAccessInfo));
                 *access = new() { Length = (uint)length, GetBlock = &ReadBlock };
-                _doc = PdfNative.LoadCustomDocument(access, null);
+                fixed (byte* p = key) _doc = PdfNative.LoadCustomDocument(access, password.Length == 0 ? null : p);
             }
             else
             {
@@ -86,7 +93,7 @@ internal static unsafe class PdfHost
                         at += got;
                     }
                 }
-                _doc = PdfNative.LoadMemDocument(_data, (int)length, null);
+                fixed (byte* p = key) _doc = PdfNative.LoadMemDocument(_data, (int)length, password.Length == 0 ? null : p);
             }
         }
         catch (Exception e) { output.Write(Unreadable); output.Write(e.Message); return; }
@@ -150,13 +157,29 @@ internal static unsafe class PdfHost
     }
 
     /// <summary>Draws the tile (x, y, w, h) of page <paramref name="index"/> drawn fullW × fullH, into the shared pixels.</summary>
-    private static byte Render(byte* shared, int id, int index, int fullW, int fullH, int x, int y, int w, int h, int rotate)
+    private static byte Render(byte* shared, int id, int index, int fullW, int fullH, int x, int y, int w, int h, int rotate, bool keep)
     {
         if (_doc == IntPtr.Zero || w < 1 || h < 1 || w > MaxSide || h > MaxSide) return Failed;
         int* cancel = (int*)shared;
         if (Volatile.Read(ref *cancel) == id) return Cancelled;
-        IntPtr page = PageAt(index);
+        // a sidebar thumbnail isn't kept: it would push the pages in view out
+        bool own = !keep && Pages.FindIndex(p => p.index == index) < 0;
+        IntPtr page = own ? PdfNative.LoadPage(_doc, index) : PageAt(index);
         if (page == IntPtr.Zero) return Failed;
+        if (own && _form != IntPtr.Zero) PdfNative.FormAfterLoadPage(page, _form);
+        try { return Draw(shared, id, page, fullW, fullH, x, y, w, h, rotate, cancel); }
+        finally
+        {
+            if (own)
+            {
+                if (_form != IntPtr.Zero) PdfNative.FormBeforeClosePage(page, _form);
+                PdfNative.ClosePage(page);
+            }
+        }
+    }
+
+    private static byte Draw(byte* shared, int id, IntPtr page, int fullW, int fullH, int x, int y, int w, int h, int rotate, int* cancel)
+    {
         IntPtr bitmap = PdfNative.CreateBitmap(w, h, PdfNative.Bgra, shared + PixelsAt, w * 4);
         if (bitmap == IntPtr.Zero) return Failed;
         try

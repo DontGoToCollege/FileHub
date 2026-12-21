@@ -86,9 +86,9 @@ public static class Shortcuts
         new("viewerzoomout2", MediaViewer, "Zoom out (second key, numpad -)", "Subtract"),
         new("viewerfliph", MediaViewer, "Flip horizontally (Ctrl+;)", "Ctrl+Oem1"),
         new("viewerflipv", MediaViewer, "Flip vertically (Ctrl+')", "Ctrl+OemQuotes"),
-        new("viewerinfo", MediaViewer, "Picture info", "I"),
+        new("viewerinfo", MediaViewer, "Picture info (PDF: properties)", "I"),
         new("viewerhud", MediaViewer, "Show or hide the on-screen controls (videos and pictures each remember their own)", "H"),
-        new("viewercopy", MediaViewer, "Copy image", "Ctrl+C"),
+        new("viewercopy", MediaViewer, "Copy image (PDF: selected text)", "Ctrl+C"),
         // videos only: with no video shown the key keeps its picture or list meaning (Space in the list: ExplorerWindow)
         new("viewerplay", MediaViewer, "Video: play/pause", "Space"),
         new("viewerplay2", MediaViewer, "Video: play/pause (second key)", "K"),

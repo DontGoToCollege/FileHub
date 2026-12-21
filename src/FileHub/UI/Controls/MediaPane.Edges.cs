@@ -22,7 +22,8 @@ public partial class MediaPane
         double F(int i) => double.Parse(a[i], CultureInfo.InvariantCulture);
         void At(string act, double fx, double fy)
         {
-            if (IsVideoShown && _host is { IsVisible: true } h) h.TestPointer(act, fx, fy);
+            if (IsPdfShown) _pdf!.TestPointer(act, fx, fy);
+            else if (IsVideoShown && _host is { IsVisible: true } h) h.TestPointer(act, fx, fy);
             else _view?.TestPointer(act, fx, fy);
         }
         if (cmd == "pointer") { At(a[0], F(1), F(2)); return; }

@@ -10,17 +10,19 @@ namespace FileHub.Core.Pdf;
 
 /// <summary>--selftest's PDF checks: the viewer's layout (always), and the real helper process on tiny PDFs made here
 /// (only where PDFium is installed: FILEHUB_LIBRARY or FileHub-Library beside the exe).</summary>
-internal static class PdfSelfTest
+internal static partial class PdfSelfTest
 {
     public static void Run()
     {
         Layout();
+        Logic();
         if (!Library.Pdfium.Installed) return;
         string dir = Path.Combine(Path.GetTempPath(), "filehub-pdf-test-" + Environment.ProcessId);
         try
         {
             Directory.CreateDirectory(dir);
             Helper(dir);
+            TextAndSearch(dir);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
@@ -56,7 +58,6 @@ internal static class PdfSelfTest
     /// <summary>A tiny PDF: a Letter page with a black square and a red form field, then a page turned 90° in the file.</summary>
     private static byte[] Sample()
     {
-        static string Stream(string dictionary, string content) => $"<< {dictionary} /Length {content.Length} >>\nstream\n{content}\nendstream";
         string[] objects =
         {
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [7 0 R] >> >>",
@@ -68,14 +69,22 @@ internal static class PdfSelfTest
             "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [300 592 400 692] /P 3 0 R /F 4 /AP << /N 8 0 R >> >>",
             Stream("/Type /XObject /Subtype /Form /BBox [0 0 100 100]", "1 0 0 rg 0 0 100 100 re f"),
         };
+        return Build(objects);
+    }
+
+    private static string Stream(string dictionary, string content) => $"<< {dictionary} /Length {content.Length} >>\nstream\n{content}\nendstream";
+
+    /// <summary>Objects 1…n as a PDF file, object 1 the catalogue; characters are written as single bytes.</summary>
+    private static byte[] Build(IReadOnlyList<string> objects, string trailer = "")
+    {
         var pdf = new StringBuilder("%PDF-1.7\n");
         var at = new List<int>();
-        for (int i = 0; i < objects.Length; i++) { at.Add(pdf.Length); pdf.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n"); }
+        for (int i = 0; i < objects.Count; i++) { at.Add(pdf.Length); pdf.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n"); }
         int xref = pdf.Length;
-        pdf.Append($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        pdf.Append($"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n");
         foreach (int offset in at) pdf.Append($"{offset:D10} 00000 n \n");
-        pdf.Append($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
-        return Encoding.ASCII.GetBytes(pdf.ToString());
+        pdf.Append($"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R {trailer} >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(pdf.ToString());
     }
 
     /// <summary>One client on one file, its events gathered so the test can wait for them.</summary>
@@ -84,12 +93,17 @@ internal static class PdfSelfTest
         private readonly System.Collections.Concurrent.BlockingCollection<object> _events = new();
         public readonly PdfClient Client;
 
-        public Session(string path)
+        public Session(string path, string? password = null)
         {
-            Client = new PdfClient(path);
+            Client = new PdfClient(path, password);
             Client.Opened = s => _events.Add(s);
             Client.Failed = (p, _) => _events.Add(p);
             Client.Rendered = (j, b) => _events.Add((j, b));
+            Client.TextRead = (page, text) => _events.Add((page, text));
+            Client.OutlineRead = items => _events.Add(items);
+            Client.InfoRead = info => _events.Add(info);
+            Client.Found = (id, page, matches, searched, end) => _events.Add(new Hit(id, page, matches, searched, end));
+            Client.Copied = (text, _) => _events.Add(text);
             Client.Start();
         }
 

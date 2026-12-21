@@ -53,18 +53,25 @@ public sealed partial class PdfView : Grid
     {
         Close();
         _path = path;
+        _copied = _opened = null;
         _clock.Restart(); _firstMs = -1;
         _slow.Start();
         Connect();
     }
 
-    private void Connect()
+    private void Connect(string? password = null)
     {
-        var client = _client = new PdfClient(_path!);
+        _triedPassword = password != null;
+        var client = _client = new PdfClient(_path!, password);
         void Post(Action a) => Dispatcher.BeginInvoke(() => { if (client == _client) a(); }, DispatcherPriority.Normal);   // a late answer for another file is dropped
         client.Opened = sizes => Post(() => Opened(sizes));
         client.Failed = (problem, why) => Post(() => Fail(problem, why));
         client.Rendered = (job, bitmap) => Post(() => Arrived(job, bitmap));
+        client.TextRead = (page, text) => Post(() => TextArrived(page, text));
+        client.OutlineRead = items => Post(() => _sidebar.SetOutline(items));
+        client.InfoRead = details => Post(() => DetailsArrived(details));
+        client.Found = (id, page, matches, searched, end) => Post(() => HitsFound(id, page, matches, searched, end));
+        client.Copied = (text, cut) => Post(() => TextCopied(text, cut));
         client.Start();
     }
 
@@ -88,6 +95,16 @@ public sealed partial class PdfView : Grid
         _sizes = null; _layout = null; _problem = null; _restore = null;
         _whole.Clear(); _tiles.Clear(); _bad.Clear();
         _x = _y = 0; _fit = Fit.Width; _zoom = 1; _rotate = 0;
+        ClearText();
+        ForgetHits();
+        _findBar.Visibility = Visibility.Collapsed;
+        _propertiesCard.Visibility = Visibility.Collapsed;
+        _details = null;
+        _password.Clear();
+        _passwordRow.Visibility = Visibility.Collapsed;
+        _noteTime?.Stop(); _noteShown = _linkShown = null; ShowNote();
+        _sidebar.Clear();
+        _surface.Cursor = null;
         ShowState();
         _surface.InvalidateVisual();
     }
@@ -102,6 +119,7 @@ public sealed partial class PdfView : Grid
         _restore = place;
         Relayout();
         Update();
+        ShowSidebar();
     }
 
     private void Fail(PdfProblem problem, string why)
@@ -110,12 +128,14 @@ public sealed partial class PdfView : Grid
         if (problem == PdfProblem.Stopped) Places.Remove(path);   // Retry starts at the top, not on the page that stopped it
         Reset();
         _problem = problem;
+        ShowSidebar();   // nothing to list
         Message(problem switch
         {
             PdfProblem.Stopped => "This PDF stopped the viewer",
-            PdfProblem.Password => "This PDF needs a password, which FileHub can't ask for yet",
+            PdfProblem.Password => _triedPassword ? "That password isn't right" : "This PDF needs a password",
             _ => $"Can't open this file ({why})",
         }, retry: problem is PdfProblem.Stopped or PdfProblem.Unreadable, openWith: true);
+        if (problem == PdfProblem.Password) _passwordRow.Visibility = Visibility.Visible;   // not focused: arrowing through files must go on
     }
 
     private void Retry()
@@ -130,6 +150,7 @@ public sealed partial class PdfView : Grid
 
     private void Arrived(PdfJob job, BitmapSource? bitmap)
     {
+        if (job.Thumb) { _sidebar.SetThumb(job, bitmap); return; }
         if (bitmap == null) _bad.Add(job);
         else if (job.W == job.FullW && job.H == job.FullH) _whole[job.Page] = (job, bitmap);
         else _tiles[job] = bitmap;
@@ -223,6 +244,7 @@ public sealed partial class PdfView : Grid
         _layout = null;   // nothing to anchor to: the shape changed
         Relayout();
         GoToPage(page);
+        ShowSidebar();
     }
 
     // ------------------------------------------------------------------ what to draw
@@ -258,6 +280,8 @@ public sealed partial class PdfView : Grid
         if (first > 0) Add(first - 1, false);
         wanted.AddRange(wholes);
         _client.Want(wanted);
+        RequestText(first, last);
+        _sidebar.SetCurrent(current);
 
         foreach (var page in _whole.Keys.Where(p => p < first - 1 || p > last + 1).ToList()) _whole.Remove(page);
         var near = Rect.Inflate(view, ViewW, ViewH);
@@ -283,6 +307,7 @@ public sealed partial class PdfView : Grid
             foreach (var (t, bitmap) in _tiles)
                 if (t.Page == i && t.FullW == (int)size.Width && t.Rotate == _rotate)
                     dc.DrawImage(bitmap, new Rect(at.X + t.X / dpi, at.Y + t.Y / dpi, t.W / dpi, t.H / dpi));
+            PaintMarks(dc, i, at);
             if (_bad.Any(b => b.Page == i && b.W == b.FullW))
                 dc.DrawText(new FormattedText("This page can't be drawn", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     new Typeface("Segoe UI"), 13, Brushes.Gray, dpi), new Point(at.X + 12, at.Y + 12));
@@ -306,15 +331,23 @@ public sealed partial class PdfView : Grid
             case "rotateleft": Turn(3); break;
             case "page": GoToPage((int)arg - 1); break;
             case "retry": Retry(); break;
+            case "copy": return CopySelection();   // with nothing selected Ctrl+C still copies the file
+            case "info": ToggleProperties(); break;
+            case "find": OpenFind(); break;
+            case "sidebar": ToggleSidebar(); break;
             default: return false;
         }
         return true;
     }
 
-    /// <summary>A scrolling key while the viewer has the keys; false leaves it its usual meaning.</summary>
+    /// <summary>A scrolling or text key while the viewer has the keys; false leaves it its usual meaning.</summary>
     public bool ScrollKey(string gesture)
     {
         if (_layout == null) return false;
+        if (gesture == "Ctrl+A") { SelectAll(); return true; }
+        if (gesture == "Esc" && _propertiesCard.Visibility == Visibility.Visible) { ToggleProperties(); return true; }
+        if (gesture == "Esc" && IsFinding) { CloseFind(); return true; }
+        if (gesture is "F3" or "Shift+F3" && IsFinding) { Step(gesture == "F3" ? 1 : -1); return true; }
         double step = 48, screen = Math.Max(step, ViewH - 40);
         switch (gesture)
         {
@@ -343,6 +376,7 @@ public sealed partial class PdfView : Grid
         base.OnDpiChanged(oldDpi, newDpi);
         _whole.Clear(); _tiles.Clear(); _bad.Clear();
         Update();
+        ShowSidebar();
     }
 
     /// <summary>For --viewer-state.</summary>
@@ -354,6 +388,7 @@ public sealed partial class PdfView : Grid
             ["pages"] = _sizes?.Length, ["zoom"] = Math.Round(_zoom * 100, 1), ["fit"] = _fit.ToString(), ["rotation"] = _rotate * 90,
             ["firstPageMs"] = _firstMs, ["lastRenderMs"] = _client?.LastRenderMs, ["toolbar"] = _bar.IsVisible,
         };
+        AddTextInfo(info);
         if (_layout == null) return info;
         int page = _layout.Current(_y, ViewH);
         var size = Pixels(_layout[page]);

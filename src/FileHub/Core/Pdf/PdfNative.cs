@@ -4,7 +4,7 @@ namespace FileHub.Core.Pdf;
 
 /// <summary>The PDFium functions the viewer's helper process calls (see <see cref="PdfHost"/>); nothing here runs inside
 /// FileHub itself. PDFium isn't thread-safe: the helper calls all of it from one thread.</summary>
-internal static unsafe class PdfNative
+internal static unsafe partial class PdfNative
 {
     public const int Annot = 0x01;                                                  // FPDF_ANNOT
     public const int Bgra = 4;                                                      // FPDFBitmap_BGRA: with an alpha channel, form text is smoothed in grey (BGRx gives it colour fringes)
@@ -70,6 +70,7 @@ internal static unsafe class PdfNative
         FormAfterLoadPage = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)F("FORM_OnAfterLoadPage");
         FormBeforeClosePage = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)F("FORM_OnBeforeClosePage");
         DrawForms = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int, int, int, int, int, int, void>)F("FPDF_FFLDraw");
+        LoadText(lib);
         InitLibrary();
     }
 }

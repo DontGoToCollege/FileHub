@@ -35,10 +35,12 @@ public sealed partial class PdfView
     {
         UseLayoutRounding = true;
         SetResourceReference(BackgroundProperty, "ControlBackgroundBrush");
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // toolbar
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });   // find
         RowDefinitions.Add(new RowDefinition());
-        ColumnDefinitions.Add(new ColumnDefinition());
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        ColumnDefinitions.Add(_sideColumn);   // sidebar
+        ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });   // always kept: fitting the width never changes it
 
         void Put(UIElement e, int row, int column, int span = 1) { SetRow(e, row); SetColumn(e, column); SetColumnSpan(e, span); Children.Add(e); }
@@ -47,22 +49,28 @@ public sealed partial class PdfView
         barBack.SetResourceReference(Border.BackgroundProperty, "CardBackgroundBrush");
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_bar, true);    // frameless: the top of the window is the caption
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_down, true);
-        Put(barBack, 0, 0, 2);
-        Put(_surface, 1, 0);
-        Put(_down, 1, 1);
-        Put(_across, 2, 0);
+        BuildFindBar();
+        Put(barBack, 0, 0, 3);
+        Put(_findBar, 1, 0, 3);
+        Put(BuildSidebar(), 2, 0);
+        Put(_surface, 2, 1);
+        Put(_down, 2, 2);
+        Put(_across, 3, 1);
 
         _retry = TextButton("PdfRetry", "Retry", Retry);
         _openWith = TextButton("PdfOpenWith", "Open with…", () => OpenWithRequested?.Invoke());
         _messageBox = new StackPanel
         {
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16), MaxWidth = 420, Visibility = Visibility.Collapsed,
-            Children = { _messageText, new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0), Children = { _retry, _openWith } } },
+            Children = { _messageText, BuildPassword(), new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0), Children = { _retry, _openWith } } },
         };
-        Put(_messageBox, 1, 0);
+        Put(_messageBox, 2, 1);
+        Put(BuildNote(), 2, 1);
+        Put(BuildProperties(), 2, 1);
+        HookMouse();
 
         _surface.Draw = Paint;
-        _surface.SizeChanged += (_, _) => { Relayout(); Update(); };
+        _surface.SizeChanged += (_, _) => { Relayout(); Update(); if (_side.Visibility == Visibility.Visible) ShowSidebar(); };
         _down.ValueChanged += (_, e) => { if (!_syncing) ScrollTo(_x, e.NewValue); };
         _across.ValueChanged += (_, e) => { if (!_syncing) ScrollTo(e.NewValue, _y); };
         _pageBox.KeyDown += (_, e) =>
@@ -98,6 +106,7 @@ public sealed partial class PdfView
             _bar.Children.Add(b);
             return b;
         }
+        Tool("PdfSidebarToggle", "\uE8A0", "Page thumbnails and outline", "Sidebar", ToggleSidebar, true);
         AutomationProperties.SetName(_pageBox, "Page number");
         _bar.Children.Add(_pageBox);
         _bar.Children.Add(_pageCount);
@@ -110,6 +119,8 @@ public sealed partial class PdfView
         var left = Tool("PdfRotateLeft", "\uE7AD", "Rotate left (Shift+R)", "Rotate left", () => Command("rotateleft"), true);
         left.RenderTransformOrigin = new Point(0.5, 0.5); left.RenderTransform = new ScaleTransform(-1, 1);
         Tool("PdfRotate", "\uE7AD", "Rotate right (R)", "Rotate right", () => Command("rotate"), true);
+        Tool("PdfFind", "\uE721", "Find (Ctrl+F)", "Find", OpenFind, true);
+        Tool("PdfProperties", "\uE946", "Document properties (I)", "Document properties", ToggleProperties, true);
     }
 
     /// <summary>Fullscreen: black around the pages and no toolbar, like pictures. H hides the toolbar anywhere.</summary>
@@ -118,6 +129,7 @@ public sealed partial class PdfView
         _chromeHidden = on;
         if (on) Background = Brushes.Black; else SetResourceReference(BackgroundProperty, "ControlBackgroundBrush");
         ShowBar();
+        ShowSidebar();
     }
 
     public void ToggleToolbar() { _userHidden = !_userHidden; ShowBar(); }
