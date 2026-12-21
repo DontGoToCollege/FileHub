@@ -61,7 +61,29 @@ public static class SearchBench
         if (!ix.Extension(in ix[ids[2]], eb).SequenceEqual("jpg") || !ix.Extension(in ix[ids[4]], eb).IsEmpty
             || !ix.Extension(in ix[ids[1]], eb).SequenceEqual("txt") || !ix.Name(in ix[ids[2]], eb, 8).SequenceEqual("café crè")) bad.Add("extension / prefix");
         if (ix.NameOf(ids[2]) != names[2]) bad.Add("early name after spill");
+        ix.Remove(last - 5); ix.Remove(dir);
+        if (!ix.Children(root).SequenceEqual(Enumerable.Range(0, ix.Count).Where(i => ix[i].Parent == root && !ix[i].IsDeleted))) bad.Add("children");
+        if (ix.FindChild(root, "spill name number 299994") >= 0 || ix.FindChild(root, "spill name number 299993") != last - 6) bad.Add("find child after delete");
         return bad.Count == 0 ? "ok" : "FAILED: " + string.Join(", ", bad);
+    }
+
+    /// <summary>Every 1,000th folder's child list from its chain, timed against a scan of the whole index (the old way, for
+    /// 20 of them) and checked against it.</summary>
+    private static string ChildLists(FileIndex index)
+    {
+        var dirs = Enumerable.Range(0, index.Count).Where(i => !index[i].IsDeleted && index[i].IsDirectory).Where((_, n) => n % 1000 == 0).ToList();
+        var sw = Stopwatch.StartNew();
+        var lists = dirs.Select(index.Children).ToList();
+        double chainMs = sw.Elapsed.TotalMilliseconds; sw.Restart();
+        var entries = index.Entries; int count = index.Count, bad = 0;
+        for (int k = 0; k < dirs.Count; k++)
+        {
+            var scan = new List<int>();
+            for (int i = 0; i < count; i++) if (entries[i].Parent == dirs[k] && !entries[i].IsDeleted) scan.Add(i);
+            if (!scan.SequenceEqual(lists[k])) bad++;
+            if (k == 19) sw.Stop();
+        }
+        return $"{(bad == 0 ? "ok" : $"FAILED: {bad} differ")} ({dirs.Count:N0} folders: {chainMs:F2} ms from the chains; a whole-index scan {sw.Elapsed.TotalMilliseconds / Math.Min(20, dirs.Count):F1} ms each)";
     }
 
     /// <summary>Saves the live index to a temp file, loads it back and compares every entry.</summary>
@@ -128,6 +150,7 @@ public static class SearchBench
             lines.Add($"{c.q,-16} sort {c.sort,-9} max {c.max,7:N0}: {r.TotalMatches,9:N0} hits, median {times[2],6:F1} ms (best {times[0]:F1}), hash {h:X16}{(r.Error != null ? " ERROR " + r.Error : "")}");
         }
         lines.Add("name pool self-check: " + PoolSelfCheck());
+        lines.Add("child lists: " + ChildLists(index));
         lines.Add("snapshot round trip: " + SnapshotRoundTrip(index));
         lines.Add($"name pool: {index.NameBytes / 1048576.0:F0} MB");
         File.WriteAllLines(outFile, lines);

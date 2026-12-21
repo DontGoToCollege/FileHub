@@ -12,10 +12,12 @@ public struct Entry
 {
     internal long NameRef;      // where the name is in the pool (FileIndex.Pack), -1 == deleted (tombstone); one 8-byte write, so never torn
     public int Parent;          // index of parent entry, -1 for volume roots
+    internal int NextSibling;   // id + 1 of the previous child added to the same folder, 0 = none (fills padding: still 48 bytes)
     public long Size;
     public long Modified;       // DateTime UTC ticks
     public long Created;        // DateTime UTC ticks
     public FileAttributes Attributes;
+    internal int FirstChild;    // id + 1 of the newest child, 0 = none (padding too)
 
     public readonly bool IsDirectory => (Attributes & FileAttributes.Directory) != 0;
     public readonly bool IsDeleted => NameRef < 0;
@@ -32,7 +34,6 @@ public sealed class FileIndex
     private int _deleted;
     private readonly object _lock = new();
     private readonly Dictionary<string, int> _dirs;              // full path -> id (directories only)
-    private readonly Dictionary<int, List<int>> _childrenCache = new();   // parent id -> live child ids, kept up to date incrementally
 
     // Names, Everything-style: one pool of 4 MB chunks instead of a string per entry (2.6M strings were ~300 MB of the heap
     // and 2.6M objects for the GC to walk). A name whose characters all fit in a byte (Latin-1: nearly all) takes 1 byte
@@ -205,10 +206,11 @@ public sealed class FileIndex
         // half of a 2.5M-entry array (~100 MB) empty
         if (_count == _entries.Length) Array.Resize(ref _entries, _entries.Length < 1 << 20 ? _entries.Length * 2 : _entries.Length + (_entries.Length >> 3));
         int id = _count;
-        _entries[id] = new Entry { NameRef = StoreName(name), Parent = parent, Size = size, Modified = modified, Created = created, Attributes = attrs };
+        _entries[id] = new Entry { NameRef = StoreName(name), Parent = parent, Size = size, Modified = modified, Created = created, Attributes = attrs,
+                                   NextSibling = parent >= 0 ? _entries[parent].FirstChild : 0 };
+        if (parent >= 0) _entries[parent].FirstChild = id + 1;
         Volatile.Write(ref _count, id + 1);
         _changes++;
-        if (parent >= 0 && _childrenCache.Count > 0 && _childrenCache.TryGetValue(parent, out var siblings)) siblings.Add(id);
         return id;
     }
 
@@ -226,7 +228,6 @@ public sealed class FileIndex
         ref var e = ref _entries[id];
         if (e.IsDeleted) return;
         _changes++;
-        if (_childrenCache.TryGetValue(e.Parent, out var siblings)) siblings.Remove(id);
         if (!e.IsDirectory) { Volatile.Write(ref e.NameRef, -1); _deleted++; return; }
         // a folder: find its whole subtree in one forward pass (a child's id is always above its parent's, since entries
         // are only appended and moves are remove + add), not one full-index scan per subfolder
@@ -240,7 +241,7 @@ public sealed class FileIndex
             if (p >= id && !entries[i].IsDeleted && inTree[p - id]) { inTree[i - id] = true; gone.Add(i); }
         }
         foreach (int i in gone)
-            if (entries[i].IsDirectory) { _dirs.Remove(PathOf(i)); _childrenCache.Remove(i); }   // paths read before any name is cleared
+            if (entries[i].IsDirectory) _dirs.Remove(PathOf(i));   // paths read before any name is cleared
         foreach (int i in gone) Volatile.Write(ref entries[i].NameRef, -1);
         _deleted += gone.Count;
     }
@@ -429,10 +430,10 @@ public sealed class FileIndex
     {
         lock (_lock)
         {
-            var entries = _entries;
+            if ((uint)parent >= (uint)_count) return -1;
             Span<char> buf = stackalloc char[256];
-            foreach (int i in ChildListNoLock(parent))
-                if (!entries[i].IsDeleted && Name(in entries[i], buf).Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
+            for (ref int link = ref _entries[parent].FirstChild; LiveChild(ref link) is int i and >= 0; link = ref _entries[i].NextSibling)
+                if (Name(in _entries[i], buf).Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
         }
         return -1;
     }
@@ -457,17 +458,24 @@ public sealed class FileIndex
 
     private int[] ChildrenNoLock(int parent) => ChildListNoLock(parent).ToArray();
 
-    /// <summary>Child list for a folder: one full scan the first time, then maintained by Add/Remove.</summary>
+    /// <summary>A folder's live children, ids ascending, from its own chain (FirstChild → NextSibling, kept by every append):
+    /// never a scan of the whole index, which took ~5-15 ms a folder under the lock and held up folder loads (0.3.210).</summary>
     private List<int> ChildListNoLock(int parent)
     {
-        if (_childrenCache.TryGetValue(parent, out var cached)) return cached;
         var list = new List<int>();
-        var entries = _entries; int count = _count;
-        for (int i = 0; i < count; i++)
-            if (entries[i].Parent == parent && !entries[i].IsDeleted) list.Add(i);
-        if (_childrenCache.Count > 4096) _childrenCache.Clear();
-        _childrenCache[parent] = list;
+        if ((uint)parent >= (uint)_count) return list;
+        for (ref int link = ref _entries[parent].FirstChild; LiveChild(ref link) is int i and >= 0; link = ref _entries[i].NextSibling) list.Add(i);
+        list.Reverse();   // the chain runs newest first
         return list;
+    }
+
+    /// <summary>The live child a chain link points to (-1 at the end), unlinking deleted ones on the way so a folder with
+    /// heavy churn doesn't keep walking its old tombstones. Caller holds the lock.</summary>
+    private int LiveChild(ref int link)
+    {
+        var entries = _entries;
+        while (link > 0 && entries[link - 1].IsDeleted) link = entries[link - 1].NextSibling;
+        return link - 1;
     }
 
     public bool IsDescendantOf(int id, int ancestor)
