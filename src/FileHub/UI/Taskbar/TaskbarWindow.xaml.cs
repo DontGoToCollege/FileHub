@@ -407,7 +407,7 @@ public partial class TaskbarWindow : Window
         Dragging = true;
         var b = (UIElement)sender;
         b.Opacity = 0.35;   // faded while it moves, so it's clear what's being dragged
-        try { DragDrop.DoDragDrop(b, new DataObject(typeof(TaskItem), t), DragDropEffects.Move); }
+        try { Platform.UiWatchdog.Drag(() => DragDrop.DoDragDrop(b, new DataObject(typeof(TaskItem), t), DragDropEffects.Move)); }
         finally { Dragging = false; b.Opacity = 1; AppSettings.Current.Save(); }
     }
 

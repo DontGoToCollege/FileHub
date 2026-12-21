@@ -750,7 +750,7 @@ public partial class FileListControl : UserControl
         var picture = Platform.ShellDrag.Picture(SelectedItems.Where(i => !i.IsVirtual).Select(i => (i.FullPath, i.IsDirectory, i.ModifiedUtc.Ticks)).ToList());
         if (Platform.ShellDrag.DoDragDrop(List, paths, effects, picture)) return;   // a picture like Explorer's, from saved thumbnails
         var data = new DataObject(DataFormats.FileDrop, paths);
-        try { DragDrop.DoDragDrop(List, data, effects); } catch { }
+        try { Platform.UiWatchdog.Drag(() => DragDrop.DoDragDrop(List, data, effects)); } catch { }
     }
 
     private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)

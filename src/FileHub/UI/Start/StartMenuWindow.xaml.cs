@@ -507,7 +507,7 @@ public partial class StartMenuWindow : Window
         if (Math.Abs(pos.X - _tileDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(pos.Y - _tileDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         var tile = _tileDragged; _tileDragged = null;
         _ignoreDeactivate = true;
-        try { DragDrop.DoDragDrop(f, new DataObject(typeof(PinTile), tile), DragDropEffects.Move); }
+        try { Platform.UiWatchdog.Drag(() => DragDrop.DoDragDrop(f, new DataObject(typeof(PinTile), tile), DragDropEffects.Move)); }
         finally { _ignoreDeactivate = false; }
     }
 

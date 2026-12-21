@@ -99,7 +99,8 @@ public static class ShellDrag
         {
             var data = (IComDataObject)Marshal.GetObjectForIUnknown(dataPtr);
             SetPicture(data, picture);
-            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out int done);
+            int done = 0;
+            UiWatchdog.Drag(() => SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)allowed, out done));
             FrontDropTarget(done);
             return true;
         });
@@ -213,7 +214,8 @@ public static class ShellDrag
             try { ((IDataObjectAsyncCapability)data).SetAsyncMode(1); } catch (Exception e) { Log.Warn("Virtual drag: no async mode: " + e.Message); }
             SetPicture(data, picture);
             var hwnd = (PresentationSource.FromVisual(source) as HwndSource)?.Handle ?? IntPtr.Zero;
-            SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)DragDropEffects.Copy, out int done);
+            int done = 0;
+            UiWatchdog.Drag(() => SHDoDragDrop(hwnd, data, IntPtr.Zero, (int)DragDropEffects.Copy, out done));
             FrontDropTarget(done);
         }
         catch (Exception e) { Log.Warn("Virtual drag: " + e.Message); }

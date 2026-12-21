@@ -11,6 +11,15 @@ namespace FileHub.Platform;
 public static class UiWatchdog
 {
     private static readonly string StackTool = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "tools", "dotnet-stack.exe");
+    private static int drags;   // +1 when a drag starts and again when it ends: odd while one runs
+
+    /// <summary>Runs a drag-and-drop loop. Windows' modal drag loop doesn't let the watchdog's probe through, but the UI
+    /// isn't frozen, so time spent in it is neither logged nor dumped.</summary>
+    public static void Drag(Action loop)
+    {
+        Interlocked.Increment(ref drags);
+        try { loop(); } finally { Interlocked.Increment(ref drags); }
+    }
 
     public static void Start(Dispatcher ui)
     {
@@ -21,25 +30,27 @@ public static class UiWatchdog
             while (!ui.HasShutdownStarted)
             {
                 Thread.Sleep(250);
+                int drag0 = Volatile.Read(ref drags);
+                bool InDrag() => drag0 % 2 != 0 || Volatile.Read(ref drags) != drag0;   // a drag ran at some point of this measurement
                 var sw = Stopwatch.StartNew();
                 var op = ui.BeginInvoke(DispatcherPriority.Send, () => { });   // Send: measures only the work running now, not the queue
                 Task<string?>? dump = null;
                 if (op.Wait(TimeSpan.FromSeconds(1)) != DispatcherOperationStatus.Completed
-                    && File.Exists(StackTool) && DateTime.UtcNow - lastDump > TimeSpan.FromMinutes(10))
+                    && !InDrag() && File.Exists(StackTool) && DateTime.UtcNow - lastDump > TimeSpan.FromMinutes(10))
                 {
                     lastDump = DateTime.UtcNow;
-                    dump = Task.Run(DumpStacks);   // beside the measurement: the logged time is the freeze, not the dump
+                    dump = Task.Run(() => DumpStacks(op));   // beside the measurement: the logged time is the freeze, not the dump
                 }
                 op.Wait();
                 long ms = sw.ElapsedMilliseconds;
-                if (ms > 300)
+                if (ms > 300 && !InDrag())
                     Log.Warn($"UI thread busy {ms} ms" + (dump?.Result is { } f ? $" (stacks: {f})" : ""));
             }
         }) { IsBackground = true, Name = "UI watchdog", Priority = ThreadPriority.AboveNormal };
         t.Start();
     }
 
-    private static string? DumpStacks()
+    private static string? DumpStacks(DispatcherOperation probe)
     {
         try
         {
@@ -51,9 +62,23 @@ public static class UiWatchdog
             // the tool couldn't even attach: the whole process wasn't running, not just its window thread (2026-12-20: Windows'
             // own services hung on starting at the same moment, so the PC as a whole was stalled)
             if (!p.WaitForExit(15_000)) { try { p.Kill(); } catch { } Log.Warn("Stack dump got no answer in 15 s: all of FileHub was stalled, most likely the whole PC"); return null; }
+            // the freeze ended before the tool read the UI thread (its stack is just the message wait): no use as a record
+            if (probe.Status == DispatcherOperationStatus.Completed && UiThreadIdle(output.Result)) return null;
             File.WriteAllText(file, output.Result + p.StandardError.ReadToEnd());
             return Path.GetFileName(file);
         }
         catch (Exception ex) { Log.Warn("Stack dump failed: " + ex.Message); return null; }
+    }
+
+    /// <summary>True when the report's UI thread (the one under Program.Main) sits in Dispatcher.GetMessage, its first managed frame.</summary>
+    private static bool UiThreadIdle(string report)
+    {
+        foreach (var block in report.Split("Thread ("))
+        {
+            if (!block.Contains("FileHub.Program.Main")) continue;
+            var first = block.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Contains('!'));
+            return first != null && first.Contains("Dispatcher.GetMessage");
+        }
+        return false;
     }
 }

@@ -366,7 +366,7 @@ public static class TrayView
     {
         DraggingExe = TaskbarManager.ExeName((TrayItem)b.Tag);
         TaskbarManager.TrayChanged();
-        try { DragDrop.DoDragDrop(b, new DataObject(DragFormat, DraggingExe), DragDropEffects.Move); }
+        try { Platform.UiWatchdog.Drag(() => DragDrop.DoDragDrop(b, new DataObject(DragFormat, DraggingExe), DragDropEffects.Move)); }
         finally
         {
             DraggingExe = null;
