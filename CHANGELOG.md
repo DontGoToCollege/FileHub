@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.208
+
+### Fixed
+- **Double-clicking a picture or video opens that file, not another one.** The file list held on to the mouse after the second click. As the Full window slid the list away under the still-pressed button, Windows' drag-to-select picked whichever file passed under the pointer (about 60 ms later), and the viewer switched to it. Going back then scrolled the list to that wrong file. The viewer log lines from 0.3.207 stay in until this is confirmed.
+
 ## 0.3.207
 
 ### Changed

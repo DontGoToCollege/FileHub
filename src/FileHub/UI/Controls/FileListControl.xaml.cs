@@ -766,6 +766,9 @@ public partial class FileListControl : UserControl
         }
         // an open, not a drag: the second press armed one, and the Full window moving the list under the held button started it
         _pressedItem = null; _pressedHeader = null; _deferredSelect = false;
+        // and let go of the mouse: WPF's ListBox holds it from the press and selects whatever passes under the held button,
+        // so the Full window shrinking the list away selected (and showed) another file ~60 ms later
+        if (List.IsMouseCaptureWithin) Mouse.Capture(null);
         ItemActivated?.Invoke(item);
     }
 
