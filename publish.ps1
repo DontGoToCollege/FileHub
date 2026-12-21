@@ -29,6 +29,8 @@ $exe = Join-Path $out "FileHub.exe"
 # Gate 2: the built-in self-test (plain logic: search syntax, sizes, dates, sorting...). FileHub is a WinExe, so read its report.
 $report = Join-Path ([IO.Path]::GetTempPath()) "FileHub-selftest-$version.txt"
 Remove-Item $report -ErrorAction SilentlyContinue
+# The PDF viewer's checks run its real helper, so they need the library the released FileHub downloads.
+if (-not $env:FILEHUB_LIBRARY) { $env:FILEHUB_LIBRARY = Join-Path $root "FileHub-Library" }
 $test = Start-Process $exe -ArgumentList "--selftest", "`"$report`"" -Wait -PassThru
 $lines = if (Test-Path $report) { Get-Content $report -Encoding UTF8 } else { @("(no report written)") }
 if ($test.ExitCode -ne 0) {

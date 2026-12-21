@@ -41,7 +41,7 @@ public partial class MediaPane : UserControl
         Unloaded += (_, _) => { var item = _current; var resume = VideoResume(); Release(); _reshow = item; _resume = resume; SetFullSpeed(false); DetachHost(); };
         _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _rest.Tick += (_, _) => LoadVideo();
-        Loaded += (_, _) => { SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; Show(i); } };
+        Loaded += (_, _) => { SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; if (_current == null) Show(i); } };   // something else may have been shown meanwhile
     }
 
     private FileItem? _reshow;
@@ -65,6 +65,7 @@ public partial class MediaPane : UserControl
         ApplyChrome();
         SetFullSpeed(IsFull(s));
         _view?.SetFullscreen(s == ViewerState.Fullscreen);
+        _pdf?.SetFullscreen(s == ViewerState.Fullscreen);
         ApplyPictureHud();
         Player?.SetProperty("user-data/filehub/full", IsFull(s));
         if (s == ViewerState.Closed) Release();
@@ -98,7 +99,8 @@ public partial class MediaPane : UserControl
         int v = ++_version;
         if (item == null || item.IsVirtual)
         {
-            HideVideo(); HideAudio(); HidePicture();
+            HideVideo(); HideAudio(); HidePdf(); HidePicture();
+            _reshow = null;
             Placeholder.Visibility = Visibility.Visible; Body.Visibility = Visibility.Collapsed;
             return;
         }
@@ -121,13 +123,15 @@ public partial class MediaPane : UserControl
         bool pic = IsPicture(item), vid = !pic && IsVideo(item), aud = !pic && !vid && IsAudio(item);
         if (!vid) HideVideo();
         if (!aud) HideAudio();
-        if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else if (aud) ShowAudio(item, props); else HidePicture();
+        bool pdf = !pic && !vid && !aud && IsPdf(item);
+        if (!pdf) HidePdf();
+        if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else if (aud) ShowAudio(item, props); else if (pdf) ShowPdf(item, props); else HidePicture();
         ApplyPictureHud();
 
         string path = item.FullPath; bool dir = item.IsDirectory; long mod = item.ModifiedUtc.Ticks; string ext = item.Extension;
         Task.Run(() =>
         {
-            var img = pic || vid || aud ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
+            var img = pic || vid || aud || pdf ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
             Dictionary<string, string>? extra = null;
             string? text = null;
             bool asleep = DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
@@ -200,7 +204,7 @@ public partial class MediaPane : UserControl
         using var me = System.Diagnostics.Process.GetCurrentProcess();
         return new()
         {
-            ["stage"] = _video != null ? _videoStage : IsAudioShown ? "audio" : v?.Kind ?? "none", ["mpv"] = _video != null ? MpvInfo() : null, ["audio"] = _audio is { IsShown: true } au ? au.Info() : null, ["audioEngine"] = AudioView.EngineInfo(), ["decodedSize"] = v is { DecodedSize: var (dw, dh) } ? $"{dw}x{dh}" : null,
+            ["stage"] = _video != null ? _videoStage : IsAudioShown ? "audio" : IsPdfShown ? "pdf" : v?.Kind ?? "none", ["pdf"] = IsPdfShown ? _pdf!.Info() : null, ["mpv"] = _video != null ? MpvInfo() : null, ["audio"] = _audio is { IsShown: true } au ? au.Info() : null, ["audioEngine"] = AudioView.EngineInfo(), ["decodedSize"] = v is { DecodedSize: var (dw, dh) } ? $"{dw}x{dh}" : null,
             ["trueSize"] = v is { TrueSize: var (tw, th) } ? $"{tw}x{th}" : null, ["zoom"] = v == null ? null : Math.Round(v.ZoomPercent, 1),
             ["rotation"] = v?.Rotation, ["frames"] = v?.Frames, ["error"] = v?.Error, ["infoShown"] = v?.InfoShown,
             ["prefetchCount"] = _cache.Count, ["prefetchMB"] = Math.Round(_cache.Values.Sum(d => d.Bytes) / 1048576.0, 1), ["pendingDecodes"] = _pending.Count,

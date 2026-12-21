@@ -67,9 +67,10 @@ public partial class App
             {
                 // media pane state in the newest Explorer window: full, split, close, fullscreen, leave, next, prev; pictures: fit, actual,
                 // rotate, rotateleft, zoom <factor>, copy, view (a sleeping drive's View/Play button), hold <n> <ms> (next n times, one every ms,
+                // PDFs: page <n>, fitpage, pdfretry (and fit, actual, zoom, rotate);
                 // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
                 string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
-                double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
+                double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" or "page" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
                 if (vCmd is "pointer" or "drag" && (vCmd == "pointer" ? 3 : 5) is var pn && i + pn < args.Length)   // the mouse over the viewer's stage (MediaPane.TestPointer)
                 { UI.Explorer.ExplorerWindow.Front?.ActivePane?.Media.TestPointer(vCmd, args[(i + 1)..(i + 1 + pn)]); i += pn; any = true; break; }
                 if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
@@ -81,7 +82,10 @@ public partial class App
                 if (UI.Explorer.ExplorerWindow.Front?.ActivePane is { } vp)
                     switch (vCmd)
                     {
-                        case "fit" or "actual" or "rotate" or "rotateleft" or "zoom" or "copy" or "view":
+                        case "pdfretry":
+                            if (!vp.Media.PictureCommand("retry")) Log.Warn("--viewer pdfretry: no PDF shown");
+                            break;
+                        case "fit" or "actual" or "rotate" or "rotateleft" or "zoom" or "copy" or "view" or "page" or "fitpage":
                             if (!vp.Media.PictureCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no picture shown");
                             break;
                         case "input" when i + 1 < args.Length:   // a raw mpv input line (mouse 10 20, keypress MOUSE_LEAVE, set pause yes)

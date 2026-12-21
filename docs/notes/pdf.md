@@ -1,0 +1,11 @@
+# PDF viewer and editor
+
+Plan and phases: `docs\plans\pdf.md`. One entry per feature, newest last.
+
+- **Phase 1, helper and viewer (0.3.218).** A PDF in the media pane (needs PDFium from the library; without it, the old thumbnail and details). Files: `Core\Pdf\PdfNative` (exports), `PdfHost` (`--pdf-host <shared memory> <pdfium.dll>`, started from `Program.Main` before WPF), `PdfClient` (+ `PdfHelper`), `UI\Controls\PdfView` (+ `.Parts`), `PdfLayout` (plain logic), `MediaPane.Pdf`.
+  - **Protocol:** commands over the helper's redirected stdin/stdout (not a named pipe: a dead helper is just end-of-file), BGRA pixels in 64 MB of shared memory, one request at a time. Cancel = the request's id written into the shared header, read by PDFium's progressive-render pause callback: the UI thread never writes to a pipe.
+  - One helper per open PDF, in mpv's kill-on-close job (`MpvPlayer.KeepInJob`); it also ends when stdin closes. Ready in about 37 ms from the published exe (measured), so no spare helper.
+  - **Traps:** a pane in a background tab still gets `Show` on a folder refresh: `ShowPdf` must not start a helper while `!IsLoaded` (7 were left running before). A cancelled render stays in the wanted list, or scrolling away and back leaves the page blank. Draw into a BGRA bitmap: with BGRx, form-field text gets colour fringes (`FPDF_FFLDraw` ignores the flags for it). Form fields need the form module (`FPDFDOC_InitFormFillEnvironment` + `FPDF_FFLDraw`).
+  - Pages over 4,096 px: a 2,048 px picture of the whole page plus 1,024 px tiles in view. Fit width fits the widest page (as Chrome does). Position is kept per path for the session; a PDF that stopped the helper reopens at the top.
+  - Limits: password PDFs only say so (the box is phase 2); over 512 MB read from disk through `FPDF_LoadCustomDocument` (untried); a helper that takes over 120 s to open or 30 s to draw is ended.
+  - **Testing:** `--viewer-state` has a `pdf` part (page, zoom, helper id, first-page and last-render ms, picture sizes); `--viewer page <n>`, `fitpage`, `pdfretry`, plus `fit`, `actual`, `zoom`, `rotate`; `--click PdfZoomIn` etc. The self-test runs the real helper on a PDF made in `PdfSelfTest`, only where PDFium is (`publish.ps1` points `FILEHUB_LIBRARY` at the project's copy).

@@ -57,6 +57,7 @@ public partial class ExplorerWindow
     {
         if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
         {
+            if (pane.Media.PdfScroll(gesture)) return true;   // Up/Down, Page Up/Down, Space, Home/End scroll a PDF
             foreach (var id in MediaIds)
                 if (Shortcuts.Is(id, gesture) && RunMediaShortcut(id, pane)) return true;
             return false;
@@ -110,6 +111,7 @@ public partial class ExplorerWindow
             // pictures only: with none shown the key keeps its usual meaning (Ctrl+C copies the file)
             case "viewerfit": return pane.Media.PictureCommand("fit");
             case "viewer100": return pane.Media.PictureCommand("actual");
+            case "viewerfitpage": return pane.Media.PictureCommand("fitpage");
             case "viewerrotate": return pane.Media.PictureCommand("rotate");
             case "viewerrotateleft": return pane.Media.PictureCommand("rotateleft");
             case "viewerzoomin" or "viewerzoomin2": return pane.Media.PictureCommand("zoomin");

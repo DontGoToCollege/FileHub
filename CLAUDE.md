@@ -38,6 +38,7 @@ FileHub lives at `%USERPROFILE%\Music\Claude\Projects\FileHub` (solution root; p
 | `taskbar.md` | FileHub's own taskbar and tray |
 | `devices.md` | iPhone / WPD browsing, import, drag-out, search |
 | `media-viewer.md` | picture viewer, mpv video player, uosc patch |
+| `pdf.md` | PDF viewer, its `--pdf-host` helper, PDFium calls |
 | `diagnostics.md` | logs, freeze records, dotnet-stack, job object |
 | `history.md` | loose ends and open questions |
 

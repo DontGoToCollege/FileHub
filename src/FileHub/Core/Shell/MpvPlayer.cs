@@ -418,6 +418,9 @@ public sealed class MpvPlayer : IDisposable
 
     // ------------------------------------------------------------------ native
 
+    /// <summary>Puts another of FileHub's helper processes (the PDF viewer's) in the same kill-on-close job.</summary>
+    internal static void KeepInJob(IntPtr process) => AssignProcessToJobObject(Job.Value, process);
+
     private static readonly Lazy<IntPtr> Job = new(() =>
     {
         var job = CreateJobObjectW(IntPtr.Zero, null);

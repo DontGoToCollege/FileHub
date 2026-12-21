@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.218
+
+### Added
+- **PDF viewer.** A PDF now opens in the viewer (side pane, Full window and fullscreen) instead of showing only its first page. Scroll through every page, zoom from 10% to 600% (Ctrl+wheel zooms at the pointer), fit width (`0`) or fit page (`9`), jump to a page with the page box, and rotate the view (`R`, `Shift+R`). Filled-in form fields are shown. It remembers where you were in each file until FileHub closes. It needs PDFium from Hub → Dependencies.
+- A damaged or password-protected PDF says so and offers Open with. A PDF that crashes the page engine shows Retry and leaves FileHub running, because pages are drawn by a separate helper process.
+
+Not in this version yet: selecting text, search, links, passwords, printing, and editing.
+
 ## 0.3.217
 
 ### Changed

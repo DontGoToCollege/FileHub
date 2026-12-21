@@ -56,7 +56,7 @@ public partial class MediaPane
         // in Full window and fullscreen the info overlay replaces the details below
         PropsScroll.Visibility = pic && IsFull(_state) ? Visibility.Collapsed : Visibility.Visible;
         ThumbBox.Visibility = pic ? Visibility.Collapsed : Visibility.Visible;
-        InfoBtn.Visibility = pic && !IsAudioShown && _state != ViewerState.Fullscreen ? Visibility.Visible : Visibility.Collapsed;
+        InfoBtn.Visibility = pic && !IsAudioShown && !IsPdfShown && _asleepPdf == null && _state != ViewerState.Fullscreen ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowPicture(FileItem item, IReadOnlyList<KeyValuePair<string, string>> props)
@@ -110,7 +110,7 @@ public partial class MediaPane
     {
         bool had = _shownSince; _shownSince = false;
         HideVideo(); _resume = null; _userMuted = null;
-        HideAudio(); HidePicture();
+        HideAudio(); HidePdf(); HidePicture();
         foreach (var p in _pending.Values) p.cts.Cancel();
         _pending.Clear(); _cache.Clear();
         _view?.Clear();
@@ -219,6 +219,7 @@ public partial class MediaPane
     {
         if (_video != null) { PlayNow(); return; }
         if (_audio is { IsShown: true } a) { a.Play(); return; }
+        if (_asleepPdf is { } pdf) { WakePdf(pdf); return; }
         if (_current is not { } item || _view?.Kind != "asleep" || _shownKey is not { } key) return;
         _view.Waking();
         string path = item.FullPath;
@@ -251,6 +252,7 @@ public partial class MediaPane
     /// <summary>A picture command (keys, test hooks); false when no picture is shown, so the key keeps its usual meaning.</summary>
     public bool PictureCommand(string cmd, double arg = 0)
     {
+        if (IsPdfShown) return _pdf!.Command(cmd, arg);   // the same keys: fit, 100%, zoom, turn
         if (_view == null || StageHost.Visibility != Visibility.Visible || !_view.HasPicture) return false;
         switch (cmd)
         {

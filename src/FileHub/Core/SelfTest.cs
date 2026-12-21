@@ -9,7 +9,7 @@ namespace FileHub.Core;
 
 /// <summary>
 /// --selftest [report]: checks on plain logic (calculator, search syntax, sizes, dates, name sort, file types, shortcuts),
-/// run before every release by publish.ps1. Touches no disk (but the report), registry, network, WPF, COM or the real
+/// run before every release by publish.ps1. Touches no disk (but the report and the PDF checks' temp files), registry, network, WPF, COM or the real
 /// index: queries run against a small index made in memory. Each check pins today's behaviour.
 /// </summary>
 public static class SelfTest
@@ -189,12 +189,14 @@ public static class SelfTest
             return string.Join(", ", r);
         }, "False, True, 1 False, 0, True 0 False, 0 True");
 
+        Pdf.PdfSelfTest.Run();
+
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
         if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));
         return _failed == 0 ? 0 : 1;
     }
 
-    private static void Eq<T>(string name, Func<T> actual, T expected)
+    internal static void Eq<T>(string name, Func<T> actual, T expected)
     {
         string got;
         bool ok;

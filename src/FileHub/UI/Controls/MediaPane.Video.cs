@@ -158,6 +158,7 @@ public partial class MediaPane
     /// <summary>H: the shown video's or picture's HUD on/off, each remembered on its own. False when neither is shown.</summary>
     public bool ToggleHud()
     {
+        if (IsPdfShown) { _pdf!.ToggleToolbar(); return true; }
         var v = AppSettings.Current.Viewer;
         if (IsVideoShown) { v.VideoHud = !v.VideoHud; if (Player is { } p) ApplyVideoHud(p); }
         else if (_view != null && StageHost.Visibility == Visibility.Visible && _view.HasPicture) { v.PictureHud = !v.PictureHud; ApplyPictureHud(); }

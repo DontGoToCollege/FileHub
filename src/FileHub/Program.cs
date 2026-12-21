@@ -10,6 +10,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // --pdf-host <shared memory> <pdfium.dll>: the PDF viewer's helper process (PdfHost), started by FileHub only
+        if (args is ["--pdf-host", var map, var pdfium]) return Core.Pdf.PdfHost.Run(map, pdfium);
         // --selftest [report]: checks on plain logic, no windows (publish.ps1 runs it). Exit code 0: every check passed.
         int test = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
         if (test >= 0)
