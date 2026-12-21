@@ -85,7 +85,7 @@ public partial class App : Application
             if (ex.Exception is System.Runtime.InteropServices.COMException { HResult: unchecked((int)0x80263001) or unchecked((int)0xD0000701) })
             { Log.Warn("Desktop composition restarted: " + ex.Exception.Message); return; }
             Log.Error("Unhandled UI exception", ex.Exception);
-            try { MessageBox.Show(ex.Exception.Message, "FileHub - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+            if (!TestMode) try { MessageBox.Show(ex.Exception.Message, "FileHub - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); };
         TaskScheduler.UnobservedTaskException += (_, ex) => { Log.Error("Unobserved task exception", ex.Exception); ex.SetObserved(); };
@@ -215,6 +215,8 @@ public partial class App : Application
                     // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
                     string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
                     double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
+                    if (vCmd is "pointer" or "drag" && (vCmd == "pointer" ? 3 : 5) is var pn && i + pn < args.Length)   // the mouse over the viewer's stage (MediaPane.TestPointer)
+                    { UI.Explorer.ExplorerWindow.Front?.ActivePane?.Media.TestPointer(vCmd, args[(i + 1)..(i + 1 + pn)]); i += pn; any = true; break; }
                     if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
                     {
                         i += 2;

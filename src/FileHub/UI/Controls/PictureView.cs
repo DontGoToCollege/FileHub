@@ -20,6 +20,12 @@ public sealed class PictureView : Grid
     private readonly Canvas _stage = new() { ClipToBounds = true, Background = Brushes.Transparent };
     private readonly Image _img = new() { Stretch = Stretch.Fill };
     private readonly MatrixTransform _xf = new();
+    private readonly TranslateTransform _slide = new();   // an edge swipe moves the picture by this, on top of zoom and pan
+    private readonly EdgeSwipe _edge = new();
+    private readonly Canvas _arrows = new() { IsHitTestVisible = false };
+    private readonly Border _leftArrow = EdgeArrow(-1), _rightArrow = EdgeArrow(1);
+    /// <summary>There's a file that way (+1 next, -1 previous): its edge arrow shows and a swipe can go there.</summary>
+    public Func<int, bool>? CanStep;
     private readonly TextBlock _zoomText = new() { Foreground = Brushes.White };
     private readonly Border _zoomBox, _badgeBox, _infoBox, _errorBox;
     private readonly Viewbox _bar;
@@ -61,10 +67,12 @@ public sealed class PictureView : Grid
     {
         Focusable = false;
         SetResourceReference(BackgroundProperty, "CardBackgroundBrush");
-        _img.RenderTransform = _xf;
+        _img.RenderTransform = new TransformGroup { Children = { _xf, _slide } };
         RenderOptions.SetBitmapScalingMode(_img, BitmapScalingMode.HighQuality);
         _stage.Children.Add(_img);
         Children.Add(_stage);
+        _arrows.Children.Add(_leftArrow); _arrows.Children.Add(_rightArrow);
+        Children.Add(_arrows);
         var dark = new SolidColorBrush(Color.FromArgb(0xB0, 0, 0, 0)); dark.Freeze();
         _zoomBox = new Border { Background = dark, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(8), Child = _zoomText,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
@@ -139,7 +147,8 @@ public sealed class PictureView : Grid
         _stage.MouseLeftButtonDown += OnDown;
         _stage.MouseMove += OnMove;
         _stage.MouseLeftButtonUp += OnUp;
-        _stage.LostMouseCapture += (_, _) => _dragging = false;
+        _stage.LostMouseCapture += (_, _) => { _dragging = false; if (_edge.Pressed != 0) { _edge.Cancel(); SlideTo(0, 150); } };
+        _stage.MouseLeave += (_, _) => ShowArrow(0);
         var menu = new ContextMenu();
         void Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
         Item("Copy image", () => CopyRequested?.Invoke());
@@ -179,6 +188,7 @@ public sealed class PictureView : Grid
         SetBadge(badge);
         _img.Width = _w; _img.Height = _h;
         Refit();
+        SlideIn();
     }
 
     /// <summary>The sleeping drive's View button while the wake runs.</summary>
@@ -197,6 +207,7 @@ public sealed class PictureView : Grid
         SetBadge(d.Frames > 1 ? "Animated" : null);
         RebuildInfo();
         if (_fit) Refit(); else { _scale *= ratio; Constrain(); Apply(); }
+        SlideIn();
     }
 
     /// <summary>The full-resolution decode, swapped in under the same layout.</summary>
@@ -213,12 +224,13 @@ public sealed class PictureView : Grid
         _actionBtn.Content = action; _actionBtn.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
         _errorBox.Visibility = Visibility.Visible; _viewBtn.Visibility = Visibility.Collapsed;
         SetBadge(null); _zoomBox.Visibility = Visibility.Collapsed;
+        SlideIn();
     }
 
     /// <summary>Drops the bitmap (viewer closed, or not a picture).</summary>
     public void Clear()
     {
-        StopAnimation();
+        StopAnimation(); _incoming = 0; _out = false; SlideTo(0, 0); ShowArrow(0);
         _img.Source = null; Kind = "none"; Error = null; Frames = 0; FullAsked = false;
         _errorBox.Visibility = Visibility.Collapsed; _viewBtn.Visibility = Visibility.Collapsed; SetBadge(null);
     }
@@ -418,28 +430,44 @@ public sealed class PictureView : Grid
     private Point _last;
     private readonly Queue<(DateTime t, Point p)> _trail = new();
 
-    private void OnDown(object sender, MouseButtonEventArgs e)
+    private void OnDown(object sender, MouseButtonEventArgs e) => e.Handled = Down(e.GetPosition(_stage), e.ClickCount) || e.Handled;
+    private void OnMove(object sender, MouseEventArgs e) => Move(e.GetPosition(_stage));
+    private void OnUp(object sender, MouseButtonEventArgs e) => Up(e.GetPosition(_stage));
+
+    /// <returns>Handled (a double-click's zoom, or a press in an edge zone).</returns>
+    private bool Down(Point p, int clicks)
     {
-        if (!HasPicture || Kind == "asleep") return;
-        var p = e.GetPosition(_stage);
-        if (e.ClickCount == 2)
+        if (EdgeDown(p, clicks)) { Capture(); return true; }
+        if (!HasPicture || Kind == "asleep") return false;
+        if (clicks == 2)
         {
             // Fit ⇄ 100% at the cursor
             double one = 1 / Dpi;
             if (Math.Abs(Target.s - one) < 1e-4) { _fit = true; AnimateTo(DefaultScale < one - 1e-4 ? DefaultScale : FitScale, Middle); }
             else { _fit = false; ZoomAt(one, p); }
-            e.Handled = true;
-            return;
+            return true;
         }
         StopAnimation();
-        _dragging = true; _last = p; _trail.Clear(); _trail.Enqueue((DateTime.UtcNow, p));
-        _stage.CaptureMouse();
+        StartPan(p);
+        Capture();
+        return false;
     }
 
-    private void OnMove(object sender, MouseEventArgs e)
+    // test input (--viewer pointer) takes no capture: WPF's synthetic move at capture would bring in the real, far-away cursor
+    private bool _testInput;
+    private void Capture() { if (!_testInput) _stage.CaptureMouse(); }
+
+    private void StartPan(Point p) { _dragging = true; _last = p; _trail.Clear(); _trail.Enqueue((DateTime.UtcNow, p)); }
+
+    private void Move(Point p)
     {
-        if (!_dragging) return;
-        var p = e.GetPosition(_stage);
+        if (_edge.Pressed != 0)
+        {
+            if (_edge.Move(p.X, p.Y, Environment.TickCount64)) { ShowArrow(0); SlideTo(_edge.Follow(_edge.Way > 0 ? _canNext : _canPrev), 0); }
+            else if (_edge.Vertical) { _edge.Cancel(); if (HasPicture && Kind != "asleep") StartPan(p); }   // up or down: a pan, not a swipe
+            return;
+        }
+        if (!_dragging) { Hover(p); return; }
         _center += p - _last; _last = p;
         _fit = false;
         Constrain(); Apply(); Moving();
@@ -448,15 +476,133 @@ public sealed class PictureView : Grid
         while (_trail.Count > 2 && (now - _trail.Peek().t).TotalMilliseconds > 80) _trail.Dequeue();
     }
 
-    private void OnUp(object sender, MouseButtonEventArgs e)
+    private void Up(Point p)
     {
+        if (_edge.Pressed != 0) { EdgeUp(p); _stage.ReleaseMouseCapture(); return; }
         if (!_dragging) return;
         _dragging = false; _stage.ReleaseMouseCapture();
         if (_trail.Count >= 2)
         {
             var (t0, p0) = _trail.Peek();
             double secs = (DateTime.UtcNow - t0).TotalSeconds;
-            if (secs is > 0.005 and < 0.15) { _vel = (e.GetPosition(_stage) - p0) / secs; if (_vel.Length > 300) Hook(); else _vel = default; }
+            if (secs is > 0.005 and < 0.15) { _vel = (p - p0) / secs; if (_vel.Length > 300) Hook(); else _vel = default; }
+        }
+    }
+
+    // ------------------------------------------------------------------ edge arrows and swipes (EdgeSwipe)
+
+    private bool _canPrev, _canNext;
+    private bool _out;   // sliding out after a swipe: a late decode of the old file mustn't stop it
+    private int _arrow, _incoming;   // the arrow shown (0 none); the way a finished swipe went, until the next file shows
+    private DispatcherTimer? _slideBack;
+
+    /// <summary>A round, see-through arrow like the viewer's other overlays (the video's edge window draws the same).</summary>
+    internal static Border EdgeArrow(int dir)
+    {
+        var dark = new SolidColorBrush(Color.FromArgb(0xB0, 0, 0, 0)); dark.Freeze();
+        var glyph = new TextBlock { Text = dir < 0 ? "\uE76B" : "\uE76C", FontSize = 18, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        glyph.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+        return new Border { Width = EdgeSwipe.ArrowSize, Height = EdgeSwipe.ArrowSize, CornerRadius = new CornerRadius(EdgeSwipe.ArrowSize / 2), Background = dark, Child = glyph, Opacity = 0, IsHitTestVisible = false };
+    }
+
+    internal static void Fade(UIElement e, bool show, Action? hidden = null)
+    {
+        var a = new System.Windows.Media.Animation.DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(show ? 100 : 150));
+        if (hidden != null) a.Completed += (_, _) => { if (e.Opacity == 0) hidden(); };
+        e.BeginAnimation(OpacityProperty, a);
+    }
+
+    private EdgeSwipe Edge() => _edge.Layout(_stage.ActualWidth, _stage.ActualHeight, 1);
+
+    private void Hover(Point p)
+    {
+        int z = Edge().Zone(p.X, p.Y);
+        if (z != _arrow) ShowArrow(z != 0 && CanStep?.Invoke(z) == true ? z : 0);
+    }
+
+    private void ShowArrow(int dir)
+    {
+        if (dir == _arrow) return;
+        if (_arrow != 0) Fade(_arrow < 0 ? _leftArrow : _rightArrow, false);
+        _arrow = dir;
+        if (dir == 0) return;
+        var a = dir < 0 ? _leftArrow : _rightArrow;
+        Canvas.SetLeft(a, _edge.ArrowX(dir) - EdgeSwipe.ArrowSize / 2); Canvas.SetTop(a, _edge.ArrowY - EdgeSwipe.ArrowSize / 2);
+        Fade(a, true);
+    }
+
+    private bool EdgeDown(Point p, int clicks)
+    {
+        int z = Edge().Zone(p.X, p.Y);
+        if (z == 0 || clicks >= 2 && !_edge.OnArrow(z, p.X, p.Y)) return false;   // a double-click off the arrow still zooms
+        _canPrev = CanStep?.Invoke(-1) == true; _canNext = CanStep?.Invoke(1) == true;
+        if (!_canPrev && !_canNext) return false;   // one file: the edges are the picture's
+        _edge.Down(z, p.X, p.Y, Environment.TickCount64);
+        return true;
+    }
+
+    private void EdgeUp(Point p)
+    {
+        int z = _edge.Pressed;
+        int r = _edge.Up(p.X, p.Y, Environment.TickCount64, out bool click);
+        if (click) { if (_edge.OnArrow(z, p.X, p.Y) && (z > 0 ? _canNext : _canPrev)) ToolRequested?.Invoke(z > 0 ? "next" : "prev"); return; }
+        if (r == 0 || !(r > 0 ? _canNext : _canPrev)) { SlideTo(0, 150); return; }
+        // slides out the way it was dragged, then the next file shows (sliding in from the other side)
+        _out = true;
+        SlideTo(r > 0 ? -_stage.ActualWidth : _stage.ActualWidth, 120, () =>
+        {
+            _out = false; _incoming = r;
+            ToolRequested?.Invoke(r > 0 ? "next" : "prev");
+            if (_incoming == 0) return;
+            // nothing came (the list changed under it): back where it was
+            _slideBack ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Normal, (_, _) => { _slideBack!.Stop(); if (_incoming != 0) { _incoming = 0; SlideTo(0, 150); } }, Dispatcher);
+            _slideBack.Stop(); _slideBack.Start();
+        });
+    }
+
+    /// <summary>A file was shown: after a swipe it slides in from the side the drag came from.</summary>
+    private void SlideIn()
+    {
+        if (_out) return;
+        if (_incoming == 0) { if (_slide.X != 0 && _edge.Pressed == 0) SlideTo(0, 0); return; }
+        double w = _stage.ActualWidth * (_incoming > 0 ? 1 : -1);
+        _incoming = 0; _slideBack?.Stop();
+        _slide.BeginAnimation(TranslateTransform.XProperty, null); _slide.X = w;
+        SlideTo(0, 150);
+    }
+
+    /// <summary>The swipe offset, eased over <paramref name="ms"/> (0: at once).</summary>
+    private void SlideTo(double x, double ms, Action? done = null)
+    {
+        double from = _slide.X;
+        _slide.BeginAnimation(TranslateTransform.XProperty, null);
+        _slide.X = x;
+        if (ms <= 0 || from == x) { done?.Invoke(); return; }
+        var a = new System.Windows.Media.Animation.DoubleAnimation(from, x, TimeSpan.FromMilliseconds(ms))
+            { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        if (done != null) a.Completed += (_, _) => done();
+        _slide.BeginAnimation(TranslateTransform.XProperty, a);
+    }
+
+    /// <summary>For --viewer-state.</summary>
+    internal object EdgeInfo() => new Dictionary<string, object?>
+    {
+        ["arrow"] = _arrow, ["leftOpacity"] = Math.Round(_leftArrow.Opacity, 2), ["rightOpacity"] = Math.Round(_rightArrow.Opacity, 2),
+        ["slideX"] = Math.Round(_slide.X), ["pressed"] = _edge.Pressed, ["swiping"] = _edge.Swiping, ["zones"] = $"{Edge().LeftEnd:0}|{_edge.RightStart:0}-{_edge.RightEnd:0} of {_stage.ActualWidth:0}",
+    };
+
+    /// <summary>--viewer pointer: the mouse at a fraction of the stage, through the same handlers as real input.</summary>
+    internal void TestPointer(string act, double fx, double fy)
+    {
+        var p = new Point(fx * _stage.ActualWidth, fy * _stage.ActualHeight);
+        _testInput = true;
+        switch (act)
+        {
+            case "move": Move(p); break;
+            case "down": Down(p, 1); break;
+            case "dbl": Down(p, 2); break;
+            case "up": Up(p); break;
+            case "leave": ShowArrow(0); break;
         }
     }
 }

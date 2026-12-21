@@ -170,6 +170,25 @@ public static class SelfTest
         Eq("phone path make", () => WpdService.Make("dev1", "DEVICE") + " " + WpdService.Make("dev1", "o12"), "::WPD:dev1 ::WPD:dev1>o12");
         Eq("phone path test", () => $"{WpdService.IsWpd("::WPD:x")} {WpdService.IsWpd(null)} {WpdService.IsWpd("::{x}")}", "True False False");
 
+        // the media viewer's edge zones and swipes
+        static UI.Controls.EdgeSwipe E(double w, double h, double s = 1, double rr = 0, double rb = 0) => new UI.Controls.EdgeSwipe().Layout(w, h, s, rr, rb);
+        Eq("edge zone widths", () => $"{E(1000, 600).LeftEnd} {E(300, 600).LeftEnd} {E(3000, 600).LeftEnd} {E(3000, 600, 1.5).LeftEnd} {E(150, 600).LeftEnd}", "150 64 200 300 50");
+        Eq("edge zones", () => { var e = E(1000, 600); return $"{e.Zone(100, 300)} {e.Zone(500, 300)} {e.Zone(900, 300)} {e.Zone(999, 0)}"; }, "-1 0 1 1");
+        Eq("edge reserves", () => { var e = E(1000, 600, 1, 60, 120); return $"{e.RightStart} {e.RightEnd} {e.Zone(950, 300)} {e.Zone(100, 500)} {e.ArrowY}"; }, "850 940 0 0 300");
+        Eq("edge arrow above the bottom strip", () => E(1000, 200, 1, 0, 110).ArrowY, 60.0);
+        Eq("edge right zone keeps room", () => E(400, 600, 1, 90).RightStart, 250.0);
+        Eq("edge arrow hit", () => { var e = E(1000, 600); return $"{e.OnArrow(1, 900, 300)} {e.OnArrow(1, 900, 100)} {e.OnArrow(-1, 900, 300)}"; }, "True False False");
+        Eq("edge swipe decide", () => string.Join(" ", new[] { (-250.0, 0.0), (250, 0), (-100, 0), (-60, -1500), (-60, 1500), (-10, -3000) }.Select(t => UI.Controls.EdgeSwipe.Decide(t.Item1, 1000, t.Item2, 1))), "1 -1 0 1 0 0");
+        Eq("edge swipe gesture", () =>
+        {
+            var e = E(1000, 600); var r = new List<string>();
+            e.Down(1, 900, 300, 0); r.Add(e.Move(896, 302, 10).ToString()); r.Add(e.Move(690, 310, 400).ToString()); r.Add(e.Up(690, 310, 420, out bool c1) + " " + c1);
+            e.Down(-1, 50, 300, 0); e.Move(150, 300, 300); r.Add(e.Up(150, 300, 600, out _).ToString());   // 100 of 1000, slow: snaps back
+            e.Down(-1, 50, 300, 0); e.Move(55, 380, 50); r.Add($"{e.Vertical} {e.Up(55, 380, 60, out bool c2)} {c2}");
+            e.Down(-1, 50, 300, 0); r.Add(e.Up(52, 301, 90, out bool c3) + " " + c3);
+            return string.Join(", ", r);
+        }, "False, True, 1 False, 0, True 0 False, 0 True");
+
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
         if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));
         return _failed == 0 ? 0 : 1;

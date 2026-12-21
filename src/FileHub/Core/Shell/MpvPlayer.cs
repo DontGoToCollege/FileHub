@@ -79,7 +79,8 @@ public sealed class MpvPlayer : IDisposable
         lock (Players) Players.Add(this);
     }
 
-    private void Post(Action a) { if (!_control.IsAddingCompleted) _control.Add(a); }
+    // the queues can be completed between any check and the add (Dispose, OnExited on another thread): a late line is dropped
+    private void Post(Action a) { try { _control.Add(a); } catch (InvalidOperationException) { } }
     private static string Hwdec => AppSettings.Current.Viewer.HardwareDecoding ? "auto-safe" : "no";
 
     // ------------------------------------------------------------------ what the viewer calls (any thread, never blocks)
@@ -127,7 +128,7 @@ public sealed class MpvPlayer : IDisposable
     public void SetProperty(string name, object value) => Command("set_property", name, value);
 
     /// <summary>A raw input line over the input connection, unanswered (mouse moves and buttons).</summary>
-    public void Input(string line) => _input?.TryAdd(line);
+    public void Input(string line) { try { _input?.TryAdd(line); } catch (InvalidOperationException) { } }
 
     /// <summary>The latest value of an observed property, or null.</summary>
     public JsonElement? Prop(string name) => _props.TryGetValue(name, out var v) ? v : null;

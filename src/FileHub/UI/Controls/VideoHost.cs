@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using FileHub.Core.Shell;
 using FileHub.UI.Common;
 
@@ -39,6 +40,8 @@ public sealed class VideoHost : HwndHost
         Player.ClientMessage += args => Dispatcher.BeginInvoke(() => User?.OnClientMessage(this, args));
         Retheme();
         ThemeManager.Changed += OnTheme;
+        // hidden (another file, the tab or viewer gone): no arrow, and the video back in place for the next one
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { HideArrow(now: true); _edge.Cancel(); ResetPan(); } };
     }
 
     /// <summary>uosc in FileHub's colours: a running mpv takes them at once (uosc re-reads its options when
@@ -76,6 +79,7 @@ public sealed class VideoHost : HwndHost
     {
         base.Dispose(disposing);
         ThemeManager.Changed -= OnTheme;
+        CloseArrow(); _panTimer?.Stop(); _panBack?.Stop();
         Player.Dispose();
     }
 
@@ -104,13 +108,20 @@ public sealed class VideoHost : HwndHost
                     _tracking = TrackMouseEvent(ref t);
                     Player.Input("keydown MOUSE_ENTER"); Player.Input("keyup MOUSE_ENTER");   // hover: keypress didn't set it, keydown did
                 }
+                if (_edge.Pressed != 0) { EdgeMove(x, y); break; }   // a press in an edge zone is ours, not uosc's
+                Hover(x, y);
                 Player.Input($"mouse {x} {y}");   // physical pixels, as mpv's own window and osd-dimensions are
                 handled = true;
                 break;
             case 0x02A3:   // WM_MOUSELEAVE: uosc hides its controls
                 _tracking = false;
+                HideArrow();
                 Key("keypress", "MOUSE_LEAVE");
                 break;
+            case 0x0201 when EdgeDown(x, y, dbl: false): Down(); break;   // an edge zone: an arrow click or a swipe, never uosc's
+            case 0x0202 when _edge.Pressed != 0: EdgeUp(x, y); Up(); break;
+            case 0x0203 when EdgeDown(x, y, dbl: true): Down(); break;     // a second click on an arrow steps again (no Full window)
+            case 0x0215 when _edge.Pressed != 0: _edge.Cancel(); PanTo(0, 150); break;   // WM_CAPTURECHANGED mid-swipe: back in place
             case 0x0201: Down(); _downAt = (x, y); Key("keydown", "MBTN_LEFT"); break;
             case 0x0202:
                 Up();
@@ -119,7 +130,7 @@ public sealed class VideoHost : HwndHost
                 {
                     Key("keyup", "MBTN_LEFT");
                     // a click (no drag) in the middle, away from uosc's top bar, control bar and volume edge: play/pause
-                    if (Math.Abs(x - _downAt.x) < 5 && Math.Abs(y - _downAt.y) < 5 && x > _w * 0.1 && x < _w * 0.9 && y > _h * 0.15 && y < _h * 0.75)
+                    if (Math.Abs(x - _downAt.x) < 5 && Math.Abs(y - _downAt.y) < 5 && x > Math.Max(_w * 0.1, Edge().LeftEnd) && x < Math.Min(_w * 0.9, _edge.RightStart) && y > _h * 0.15 && y < _h * 0.75)
                     { _pausedByClickAt = Environment.TickCount64; User?.OnVideoCenterClick(); }
                 }
                 break;
@@ -163,6 +174,133 @@ public sealed class VideoHost : HwndHost
         return x < r.Left + b.Left * s || x >= r.Right - b.Right * s || y < r.Top + Math.Max(b.Top, chrome.CaptionHeight) * s || y >= r.Bottom - b.Bottom * s;
     }
 
+    // ------------------------------------------------------------------ edge arrows and swipes (EdgeSwipe)
+
+    private readonly EdgeSwipe _edge = new();
+    private EdgeArrowWindow? _arrow;
+    private Window? _arrowOwner;   // kept apart from _arrow.Owner, which is null once that window has closed
+    private int _hoverZone;
+    private bool _canPrev, _canNext;
+    private double _pan;   // px the video is moved by (mpv's video-pan-x) while a swipe drags it
+    private DispatcherTimer? _panTimer, _panBack;
+
+    /// <summary>Zones in this window's pixels; uosc's volume slider (40 DIP, half that from the edge) and its timeline and buttons stay uosc's.</summary>
+    private EdgeSwipe Edge()
+    {
+        double s = GetDpiForWindow(_hwnd) / 96.0, ui = Player.Number("display-hidpi-scale") ?? s;
+        return _edge.Layout(_w, _h, s, 1.5 * 40 * ui + 8 * s, Math.Max(_h * 0.25, 110 * ui));
+    }
+
+    private void Hover(int x, int y)
+    {
+        int z = Edge().Zone(x, y);
+        if (z == _hoverZone) return;
+        _hoverZone = z;
+        if (z == 0 || User?.CanStep(z) != true) { _arrow?.Away(); return; }
+        if (Window.GetWindow(this) is not { } w || !GetWindowRect(_hwnd, out var r)) return;
+        if (_arrow is not { Gone: false } || _arrowOwner != w)   // first hover, its window closed, or the player moved to another window
+        {
+            CloseArrow();
+            _arrow = new EdgeArrowWindow(w); _arrowOwner = w;
+            w.LocationChanged += OwnerMoved; w.StateChanged += OwnerMoved;
+        }
+        _arrow.ShowAt(z, r.Left + (int)_edge.ArrowX(z), r.Top + (int)_edge.ArrowY, GetDpiForWindow(_hwnd) / 96.0);
+    }
+
+    private void OwnerMoved(object? sender, EventArgs e) => HideArrow(now: true);
+    private void HideArrow(bool now = false) { _hoverZone = 0; _arrow?.Away(now); }
+
+    private void CloseArrow()
+    {
+        if (_arrowOwner is { } w) { w.LocationChanged -= OwnerMoved; w.StateChanged -= OwnerMoved; }
+        if (_arrow is { Gone: false } a) a.Close();
+        _arrow = null; _arrowOwner = null;
+    }
+
+    private bool EdgeDown(int x, int y, bool dbl)
+    {
+        int z = Edge().Zone(x, y);
+        if (z == 0 || User is not { } u || dbl && !_edge.OnArrow(z, x, y)) return false;   // a double-click off the arrow is still Full window
+        _canPrev = u.CanStep(-1); _canNext = u.CanStep(1);
+        if (!_canPrev && !_canNext) return false;   // one file: the edges stay uosc's
+        _edge.Down(z, x, y, Environment.TickCount64);
+        return true;
+    }
+
+    private void EdgeMove(int x, int y)
+    {
+        if (!_edge.Move(x, y, Environment.TickCount64)) return;
+        HideArrow();
+        PanTo(_edge.Follow(_edge.Way > 0 ? _canNext : _canPrev), 0);
+    }
+
+    private void EdgeUp(int x, int y)
+    {
+        int z = _edge.Pressed; bool swiped = _edge.Swiping;
+        int r = _edge.Up(x, y, Environment.TickCount64, out bool click);
+        if (click)
+        {
+            if (_edge.OnArrow(z, x, y) && (z > 0 ? _canNext : _canPrev)) User?.StepFromEdge(z);
+            else { Player.Input($"mouse {x} {y}"); Player.Input("keydown MBTN_LEFT"); Player.Input("keyup MBTN_LEFT"); }   // uosc gets the click it was held back from
+            return;
+        }
+        if (r == 0 || !(r > 0 ? _canNext : _canPrev)) { if (swiped) PanTo(0, 150); return; }
+        // the video slides out the way it was dragged (until its far edge leaves the window), then the next file shows
+        PanTo(-r * (_w + VideoWidth()) / 2, 120, () =>
+        {
+            User?.StepFromEdge(r);   // the host hides at once (ResetPan), or this brings it back
+            _panBack ??= new DispatcherTimer(TimeSpan.FromMilliseconds(400), DispatcherPriority.Normal, (_, _) => { _panBack!.Stop(); if (IsVisible && _pan != 0) PanTo(0, 150); }, Dispatcher);
+            _panBack.Stop(); _panBack.Start();
+        });
+    }
+
+    /// <summary>The video's width on screen (pixels): mpv's window less its black bars.</summary>
+    private double VideoWidth() => Player.Prop("osd-dimensions") is { ValueKind: System.Text.Json.JsonValueKind.Object } o && o.TryGetProperty("w", out var w)
+        && o.TryGetProperty("ml", out var ml) && o.TryGetProperty("mr", out var mr) && w.GetDouble() - ml.GetDouble() - mr.GetDouble() is > 1 and var v ? v : Math.Max(1, _w);
+
+    /// <summary>Moves the video by <paramref name="px"/>, eased over <paramref name="ms"/> (0: at once), through mpv's input connection (never its window).</summary>
+    private void PanTo(double px, double ms, Action? done = null)
+    {
+        _panTimer?.Stop();
+        void Send(double p) { _pan = p; Player.Input(FormattableString.Invariant($"set video-pan-x {p / VideoWidth():0.#####}")); }
+        if (ms <= 0) { Send(px); done?.Invoke(); return; }
+        double from = _pan; long t0 = Environment.TickCount64;
+        var t = new DispatcherTimer(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(15) };
+        t.Tick += (_, _) =>
+        {
+            double k = Math.Min(1, (Environment.TickCount64 - t0) / ms);
+            Send(from + (px - from) * (1 - Math.Pow(1 - k, 3)));
+            if (k >= 1) { t.Stop(); done?.Invoke(); }
+        };
+        _panTimer = t; t.Start();
+    }
+
+    /// <summary>Back in place at once: on both of mpv's connections, so no drag value still on its way can land after it.</summary>
+    private void ResetPan()
+    {
+        _panTimer?.Stop(); _panBack?.Stop();
+        if (_pan == 0) return;
+        _pan = 0; Player.Input("set video-pan-x 0"); Player.SetProperty("video-pan-x", 0);
+    }
+
+    /// <summary>For --viewer-state.</summary>
+    internal object EdgeInfo() => new Dictionary<string, object?>
+    {
+        ["arrow"] = _arrow?.Dir ?? 0, ["overlay"] = _arrow?.Handle.ToInt64() ?? 0, ["overlayVisible"] = _arrow?.IsVisible == true,
+        ["overlayForeground"] = _arrow != null && GetForegroundWindow() == _arrow.Handle, ["pan"] = Math.Round(_pan), ["pressed"] = _edge.Pressed, ["swiping"] = _edge.Swiping,
+        ["zones"] = $"{Edge().LeftEnd:0}|{_edge.RightStart:0}-{_edge.RightEnd:0} of {_w}, bottom {_edge.Bottom:0}",
+    };
+
+    /// <summary>--viewer pointer: posts the mouse message to this window (the real input path), at a fraction of its size.</summary>
+    internal void TestPointer(string act, double fx, double fy)
+    {
+        int x = (int)(fx * _w), y = (int)(fy * _h);
+        int msg = act switch { "move" => 0x0200, "down" => 0x0201, "up" => 0x0202, "dbl" => 0x0203, "leave" => 0x02A3, _ => 0 };
+        if (msg == 0) return;
+        _tracking = act != "leave";   // posted moves skip TrackMouseEvent: with the real mouse elsewhere its leave would come at once
+        PostMessageW(_hwnd, msg, (IntPtr)(act is "down" or "dbl" || act == "move" && _edge.Pressed != 0 ? 1 : 0), (IntPtr)((y << 16) | (x & 0xFFFF)));
+    }
+
     // ------------------------------------------------------------------ native
 
     private static ushort _atom;
@@ -193,4 +331,6 @@ public sealed class VideoHost : HwndHost
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 }

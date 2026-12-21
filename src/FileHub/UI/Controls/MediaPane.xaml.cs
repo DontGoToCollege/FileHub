@@ -200,7 +200,7 @@ public partial class MediaPane : UserControl
         _view = new PictureView();
         _view.SetFullscreen(_state == ViewerState.Fullscreen);
         ApplyPictureHud();
-        _view.NeedFull += LoadFull;
+        _view.NeedFull += LoadFull; _view.CanStep = CanStep;
         _view.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // the toolbar's window buttons go where the video's do
         _view.CopyRequested += CopyImage;
         _view.OpenWithRequested += OpenWith;
@@ -807,7 +807,7 @@ public partial class MediaPane : UserControl
             ["trueSize"] = v is { TrueSize: var (tw, th) } ? $"{tw}x{th}" : null, ["zoom"] = v == null ? null : Math.Round(v.ZoomPercent, 1),
             ["rotation"] = v?.Rotation, ["frames"] = v?.Frames, ["error"] = v?.Error, ["infoShown"] = v?.InfoShown,
             ["prefetchCount"] = _cache.Count, ["prefetchMB"] = Math.Round(_cache.Values.Sum(d => d.Bytes) / 1048576.0, 1), ["pendingDecodes"] = _pending.Count,
-            ["placeholderMs"] = _placeholderMs, ["sharpMs"] = _sharpMs, ["privateMB"] = me.PrivateMemorySize64 >> 20,
+            ["placeholderMs"] = _placeholderMs, ["sharpMs"] = _sharpMs, ["edge"] = EdgeInfo(), ["privateMB"] = me.PrivateMemorySize64 >> 20,
         };
     }
 }

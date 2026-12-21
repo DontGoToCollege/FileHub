@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.216
+
+### Added
+- **Arrows at the viewer's edges.** Move the mouse to the left or right edge of a picture or video and an arrow fades in; click it for the previous or next file. It works in the side pane, Full window and fullscreen, and an arrow only shows when there is a file that way.
+- **Swipe between files.** Press the left button near either edge and drag: left goes to the next file, right to the previous one. The picture or video follows the mouse; letting go past a fifth of the width (or a quick flick) switches, less snaps back. Dragging from the middle still pans a zoomed picture, and clicking the middle of a video still pauses it.
+
+### Fixed
+- **No error box after the video player quits unexpectedly.** Moving the mouse over a video whose player had just crashed could show "The collection has been marked as complete"; it is now ignored.
+
 ## 0.3.215
 
 ### Fixed
