@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);
@@ -41,6 +41,9 @@ public sealed class MpvPlayer : IDisposable
     public event Action<string>? Stopped;
     /// <summary><c>script-message</c> from mpv's side (uosc's FileHub buttons send <c>script-message filehub &lt;cmd&gt;</c>).</summary>
     public event Action<string[]>? ClientMessage;
+    /// <summary>The user turned looping on or off (uosc's button, a key): not FileHub's own Load.</summary>
+    public event Action<bool>? LoopChanged;
+    private volatile bool _loopOn;
 
     private Process? _proc;
     private NamedPipeClientStream? _pipe, _inputPipe;
@@ -95,7 +98,7 @@ public sealed class MpvPlayer : IDisposable
             Interlocked.Increment(ref _stopGen);   // a stop still waiting is off: loadfile replaces the file and keeps the audio device open
             _props.TryRemove("eof-reached", out _);   // the last file's end: its replay-at-end mustn't seek this one to 0
             Send("set_property", "hwdec", Hwdec);   // the Hub's setting applies from the next video
-            Send("set_property", "loop-file", loop ? "inf" : "no");
+            _loopOn = loop; Send("set_property", "loop-file", loop ? "inf" : "no");
             Send("set_property", "mute", mute);
             if (volume is { } v) Send("set_property", "volume", v);   // the default volume (here, as a command before mpv starts is dropped)
             Send("set_property", "pause", pause);
@@ -341,6 +344,11 @@ public sealed class MpvPlayer : IDisposable
                     if (root.TryGetProperty("data", out var v)) _props[name] = v.Clone(); else _props.TryRemove(name, out _);
                     // the end, loop off (keep-open pauses on the last frame, where Play did nothing): back to the start, paused, so any
                     // Play (uosc, keys, menu) plays it again. A Play at the end can't be caught: mpv folds its pause→false→true into no event.
+                    if (name == "loop-file" && v.ValueKind != JsonValueKind.Undefined)
+                    {
+                        bool on = v.ValueKind == JsonValueKind.True || (v.ValueKind == JsonValueKind.String && v.GetString() is "inf" or "yes") || (v.ValueKind == JsonValueKind.Number && v.GetDouble() > 0);
+                        if (on != _loopOn) { _loopOn = on; LoopChanged?.Invoke(on); }
+                    }
                     if (name == "eof-reached" && Flag("eof-reached") == true)
                         Post(() => { if (Alive) { Send("set_property", "pause", true); Send("seek", 0, "absolute+exact"); } });   // the pause first, or it plays on (a loop)
                 }

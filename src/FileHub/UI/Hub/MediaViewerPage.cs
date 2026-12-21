@@ -31,6 +31,12 @@ public sealed class MediaViewerPage : UserControl, IRefreshablePage
         root.Children.Add(Check("HardwareDecoding", "Hardware decoding (the graphics card decodes videos; applies from the next video)", v.HardwareDecoding, b => v.HardwareDecoding = b));
         root.Children.Add(Check("OpenMedia", "Open pictures and videos in FileHub (Enter and double-click; off: in their default app)", AppSettings.Current.Explorer.OpenMediaInFileHub, b => AppSettings.Current.Explorer.OpenMediaInFileHub = b));
 
+        root.Children.Add(Label("A picture opens at"));
+        var zoom = new ComboBox { Name = "PictureZoom", Width = 360, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12),
+            ItemsSource = new[] { "Fit to screen, never past 100% (default)", "Fit to screen (small pictures enlarged)", "100%", "Fit to width", "Fit to height" }, SelectedIndex = (int)v.PictureZoom };
+        zoom.SelectionChanged += (_, _) => { v.PictureZoom = (PictureZoom)zoom.SelectedIndex; Save(); };
+        root.Children.Add(zoom);
+
         root.Children.Add(Label("The mouse wheel over a video"));
         var wheel = new ComboBox { Name = "Wheel", Width = 360, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 16),
             ItemsSource = new[] { "Changes the volume", "Seeks 5 seconds" }, SelectedIndex = v.WheelSeeks ? 1 : 0 };

@@ -166,6 +166,9 @@ public sealed class FolderView
 
 public enum VideoAutoplay { Muted, WithSound, ClickToPlay }
 
+/// <summary>How a picture first shows (Hub → Media viewer). FitIfLarger: fits, never enlarged past 100%.</summary>
+public enum PictureZoom { FitIfLarger, Fit, Actual, FitWidth, FitHeight }
+
 /// <summary>The media viewer's video player (Hub → Media viewer).</summary>
 public sealed class ViewerSettings : SettingsBase
 {
@@ -183,6 +186,15 @@ public sealed class ViewerSettings : SettingsBase
     private double _defaultVolume = 100;
     /// <summary>The volume every video starts at (mpv's 0-130), set by the player's "Make this volume the default" button.</summary>
     public double DefaultVolume { get => _defaultVolume; set => Set(ref _defaultVolume, value); }
+    private PictureZoom _pictureZoom;
+    /// <summary>The zoom a picture opens at, and keeps while the window is resized until zoomed by hand.</summary>
+    public PictureZoom PictureZoom { get => _pictureZoom; set => Set(ref _pictureZoom, value); }
+    private bool _frameless;
+    /// <summary>T: Full window without FileHub's title bar or frame; the top strip of the picture or video still drags the window.</summary>
+    public bool Frameless { get => _frameless; set => Set(ref _frameless, value); }
+    private bool _loop;
+    /// <summary>Videos loop: uosc's loop button sets it, and it's kept across videos and restarts.</summary>
+    public bool Loop { get => _loop; set => Set(ref _loop, value); }
     private bool _wheelSeeks;
     /// <summary>The mouse wheel over a video seeks 5 s instead of changing the volume.</summary>
     public bool WheelSeeks { get => _wheelSeeks; set => Set(ref _wheelSeeks, value); }

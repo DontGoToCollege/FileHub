@@ -69,7 +69,8 @@ public static class Shortcuts
         new("permanentdelete", List, "Delete permanently", "Shift+Delete"),
         new("openfolder", Hub, "Open the result's folder", "Ctrl+Enter"),
         // left out of KeyboardHook.SetAppKeys: plain keys keep Windows' normal path while typing (media viewer plan, section 6)
-        new("viewerfull", MediaViewer, "Full window", "F"),
+        new("viewerfull", MediaViewer, "Full window (in Full window: fullscreen)", "F"),
+        new("viewerframeless", MediaViewer, "Frameless Full window (no title bar or frame)", "T"),
         new("viewerfullscreen", MediaViewer, "True fullscreen", "F11"),
         new("viewerleave", MediaViewer, "Leave fullscreen / Full window", "Esc"),
         new("viewernext", MediaViewer, "Next file", "Right"),

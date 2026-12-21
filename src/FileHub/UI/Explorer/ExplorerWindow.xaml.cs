@@ -193,6 +193,30 @@ public partial class ExplorerWindow : Window
         if (pane != _fullPane) return;   // a pane not on screen changes nothing here
         if (s == ViewerState.Fullscreen) EnterFullscreen(); else LeaveFullscreen();
         if (!full) LeaveFull();
+        ApplyFrameless();
+    }
+
+    private System.Windows.Shell.WindowChrome? _framedChrome;   // the normal chrome while frameless is on
+
+    /// <summary>Frameless (T, remembered): Full window with no caption row or frame. The window keeps its size and resize
+    /// border, and the top 32 px stay a caption (drag to move; VideoHost passes them through). Fullscreen has its own chrome.</summary>
+    private void ApplyFrameless()
+    {
+        if (_screenSnap != null) return;
+        bool on = AppSettings.Current.Viewer.Frameless && _fullPane?.ViewerState == ViewerState.Full;
+        if (on)
+        {
+            _framedChrome ??= System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+            CaptionRow.Height = new GridLength(0);
+            System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+                { CaptionHeight = 32, GlassFrameThickness = new Thickness(0), ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false, CornerRadius = default });
+        }
+        else if (_framedChrome is { } c)
+        {
+            _framedChrome = null;
+            CaptionRow.Height = new GridLength(32);
+            System.Windows.Shell.WindowChrome.SetWindowChrome(this, c);
+        }
     }
 
     /// <summary>Puts a Full window or fullscreen pane back to Split (or Closed, if it was) at once (tab switch, close, tear-off, dual pane, window closing).</summary>
@@ -643,7 +667,7 @@ public partial class ExplorerWindow : Window
         "viewerplay", "viewerplay2", "viewerseekfwd", "viewerseekback", "viewerjumpfwd", "viewerjumpback", "viewernextfile", "viewerprevfile",
         "viewervolup", "viewervoldown", "viewerframe", "viewerframeback", "viewerfaster", "viewerslower", "viewermute", "viewersubs", "viewernextsub",
         "viewernextaudio", "viewershot",
-        "viewerfull", "viewerfullscreen", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerhud",
+        "viewerfull", "viewerfullscreen", "viewerframeless", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerhud",
         "viewerzoomin", "viewerzoomin2", "viewerzoomout", "viewerzoomout2", "viewerfliph", "viewerflipv",
     };
 
@@ -686,8 +710,14 @@ public partial class ExplorerWindow : Window
             case "viewernextsub": return V("nextsub");
             case "viewernextaudio": return V("nextaudio");
             case "viewershot": return V("screenshot");
-            case "viewerfull": if (pane.ViewerState != ViewerState.Split) return false; pane.SetViewerState(ViewerState.Full); return true;
+            // F: Split → Full window; in Full window and fullscreen it toggles fullscreen, like F11 (owner, 2026-12-21)
+            case "viewerfull": if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen) { pane.ToggleFullscreen(); return true; } if (pane.ViewerState != ViewerState.Split) return false; pane.SetViewerState(ViewerState.Full); return true;
             case "viewerfullscreen": pane.ToggleFullscreen(); return true;
+            case "viewerframeless":
+                if (pane.ViewerState is not (ViewerState.Full or ViewerState.Fullscreen)) return false;
+                AppSettings.Current.Viewer.Frameless = !AppSettings.Current.Viewer.Frameless; AppSettings.Current.Save();
+                (GetWindow(pane) as ExplorerWindow)?.ApplyFrameless();
+                return true;
             case "viewerleave": return pane.LeaveViewer();
             case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
             case "viewerprev": pane.StepMedia(-1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;

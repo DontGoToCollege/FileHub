@@ -333,6 +333,14 @@ public partial class ExplorerPane : UserControl
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 
+    private void Group_Click(object sender, RoutedEventArgs e)
+    {
+        var sub = ContextMenuBuilder.GroupByMenu(Execute, Tab.GroupBy);
+        var menu = new ContextMenu();
+        while (sub.Items.Count > 0) { var it = sub.Items[0]; sub.Items.RemoveAt(0); menu.Items.Add(it); }
+        OpenFlyout(menu, (FrameworkElement)sender);
+    }
+
     /// <summary>Sort by → More… / Sort options → Choose sorts and hotkeys…: the large list, like Explorer's Choose Details.</summary>
     private void OpenSortWindow()
     {
@@ -1129,7 +1137,7 @@ public partial class ExplorerPane : UserControl
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
         // pictures and videos open in FileHub's viewer (without mpv, its error state offers Install)
-        else if (AppSettings.Current.Explorer.OpenMediaInFileHub && (PictureDecoder.Decodes(item.Extension) || MediaPane.IsVideo(item)) && FileList.SelectedItems.Count <= 1)
+        else if (AppSettings.Current.Explorer.OpenMediaInFileHub && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item)) && FileList.SelectedItems.Count <= 1)
         {
             if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
             else OpenInViewer(item);

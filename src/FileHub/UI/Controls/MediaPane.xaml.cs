@@ -460,7 +460,8 @@ public partial class MediaPane : UserControl
         if (!Library.Mpv.Installed) { ShowVideoError("error", "the video player, mpv, isn't installed", "Install"); return; }
         bool asleep = DriveState.IsAsleep(item.FullPath);
         bool click = !resume && !IsFull(_state) && AppSettings.Current.Viewer.Autoplay == VideoAutoplay.ClickToPlay;
-        view.ShowPlaceholder(_videoThumb, null, asleep || click, "Play");
+        // Full window: no stretched 256 px thumbnail while mpv loads (owner, 2026-12-21), just the dark stage until the first frame
+        view.ShowPlaceholder(IsFull(_state) && !asleep ? null : _videoThumb, null, asleep || click, "Play");
         _videoStage = asleep ? "asleep" : click ? "play" : "placeholder";
         if (asleep || click) return;   // selecting isn't a real action on a sleeping drive: Play wakes it
         ClaimHost()?.Player.Start();   // the window's mpv starts (and warms up) while the selection rests
@@ -482,11 +483,11 @@ public partial class MediaPane : UserControl
         if (_video is not { } item || ClaimHost() is not { } h) return;
         var r = _resume is { } x && x.path == item.FullPath ? x : default; _resume = null;
         _videoStage = "placeholder"; _videoError = null; _firstFrameMs = -1; _firstWarm = null;
-        if (!_videoAnimated && _view != null) { _view.Visibility = Visibility.Visible; _view.ShowPlaceholder(_videoThumb, null, false); }
+        if (!_videoAnimated && _view != null) { _view.Visibility = Visibility.Visible; _view.ShowPlaceholder(IsFull(_state) ? null : _videoThumb, null, false); }
         h.Visibility = Visibility.Hidden;   // until mpv's first frame
         _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
         h.Player.Showing = true;
-        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated, volume: _videoAnimated ? null : AppSettings.Current.Viewer.DefaultVolume);
+        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated || AppSettings.Current.Viewer.Loop, volume: _videoAnimated ? null : AppSettings.Current.Viewer.DefaultVolume);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
         if (!_videoAnimated) ApplyVideoHud(h.Player);
     }
@@ -652,6 +653,8 @@ public partial class MediaPane : UserControl
         if (h.User == this && args.Length > 0 && args[0] == "filehub") VideoMessage?.Invoke(args[1..]);
     }
 
+    internal void OnVideoCenterClick() { if (_videoStage == "video" && !_videoAnimated) Player?.Command("cycle", "pause"); }
+    internal void OnLoopChanged(bool on) { if (_videoAnimated || AppSettings.Current.Viewer.Loop == on) return; AppSettings.Current.Viewer.Loop = on; AppSettings.Current.Save(); }
     internal void OnVideoClick() { if (!IsKeyboardFocusWithin) Focus(); }
     internal void OnVideoDoubleClick() { if (_state == ViewerState.Full) BackRequested?.Invoke(); else if (_state == ViewerState.Split) ExpandRequested?.Invoke(); }
     internal void OnVideoWheel(int delta)

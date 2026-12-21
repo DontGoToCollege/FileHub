@@ -35,6 +35,7 @@ public sealed class VideoHost : HwndHost
         Player.FirstFrame += (path, ms, warm) => Dispatcher.BeginInvoke(() => User?.OnFirstFrame(this, path, ms, warm));
         Player.LoadFailed += (path, why) => Dispatcher.BeginInvoke(() => User?.OnLoadFailed(this, path, why));
         Player.Stopped += why => Dispatcher.BeginInvoke(() => User?.OnStopped(this, why));
+        Player.LoopChanged += on => Dispatcher.BeginInvoke(() => User?.OnLoopChanged(on));
         Player.ClientMessage += args => Dispatcher.BeginInvoke(() => User?.OnClientMessage(this, args));
         Retheme();
         ThemeManager.Changed += OnTheme;
@@ -78,6 +79,10 @@ public sealed class VideoHost : HwndHost
         Player.Dispose();
     }
 
+    private int _w, _h;
+    private (int x, int y) _downAt;
+    private long _pausedByClickAt;
+
     protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         int x = (short)(lParam.ToInt64() & 0xFFFF), y = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
@@ -86,7 +91,8 @@ public sealed class VideoHost : HwndHost
         switch (msg)
         {
             case 0x0005:   // WM_SIZE
-                Player.Resize(x & 0xFFFF, y & 0xFFFF);
+                _w = x & 0xFFFF; _h = y & 0xFFFF;
+                Player.Resize(_w, _h);
                 break;
             case 0x0084 when PassToFrame(x, y):   // WM_NCHITTEST at the window's resize border
                 handled = true;
@@ -105,13 +111,22 @@ public sealed class VideoHost : HwndHost
                 _tracking = false;
                 Key("keypress", "MOUSE_LEAVE");
                 break;
-            case 0x0201: Down(); Key("keydown", "MBTN_LEFT"); break;
+            case 0x0201: Down(); _downAt = (x, y); Key("keydown", "MBTN_LEFT"); break;
             case 0x0202:
                 Up();
-                if (_swallowUp) { _swallowUp = false; handled = true; } else Key("keyup", "MBTN_LEFT");
+                if (_swallowUp) { _swallowUp = false; handled = true; }
+                else
+                {
+                    Key("keyup", "MBTN_LEFT");
+                    // a click (no drag) in the middle, away from uosc's top bar, control bar and volume edge: play/pause
+                    if (Math.Abs(x - _downAt.x) < 5 && Math.Abs(y - _downAt.y) < 5 && x > _w * 0.1 && x < _w * 0.9 && y > _h * 0.15 && y < _h * 0.75)
+                    { _pausedByClickAt = Environment.TickCount64; User?.OnVideoCenterClick(); }
+                }
                 break;
             case 0x0203:   // WM_LBUTTONDBLCLK: Full window, not mpv's fullscreen
                 Down(); _swallowUp = true; handled = true;
+                // its first click paused or played: put that back, so a double-click only changes the view
+                if (Environment.TickCount64 - _pausedByClickAt < 1000) { _pausedByClickAt = 0; User?.OnVideoCenterClick(); }
                 User?.OnVideoDoubleClick();
                 break;
             case 0x0207 or 0x0209: Down(); Key("keydown", "MBTN_MID"); break;
@@ -144,7 +159,8 @@ public sealed class VideoHost : HwndHost
         if (Window.GetWindow(this) is not { WindowState: WindowState.Normal, ResizeMode: ResizeMode.CanResize or ResizeMode.CanResizeWithGrip } w
             || WindowChrome.GetWindowChrome(w) is not { } chrome || !GetWindowRect(new WindowInteropHelper(w).Handle, out var r)) return false;
         var b = chrome.ResizeBorderThickness; double s = GetDpiForWindow(_hwnd) / 96.0;
-        return x < r.Left + b.Left * s || x >= r.Right - b.Right * s || y < r.Top + b.Top * s || y >= r.Bottom - b.Bottom * s;
+        // the caption strip too: only frameless Full window has the video there (its top 32 px drag the window)
+        return x < r.Left + b.Left * s || x >= r.Right - b.Right * s || y < r.Top + Math.Max(b.Top, chrome.CaptionHeight) * s || y >= r.Bottom - b.Bottom * s;
     }
 
     // ------------------------------------------------------------------ native

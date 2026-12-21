@@ -498,7 +498,8 @@ public partial class FileListControl : UserControl
         _slowClick?.Stop();
         // not on a click that brought the window forward, nor on an item selected moments ago (clicking around quickly
         // on files kept landing in a rename): it must have been the selection for a second already
-        _slowClickItem = e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None && _pressedItem is { IsVirtual: false } pressed
+        // a click while the rename box is open only closes it (its focus loss commits), never reopens it
+        _slowClickItem = _renaming == null && e.ClickCount == 1 && Keyboard.Modifiers == ModifierKeys.None && _pressedItem is { IsVirtual: false } pressed
             && List.SelectedItems.Count == 1 && ReferenceEquals(List.SelectedItem, pressed)
             && Window.GetWindow(this)?.IsActive == true && Environment.TickCount64 - _selectedAt >= 1000 ? pressed : null;
         if (_pressedItem == null)

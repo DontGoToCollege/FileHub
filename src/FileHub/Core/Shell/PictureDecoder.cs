@@ -28,6 +28,9 @@ public static class PictureDecoder
 
     /// <summary>Pictures the viewer decodes itself.</summary>
     public static bool Decodes(string ext) => WicExts.Contains(ext) || FfmpegExts.Contains(ext);
+    /// <summary>Opening it (Enter, double-click) shows it in the viewer even when another app is its default: the everyday photo
+    /// formats. The rest (psd, exr, tga, dds…) are mostly edited, so they go to their default app and only preview here (owner, 2026-12-21).</summary>
+    public static bool ViewerFirst(string ext) => WicExts.Contains(ext) || ext.ToLowerInvariant() is "heic" or "heif" or "avif" or "jxl";
     /// <summary>Camera RAW: shown as its stored thumbnail (a preview) until RAW previews come.</summary>
     public static bool IsRaw(string ext) => RawExts.Contains(ext);
     public static bool Handles(string ext) => Decodes(ext) || IsRaw(ext);

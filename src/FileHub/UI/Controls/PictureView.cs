@@ -43,6 +43,7 @@ public sealed class PictureView : Grid
     private int _rot;
     private double _fx = 1, _fy = 1;   // flips, in the picture's own axes (so rotate keeps turning the way it says)
     private bool _fit = true;
+    private PictureZoom _mode = AppSettings.Current.Viewer.PictureZoom;   // the Hub's choice; Fit (0) goes back to fit-if-larger
     /// <summary>placeholder, sharp, full, error, asleep or none (for --viewer-state).</summary>
     public string Kind { get; private set; } = "none";
     public bool FullAsked { get; private set; }
@@ -73,6 +74,7 @@ public sealed class PictureView : Grid
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed,
             Child = new ScrollViewer { Content = _infoPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
         System.Windows.Documents.TextElement.SetForeground(_infoBox, Brushes.White);
+        System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_infoBox, true);   // frameless: its top isn't the caption
         var openWith = new Button { Content = "Open with…", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4) };
         var showIn = new Button { Content = "Show in folder", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4) };
         openWith.Click += (_, _) => OpenWithRequested?.Invoke();
@@ -169,7 +171,7 @@ public sealed class PictureView : Grid
     {
         _img.Source = thumb;
         _w = Math.Max(1, thumb?.PixelWidth ?? 1); _h = Math.Max(1, thumb?.PixelHeight ?? 1); _decodedLong = 0;
-        _rot = 0; _fx = _fy = 1; _fit = true; FullAsked = false; Frames = 0; Error = null;
+        _rot = 0; _fx = _fy = 1; _fit = true; _mode = AppSettings.Current.Viewer.PictureZoom; FullAsked = false; Frames = 0; Error = null;
         Kind = asleep ? "asleep" : thumb != null ? "placeholder" : "none";
         _errorBox.Visibility = Visibility.Collapsed;
         _viewBtn.Content = button; _viewBtn.IsEnabled = true;
@@ -264,12 +266,36 @@ public sealed class PictureView : Grid
     private (double w, double h) Turned => _rot % 180 == 0 ? (_w, _h) : (_h, _w);
     private double FitScale { get { var (rw, rh) = Turned; double vw = _stage.ActualWidth, vh = _stage.ActualHeight; return vw > 0 && vh > 0 ? Math.Min(vw / rw, vh / rh) : 1; } }
     /// <summary>Fit-if-larger; a placeholder (whose true size isn't known yet) just fits.</summary>
-    private double DefaultScale => Kind is "sharp" or "full" ? Math.Min(FitScale, 1 / Dpi) : FitScale;
+    private double DefaultScale
+    {
+        get
+        {
+            var (rw, rh) = Turned; double vw = _stage.ActualWidth, vh = _stage.ActualHeight;
+            if (vw <= 0 || vh <= 0) return 1;
+            return _mode switch
+            {
+                PictureZoom.Fit => FitScale,
+                PictureZoom.Actual => 1 / Dpi,
+                PictureZoom.FitWidth => vw / rw,
+                PictureZoom.FitHeight => vh / rh,
+                _ => Kind is "sharp" or "full" ? Math.Min(FitScale, 1 / Dpi) : FitScale,
+            };
+        }
+    }
     private Point Middle => new(_stage.ActualWidth / 2, _stage.ActualHeight / 2);
 
-    private void Refit() { StopAnimation(); _fit = true; _scale = DefaultScale; _center = Middle; Constrain(); Apply(); }
+    private void Refit() { StopAnimation(); _fit = true; _scale = DefaultScale; _center = Start(_scale); Constrain(); Apply(); }
 
-    public void Fit() { if (HasPicture) { _fit = true; AnimateTo(DefaultScale, Middle); } }
+    /// <summary>Where a picture opens: the middle, except fit width starts at its top and fit height at its left (a long scroll or a panorama).</summary>
+    private Point Start(double scale)
+    {
+        var (rw, rh) = Turned; var c = Middle;
+        if (_mode == PictureZoom.FitWidth && rh * scale > _stage.ActualHeight) c.Y = rh * scale / 2;
+        if (_mode == PictureZoom.FitHeight && rw * scale > _stage.ActualWidth) c.X = rw * scale / 2;
+        return c;
+    }
+
+    public void Fit() { if (HasPicture) { _fit = true; _mode = PictureZoom.FitIfLarger; AnimateTo(DefaultScale, Middle); } }
     public void Actual() { if (HasPicture) { _fit = false; ZoomAt(1 / Dpi, Middle); } }
     public void ZoomBy(double factor) { if (HasPicture) { _fit = false; ZoomAt(Target.s * factor, Middle); } }
 

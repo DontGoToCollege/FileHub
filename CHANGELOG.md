@@ -2,6 +2,22 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.212
+
+### Fixed
+- **F11 and the other F-keys reach FileHub first.** While a FileHub window is in front, its F-key shortcuts (F11 fullscreen included) now win over other programs' global hotkeys, such as AutoHotkey scripts.
+- **A slow click on a file being renamed closes the rename box** instead of opening it again.
+- **Photoshop files and other edit-first pictures open in their own program.** Double-click and Enter still open everyday photos (jpg, png, gif, webp, heic, avif and similar) and videos in FileHub's viewer; psd, exr, tga, dds and the like go to their default app, and only fall back to the viewer when no app is set. The side pane still previews them.
+- **No stretched thumbnail when a video opens in Full window.** The stage stays dark until the first frame of the video, instead of showing a blurry enlarged thumbnail first.
+
+### Added
+- **Group button** to the right of Sort in Explorer's toolbar.
+- **Videos remember Loop** across videos and restarts.
+- **Fullscreen button** on the video player's control bar. F in Full window now switches to fullscreen and back, like F11.
+- **Click the middle of a video to pause or play it.** A double-click still switches Full window and leaves playback as it was.
+- **Choose how pictures open** (Hub → Media viewer): fit to screen never past 100% (as before), fit to screen, 100%, fit to width (starts at the top) or fit to height (starts at the left).
+- **Frameless Full window (T).** Hides FileHub's title bar and frame around the picture or video; the window can still be resized at its edges and moved by dragging the top strip. Remembered until pressed again.
+
 ## 0.3.211
 
 ### Changed
