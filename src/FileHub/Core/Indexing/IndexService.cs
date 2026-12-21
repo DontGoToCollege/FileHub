@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using FileHub.Core.Settings;
 using FileHub.Platform;
@@ -52,7 +53,7 @@ public sealed class IndexService : IDisposable
     public void SetRealTime(bool on)
     {
         _settings.Index.RealTimeIndexing = on;
-        if (on) _monitor.Watch(GetRoots()); else _monitor.Stop();
+        if (on) Watch(GetRoots()); else _monitor.Stop();
         Log.Info(on ? "Real-time indexing on" : "Real-time indexing off");
         StatusChanged?.Invoke();
     }
@@ -108,7 +109,7 @@ public sealed class IndexService : IDisposable
                 IndexChanged?.Invoke();
                 Log.Info($"Index snapshot loaded: {loaded.LiveCount:N0} entries in {sw.ElapsedMilliseconds} ms");
             }
-            if (RealTime) _monitor.Watch(GetRoots());
+            if (RealTime) Watch(GetRoots());
             _ = Task.Run(ConsumeChangesAsync);
 
             bool caughtUp = loaded != null && _settings.Index.UseChangeJournal && !_settings.Index.RebuildOnStartup && CatchUpFromJournal();
@@ -326,7 +327,7 @@ public sealed class IndexService : IDisposable
         _goodCount = index.LiveCount;   // an unplugged drive is no reason to think the index broke (see SaveAsync)
         _dirty = true;
         IndexChanged?.Invoke();
-        if (RealTime) _monitor.Watch(roots);
+        if (RealTime) Watch(roots);
         _ = SaveAsync();
 
         void Move(string from, string to)
@@ -395,7 +396,7 @@ public sealed class IndexService : IDisposable
             SetState(IndexState.Ready, $"{built.LiveCount:N0} items");
             IndexChanged?.Invoke();
             Log.Info($"Index built: {built.LiveCount:N0} entries in {sw.Elapsed.TotalSeconds:F1}s");
-            if (RealTime) _monitor.Watch(roots);
+            if (RealTime) Watch(roots);
             await SaveAsync();
         }
         finally { _building = false; _buildGate.Release(); }
@@ -560,18 +561,89 @@ public sealed class IndexService : IDisposable
                 break;
             }
             case FsChangeKind.Overflow:
-                // never let a noisy disk trigger back-to-back full rebuilds
-                if ((DateTime.UtcNow - _lastOverflowRebuild).TotalMinutes < 30) { Log.Warn("Watcher overflow; rebuild skipped (last overflow rebuild < 30 min ago)"); break; }
-                _lastOverflowRebuild = DateTime.UtcNow;
-                Log.Warn("Watcher overflow; scheduling rebuild");
-                _ = Task.Delay(5000).ContinueWith(_ =>
+                // the changes Windows dropped are in the drive's change journal: replay them from where it was (no rebuild)
+                if (_liveMarks.ContainsKey(c.Path))
                 {
-                    // an unplugged drive's watcher fails too: the drive check sets it aside, no rebuild needed
-                    if (!Directory.Exists(c.Path)) { Log.Info($"Rebuild skipped: {c.Path} is gone (unplugged)"); return Task.CompletedTask; }
-                    return RebuildAsync();
-                });
+                    lock (_overflowed) { _overflowed.Add(c.Path); if (_replayRunning) break; _replayRunning = true; }
+                    _ = Task.Run(ReplayOverflowsAsync);
+                    break;
+                }
+                OverflowRebuild(c.Path);
                 break;
         }
+    }
+
+    private void OverflowRebuild(string root)
+    {
+        // never let a noisy disk trigger back-to-back full rebuilds
+        if ((DateTime.UtcNow - _lastOverflowRebuild).TotalMinutes < 30) { Log.Warn("Watcher overflow; rebuild skipped (last overflow rebuild < 30 min ago)"); return; }
+        _lastOverflowRebuild = DateTime.UtcNow;
+        Log.Warn("Watcher overflow; scheduling rebuild");
+        _ = Task.Delay(5000).ContinueWith(_ =>
+        {
+            // an unplugged drive's watcher fails too: the drive check sets it aside, no rebuild needed
+            if (!Directory.Exists(root)) { Log.Info($"Rebuild skipped: {root} is gone (unplugged)"); return Task.CompletedTask; }
+            return RebuildAsync();
+        });
+    }
+
+    // where each NTFS drive's change journal was when its watcher started or its last overflow was replayed (needs admin)
+    private ConcurrentDictionary<string, UsnJournal.Mark> _liveMarks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _overflowed = new(StringComparer.OrdinalIgnoreCase);   // roots waiting for a replay
+    private bool _replayRunning;   // under _overflowed: one replay at a time, and a burst of overflows joins it
+
+    private void Watch(IEnumerable<string> roots)
+    {
+        _liveMarks = new(UsnJournal.Read(roots), StringComparer.OrdinalIgnoreCase);   // read first: nothing between it and the watchers is missed
+        _monitor.Watch(roots);
+    }
+
+    private async Task ReplayOverflowsAsync()
+    {
+        while (true)
+        {
+            try { await Task.Delay(2000, _lifetime.Token); } catch (OperationCanceledException) { return; }   // let the burst end: several overflows a second, one replay
+            string[] roots;
+            lock (_overflowed)
+            {
+                if (_overflowed.Count == 0) { _replayRunning = false; return; }
+                roots = _overflowed.ToArray(); _overflowed.Clear();
+            }
+            foreach (var root in roots)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    // the position now, read before the journal: a change in between is replayed twice, never missed
+                    if (!_liveMarks.TryGetValue(root, out var since) || !UsnJournal.Read(new[] { root }).TryGetValue(root, out var now)) { OverflowRebuild(root); continue; }
+                    var changed = UsnJournal.ChangedSince(root, since, _lifetime.Token);
+                    _liveMarks[root] = now;
+                    if (changed == null) { OverflowRebuild(root); continue; }
+                    foreach (var p in changed.Value.Paths) _monitor.Inject(new FsChange(ExistsOnDisk(p) ? FsChangeKind.Changed : FsChangeKind.Deleted, p));
+                    if (changed.Value.Moves.Count > 0) Core.Shell.Tags.Moved(changed.Value.Moves);
+                    Log.Info($"Watcher overflow on {root}: replayed {changed.Value.Paths.Count:N0} changed paths from the change journal in {sw.ElapsedMilliseconds} ms");
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception e) { Log.Info($"Watcher overflow on {root}: change journal not usable ({e.Message})"); OverflowRebuild(root); }
+            }
+        }
+    }
+
+    /// <summary>Test mode (--test-overflow): the watchers miss everything for <paramref name="seconds"/>, then report an overflow on the
+    /// folder's drive as Windows does; logs whether the index then matches the folder's items on disk.</summary>
+    public async Task TestOverflowAsync(string folder, int seconds)
+    {
+        folder = Path.GetFullPath(folder).TrimEnd('\\');
+        _monitor.Stop();
+        Log.Info($"Test overflow: watchers off for {seconds} s");
+        await Task.Delay(seconds * 1000);
+        _monitor.Watch(GetRoots());   // the journal positions stay where they were, as after a real overflow
+        _monitor.Inject(new FsChange(FsChangeKind.Overflow, Path.GetPathRoot(folder)!));
+        await Task.Delay(6000);   // the replay's 2 s wait, then the injected changes drain
+        var onDisk = Directory.EnumerateFileSystemEntries(folder).ToList();
+        int dir = Index.FindDirectory(folder);
+        int stale = dir < 0 ? 0 : Index.Children(dir).Count(id => !ExistsOnDisk(Index.PathOf(id)));
+        Log.Info($"Test overflow: {onDisk.Count(p => Index.FindByPath(p) >= 0)} of {onDisk.Count} items in {folder} are in the index; {stale} gone ones still listed");
     }
 
     private static bool ExistsOnDisk(string path)

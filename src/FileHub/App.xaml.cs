@@ -279,6 +279,8 @@ public partial class App : Application
                     Platform.ShellDrag.Probe(new[] { new Platform.ShellDrag.VirtualFile(en?.Name ?? Core.Shell.WpdService.NameOf(wpd), en?.Size ?? 0, en?.ModifiedUtc ?? default, () => Core.Shell.WpdService.LocalCopy(wpd)) }, dest);
                     any = true; break;
                 }
+                case "--test-overflow" when TestMode && i + 2 < args.Length && int.TryParse(args[i + 2], out int overflowSecs):   // <folder> <seconds>: watchers miss that long, then an overflow (IndexService.TestOverflowAsync)
+                    _ = Index.TestOverflowAsync(args[i + 1], overflowSecs); i += 2; any = true; break;
                 case "--query-selftest" when TestMode:   // logs what the Query builder makes for every kind of line, and what the search makes of it
                     QueryBuilderWindow.SelfTest(); any = true; break;
                 case "--set-text" when TestMode && i + 2 < args.Length:
