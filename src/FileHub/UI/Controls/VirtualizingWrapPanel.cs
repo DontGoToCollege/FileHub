@@ -11,10 +11,17 @@ namespace FileHub.UI.Controls;
 /// </summary>
 public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 {
-    public static readonly DependencyProperty ItemWidthProperty = DependencyProperty.Register(nameof(ItemWidth), typeof(double), typeof(VirtualizingWrapPanel),
-        new FrameworkPropertyMetadata(110.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
-    public static readonly DependencyProperty ItemHeightProperty = DependencyProperty.Register(nameof(ItemHeight), typeof(double), typeof(VirtualizingWrapPanel),
-        new FrameworkPropertyMetadata(110.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+    // inherited from the ListView (set there, not bound on the panel): a binding on a panel made from an ItemsPanelTemplate
+    // attaches only after its first layout pass, so a new window measured at the 110 px defaults and made ~6x the tiles
+    // (84 instead of 15 at Extra large), thrown away a moment later
+    public static readonly DependencyProperty ItemWidthProperty = DependencyProperty.RegisterAttached(nameof(ItemWidth), typeof(double), typeof(VirtualizingWrapPanel),
+        new FrameworkPropertyMetadata(110.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange | FrameworkPropertyMetadataOptions.Inherits));
+    public static readonly DependencyProperty ItemHeightProperty = DependencyProperty.RegisterAttached(nameof(ItemHeight), typeof(double), typeof(VirtualizingWrapPanel),
+        new FrameworkPropertyMetadata(110.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange | FrameworkPropertyMetadataOptions.Inherits));
+    public static double GetItemWidth(DependencyObject d) => (double)d.GetValue(ItemWidthProperty);
+    public static void SetItemWidth(DependencyObject d, double v) => d.SetValue(ItemWidthProperty, v);
+    public static double GetItemHeight(DependencyObject d) => (double)d.GetValue(ItemHeightProperty);
+    public static void SetItemHeight(DependencyObject d, double v) => d.SetValue(ItemHeightProperty, v);
 
     public double ItemWidth { get => (double)GetValue(ItemWidthProperty); set => SetValue(ItemWidthProperty, value); }
     /// <summary>Empty space left of the first column (the grid is centred).</summary>

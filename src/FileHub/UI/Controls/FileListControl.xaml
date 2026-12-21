@@ -9,8 +9,7 @@
             <VirtualizingStackPanel/>
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="TilePanel">
-            <controls:VirtualizingWrapPanel ItemWidth="{Binding TileWidth, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}"
-                                            ItemHeight="{Binding TileHeight, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}"/>
+            <controls:VirtualizingWrapPanel/>
         </ItemsPanelTemplate>
 
         <DataTemplate x:Key="NameCell" DataType="{x:Type common:FileItem}">
@@ -69,6 +68,8 @@
     <Grid>
         <ListView x:Name="List" SelectionMode="Extended"
                   ItemsPanel="{StaticResource DetailsPanel}"
+                  controls:VirtualizingWrapPanel.ItemWidth="{Binding TileWidth, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}"
+                  controls:VirtualizingWrapPanel.ItemHeight="{Binding TileHeight, RelativeSource={RelativeSource AncestorType=controls:FileListControl}}"
                   AllowDrop="True"
                   SelectionChanged="List_SelectionChanged"
                   PreviewMouseLeftButtonDown="List_PreviewMouseLeftButtonDown"
