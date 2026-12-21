@@ -158,9 +158,15 @@ public partial class ClassicStartMenu : Window
         {
             Show();
             Position();   // again now the window exists and has its DPI
-            if (!Native.ForceForeground(me)) Log.Warn("Classic start menu could not take the foreground");
-            Activate();
-            SearchBox.Focus();
+            SearchBox.Focus();   // keyboard focus lands here once the window comes to the front
+            // off the UI thread: taking the foreground waits on the program that had it (stall records: up to seconds in ForceForeground)
+            Task.Run(() =>
+            {
+                var sw = Stopwatch.StartNew();
+                if (!IsWindowVisible(me)) return;   // closed again meanwhile
+                if (!Native.ForceForeground(me)) Log.Warn("Classic start menu could not take the foreground");
+                if (sw.ElapsedMilliseconds > 100) Log.Info($"Classic start menu: taking the foreground took {sw.ElapsedMilliseconds} ms");
+            });
         }
         // click-away: watch which window Windows puts in front (WPF's Deactivated isn't reliable after a forced foreground)
         _fgProc ??= (_, _, hwnd, _, _, _, _) =>
@@ -187,6 +193,7 @@ public partial class ClassicStartMenu : Window
         if (restoreFocus && wasPassive && _prevFg != IntPtr.Zero && _prevFg != _tray && Native.GetForegroundWindow() == _tray) Native.ForceForeground(_prevFg);
     }
 
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
     private static string WindowClass(IntPtr h) { var s = new System.Text.StringBuilder(128); GetClassNameW(h, s, 128); return s.ToString(); }
 
