@@ -65,6 +65,7 @@ public partial class ExplorerWindow
         TabRow.Visibility = Visibility.Collapsed;
         _shown.Clear(); _shown.Add(source);
         source.Pane.SetTile(true);
+        WatchTiles(true);
     }
 
     /// <summary>One tile left: the window is its usual self again, with that tab's picture in Full window or its folder.</summary>
@@ -74,6 +75,7 @@ public partial class ExplorerWindow
         var keep = _shown[0];
         bool viewing = Viewing(keep.Pane);
         _tiled = false;
+        WatchTiles(false);
         // one player stays: the remaining tile's, else one that shows nothing
         var spare = Videos.FirstOrDefault(h => h.User == keep.Pane.Media) ?? Videos.FirstOrDefault(h => h.User?.Needs(h) != true) ?? Videos.LastOrDefault();
         foreach (var h in Videos.Where(h => h != spare).ToList()) RetirePlayer(h);

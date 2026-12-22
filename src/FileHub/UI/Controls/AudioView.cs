@@ -48,6 +48,10 @@ public sealed class AudioView : Grid
 
     /// <summary>The previous/next buttons ("prev", "next"): the pane steps the list as for a video's buttons.</summary>
     public event Action<string>? ToolRequested;
+    /// <summary>This view starts to be heard (Play, resume, unmute): a tiled window silences its other tiles.</summary>
+    public event Action? SoundStarted;
+    /// <summary>Holding the engine and not muted: pausing it is what silences this view.</summary>
+    public bool Audible => Mine && !_muted && (_stage == "loading" || _engine?.Flag("pause") == false);
     public bool IsShown => _item != null;
     public string Stage => _stage;
     private bool Mine => _user == this && _stage is "loading" or "playing";
@@ -215,6 +219,7 @@ public sealed class AudioView : Grid
         _playT0 = Environment.TickCount64;
         e.Load(item.FullPath, 0, pause: false, mute: _muted, loop: a.Loop, volume: a.Volume);
         _stage = "loading"; _error = null;
+        if (!_muted) SoundStarted?.Invoke();
         _tick.Start();
         UpdateButtons();
     }
@@ -259,8 +264,12 @@ public sealed class AudioView : Grid
         {
             case "toggle" or "play" or "view" or "retry":
                 if (!Mine) Play();
-                else if (cmd == "toggle") Engine.Command("cycle", "pause");
-                else Engine.SetProperty("pause", false);
+                else
+                {
+                    if (!_muted && Engine.Flag("pause") == true) SoundStarted?.Invoke();
+                    if (cmd == "toggle") Engine.Command("cycle", "pause");
+                    else Engine.SetProperty("pause", false);
+                }
                 break;
             case "pause": if (Mine) Engine.SetProperty("pause", true); break;
             case "seekby": if (Mine) Engine.Command("seek", arg, "relative+exact"); break;
@@ -299,6 +308,7 @@ public sealed class AudioView : Grid
         _mute.IsChecked = on;
         _mute.Content = on ? "\uE74F" : "\uE767";
         if (Mine) Engine.SetProperty("mute", on);
+        if (Mine && !on) SoundStarted?.Invoke();
     }
 
     private void SetLoop(bool on)

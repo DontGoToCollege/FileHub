@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type", "frame-drop-count", "decoder-frame-drop-count" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);
@@ -44,6 +44,9 @@ public sealed class MpvPlayer : IDisposable
     /// <summary>The user turned looping on or off (uosc's button, a key): not FileHub's own Load.</summary>
     public event Action<bool>? LoopChanged;
     private volatile bool _loopOn;
+    /// <summary>mpv's mute changed, whoever did it (uosc, a key, FileHub's own Load).</summary>
+    public event Action<bool>? MuteChanged;
+    private bool? _muteWas;   // the first report after a start is no change
 
     private Process? _proc;
     // a player that's done for (its window or tile closed, FileHub exits) never starts an mpv again: loads still queued would leave one behind
@@ -226,7 +229,7 @@ public sealed class MpvPlayer : IDisposable
         }
         AssignProcessToJobObject(Job.Value, p.Handle);
         Native.AllowEfficiencyMode(p.Handle, false);
-        _killReason = null; _readyAt = long.MaxValue; _shownOne = false; _props.Clear();
+        _killReason = null; _readyAt = long.MaxValue; _shownOne = false; _props.Clear(); _muteWas = null;
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) => OnExited(p);
 
@@ -380,6 +383,12 @@ public sealed class MpvPlayer : IDisposable
                 if (root.TryGetProperty("name", out var n) && n.GetString() is { } name)
                 {
                     if (root.TryGetProperty("data", out var v)) _props[name] = v.Clone(); else _props.TryRemove(name, out _);
+                    if (name == "mute" && v.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        bool muted = v.ValueKind == JsonValueKind.True;
+                        if (_muteWas is { } was && was != muted) MuteChanged?.Invoke(muted);
+                        _muteWas = muted;
+                    }
                     // the end, loop off (keep-open pauses on the last frame, where Play did nothing): back to the start, paused, so any
                     // Play (uosc, keys, menu) plays it again. A Play at the end can't be caught: mpv folds its pause→false→true into no event.
                     if (name == "loop-file" && v.ValueKind != JsonValueKind.Undefined)

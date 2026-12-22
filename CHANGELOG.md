@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.225
+
+### Added
+- **One tile with sound.** Unmuting a video or playing audio in one tile silences the others.
+- **No lines between tiles** in frameless and fullscreen. Where two meet you can still drag to resize.
+- **Overload guard.** If the videos together keep dropping frames, the one used longest ago pauses and says so.
+
 ## 0.3.224
 
 ### Added

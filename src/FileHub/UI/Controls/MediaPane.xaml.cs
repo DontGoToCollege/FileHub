@@ -45,7 +45,7 @@ public partial class MediaPane : UserControl
     private void CloseTileBtn_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 
     /// <summary>For --viewer-state: a tile's player and decoded picture.</summary>
-    public string TileInfo() => $"video={(_video == null ? "-" : _videoStage)} holds={_host?.User == this} {(Player is { } p ? $"pid={p.Pid} t={p.Number("time-pos"):0.00} paused={p.Flag("pause")} " : "")}decoded={(StageHost.Visibility == Visibility.Visible && _view?.DecodedSize is (var w, var h) && w > 0 ? $"{w}x{h}" : "-")}";
+    public string TileInfo() => $"video={(_video == null ? "-" : _videoStage)} holds={_host?.User == this} {(Player is { } p ? $"pid={p.Pid} t={p.Number("time-pos"):0.00} paused={p.Flag("pause")} " : "")}{SoundInfo()}decoded={(StageHost.Visibility == Visibility.Visible && _view?.DecodedSize is (var w, var h) && w > 0 ? $"{w}x{h}" : "-")}";
     /// <summary>Show in folder (the path): the pane leaves the viewer and selects it in its folder.</summary>
     public event Action<string>? ShowInFolderRequested;
     /// <summary>The next (+1) or previous (-1) file in the list's on-screen order, for prefetching.</summary>

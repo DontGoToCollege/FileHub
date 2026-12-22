@@ -22,6 +22,7 @@ public partial class MediaPane
         {
             _audio = new AudioView();
             _audio.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // previous/next go where the video's buttons do
+            _audio.SoundStarted += TakeSound;
             StageHost.Children.Add(_audio);
         }
         if (_view != null) _view.Visibility = Visibility.Collapsed;

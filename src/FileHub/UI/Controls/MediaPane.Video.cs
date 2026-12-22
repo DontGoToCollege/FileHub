@@ -70,6 +70,7 @@ public partial class MediaPane
         if (!_videoAnimated && _view != null) { _view.Visibility = Visibility.Visible; _view.ShowPlaceholder(IsFull(_state) ? null : _videoThumb, null, false); }
         h.Visibility = Visibility.Hidden;   // until mpv's first frame
         _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
+        if (!_mutedByUs && !_videoAnimated) TakeSound();
         h.Player.Showing = true;
         h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated || AppSettings.Current.Viewer.Loop, volume: _videoAnimated ? null : AppSettings.Current.Viewer.DefaultVolume);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
@@ -181,6 +182,7 @@ public partial class MediaPane
         if ((p.Flag("mute") ?? _mutedByUs) == false) return;
         _userMuted = _mutedByUs = false; _muteSetAt = Environment.TickCount64;
         p.SetProperty("mute", false);
+        TakeSound();
     }
 
     /// <summary>The player's "Make this volume the default" button: every video starts at this volume from now on.</summary>
@@ -354,7 +356,7 @@ public partial class MediaPane
             case "screenshot": p.Command("screenshot"); Log.Info($"Viewer screenshot of {Path.GetFileName(_video.FullPath)} to {Mpv.ScreenshotDir}"); break;
             case "seek": p.Command("seek", arg, "absolute+exact"); break;
             case "seekby": p.Command("seek", arg, "relative+exact"); break;   // keyframe seeks jumped many seconds on sparse-keyframe files
-            case "mute": _userMuted = _mutedByUs = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64; p.SetProperty("mute", _mutedByUs); break;
+            case "mute": _userMuted = _mutedByUs = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64; p.SetProperty("mute", _mutedByUs); if (!_mutedByUs) TakeSound(); break;
             case "volume": Unmute(p); p.SetProperty("volume", arg); break;
             case "freeze": p.Freeze(true); break;
             case "thaw": p.Freeze(false); break;

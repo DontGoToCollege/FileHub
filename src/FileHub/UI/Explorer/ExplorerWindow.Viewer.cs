@@ -88,6 +88,9 @@ public partial class ExplorerWindow
     /// border, and the top 32 px stay a caption (drag to move; VideoHost passes them through). Fullscreen has its own chrome.</summary>
     private void ApplyFrameless()
     {
+        // no lines between tiles wherever they have no frame either: frameless, and fullscreen
+        Tiles.Seamless = _tiled && (_tilesFullscreen || AppSettings.Current.Viewer.Frameless) && _shown.Any(t => Viewing(t.Pane));
+        foreach (var t in _shown) t.Pane.SetListFrame(!Tiles.Seamless);
         if (_screenSnap != null) return;
         // tiled: only while a tile is in the viewer, so a window of nothing but folders is never left without its caption
         bool on = AppSettings.Current.Viewer.Frameless && (_tiled ? _shown.Any(t => Viewing(t.Pane)) : _fullPane?.ViewerState == ViewerState.Full);

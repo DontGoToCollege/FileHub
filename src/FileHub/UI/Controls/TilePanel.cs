@@ -9,7 +9,8 @@ namespace FileHub.UI.Controls;
 
 public sealed class TilePanel : Panel
 {
-    private const double Gap = 5;   // the divider's width
+    private const double Grip = 4;   // seamless: how far into each tile the divider still gets the mouse
+    private bool _seamless;
     private readonly TileLayout _layout = new();
     private readonly List<UIElement> _tiles = new();
     private readonly List<GridSplitter> _bars = new();
@@ -20,6 +21,26 @@ public sealed class TilePanel : Panel
 
     /// <summary>Rows instead of columns while the panel is taller than wide (the snap layout; the dual pane stays side by side).</summary>
     public bool AutoRows { get; set; }
+
+    /// <summary>No lines between the tiles (frameless, fullscreen): they touch, and each divider lies unseen over the
+    /// seam, the only sign of it the resize cursor.</summary>
+    public bool Seamless
+    {
+        get => _seamless;
+        set { if (value == _seamless) return; _seamless = value; InvalidateMeasure(); InvalidateArrange(); }
+    }
+
+    private double Gap => _seamless ? 0 : 5;   // the divider's width
+
+    /// <summary>The point (the panel's coordinates) is on a seam: a video there lets the mouse through to the divider.</summary>
+    public bool OnSeam(Point at) => _seamless && _only == null && _places.Any(p => Hit(p).Contains(at));
+
+    private Rect Hit(DividerPlace p)
+    {
+        var r = p.Bounds;
+        if (_seamless) r.Inflate(p.Vertical ? Grip : 0, p.Vertical ? 0 : Grip);
+        return r;
+    }
 
     /// <summary>The smallest a divider leaves a tile; empty (the dual pane) lets it close one up.</summary>
     public Size MinTile { get; set; }
@@ -90,6 +111,8 @@ public sealed class TilePanel : Panel
                 ResizeDirection = _places[i].Vertical ? GridResizeDirection.Columns : GridResizeDirection.Rows,
             };
             KeyboardNavigation.SetTabIndex(bar, 2 * i + 1);
+            SetZIndex(bar, 1);   // over the tiles: a seamless divider reaches into them
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(bar, true);   // frameless: not the caption at the top
             bar.DragStarted += (_, _) => _beforeDrag = _layout.Save();
             bar.DragDelta += (_, e) => Nudge(n, Math.Round(_places[n].Vertical ? e.HorizontalChange : e.VerticalChange));
             bar.KeyDown += (s, e) => BarKey((GridSplitter)s, n, e);
@@ -129,7 +152,7 @@ public sealed class TilePanel : Panel
         for (int i = 0; i < _tiles.Count; i++)
             if (Children.Contains(_tiles[i])) _tiles[i].Measure(_tiles[i] == _only ? size : rects[i].Size);
         var places = _layout.Dividers(size, Gap, Scale);
-        for (int i = 0; i < _bars.Count; i++) _bars[i].Measure(places[i].Bounds.Size);
+        for (int i = 0; i < _bars.Count; i++) _bars[i].Measure(Hit(places[i]).Size);
         return size;
     }
 
@@ -144,7 +167,7 @@ public sealed class TilePanel : Panel
         for (int i = 0; i < _bars.Count; i++)
         {
             _bars[i].ResizeDirection = _places[i].Vertical ? GridResizeDirection.Columns : GridResizeDirection.Rows;   // the cursor turns with the window
-            _bars[i].Arrange(_places[i].Bounds);
+            _bars[i].Arrange(Hit(_places[i]));
         }
         return final;
     }

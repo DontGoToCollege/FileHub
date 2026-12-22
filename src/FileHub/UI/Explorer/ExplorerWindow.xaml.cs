@@ -65,7 +65,7 @@ public partial class ExplorerWindow : Window
         Platform.ShellDrag.ShowImagesOver(this);
         // on Windows' list of open Explorer windows, so other programs' "Explorer sort order" follows this one
         SourceInitialized += (_, _) => _shellWindow = Platform.ShellWindow.Register(this);
-        Closed += (_, _) => { _shellWindow?.Revoke(); DisposePlayers(); };
+        Closed += (_, _) => { _shellWindow?.Revoke(); WatchTiles(false); DisposePlayers(); };
         // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
         // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
         void FitMaximized()

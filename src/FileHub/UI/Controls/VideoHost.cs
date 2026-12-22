@@ -38,6 +38,7 @@ public sealed class VideoHost : HwndHost
         Player.LoadFailed += (path, why) => Dispatcher.BeginInvoke(() => User?.OnLoadFailed(this, path, why));
         Player.Stopped += why => Dispatcher.BeginInvoke(() => User?.OnStopped(this, why));
         Player.LoopChanged += on => Dispatcher.BeginInvoke(() => User?.OnLoopChanged(on));
+        Player.MuteChanged += muted => Dispatcher.BeginInvoke(() => User?.OnMuteChanged(this, muted));
         Player.ClientMessage += args => Dispatcher.BeginInvoke(() => User?.OnClientMessage(this, args));
         Retheme();
         ThemeManager.Changed += OnTheme;
@@ -107,7 +108,7 @@ public sealed class VideoHost : HwndHost
                 _w = x & 0xFFFF; _h = y & 0xFFFF;
                 Player.Resize(_w, _h);
                 break;
-            case 0x0084 when PassToFrame(x, y):   // WM_NCHITTEST at the window's resize border
+            case 0x0084 when PassToFrame(x, y) || OnSeam(x, y):   // WM_NCHITTEST at the window's resize border or a tile seam
                 handled = true;
                 return new IntPtr(-1);   // HTTRANSPARENT: the window underneath (FileHub's, same thread) answers
             case 0x0200:   // WM_MOUSEMOVE
@@ -207,6 +208,9 @@ public sealed class VideoHost : HwndHost
         // the caption strip too: only frameless Full window has the video there (its top 32 px drag the window)
         return x < r.Left + b.Left * s || x >= r.Right - b.Right * s || y < r.Top + Math.Max(b.Top, chrome.CaptionHeight) * s || y >= r.Bottom - b.Bottom * s;
     }
+
+    /// <summary>The point (screen pixels) is where two tiles meet with no line: the divider under it gets the mouse.</summary>
+    private bool OnSeam(int x, int y) => User is { } u && Window.GetWindow(u) is UI.Explorer.ExplorerWindow w && w.OnSeam(new Point(x, y));
 
     // ------------------------------------------------------------------ edge arrows and swipes (EdgeSwipe)
 

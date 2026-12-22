@@ -245,6 +245,26 @@ public static class SelfTest
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
 
+        Eq("tile sound", () =>
+        {
+            static int K(params (bool, long)[] t) => UI.Controls.TileRules.KeepSound(t);
+            return $"{K()} {K((false, 5), (false, 0))} {K((true, 0), (false, 9))} {K((true, 1), (true, 3), (true, 2))} {K((true, 0), (true, 0))}";
+        }, "-1 -1 0 1 0");
+        Eq("tile drop guard", () =>
+        {
+            var g = new UI.Controls.DropGuard();
+            long a = 0, b = 0; var r = new List<string>();
+            // two playing (a used longest ago): each tick adds these drops
+            string T(long da, long db, double secs = 1, bool aPlays = true) => g.Tick(new (object, long, bool, long)[] { ("a", a += da, aPlays, 1), ("b", b += db, true, 2) }, secs)?.ToString() ?? "-";
+            r.Add(T(500, 0));                                   // the first look only takes the counts
+            r.Add(T(20, 20) + T(20, 20) + T(20, 20));           // 40 a second together for 3 s: the older one
+            r.Add(T(20, 20) + T(10, 10) + T(20, 20) + T(20, 20));   // a second under it starts the 3 s again
+            r.Add(T(0, 0) + T(50, 0) + T(50, 0, 5) + T(50, 0) + T(50, 0) + T(50, 0));   // so does a stall of FileHub's own
+            a = 0; r.Add(T(10, 40) + T(10, 40) + T(10, 40));    // a counter that starts again (next file) isn't a drop
+            r.Add(T(0, 90, aPlays: false) + T(0, 90, aPlays: false) + T(0, 90, aPlays: false));   // the last one playing is never paused
+            return string.Join(" ", r);
+        }, "- --a ---- -----a --a ---");
+
         Pdf.PdfSelfTest.Run();
 
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");

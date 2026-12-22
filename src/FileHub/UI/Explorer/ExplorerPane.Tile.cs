@@ -28,6 +28,7 @@ public partial class ExplorerPane
         {
             _goneTimer?.Stop();
             SetTileActive(false, line: false);
+            SetListFrame(true);
             if (IsFull(_viewerState)) _beforeFull = AppSettings.Current.Explorer.ShowPreviewPane ? ViewerState.Split : ViewerState.Closed;
         }
         TileCloseBtn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -37,6 +38,9 @@ public partial class ExplorerPane
         _compact = null;
         ApplyCompact(ActualWidth);
     }
+
+    /// <summary>The list card's outline: off where tiles meet with no lines, as it would read as one.</summary>
+    public void SetListFrame(bool on) => ListBorder.BorderThickness = new Thickness(on ? 1 : 0);
 
     /// <summary>The tile is closing: nothing of it may still run.</summary>
     public void Retire() { StopSettle(); _goneTimer?.Stop(); Media.DropMedia(); }

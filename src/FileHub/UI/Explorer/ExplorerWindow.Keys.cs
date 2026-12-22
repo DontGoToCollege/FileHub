@@ -157,6 +157,7 @@ public partial class ExplorerWindow
             case "closewindow": Close(); break;
             case var z when z.StartsWith("size=", StringComparison.Ordinal): if (z[5..].Split('x') is [var sw, var sh]) { Width = double.Parse(sw); Height = double.Parse(sh); } break;
             case var t when t.StartsWith("tile=", StringComparison.Ordinal): if (_tiled && int.TryParse(t[5..], out int n) && n >= 1 && n <= _shown.Count) FocusTile(_shown[n - 1]); break;
+            case var h when h.StartsWith("hit=", StringComparison.Ordinal): if (h[4..].Split(',') is [var hx, var hy]) TestHit(double.Parse(hx, System.Globalization.CultureInfo.InvariantCulture), double.Parse(hy, System.Globalization.CultureInfo.InvariantCulture)); break;
             case var s when s.StartsWith("swap=", StringComparison.Ordinal): if (s[5..].Split(',') is [var a, var b]) SwapTiles(int.Parse(a) - 1, int.Parse(b) - 1); break;
             case var d when d.StartsWith("divider=", StringComparison.Ordinal):   // a divider dragged: divider=<dx> (the first) or divider=<n>,<dx or dy> (DIPs)
                 var part = d[8..].Split(',');
