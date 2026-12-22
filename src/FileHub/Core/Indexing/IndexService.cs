@@ -116,6 +116,7 @@ public sealed partial class IndexService : IDisposable
             await Task.WhenAny(HeavyWorkAfter, Task.Delay(60_000));   // State stays Loading, so nothing is saved meanwhile
 
             var missed = loaded != null && _settings.Index.UseChangeJournal && !_settings.Index.RebuildOnStartup ? CatchUpFromJournal() : null;
+            _caughtUp.TrySetResult();
             bool stale = loaded == null || loaded.LiveCount == 0   // never built (stopped during the first listing)
                          || _settings.Index.RebuildOnStartup
                          || missed == null && (DateTime.UtcNow - loaded.BuiltUtc).TotalHours >= Math.Max(1, _settings.Index.RebuildIntervalHours);
@@ -125,8 +126,10 @@ public sealed partial class IndexService : IDisposable
             if (stale) await RebuildAsync();
             else
             {
+                var asleep = missed?.Where(DriveState.IsAsleep).ToList() ?? new();
+                foreach (var root in asleep) OverflowRelist(root);   // listed once it wakes; before Ready lets anything save
                 SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
-                if (missed != null) await RelistAsync(missed.Where(r => !DriveState.IsAsleep(r)).ToList());   // a sleeping drive isn't woken for this
+                if (missed != null) await RelistAsync(missed.Except(asleep).ToList());
             }
         });
     }
@@ -417,7 +420,7 @@ public sealed partial class IndexService : IDisposable
             // where each journal is now, read before the snapshot is written: the next start replays from here
             var marks = _settings.Index.UseChangeJournal ? UsnJournal.Read(GetRoots()) : null;
             IndexStore.Save(Index, Paths.IndexFile);
-            if (marks != null) UsnJournal.Save(marks);
+            if (marks != null) { DropDueMarks(marks); UsnJournal.Save(marks); }
             _lastSave = DateTime.UtcNow;
             _goodCount = live;
             Log.Info($"Index snapshot saved in {sw.ElapsedMilliseconds} ms");

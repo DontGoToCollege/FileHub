@@ -35,6 +35,7 @@ public partial class MediaPane : UserControl
     {
         _tile = on;
         if (!on) Sharing = 1;
+        if (!on && TiledWindow == null) { _silenced = false; ApplyMute(); }   // the only one left: back to the user's own choice
         CloseTileBtn.Visibility = on && IsFull(_state) ? Visibility.Visible : Visibility.Collapsed;
     }
 

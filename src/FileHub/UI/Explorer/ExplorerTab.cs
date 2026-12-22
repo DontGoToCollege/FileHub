@@ -419,7 +419,8 @@ public sealed partial class ExplorerTab : ObservableObject
 
     public void SetSort(string key, bool? descending = null)
     {
-        if (descending == null && _path == ThisPcPath && key == "Name") key = "Drive";   // This PC's Name header goes by letter
+        bool pcSearch = _path == ThisPcPath && IsSearch;   // found files sort as files do, and that isn't kept as This PC's own sort
+        if (descending == null && _path == ThisPcPath && !pcSearch && key == "Name") key = "Drive";   // This PC's Name header goes by letter
         if (descending == null) _sortDesc = string.Equals(key, _sortBy, StringComparison.OrdinalIgnoreCase) ? !_sortDesc : SortFields.StartDescending(key);   // a column header
         else _sortDesc = descending.Value;
         _sortBy = key;
@@ -433,7 +434,7 @@ public sealed partial class ExplorerTab : ObservableObject
         {
             if (t.IsCompletedSuccessfully && version == _sortVersion && ReferenceEquals(_items, source)) Items = items;
         }, TaskScheduler.FromCurrentSynchronizationContext());
-        PersistView();
+        if (!pcSearch) PersistView();
     }
 
     public void SetView(ViewMode mode) { View = mode; PersistView(); }
@@ -448,7 +449,7 @@ public sealed partial class ExplorerTab : ObservableObject
         get
         {
             var list = AppSettings.Current.Explorer.SortAllFolders || _sortChoices == null ? AppSettings.Current.Explorer.SortChoices : _sortChoices;
-            return _path != ThisPcPath ? list : list.Where(k => !SortFields.IsThisPcKey(k)).Prepend("Drive").Append("Space").ToList();
+            return _path != ThisPcPath || IsSearch ? list : list.Where(k => !SortFields.IsThisPcKey(k)).Prepend("Drive").Append("Space").ToList();
         }
     }
 

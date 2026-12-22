@@ -146,6 +146,8 @@ internal static class SettingsMigrations
         s => s.StartMenu.Style = StartMenuStyle.Classic,
         // 3 (0.3.122): PDFs' text is searched (read by PDFium); lists saved before it don't have them
         s => { if (!s.Index.ContentExtensions.Contains("pdf", StringComparer.OrdinalIgnoreCase)) s.Index.ContentExtensions.Add("pdf"); },
+        // 4 (0.3.234): "Make this volume the default" became the last volume used; the one set there carries on
+        s => { if (s.Viewer.UnknownSettings?.TryGetValue("DefaultVolume", out var v) == true && v.ValueKind == JsonValueKind.Number) s.Viewer.Volume = v.GetDouble(); },
     };
 
     public static int Latest => Steps.Length;

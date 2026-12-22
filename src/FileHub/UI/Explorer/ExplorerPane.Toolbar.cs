@@ -200,7 +200,7 @@ public partial class ExplorerPane
     {
         var ex = AppSettings.Current.Explorer;
         ex.SortAllFolders = allFolders;
-        if (allFolders && !SortFields.IsThisPcKey(Tab.SortBy)) { ex.DefaultSortBy = Tab.SortBy; ex.DefaultSortDescending = Tab.SortDescending; }   // the sort you're looking at becomes everyone's
+        if (allFolders && Tab.Path != ExplorerTab.ThisPcPath) { ex.DefaultSortBy = Tab.SortBy; ex.DefaultSortDescending = Tab.SortDescending; }   // the sort you're looking at becomes everyone's
         AppSettings.Current.Save();
     }
 

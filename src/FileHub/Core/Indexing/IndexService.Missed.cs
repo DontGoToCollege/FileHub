@@ -108,8 +108,16 @@ public sealed partial class IndexService
         return cooling > TimeSpan.FromSeconds(5) ? cooling : TimeSpan.FromSeconds(5);
     }
 
-    /// <summary>An overflow that no journal can make up for: that drive is listed again. Overflows meanwhile join the
-    /// waiting one; only a real overflow ever schedules this.</summary>
+    private readonly TaskCompletionSource _caughtUp = new();   // the journals have been read at this start
+
+    /// <summary>Roots still waiting to be listed again get no saved journal position, so the next start lists them if this run doesn't.</summary>
+    private void DropDueMarks(Dictionary<string, UsnJournal.Mark> marks)
+    {
+        lock (_relistDue) foreach (var root in _relistDue) marks.Remove(root);
+    }
+
+    /// <summary>Missed changes that no journal can make up for (an overflow, or a drive asleep at start): that drive is
+    /// listed again. Overflows meanwhile join the waiting one; nothing schedules this periodically.</summary>
     private void OverflowRelist(string root)
     {
         TimeSpan wait;
@@ -118,11 +126,12 @@ public sealed partial class IndexService
             if (!_relistDue.Add(root)) return;
             wait = RelistWait(DateTime.UtcNow, _relisted.GetValueOrDefault(root));
         }
-        Log.Warn($"Watcher overflow on {root}: listing it again in {wait.TotalSeconds:F0} s");
+        Log.Warn($"Changes on {root} may have been missed: listing it again in {wait.TotalSeconds:F0} s");
         _ = Task.Run(async () =>
         {
             try
             {
+                await _caughtUp.Task.WaitAsync(_lifetime.Token);   // listing again saves new journal positions: not before the old ones are read
                 await Task.Delay(wait, _lifetime.Token);
                 while (DriveState.IsAsleep(root)) await Task.Delay(60_000, _lifetime.Token);   // never wake a drive for this
                 lock (_relistDue) { _relistDue.Remove(root); _relisted[root] = DateTime.UtcNow; }
@@ -154,6 +163,8 @@ public sealed partial class IndexService
                 // a drive listed by hand in Roots stays
                 if (!drive.IsReady || roots.Contains(drive.Name, StringComparer.OrdinalIgnoreCase) || !IsImageDrive(drive.Name)) continue;
                 if (DriveRegistry.Identify(drive.Name[0]) is not { } id || Drives.Find(id.key) is not { } d) continue;
+                // an image cloned from a real drive has that drive's ID: its record and rows are the real one's
+                if (!string.Equals(d.Letter, drive.Name[..1], StringComparison.OrdinalIgnoreCase) || roots.Any(r => DriveRegistry.Identify(r[0])?.key == id.key)) continue;
                 Log.Info($"Drive {drive.Name[..2]} is a mounted disk image: left out of the index, its saved contents and thumbnails dropped");
                 DropRows?.Invoke(d.RowsAt is { } at ? at + ":\\" : DriveRegistry.Parked(d));
                 File.Delete(DriveRegistry.SetAsideFile(d));
