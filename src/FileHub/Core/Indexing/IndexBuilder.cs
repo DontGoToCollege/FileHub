@@ -54,6 +54,27 @@ public static class IndexBuilder
         return index;
     }
 
+    /// <summary>A folder whose contents the index leaves out: its full path or its name is on the list (the folder itself is listed).</summary>
+    internal static bool IsExcluded(string path, ReadOnlySpan<char> name, IReadOnlyList<string> excludes)
+    {
+        foreach (var e in excludes)
+        {
+            var x = e.AsSpan().Trim().TrimEnd('\\');
+            if (x.Length > 0 && (path.AsSpan().Equals(x, StringComparison.OrdinalIgnoreCase) || !x.Contains('\\') && name.Equals(x, StringComparison.OrdinalIgnoreCase))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a folder above this path is left out, so the path doesn't belong in the index. The walk stops at the
+    /// drive, or at a folder added as a root of its own: what is above that doesn't count.</summary>
+    internal static bool InExcluded(string path, IReadOnlyList<string> excludes, IReadOnlyList<string> roots)
+    {
+        for (var dir = Path.GetDirectoryName(path); dir != null && Path.GetDirectoryName(dir) != null; dir = Path.GetDirectoryName(dir))
+            if (roots.Any(r => dir.Equals(FileIndex.NormalizeDir(r), StringComparison.OrdinalIgnoreCase))) return false;
+            else if (IsExcluded(dir, Path.GetFileName(dir), excludes)) return true;
+        return false;
+    }
+
     /// <summary>Crawls a directory subtree into an existing index under the given parent id (used for watcher "folder appeared" events).</summary>
     public static void CrawlInto(FileIndex index, string directory, int dirId, IReadOnlyList<string> excludes, CancellationToken ct)
     {
@@ -100,13 +121,7 @@ public static class IndexBuilder
         protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry)
         {
             if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) return false; // avoid junction loops
-            if (_excludes.Count > 0)
-            {
-                var full = entry.ToFullPath();
-                foreach (var ex in _excludes)
-                    if (full.Equals(ex, StringComparison.OrdinalIgnoreCase) || (ex.Contains('\\') == false && entry.FileName.Equals(ex, StringComparison.OrdinalIgnoreCase))) return false;
-            }
-            return true;
+            return _excludes.Count == 0 || !IsExcluded(entry.ToFullPath(), entry.FileName, _excludes);
         }
 
         protected override bool ContinueOnError(int error) => true;

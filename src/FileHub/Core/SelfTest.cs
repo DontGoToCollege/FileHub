@@ -134,6 +134,11 @@ public static class SelfTest
         Eq("index path", () => Fx.Ix.PathOf(Fx.Holiday), @"C:\Photos\Holiday 2024.JPG");
         Eq("index find path ignores case", () => Fx.Ix.FindByPath(@"c:\PHOTOS\résumé.pdf") == Fx.Resume, true);
         Eq("name pool search misses nothing", () => PoolFilterMisses(), "");
+        var ex = new[] { "$Recycle.Bin", @" C:\Skip\ " };
+        Eq("excluded folders' contents stay out, the folders don't", () => string.Join(",",
+            new[] { @"C:\$Recycle.Bin", @"C:\$recycle.bin\x\a.txt", @"C:\Skip", @"C:\skip\a.txt", @"C:\a\Skip\b.txt", @"D:\a.txt" }
+                .Select(p => IndexBuilder.InExcluded(p, ex, Array.Empty<string>()) ? "out" : "in")), "in,out,in,out,in,in");
+        Eq("a root added inside an excluded folder still updates", () => IndexBuilder.InExcluded(@"C:\Skip\proj\a.txt", ex, new[] { @"C:\skip\proj\" }), false);
         Eq("folder sizes follow changes", () => FolderSizesFollow(), "");
 
         // sorting

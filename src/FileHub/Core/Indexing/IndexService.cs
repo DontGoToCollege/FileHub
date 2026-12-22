@@ -669,6 +669,8 @@ public sealed class IndexService : IDisposable
     {
         try
         {
+            // live changes under an excluded folder stay out, as a rebuild leaves them
+            if (IndexBuilder.InExcluded(path, _settings.Index.Excludes, _settings.Index.Roots)) return;
             int existing = index.FindByPath(path);
             // a listed folder reported as new may be another one moved in under its name (the old one's delete is ignored
             // because the path exists): list it afresh, or the index and the content search keep the old files
@@ -692,7 +694,7 @@ public sealed class IndexService : IDisposable
                 var di = new DirectoryInfo(path);
                 attrs = di.Attributes; modified = di.LastWriteTimeUtc.Ticks; created = di.CreationTimeUtc.Ticks;
                 int id = index.Add(di.Name, parent, 0, modified, created, attrs);
-                if ((attrs & FileAttributes.ReparsePoint) == 0)
+                if ((attrs & FileAttributes.ReparsePoint) == 0 && !IndexBuilder.IsExcluded(path, di.Name, _settings.Index.Excludes))
                     IndexBuilder.CrawlInto(index, path, id, _settings.Index.Excludes, _lifetime.Token);
                 FileChanged?.Invoke(path, true);
             }

@@ -368,19 +368,12 @@ internal static class MftReader
                     if (!isFolder) continue;
                     string path = Path.Join(folder.Path, name);
                     index.RegisterDirectory(path, id);
-                    if (r.Emitted || (attributes & FileAttributes.ReparsePoint) != 0 || Excluded(path, name, excludes)) continue;
+                    if (r.Emitted || (attributes & FileAttributes.ReparsePoint) != 0 || IndexBuilder.IsExcluded(path, name, excludes)) continue;
                     r.Emitted = true;   // entered once, whatever a damaged table says
                     queue.Enqueue((l.Record, id, path));
                 }
             }
             return index;
-        }
-
-        private static bool Excluded(string path, ReadOnlySpan<char> name, IReadOnlyList<string> excludes)
-        {
-            foreach (var e in excludes)
-                if (path.Equals(e, StringComparison.OrdinalIgnoreCase) || (!e.Contains('\\') && name.Equals(e, StringComparison.OrdinalIgnoreCase))) return true;
-            return false;
         }
     }
 
