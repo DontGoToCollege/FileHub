@@ -4,13 +4,38 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 ## 0.3.234
 
+### Added
+- **Drag to the top middle.** In a tiled window, dropping a picture, video or header bar there closes the other tiles and keeps only that one.
+- **Window titles name the viewer and the file**, so hotkey programs can tell them apart: "FileHub Video Player - clip.mp4", and the same for Image Viewer, Audio Player and PDF Viewer. Right-click menus are titled "FileHub Context Menu". Folder windows keep the plain folder name.
+- **This PC** sorts by drive letter and shows how full each drive is, in red under 20% free. The Space column can be turned off.
+
 ### Changed
+- **Swipes start anywhere in the outer quarter of each side** of a picture or video. Only a click near the edge steps to the next file.
+- **Video volume is a slider in the bottom bar**, not at the right edge.
+- **Copy/Send shows folders by their full path**; programs keep their name.
+- Home is no longer in the side pane (the Home page itself is still there).
 - FileHub runs on .NET 10 (support for .NET 8 ended in November), with a newer SQLite that closes a known security hole.
 
-### Fixed
-- "video-pan-x" no longer appears over a video while you swipe.
+### Faster
+- **Search shows file names at once**; matches inside files follow without moving your selection. Searching inside files is much quicker for short and common words ("the" 4.7 s to under 0.1 s).
+- **FileHub gets ready sooner at sign-in**: slow steps no longer hold up its windows, and index work waits until it's ready. The log now times each step.
+- Explorer windows open faster when FileHub was in the background.
 
-**Worth trying by hand:** swipe through a few videos and drag one to snap it; drag a pin in the Start menu and a button on the taskbar.
+### Fixed
+- **Settings stay.** They save by themselves shortly after a change and at shutdown, survive a crash or a damaged file, and are backed up daily (`FileHub-Data\backups`, 10 kept). One unreadable value no longer resets the rest.
+- **Videos remember your volume and mute** across videos and restarts. The "Make this volume the default" button is gone.
+- **No blank before a video starts**: its first frame shows until it plays.
+- "video-pan-x" no longer appears over a video while you swipe.
+- Dropping something onto itself, or into the folder it's already in, does nothing.
+- "Add to favourites" in Copy/Send adds the folder you right-clicked, not the one you're in.
+- The Classic Start menu lists matches inside files when that setting is on.
+- Search no longer misses changes on every drive because one drive can't be caught up, or after a burst of changes. Mounted disk images are left out of the index.
+- A stuck Windows Explorer no longer freezes FileHub.
+
+### Limits
+- HDR videos show their thumbnail, not their first frame, before they start.
+
+**Worth trying by hand:** flip quickly through videos and swipe from further in; drag the volume slider; snap two tiles and drag one to the top middle; drag a pin in the Start menu and a button on the taskbar; Copy/Send on a folder; sign out and in again.
 
 ## 0.3.233
 
