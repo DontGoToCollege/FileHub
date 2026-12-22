@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.226
+
+### Added
+- **Fill in PDF forms and save them** in the viewer: text, tick boxes, choice buttons, drop-downs and lists, with Tab to move on and the common totals worked out. Save (Ctrl+S), Save as, a flattened copy (the values become part of the page), undo and redo.
+- **Your file is protected while saving.** A new copy is written and checked first, then swapped in; the first save keeps the original in `FileHub-Data\pdf-backups` for 30 days. Unsaved changes survive a restart, and closing a tab or window asks first.
+
+### Changed
+- A selected file that changes on disk now stays selected.
+
+### Limits
+- Forms from Adobe that carry an extra "XFA" layer (US tax forms do) lose that layer when saved, so other programs show what you typed. Tick boxes that should be either/or can then all be ticked. XFA-only forms can't be filled.
+- Automatic date formats, checks and hidden parts don't work. Saved forms haven't been checked in Adobe Acrobat.
+
 ## 0.3.225
 
 ### Added

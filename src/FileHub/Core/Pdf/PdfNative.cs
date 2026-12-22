@@ -86,6 +86,7 @@ internal static unsafe partial class PdfNative
         FlattenPage = (delegate* unmanaged[Cdecl]<IntPtr, int, int>)F("FPDFPage_Flatten");
         TextGetText = (delegate* unmanaged[Cdecl]<IntPtr, int, int, char*, int>)F("FPDFText_GetText");
         LoadText(lib);
+        LoadForms(lib);
         InitLibrary();
     }
 }

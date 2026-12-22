@@ -17,6 +17,7 @@ internal static partial class PdfSelfTest
         Layout();
         Logic();
         PrintLogic();
+        FormLogic();
         if (!Library.Pdfium.Installed) return;
         string dir = Path.Combine(Path.GetTempPath(), "filehub-pdf-test-" + Environment.ProcessId);
         try
@@ -25,6 +26,7 @@ internal static partial class PdfSelfTest
             Helper(dir);
             TextAndSearch(dir);
             BackgroundHelper(dir);
+            FormsAndSave(dir);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
@@ -94,6 +96,10 @@ internal static partial class PdfSelfTest
     {
         private readonly System.Collections.Concurrent.BlockingCollection<object> _events = new();
         public readonly PdfClient Client;
+        private readonly System.Collections.Concurrent.BlockingCollection<PdfFormState> _forms = new();
+
+        public PdfFormState? NextForm(int ms = 20_000) => _forms.TryTake(out var f, ms) ? f : null;
+        public void SkipForms() { while (_forms.TryTake(out _)) { } }
 
         public Session(string path, string? password = null)
         {
@@ -105,6 +111,7 @@ internal static partial class PdfSelfTest
             Client.OutlineRead = items => _events.Add(items);
             Client.InfoRead = info => _events.Add(info);
             Client.Found = (id, page, matches, searched, end) => _events.Add(new Hit(id, page, matches, searched, end));
+            Client.FormChanged = f => _forms.Add(f);
             Client.Copied = (text, _) => _events.Add(text);
             Client.Start();
         }

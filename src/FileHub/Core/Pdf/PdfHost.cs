@@ -19,12 +19,16 @@ internal static unsafe partial class PdfHost
     public const long SharedBytes = PixelsAt + (long)MaxSide * MaxSide * 4;
     public const byte Ready = 0x52, OpenCommand = 1, RenderCommand = 2, TextCommand = 3, FindCommand = 4, OutlineCommand = 5, InfoCommand = 6;
     public const byte PrintCommand = 7, ThumbCommand = 8, DocumentTextCommand = 9, PrintProgress = 20;
+    public const byte FieldsCommand = 10, EditCommand = 11, OriginalCommand = 12, ReloadCommand = 13, FlatCommand = 14, CheckCommand = 15;
     public const int PrintRequest = 1;          // the cancel slot's value that stops a print
     public const byte Ok = 0, Cancelled = 1, Failed = 2, NeedsPassword = 3, Unreadable = 4;
     private const int PagesKept = 6;           // parsed pages kept open: tiles of one page don't reparse it
     private const long InMemoryMax = 512L << 20;
 
     private static IntPtr _doc, _form;
+    private static void* _formInfo;
+    private static byte[] _key = { 0 };        // the password, NUL-ended, for reloading (memory only, this process)
+    private static int _formType, _signatures;
     private static byte* _data;                // the file, alive as long as the document
     private static FileStream? _file;          // only over InMemoryMax
     private static long _length;
@@ -55,6 +59,12 @@ internal static unsafe partial class PdfHost
                     case PrintCommand: Print(input, output, shared); break;
                     case ThumbCommand: Thumb(shared, input.ReadString(), input.ReadInt32(), output); break;
                     case DocumentTextCommand: DocumentText(input.ReadString(), input.ReadInt64(), output); break;
+                    case FieldsCommand: Fields(output); break;
+                    case EditCommand: Edit(input, output, shared); break;
+                    case OriginalCommand: Original(output); break;
+                    case ReloadCommand: Reload(input, output); break;
+                    case FlatCommand: Flat(output); break;
+                    case CheckCommand: Check(output); break;
                     case RenderCommand:
                         int id = input.ReadInt32(), page = input.ReadInt32(), fullW = input.ReadInt32(), fullH = input.ReadInt32(),
                             x = input.ReadInt32(), y = input.ReadInt32(), w = input.ReadInt32(), h = input.ReadInt32(), rotate = input.ReadInt32();
@@ -73,7 +83,7 @@ internal static unsafe partial class PdfHost
     private static void Open(string path, string password, BinaryWriter output)
     {
         if (_doc != IntPtr.Zero) throw new InvalidOperationException("one PDF per helper");
-        byte[] key = Encoding.UTF8.GetBytes(password + "\0");
+        byte[] key = _key = Encoding.UTF8.GetBytes(password + "\0");
         try
         {
             var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.SequentialScan);
@@ -108,10 +118,7 @@ internal static unsafe partial class PdfHost
             output.Write(locked ? NeedsPassword : Failed); output.Write(locked ? "password" : "damaged, or not a PDF");
             return;
         }
-        // the form module draws form fields; FPDF_FORMFILLINFO is version 1 and every callback null (PDFium checks each)
-        var info = NativeMemory.AllocZeroed(1024);
-        *(int*)info = 1;
-        _form = PdfNative.InitForms(_doc, info);
+        InitForms();
         int count = PdfNative.GetPageCount(_doc);
         if (count <= 0) { output.Write(Failed); output.Write("it has no pages"); return; }
         output.Write(Ok);
@@ -122,6 +129,25 @@ internal static unsafe partial class PdfHost
             if (PdfNative.GetPageSizeByIndex(_doc, i, &s) == 0 || !(s.Width >= 1 && s.Height >= 1)) s = new() { Width = 612, Height = 792 };
             output.Write(Math.Min(s.Width, 14400)); output.Write(Math.Min(s.Height, 14400));   // PDF's own page limit
         }
+        // a form's file is fingerprinted, so a save can tell that someone else changed it since
+        _formType = PdfNative.GetFormType(_doc);
+        _signatures = Math.Max(0, PdfNative.GetSignatureCount(_doc));
+        output.Write(_formType);
+        output.Write(_signatures);
+        bool hashed = _formType != 0 && _data != null;
+        output.Write(hashed);
+        if (hashed) output.Write(System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>(_data, (int)_length)));
+    }
+
+    // the form module draws form fields; FPDF_FORMFILLINFO is version 1 and every callback null (PDFium checks each)
+    private static void InitForms()
+    {
+        if (_formInfo == null)
+        {
+            _formInfo = NativeMemory.AllocZeroed(1024);
+            *(int*)_formInfo = 1;
+        }
+        _form = PdfNative.InitForms(_doc, _formInfo);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

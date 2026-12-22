@@ -28,7 +28,7 @@ public partial class MediaPane
         _pdfRest?.Stop();
         // a tab in the background still follows its list (a folder refresh): no helper for a pane that isn't on screen,
         // as nothing would ever end it. Loaded shows the file.
-        if (!IsLoaded) { _pdf?.Close(); _current = null; _reshow = item; return; }
+        if (!IsLoaded) { LeavingPdf(); _pdf?.Close(); _current = null; _reshow = item; return; }
         if (_pdf == null)
         {
             _pdf = new PdfView();
@@ -36,7 +36,9 @@ public partial class MediaPane
             _pdf.KeysBack += () => { if (!App.TestMode) Focus(); };   // tests drive a window that must not take focus
             _pdf.SetFullscreen(_state == ViewerState.Fullscreen);
             StageHost.Children.Add(_pdf);
+            HookPdf(_pdf);
         }
+        LeavingPdf();
         _pdf.Close();   // the last one's pages go at once
         _shownSince = true;
         string path = item.FullPath;
@@ -102,9 +104,11 @@ public partial class MediaPane
         _pdfRest?.Stop();
         if (_asleepPdf != null) { _asleepPdf = null; _view?.Clear(); }
         if (_pdf == null) return;
+        LeavingPdf();
         _pdf.Close();
         _pdf.Visibility = Visibility.Collapsed;
         if (_view != null) _view.Visibility = Visibility.Visible;
+        ShowLeftBar();
     }
 
     private void PdfWindowClosed(object? sender, EventArgs e) => HidePdf();
@@ -115,6 +119,10 @@ public partial class MediaPane
     /// <summary>A key the PDF sidebar's list or tree uses itself while it has the keys.</summary>
     public bool PdfSidebarKey(string gesture) => IsPdfShown && _pdf!.SidebarHasKeys
         && gesture is "Up" or "Down" or "Left" or "Right" or "PageUp" or "PageDown" or "Home" or "End" or "Space" or "Enter";
+
+    /// <summary>Ctrl+Z while the viewer has the keys: a form's own undo. A fillable form keeps the key even with nothing left
+    /// to undo, so it never undoes a file operation by surprise.</summary>
+    public bool PdfUndo() => IsPdfShown && _pdf!.UndoKey();
 
     /// <summary>Ctrl+F while the viewer has the keys: the PDF's own find.</summary>
     public bool PdfFind() => IsPdfShown && _pdf!.CanFind && _pdf.Command("find");

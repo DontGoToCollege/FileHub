@@ -16,6 +16,8 @@ public static class Program
         int test = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
         if (test >= 0)
             return Core.SelfTest.Run(test + 1 < args.Length ? args[test + 1] : Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "selftest.txt"));
+        // --pdf-check <file.pdf> <folder>: fills, saves and reads back a copy of a real form, headless (PdfSelfTest.Check)
+        if (args is ["--pdf-check", var form, var into]) return Core.Pdf.PdfSelfTest.Check(form, into);
         // --selected [file]: for scripts (AutoHotkey). Prints the paths selected in the FileHub window in front (or the
         // last one used), one per line, as UTF-8, or writes them to the file (UTF-8 with BOM). Exit code 2: no window open.
         int sel = Array.FindIndex(args, a => a.Equals("--selected", StringComparison.OrdinalIgnoreCase));

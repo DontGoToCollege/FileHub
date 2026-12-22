@@ -66,6 +66,7 @@ public sealed partial class PdfView
             var (from, to) = Selection;
             info["selection"] = $"{from.Page + 1}:{from.Caret} - {to.Page + 1}:{to.Caret}";
         }
+        if (_form != null) info["form"] = FormInfo();
         info["textPages"] = _text.Count; info["copied"] = _copied; info["opened"] = _opened; info["note"] = _note.Visibility == Visibility.Visible ? _noteText.Text : null;
         if (IsFinding) info["find"] = new { text = _findText, count = _findCount.Text, hits = _hitCount, page = _hit?.Page + 1, searched = _searched, done = _findDone, firstHitMs = _firstHitMs, ms = _findMs };
         if (_side.Visibility == Visibility.Visible) info["sidebar"] = new { outline = _sidebar.OutlineShown, thumbs = _sidebar.Thumbs, rows = _sidebar.Rows, entries = _sidebar.Marks, width = _side.ActualWidth };
@@ -78,6 +79,7 @@ public sealed partial class PdfView
     /// <summary>--viewer pdf &lt;command&gt; [argument]: what the find box, sidebar, password box and menu do.</summary>
     public bool Test(string command, string arg)
     {
+        if (FormTest(command, arg) is { } done) return done;
         switch (command)
         {
             case "find": OpenFind(); _findBox.Text = arg; break;
@@ -92,8 +94,8 @@ public sealed partial class PdfView
             case "thumb": _sidebar.Pick(false, int.Parse(arg) - 1); break;
             case "password": _password.Password = arg; Unlock(); break;
             case "properties": ToggleProperties(); break;
-            case "print": return ShowPrint() != null;
-            case "printto": if (ShowPrint() is not { } to) return false; to.Output = arg; break;
+            case "print": return ShowPrint();
+            case "printto": if (!ShowPrint()) return false; if (_printWindow is { } to) to.Output = arg; else _printTo = arg; break;
             case "printset": return arg.Split('=', 2) is [var key, var value] && _printWindow?.Set(key, value) == true;
             case "menu":   // built but not opened (a popup would take the focus); "menu x y" as fractions of the pages' area
                 var f = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);

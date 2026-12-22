@@ -91,6 +91,8 @@ public sealed partial class PdfView
 
     private void Down(Point p, int clicks, bool shift)
     {
+        if (FieldAt(p) is { } field) { _anchor = _caret = default; _downLink = null; Activate(field, true); _surface.InvalidateVisual(); return; }
+        if (_editor != null) { Commit(); CloseEditor(); }
         _pressed = true; _dragged = false; _downAt = _dragAt = p;
         _downLink = clicks == 1 && !shift ? LinkAt(p) : null;
         if (SpotAt(p) is not { } spot) { if (!shift) _anchor = _caret = default; }
@@ -143,6 +145,12 @@ public sealed partial class PdfView
 
     private void Hover(Point? p)
     {
+        if (p is { } over && FieldAt(over) is { } field)
+        {
+            _surface.Cursor = field.Type == Core.Pdf.PdfFieldType.Text || field.EditableCombo ? Cursors.IBeam : Cursors.Hand;
+            ShowLink(field.Label.Length > 0 ? field.Label : null);
+            return;
+        }
         var link = p is { } at ? LinkAt(at) : null;
         bool text = false;
         if (link == null && p is { } point && _layout != null)
@@ -227,6 +235,7 @@ public sealed partial class PdfView
             }
             if (shape.Children.Count > 0) dc.DrawGeometry(brush, null, shape);
         }
+        PaintFields(dc, page);
         PaintHits(page, Fill);
         if (!HasSelection || !_text.TryGetValue(page, out var t)) return;
         var (from, to) = Selection;
@@ -241,6 +250,12 @@ public sealed partial class PdfView
         if (LinkAt(at)?.Uri is { } uri)
             yield return ("Copy link address", "", true, () => { if (App.TestMode) _copied = uri; else FileOperations.CopyText(uri); });
         yield return ("Find…", "Ctrl+F", true, OpenFind);
+        if (_form != null && Doc != null)
+        {
+            yield return ("Save", "Ctrl+S", Dirty, () => Command("save"));
+            yield return ("Undo", "Ctrl+Z", Doc.CanUndo, () => Command("undo"));
+            yield return ("Redo", "Ctrl+Y", Doc.CanRedo, () => Command("redo"));
+        }
         yield return ("Print…", "Ctrl+P", true, () => ShowPrint());
         yield return ("Document properties", "I", true, ToggleProperties);
     }

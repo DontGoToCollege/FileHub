@@ -51,9 +51,10 @@ public sealed partial class PdfView
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_down, true);
         BuildFindBar();
         Put(barBack, 0, 0, 3);
-        Put(_findBar, 1, 0, 3);
+        Put(new StackPanel { Children = { _findBar, _formBar } }, 1, 0, 3);
         Put(BuildSidebar(), 2, 0);
         Put(_surface, 2, 1);
+        Put(_fieldLayer, 2, 1);
         Put(_down, 2, 2);
         Put(_across, 3, 1);
 
@@ -122,6 +123,7 @@ public sealed partial class PdfView
         Tool("PdfFind", "\uE721", "Find (Ctrl+F)", "Find", OpenFind, true);
         Tool("PdfPrint", "\uE749", "Print (Ctrl+P)", "Print", () => ShowPrint(), true);
         Tool("PdfProperties", "\uE946", "Document properties (I)", "Document properties", ToggleProperties, true);
+        AddFormTools();
     }
 
     /// <summary>Fullscreen: black around the pages and no toolbar, like pictures. H hides the toolbar anywhere.</summary>
@@ -130,6 +132,7 @@ public sealed partial class PdfView
         _chromeHidden = on;
         if (on) Background = Brushes.Black; else SetResourceReference(BackgroundProperty, "ControlBackgroundBrush");
         ShowBar();
+        ShowFormBar();
         ShowSidebar();
     }
 

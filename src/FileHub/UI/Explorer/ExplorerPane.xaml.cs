@@ -75,6 +75,11 @@ public partial class ExplorerPane : UserControl
         Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
         Media.Neighbor = MediaNeighbor;
         Media.ShowInFolderRequested += ShowInFolder;
+        // a form saved as a new file beside this one: the list moves to it
+        Media.PdfSavedAs += path =>
+        {
+            if (!Tab.IsSearch && string.Equals(System.IO.Path.GetDirectoryName(path)?.TrimEnd('\\'), Tab.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && !FileList.SelectPath(path)) Tab.RequestSelect(path);
+        };
         Media.VideoMessage += a => { if (a.Length > 0) VideoAction(a[0]); };
         // a smaller window or dual pane: the Split pane gives way so the list keeps its room (the remembered width is kept)
         ContentGrid.SizeChanged += (_, _) => { if (_viewerState == ViewerState.Split && !_dragging && _settle == null) SetPaneWidth(ClampSplit(SplitWidth)); };
@@ -106,7 +111,8 @@ public partial class ExplorerPane : UserControl
         switch (e.PropertyName)
         {
             case nameof(ExplorerTab.Items):
-                if (Tab.IsInPlaceUpdate) FileList.ReplaceItems(Tab.Items); else FileList.Items = Tab.Items;
+                // rows of changed files are swapped one by one: the viewer is told once, about the result, not about the gap
+                if (Tab.IsInPlaceUpdate) { _replacing = true; try { FileList.ReplaceItems(Tab.Items); } finally { _replacing = false; } } else FileList.Items = Tab.Items;
                 FileList.CurrentFolder = Tab.IsVirtual ? null : Tab.Path;
                 FileList.ShowLocationColumn = Tab.IsSearch;
                 FileList.RecycleBinView = InBin;
@@ -194,8 +200,11 @@ public partial class ExplorerPane : UserControl
         if (Window.GetWindow(this) is ExplorerWindow w && w.ActivePane == this) w.Title = Tab.WindowTitle;   // the other pane or tile keeps off it
     }
 
+    private bool _replacing;
+
     private void UpdateSelectionStatus()
     {
+        if (_replacing) return;   // called again when the listing is in place
         var sel = FileList.SelectedItems;
         if (sel.Count == 0) { SelectionText.Text = ""; }
         else

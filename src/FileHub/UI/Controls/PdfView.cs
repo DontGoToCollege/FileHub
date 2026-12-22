@@ -39,6 +39,7 @@ public sealed partial class PdfView : Grid
     private readonly Dictionary<int, (PdfJob job, BitmapSource bitmap)> _whole = new();
     private readonly Dictionary<PdfJob, BitmapSource> _tiles = new();
     private readonly HashSet<PdfJob> _bad = new();
+    private readonly HashSet<PdfJob> _stale = new();   // drawn before the last change to a form: shown until redrawn
     private readonly Stopwatch _clock = new();
     private long _firstMs = -1;
     private PdfProblem? _problem;
@@ -74,12 +75,14 @@ public sealed partial class PdfView : Grid
         client.InfoRead = details => Post(() => DetailsArrived(details));
         client.Found = (id, page, matches, searched, end) => Post(() => HitsFound(id, page, matches, searched, end));
         client.Copied = (text, cut) => Post(() => TextCopied(text, cut));
+        client.FormChanged = state => Post(() => FormArrived(state));
         client.Start();
     }
 
     /// <summary>Ends the helper and drops every picture; where you were is remembered.</summary>
     public void Close()
     {
+        Commit();   // what's typed in a field goes to the draft, not away
         if (_path != null && _layout != null)
         {
             int page = _layout.PageAt(_y);
@@ -92,11 +95,12 @@ public sealed partial class PdfView : Grid
 
     private void Reset()
     {
+        ClearForm(); ClearSaving();
         _client?.Dispose(); _client = null;
         _secret = null;
         _slow.Stop();
         _sizes = null; _layout = null; _problem = null; _restore = null;
-        _whole.Clear(); _tiles.Clear(); _bad.Clear();
+        _whole.Clear(); _tiles.Clear(); _bad.Clear(); _stale.Clear();
         _x = _y = 0; _fit = Fit.Width; _zoom = 1; _rotate = 0;
         ClearText();
         ForgetHits();
@@ -156,6 +160,7 @@ public sealed partial class PdfView : Grid
     private void Arrived(PdfJob job, BitmapSource? bitmap)
     {
         if (job.Thumb) { _sidebar.SetThumb(job, bitmap); return; }
+        _stale.Remove(job);
         if (bitmap == null) _bad.Add(job);
         else if (job.W == job.FullW && job.H == job.FullH) _whole[job.Page] = (job, bitmap);
         else _tiles[job] = bitmap;
@@ -205,7 +210,18 @@ public sealed partial class PdfView : Grid
             _y = Math.Clamp(_y, 0, Math.Max(0, _layout.Height - ViewH));
         }
         ShowState();
+        PlaceEditor();
         _surface.InvalidateVisual();
+        Request();
+    }
+
+    /// <summary>The file changed (a form filled in): every picture is drawn again, the old ones staying until then.</summary>
+    private void Redraw()
+    {
+        foreach (var w in _whole.Values) _stale.Add(w.job);
+        foreach (var t in _tiles.Keys) _stale.Add(t);
+        _bad.Clear();
+        _sidebar.Redraw();
         Request();
     }
 
@@ -274,8 +290,8 @@ public sealed partial class PdfView : Grid
             if (!inView) seen = Rect.Empty;
             else if (!seen.IsEmpty) seen = new Rect((seen.X - r.X) * dpi, (seen.Y - r.Y) * dpi, seen.Width * dpi, seen.Height * dpi);
             var (whole, parts) = PdfLayout.Jobs(i, (int)size.Width, (int)size.Height, seen, _rotate);
-            if (!(_whole.TryGetValue(i, out var have) && have.job == whole) && !_bad.Contains(whole)) wholes.Add(whole);
-            tiles.AddRange(parts.Where(t => !_tiles.ContainsKey(t) && !_bad.Contains(t)));
+            if (!(_whole.TryGetValue(i, out var have) && have.job == whole && !_stale.Contains(whole)) && !_bad.Contains(whole)) wholes.Add(whole);
+            tiles.AddRange(parts.Where(t => (!_tiles.ContainsKey(t) || _stale.Contains(t)) && !_bad.Contains(t)));
         }
         for (int i = first; i <= last; i++) Add(i, true);
         wholes.Sort((a, b) => Math.Abs(a.Page - current).CompareTo(Math.Abs(b.Page - current)));
@@ -340,8 +356,8 @@ public sealed partial class PdfView : Grid
             case "info": ToggleProperties(); break;
             case "find": OpenFind(); break;
             case "sidebar": ToggleSidebar(); break;
-            case "print": return ShowPrint() != null;
-            default: return false;
+            case "print": return ShowPrint();
+            default: return FormCommand(cmd);
         }
         return true;
     }

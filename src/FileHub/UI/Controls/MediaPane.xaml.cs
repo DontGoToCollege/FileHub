@@ -119,7 +119,8 @@ public partial class MediaPane : UserControl
     {
         // the same file again (a selection event that changed nothing): no flicker; a new modified time reloads
         // a playing video that changed on disk is left playing
-        if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null)) { _current = item; if (_video != null) _video = item; return; }
+        // (a PDF form with unsaved changes, or just saved by the viewer itself, isn't reloaded either)
+        if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null || IsPdfShown && _pdf!.KeepsFile(item.ModifiedUtc))) { _current = item; if (_video != null) _video = item; return; }
         SnapCancel();   // the file under a drag changed
         _current = item;
         int v = ++_version;
@@ -153,6 +154,7 @@ public partial class MediaPane : UserControl
         if (!pdf) HidePdf();
         if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else if (aud) ShowAudio(item, props); else if (pdf) ShowPdf(item, props); else HidePicture();
         ApplyPictureHud();
+        ShowLeftBar();
 
         string path = item.FullPath; bool dir = item.IsDirectory; long mod = item.ModifiedUtc.Ticks; string ext = item.Extension;
         Task.Run(() =>

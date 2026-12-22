@@ -148,6 +148,13 @@ public sealed class PdfSidebar : DockPanel
         Ask();
     }
 
+    /// <summary>The pages changed (a form filled in): thumbnails are drawn again, the old ones staying until then.</summary>
+    public void Redraw()
+    {
+        foreach (var p in _items) p.Drawn = null;
+        Ask();
+    }
+
     public void Clear()
     {
         _syncing = true;

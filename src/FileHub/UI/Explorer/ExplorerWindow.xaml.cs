@@ -86,7 +86,8 @@ public partial class ExplorerWindow : Window
             foreach (var p in last) OpenTab(p, activate: false);
             Activate(Tabs[Math.Clamp(ex.LastActiveTab, 0, Tabs.Count - 1)]);
         }
-        Closing += (_, e) => { if (!App.Exiting) QuitPlayersBeforeClose(e); };   // ExitApp kills every mpv first
+        Closing += (_, e) => { if (!_pdfAsked && AskBeforeClosing(Tabs.Select(t => t.Pane).ToList(), () => { _pdfAsked = true; Close(); })) e.Cancel = true; };
+        Closing += (_, e) => { if (!App.Exiting && !e.Cancel) QuitPlayersBeforeClose(e); };   // ExitApp kills every mpv first
         Closing += (_, e) =>
         {
             if (e.Cancel) return;
@@ -204,8 +205,9 @@ public partial class ExplorerWindow : Window
     }
 
     /// <summary>Closes a tab, or with moving: hands it over to another window (its folder and history go with it).</summary>
-    private void CloseTab(TabEntry entry, bool moving = false)
+    private void CloseTab(TabEntry entry, bool moving = false, bool asked = false)
     {
+        if (!moving && !asked && Tabs.Contains(entry) && AskBeforeClosing(new[] { entry.Pane }, () => CloseTab(entry, false, true))) return;
         if (_tiled) { if (!moving) CloseTile(entry); return; }
         int idx = Tabs.IndexOf(entry);
         if (idx < 0) return;
@@ -258,5 +260,6 @@ public partial class ExplorerWindow : Window
         "viewernextaudio", "viewershot",
         "snapleft", "snapright", "viewerfull", "viewerfullscreen", "viewerframeless", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewerfitpage", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerprint", "viewerhud",
         "viewerzoomin", "viewerzoomin2", "viewerzoomout", "viewerzoomout2", "viewerfliph", "viewerflipv",
+        "viewersave", "viewersaveas", "viewerredo",
     };
 }

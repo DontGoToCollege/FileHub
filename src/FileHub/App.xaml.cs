@@ -528,6 +528,16 @@ public partial class App : Application
     }
 
     public static bool Exiting => Instance._exiting;
+    /// <summary>Windows is shutting down or signing out: nothing may ask anything.</summary>
+    public static bool WindowsClosing { get; private set; }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        WindowsClosing = true;
+        foreach (var w in _explorers) w.CommitPdfs();   // a field being typed in goes to its draft
+        Core.Pdf.PdfDocs.Drain(3000);
+        base.OnSessionEnding(e);
+    }
 
     public static void ExitApp()
     {
@@ -543,6 +553,7 @@ public partial class App : Application
         try { app._classic?.Close(); } catch { }
         foreach (var w in app._explorers.ToList()) { try { w.Close(); } catch { } }
         try { app._hub?.Close(); } catch { }
+        try { Core.Pdf.PdfDocs.Drain(5000); } catch { }   // a form change still being applied gets its draft
         app.Shutdown();
     }
 

@@ -26,7 +26,7 @@ public partial class ExplorerWindow
     }
 
     /// <summary>A box that's being typed in (a password box isn't a TextBoxBase).</summary>
-    private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox;
+    private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || PdfView.IsFieldEditor(Keyboard.FocusedElement);
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
@@ -48,6 +48,8 @@ public partial class ExplorerWindow
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
         if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
+        // Ctrl+Z undoes in a PDF form while its viewer has the keys
+        if (bound is "undo" or "undo2" && !inText && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfUndo()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // Ctrl+F finds in the PDF while its viewer has the keys (in Full window and fullscreen it always does)
         if (bound == "search" && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfFind()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
@@ -141,6 +143,9 @@ public partial class ExplorerWindow
             case "viewercopy": return pane.Media.PictureCommand("copy");
             case "viewerhud": return pane.Media.ToggleHud();
             case "viewerprint": return pane.Media.IsPdfShown && pane.Media.PictureCommand("print");
+            case "viewersave": return pane.Media.IsPdfShown && pane.Media.PictureCommand("save");
+            case "viewersaveas": return pane.Media.IsPdfShown && pane.Media.PictureCommand("saveas");
+            case "viewerredo": return pane.Media.IsPdfShown && pane.Media.PictureCommand("redo");
         }
         return false;
     }

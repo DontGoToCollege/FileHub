@@ -87,21 +87,29 @@ public sealed unsafe partial class PdfClient
         while (true)
         {
             Action<PdfHelper>? work = null;
+            int limit;
             lock (_gate)
             {
+                if (_work.Count == 0) PdfDocs.Idle(Thread.CurrentThread);
                 while (!_disposed && !_exited && (work = Next()) == null) Monitor.Wait(_gate);
-                if (_disposed) return;
+                if (_disposed && _work.Count == 0 && work == null) return;
                 if (_exited) throw new EndOfStreamException("the helper ended");
+                // saving a big form, or reading its fields, takes longer than any page
+                limit = _queued > 0 || _readingForm ? 120_000 : 30_000;
+                work ??= Next();
             }
-            using (helper.Deadline(30_000)) work!(helper);
+            using (helper.Deadline(limit)) work!(helper);
         }
     }
 
     /// <summary>The most urgent thing to do, taken off its list. Called with the lock held.</summary>
     private Action<PdfHelper>? Next()
     {
+        if (_work.Count > 0) return _work.Dequeue();   // a change to the form: before any drawing, in the order made
+        if (_disposed) return null;
         if (_wanted.Count > 0) return Draw(Take(_wanted));
         if (_wantedText.Count > 0) { int page = Take(_wantedText); return h => ReadText(h, page); }
+        if (_formWanted) { _formWanted = false; _readingForm = true; return h => { OpenForm(h); lock (_gate) _readingForm = false; }; }
         if (_outlineWanted) { _outlineWanted = false; return ReadOutline; }
         if (_infoWanted) { _infoWanted = false; return ReadInfo; }
         if (_copy is { } copy) return h => CopyPage(h, copy);

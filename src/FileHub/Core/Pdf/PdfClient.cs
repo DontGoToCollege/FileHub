@@ -20,6 +20,7 @@ public sealed unsafe partial class PdfClient : IDisposable
     private readonly List<PdfJob> _wanted = new();
     private readonly string _path;
     private string? _password;                  // only until it has gone to the helper
+    private readonly string _keep;              // and for checking and reloading a filled form; memory only
     private PdfHelper? _helper;
     private PdfJob? _inFlight;
     private int _request;
@@ -34,9 +35,9 @@ public sealed unsafe partial class PdfClient : IDisposable
     public int HelperId { get; private set; }
     public long LastRenderMs { get; private set; }
 
-    public PdfClient(string path, string? password = null) => (_path, _password) = (path, password);
+    public PdfClient(string path, string? password = null) => (_path, _password, _keep) = (path, password, password ?? "");
 
-    public void Start() => new Thread(Run) { IsBackground = true, Name = "pdf client" }.Start();
+    public void Start() => (_thread = new Thread(Run) { IsBackground = true, Name = "pdf client" }).Start();
 
     /// <summary>Replaces what's wanted, most wanted first. A render under way that isn't in it any more is cancelled.</summary>
     public void Want(IReadOnlyList<PdfJob> jobs)
@@ -61,7 +62,9 @@ public sealed unsafe partial class PdfClient : IDisposable
             _disposed = true;
             _wanted.Clear();
             _password = null;
-            _helper?.Kill();   // the thread's blocked read ends, and it releases the rest
+            // changes still on their way are applied first; the thread ends the helper itself then
+            if (_queued == 0) _helper?.Kill();   // the thread's blocked read ends, and it releases the rest
+            else CancelInFlight();
             Monitor.PulseAll(_gate);
         }
     }
@@ -76,7 +79,7 @@ public sealed unsafe partial class PdfClient : IDisposable
             helper = PdfHelper.Start(dll);
             lock (_gate)
             {
-                if (_disposed) return;
+                if (_disposed && _work.Count == 0) return;
                 _helper = helper;
                 HelperId = helper.Process.Id;
             }
@@ -99,12 +102,15 @@ public sealed unsafe partial class PdfClient : IDisposable
                     if (!IsDisposed) Failed?.Invoke(status == PdfHost.NeedsPassword ? PdfProblem.Password : status == PdfHost.Unreadable ? PdfProblem.Unreadable : PdfProblem.Damaged, why);
                     return;
                 }
-                sizes = new (float, float)[helper.In.ReadInt32()];
-                for (int i = 0; i < sizes.Length; i++) sizes[i] = (helper.In.ReadSingle(), helper.In.ReadSingle());
+                sizes = ReadOpened(helper.In, out _formType, out _signatures, out _hash);
             }
-            if (IsDisposed) return;
             lock (_gate) _pages = sizes.Length;
-            Opened?.Invoke(sizes);
+            if (!IsDisposed)
+            {
+                // too big to hold in memory: view only, so there's no form to offer
+                lock (_gate) _formWanted = _formType != 0 && _hash != null;
+                Opened?.Invoke(sizes);
+            }
             Serve(helper);
         }
         catch (Exception e)
@@ -115,8 +121,10 @@ public sealed unsafe partial class PdfClient : IDisposable
         }
         finally
         {
-            lock (_gate) { _helper = null; _inFlight = null; }   // no Cancel or Kill after this: the memory goes away
+            lock (_gate) { _helper = null; _inFlight = null; _work.Clear(); }   // no Cancel or Kill after this: the memory goes away
             helper?.Dispose();
+            if (_doc != null) PdfDocs.Release(_doc, this);
+            PdfDocs.Idle(Thread.CurrentThread);
         }
     }
 

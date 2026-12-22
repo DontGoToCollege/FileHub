@@ -86,8 +86,11 @@ public partial class FileListControl : UserControl
     public void ReplaceItems(IList<FileItem> value)
     {
         // a few files changed (a delete, a download landing): patch the rows in place, so nothing is rebuilt or reloaded
+        var was = new HashSet<string>(SelectedItems.Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
         if (_grouping == null && _items is System.Collections.ObjectModel.ObservableCollection<FileItem> shown && Patch(shown, value))
         {
+            // a selected file that changed (saved over) got a new row: still selected
+            if (was.Count > 0) Reselect(it => was.Contains(it.FullPath) && !List.SelectedItems.Contains(it));
             ApplyIconSize();
             EmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             return;
