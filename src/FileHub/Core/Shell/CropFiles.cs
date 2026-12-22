@@ -22,6 +22,12 @@ public static class CropFiles
         return t;
     }
 
+    /// <summary>A half-written crop: folder lists leave it out, or stepping back from the video would open it.</summary>
+    public static bool IsTemp(string path)
+    {
+        lock (Temps) return Temps.Count > 0 && Temps.Contains(path);
+    }
+
     public static void Drop(string temp)
     {
         for (int i = 0; ; i++)
@@ -75,11 +81,14 @@ public static class CropFiles
     public static CropResult Replace(string path, string temp, Func<string, bool> withoutBin)
     {
         if (Blocked(path) is { } why) return new(null, why);
+        // really on the disk before the original goes: a power cut right after the swap must not leave an empty file
+        using (var f = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite)) f.Flush(flushToDisk: true);
         var created = File.GetCreationTimeUtc(path);
+        var attributes = File.GetAttributes(path);
         // a second name for the same data: if Windows deletes instead of recycling, the original is still here
         string keep = Temp(path, ".original");
         BinItem? binned = null;
-        if (CreateHardLinkW(keep, path, IntPtr.Zero))
+        if (CreateHardLinkW(keep, path, IntPtr.Zero) || CopyOnFixedDrive(path, keep))
         {
             var since = DateTime.UtcNow.AddSeconds(-2);
             var op = new Native.SHFILEOPSTRUCT
@@ -87,11 +96,11 @@ public static class CropFiles
                 wFunc = Native.FO_DELETE, pFrom = path + "\0\0",
                 fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_NOCONFIRMATION | Native.FOF_SILENT | Native.FOF_NOERRORUI),
             };
-            if (FileOperations.Run(ref op) != 0 || File.Exists(path)) { Drop(keep); return new(null, "The original couldn't be moved to the Recycle Bin."); }
+            if (FileOperations.Run(ref op) != 0 || File.Exists(path)) return new(null, "The original couldn't be moved to the Recycle Bin." + PutBack(keep, path, created));
             binned = RecycleBin.Items(new[] { Path.GetPathRoot(path)! })
                 .Where(i => i.DeletedUtc >= since && i.OriginalPath.Equals(path, StringComparison.OrdinalIgnoreCase))
                 .MaxBy(i => i.DeletedUtc);
-            if (binned == null) File.Move(keep, path);   // it wasn't recycled: put back, then ask
+            if (binned == null && PutBack(keep, path, created) is { Length: > 0 } lost) return new(null, "The file wasn't replaced." + lost);   // it wasn't recycled: put back, then ask
         }
         try
         {
@@ -105,13 +114,37 @@ public static class CropFiles
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             if (binned != null) RecycleBin.Restore(new[] { binned });
-            Drop(keep);
-            return new(null, "The file couldn't be replaced: " + e.Message);
+            return new(null, "The file couldn't be replaced: " + e.Message + PutBack(keep, path, created));
         }
         lock (Temps) Temps.Remove(temp);
         Drop(keep);
-        try { File.SetCreationTimeUtc(path, created); } catch { }
+        try { File.SetCreationTimeUtc(path, created); File.SetAttributes(path, attributes); } catch { }
         return new(path, null, binned);
+    }
+
+    /// <summary>Nothing was replaced: the guard is dropped, or takes the original's name again where that's gone. Where even
+    /// that fails it stays, shown in folder lists, and the answer (else empty) says what it's called.</summary>
+    private static string PutBack(string keep, string path, DateTime created)
+    {
+        if (File.Exists(path)) { Drop(keep); return ""; }
+        try { File.Move(keep, path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $" The original is now called \"{Path.GetFileName(keep)}\"."; }
+        finally { lock (Temps) Temps.Remove(keep); }
+        try { File.SetCreationTimeUtc(path, created); } catch { }   // the guard can be a copy
+        return "";
+    }
+
+    /// <summary>exFAT and FAT have a Recycle Bin but no second names: there a copy guards the original. Not on network
+    /// drives and sticks, which have no bin anyway.</summary>
+    private static bool CopyOnFixedDrive(string path, string keep)
+    {
+        try
+        {
+            if (new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed) return false;
+            File.Copy(path, keep);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Drop(keep); return false; }
     }
 
     /// <summary>A write failure in the owner's words.</summary>

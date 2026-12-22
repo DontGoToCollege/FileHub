@@ -31,8 +31,9 @@ public static class RecycleBin
     {
         foreach (var root in roots ?? DriveInfo.GetDrives().Where(d => { try { return d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable; } catch { return false; } }).Select(d => d.RootDirectory.FullName))
         {
-            string f = System.IO.Path.Combine(root, "$Recycle.Bin", Sid);
+            string bin = System.IO.Path.Combine(root, "$Recycle.Bin"), f = System.IO.Path.Combine(bin, Sid);
             if (Directory.Exists(f)) yield return f;
+            else if (Directory.Exists(bin)) yield return bin;   // exFAT and FAT: no folder per user, the items are right in it
         }
     }
 

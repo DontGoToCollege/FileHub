@@ -278,6 +278,7 @@ public sealed partial class ExplorerTab : ObservableObject
                 if (!ex.ShowSystem && (e.Attributes & FileAttributes.System) != 0) continue;
                 list.Add(FileItem.FromEntry(index, id));
             }
+            list.RemoveAll(i => CropFiles.IsTemp(i.FullPath));
             ct.ThrowIfCancellationRequested();
             return list.Count > 0 || trustEmpty ? list : null;   // empty or excluded: let the disk listing decide (unless the disk is asleep)
         }
@@ -360,6 +361,7 @@ public sealed partial class ExplorerTab : ObservableObject
             list.Add(FileItem.FromInfo(info));
             if ((++n & 0x3FF) == 0) ct.ThrowIfCancellationRequested();
         }
+        list.RemoveAll(i => CropFiles.IsTemp(i.FullPath));
         return list;
     }
 

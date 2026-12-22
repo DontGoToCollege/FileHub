@@ -110,7 +110,7 @@ public partial class MediaPane
             ActionHistory.Add($"Cropped a copy of \"{name}\": {Path.GetFileName(saved)}", h => File.Exists(saved) && FileOperations.Delete(h, new[] { saved }));
         else
             ActionHistory.Add($"Cropped \"{name}\"", r.Original is not { } original ? null
-                : h => (!File.Exists(path) || FileOperations.Delete(h, new[] { path })) && RecycleBin.Restore(new[] { original }) == 1);
+                : h => File.Exists(original.DataPath) && (!File.Exists(path) || FileOperations.Delete(h, new[] { path })) && RecycleBin.Restore(new[] { original }) == 1);
     }
 
     private static bool _testWithoutBin;
@@ -119,7 +119,9 @@ public partial class MediaPane
     {
         string text = $"\"{Path.GetFileName(path)}\" can't go to the Recycle Bin here, so replacing it can't be undone.\n\nReplace it anyway? (No keeps the original.)";
         if (App.TestMode) { Log.Info($"Test crop question (answered {_testWithoutBin}): {text}"); return _testWithoutBin; }
-        return MessageBox.Show(Window.GetWindow(this)!, text, "Crop", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        return (Window.GetWindow(this) is { } w   // none once its tab is closed or behind another
+            ? MessageBox.Show(w, text, "Crop", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+            : MessageBox.Show(text, "Crop", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) == MessageBoxResult.Yes;
     }
 
     internal static void Tell(string message)

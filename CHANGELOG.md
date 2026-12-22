@@ -15,6 +15,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 ### Fixed
 - **Drag a tile to its own left or right side to add more tiles again.** 0.3.234 had stopped that.
+- **The Recycle Bin on exFAT and FAT drives** shows its files, and Undo brings them back from there.
 - A copy of FileHub started for testing can no longer change the sign-in task, the folder entry or PATH of the real one.
 
 ## 0.3.234

@@ -454,7 +454,7 @@ public partial class App : Application
         if (s.StartMenu.ReplaceWinE && HotkeyManager.TryParse(Shortcuts.Get("explorer"), out uint exMods, out uint exVk)) chords.Add((exMods, exVk, () => ShowExplorer()));
         if (s.StartMenu.ReplaceWinKey && !startTap && HotkeyManager.TryParse(startKeys, out uint stMods, out uint stVk)) chords.Add((stMods, stVk, ToggleStartMenu));
         bool hookActive = false;
-        if (app._hook != null)
+        if (app._hook != null && !TestMode)   // a test copy must never take the owner's Win key or hotkeys
         {
             app._hook.ReplaceStartMenu = startTap;
             app._hook.SetChords(chords);
@@ -470,7 +470,7 @@ public partial class App : Application
             if (app._hookWanted || app._hook.Record != null) app._hook.Install(); else app._hook.Uninstall();
             hookActive = app._hook.IsInstalled;
         }
-        if (app._hotkeys != null)
+        if (app._hotkeys != null && !TestMode)
         {
             app._hotkeys.Unregister(app._hubHotkeyId);
             app._hubHotkeyId = 0;
@@ -575,6 +575,7 @@ public partial class App : Application
     {
         WindowsClosing = true;
         Core.Shell.VideoCropper.CancelAll();
+        Core.Shell.Cropper.WaitForSaves();
         Core.Shell.CropFiles.DropAll();
         foreach (var w in _explorers) w.CommitPdfs();   // a field being typed in goes to its draft
         Core.Pdf.PdfDocs.Drain(3000);
@@ -606,6 +607,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         VideoCropper.CancelAll();
+        Cropper.WaitForSaves();
         CropFiles.DropAll();
         try
         {

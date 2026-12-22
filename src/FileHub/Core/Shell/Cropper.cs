@@ -50,14 +50,23 @@ public static class Cropper
         return (b, w, h);
     }
 
+    private static int _running;
+
+    /// <summary>FileHub is closing: a save already running gets a moment to finish.</summary>
+    public static void WaitForSaves() { for (int i = 0; i < 40 && Volatile.Read(ref _running) > 0; i++) Thread.Sleep(50); }
+
     /// <summary>The save on its own STA thread below normal priority (the Recycle Bin needs one).</summary>
     public static Task<CropResult> Start(Plan plan, Func<string, bool> withoutBin)
     {
         var done = new TaskCompletionSource<CropResult>();
+        Interlocked.Increment(ref _running);
         var t = new Thread(() =>
         {
-            try { done.SetResult(Save(plan, withoutBin)); }
-            catch (Exception e) { Log.Warn($"Crop of {plan.Path} failed: {e}"); done.SetResult(new(null, CropFiles.Why(e))); }
+            CropResult r;
+            try { r = Save(plan, withoutBin); }
+            catch (Exception e) { Log.Warn($"Crop of {plan.Path} failed: {e}"); r = new(null, CropFiles.Why(e)); }
+            Interlocked.Decrement(ref _running);
+            done.SetResult(r);
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Crop" };
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
@@ -225,7 +234,7 @@ public static class Cropper
 
     private static void WebP(string to, BitmapSource pixels, bool lossless)
     {
-        string png = to + ".png";
+        string png = CropFiles.Temp(to, ".png");
         try
         {
             using (var f = File.Create(png)) { var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(pixels)); enc.Save(f); }
@@ -238,7 +247,7 @@ public static class Cropper
             p.WaitForExit();
             if (p.ExitCode != 0) throw new IOException("FFmpeg couldn't write the WebP: " + err.Trim());
         }
-        finally { try { File.Delete(png); } catch { } }
+        finally { CropFiles.Drop(png); }
     }
 
     /// <summary>The new file opens at the expected size, or nothing is swapped.</summary>

@@ -46,4 +46,4 @@ Copy-Item $exe $archive
 Copy-Item $exe (Join-Path $root "FileHub.exe")
 $size = [math]::Round((Get-Item $exe).Length / 1MB, 1)
 Write-Host "Done: $exe ($size MB)" -ForegroundColor Green
-if ($Run) { Start-Process $exe }
+if ($Run) { $env:FILEHUB_INSTANCE = $null; Start-Process $exe }   # with that set it would start as a test copy

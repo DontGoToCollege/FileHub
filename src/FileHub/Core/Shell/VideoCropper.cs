@@ -13,6 +13,8 @@ public sealed class VideoCropJob
     public required CropBox Box { get; init; }
     public required bool AsCopy { get; init; }
     public string Status { get; internal set; } = "Waiting…";
+    /// <summary>The file's size and date when the box was drawn: another crop may replace it while this one waits.</summary>
+    internal (long, DateTime) Drawn;
     public double Percent { get; internal set; }
     internal readonly CancellationTokenSource Stop = new();
     public void Cancel() => Stop.Cancel();
@@ -42,6 +44,8 @@ public static class VideoCropper
     public static Task<CropResult> Start(VideoCropJob job, Func<string, bool> withoutBin, Func<string, Action> letGo)
     {
         var done = new TaskCompletionSource<CropResult>();
+        var file = new FileInfo(job.Path);
+        if (file.Exists) job.Drawn = (file.Length, file.LastWriteTimeUtc);
         lock (Running) Running.Add(job);
         var t = new Thread(() =>
         {
@@ -83,6 +87,7 @@ public static class VideoCropper
         if (!copy && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0) return new(null, "The file is read-only.");
         var before = new FileInfo(path);
         var stamp = (before.Length, before.LastWriteTimeUtc);
+        if (stamp != job.Drawn) return new(null, "The video changed after this crop was drawn, so nothing was changed. Open it and crop it again.");
         if (Probe(path) is not { } v) return new(null, "FFmpeg can't read this video.");
         if (v.DolbyVisionProfile == 5) return new(null, "This is a Dolby Vision video that only Dolby Vision players show in the right colours, so it can't be cropped.");
         var box = VideoCropPlan.StoredBox(job.Box, v);
