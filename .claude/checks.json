@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "find": "StatusChanged\\s*\\+=",
+      "in": [
+        "src/FileHub/*.cs"
+      ],
+      "except": [
+        "*/UI/Common/IndexingStatus.cs"
+      ],
+      "why": "Indexing status looks the same on every screen: subscribe through IndexingStatus.Subscribe, never to one pass's StatusChanged."
+    }
+  ]
+}
