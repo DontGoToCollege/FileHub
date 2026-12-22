@@ -12,7 +12,11 @@ namespace FileHub.UI.Controls;
 /// the list of comments.</summary>
 public sealed partial class PdfView
 {
-    private sealed record Draft(PdfMarkKind Kind, int Page, Point At, int Turn, PdfMark? Existing, uint Color, double Size);
+    private sealed record Draft(PdfMarkKind Kind, int Page, Point At, int Turn, PdfMark? Existing, uint Color, double Size)
+    {
+        public Rect Area { get; init; }          // Retype: where the run is, and what it says
+        public string Old { get; init; } = "";
+    }
 
     private const double TextPoints = 12;
     private readonly PdfToolbar _markBar = new();
@@ -31,6 +35,7 @@ public sealed partial class PdfView
         _markBar.Color += PickColour;
         _markBar.Delete += DeleteSelected;
         _markBar.Comments += () => ShowComments();
+        _markBar.Reduce += ReduceSize;
         // while a note is being typed the box keeps the keys, so a colour applies to it
         _markBar.Used += () => { if (_draft == null) KeysBack?.Invoke(); };
         var change = new MenuItem { Header = "New signature…" };
@@ -48,7 +53,7 @@ public sealed partial class PdfView
         var kind = _selMark?.Kind ?? _tool;
         uint color = _selMark != null ? _selMark.Color : _tool == NoTool ? ColourOf(PdfMarkKind.Highlight) : ColourOf(_tool);
         // colours mean the selected mark, or the armed tool
-        _markBar.Show(_tool, color, _sel != null, _selMark?.Recolours ?? kind is not (PdfMarkKind.Picture or PdfMarkKind.Signature or NoTool));
+        _markBar.Show(_tool, color, _sel != null || _box >= 0, _selMark?.Recolours ?? kind is not (PdfMarkKind.Picture or PdfMarkKind.Signature or PdfMarkKind.Redact or PdfMarkKind.Retype or NoTool) && _box < 0);
     }
 
     private void ToggleMarkup()
@@ -103,6 +108,8 @@ public sealed partial class PdfView
                     PdfMarkKind.Highlight or PdfMarkKind.Underline or PdfMarkKind.Strikeout => "Drag over text",
                     PdfMarkKind.Pen => "Draw on the page (Esc when done)",
                     PdfMarkKind.Note or PdfMarkKind.Text => "Click where it goes",
+                    PdfMarkKind.Redact => "Drag over what must go (Esc when done)",
+                    PdfMarkKind.Retype => "Click the text with the typo",
                     _ => "Drag on the page",
                 }, 3);
                 break;
@@ -207,7 +214,14 @@ public sealed partial class PdfView
         if (_draft is not { } d || _editor is not TextBox box || _layout == null) return;
         var at = ToView(d.Page, d.At);
         double s = PointsToView(d.Page);
-        if (d.Kind == PdfMarkKind.Note)
+        if (d.Kind == PdfMarkKind.Retype)
+        {
+            var run = ToView(d.Page, d.Area);
+            box.FontSize = Math.Clamp(Math.Min(run.Width, run.Height) * 0.75, 9, 72);
+            box.Width = double.NaN; box.Height = double.NaN; box.MinWidth = Math.Max(120, run.Width + 12);
+            at = new(Math.Max(0, run.X - 3), Math.Max(0, run.Y - 2));
+        }
+        else if (d.Kind == PdfMarkKind.Note)
         {
             box.Width = Math.Min(220, Math.Max(120, ViewW - 8)); box.Height = 90; box.FontSize = 13;
             at = new(Math.Max(0, Math.Min(at.X, ViewW - box.Width)), Math.Max(0, Math.Min(at.Y, ViewH - box.Height)));
@@ -230,7 +244,11 @@ public sealed partial class PdfView
         _draft = null;
         string text = box.Text.ReplaceLineEndings("\n").TrimEnd();
         if (_client == null || !CanMark) return;
-        if (d.Existing is { } old)
+        if (d.Kind == PdfMarkKind.Retype)
+        {
+            if (text != d.Old) SendMark(new(PdfMarkOp.Change, PdfMarkKind.Retype, d.Page) { At = d.At, Key = d.Old, Text = text });
+        }
+        else if (d.Existing is { } old)
         {
             if (text == old.Text.ReplaceLineEndings("\n") && d.Color == old.Color) return;
             if (text.Trim().Length == 0) SendMark(new(PdfMarkOp.Delete, old.Kind, old.Page) { Index = old.Index, Key = old.Key });

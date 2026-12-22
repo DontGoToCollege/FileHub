@@ -54,6 +54,7 @@ public sealed partial class PdfView
         CloseEditor();
         CloseFind();
         Deselect();
+        ClearBoxes();
         ClearText();
         _ghosts.Clear(); _staleText.Clear();
         _whole.Clear(); _tiles.Clear(); _bad.Clear(); _stale.Clear();

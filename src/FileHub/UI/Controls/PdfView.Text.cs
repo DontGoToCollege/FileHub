@@ -94,7 +94,7 @@ public sealed partial class PdfView
         _pick = null;
         if (_draft != null) Commit();   // a click away keeps what's typed
         if (_tool != NoTool && ToolDown(p)) { _downLink = null; _surface.InvalidateVisual(); return; }
-        if (_tool == NoTool && FieldAt(p) is { } field) { _anchor = _caret = default; _downLink = null; Deselect(); Activate(field, true); _surface.InvalidateVisual(); return; }
+        if (_tool == NoTool && FieldAt(p) is { } field) { _anchor = _caret = default; _downLink = null; Deselect(); _boxesLast = false; Activate(field, true); _surface.InvalidateVisual(); return; }
         if (_editor != null) { Commit(); CloseEditor(); }
         if (_tool == NoTool && MarkDown(p, clicks)) { _downLink = null; _surface.InvalidateVisual(); return; }
         _pressed = true; _dragged = false; _downAt = _dragAt = p;

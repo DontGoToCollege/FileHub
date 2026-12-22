@@ -31,6 +31,7 @@ internal static partial class PdfSelfTest
             FormsAndSave(dir);
             Markup(dir);
             ManagePages(dir);
+            Cleaning(dir);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

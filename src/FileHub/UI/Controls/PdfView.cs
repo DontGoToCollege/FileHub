@@ -164,8 +164,9 @@ public sealed partial class PdfView : Grid
     private void Arrived(PdfJob job, BitmapSource? bitmap)
     {
         if (job.Thumb) { _sidebar.SetThumb(job, bitmap); return; }
-        // a drawing just made is on the page's picture now
-        if (_ghosts.Count > 0 && _client?.Busy == false && !_stale.Contains(job)) _ghosts.RemoveAll(g => g.Page == job.Page);
+        // a drawing just made is on the page's picture now (the picture that replaces the old one is still marked stale here:
+        // waiting for one that isn't left the drawing over the page for good, so a deleted box seemed to stay)
+        if (_ghosts.Count > 0 && _client?.Busy == false) _ghosts.RemoveAll(g => g.Page == job.Page);
         _stale.Remove(job);
         if (bitmap == null) _bad.Add(job);
         else if (job.W == job.FullW && job.H == job.FullH) _whole[job.Page] = (job, bitmap);

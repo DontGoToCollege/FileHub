@@ -174,7 +174,7 @@ internal static partial class PdfRewrite
 
     // ------------------------------------------------------------------ reading
 
-    private sealed class File_
+    private sealed partial class File_
     {
         public readonly string Text;
         public readonly Dictionary<int, (int Offset, int Generation)> Offsets = new();

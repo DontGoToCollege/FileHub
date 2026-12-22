@@ -5,7 +5,7 @@ using System.Windows;
 
 namespace FileHub.Core.Pdf;
 
-public enum PdfMarkKind : byte { Other, Highlight, Underline, Strikeout, Squiggly, Pen, Arrow, Box, Circle, Note, Text, Picture, Signature }
+public enum PdfMarkKind : byte { Other, Highlight, Underline, Strikeout, Squiggly, Pen, Arrow, Box, Circle, Note, Text, Picture, Signature, Redact, Retype }
 
 /// <summary>One piece of markup on a page. Places are points of the page as the file shows it (like text boxes and links).
 /// Turn is the view's turn a note, text or picture was made upright in; Key tells a stale Index apart.</summary>

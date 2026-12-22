@@ -2,6 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.229
+
+### Added
+- **Redact.** In the pencil row, mark areas and apply: a new file is written where each marked page is a picture with the areas painted black, and the original is left alone. Comments, attachments and document details can be removed too. FileHub then lists any of the hidden words still found elsewhere in the new file.
+- **Fix text.** Click a line of text, retype it and press Enter. Only where the file's own font has every letter; otherwise it says why. The old wording stays inside the file.
+- **Reduce size.** Saves a smaller copy, optionally shrinking large photos.
+
+### Fixed
+- A box, line or highlight you had just drawn stayed on screen after you deleted or moved it (the file itself was right).
+
+### Limits
+- A redacted copy loses form filling, bookmarks, signatures, and the text (not selectable) on marked pages. Fix text refuses on many documents, and on text drawn as shapes. Not yet checked in Adobe Acrobat.
+
 ## 0.3.228
 
 ### Added

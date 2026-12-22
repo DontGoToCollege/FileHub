@@ -43,6 +43,7 @@ public sealed partial class PdfView
     private void ClearMarks()
     {
         _tool = NoTool; _drag = null; _sel = null; _selMark = _pick = null; _toPlace = null;
+        ClearBoxes();
         _ghosts.Clear(); _staleText.Clear(); _selKey = null;
         ClearComments();
         ShowMarkBar();
@@ -98,6 +99,18 @@ public sealed partial class PdfView
                 _drag.Points.Add(at);
                 Deselect();
                 break;
+            case PdfMarkKind.Redact:
+                if (PickBox(p)) break;
+                Deselect();
+                _drag = new() { Page = page, Start = at };
+                _drag.Points.Add(at);
+                break;
+            case PdfMarkKind.Retype:
+                _tool = NoTool;
+                Deselect();
+                ShowMarkBar();
+                RetypeAt(page, at);
+                break;
             case PdfMarkKind.Note or PdfMarkKind.Text:
                 _tool = NoTool;
                 Deselect();
@@ -119,6 +132,7 @@ public sealed partial class PdfView
     {
         _pick = null;
         if (!_markOpen || _layout == null || !CanMark) return false;
+        if (PickBox(p)) return true;
         if (_selMark is { Resizable: true } chosen && HandleRect(chosen).Contains(p))
         {
             _drag = new() { Resize = true, Page = chosen.Page, From = chosen.Area, To = chosen.Area, Start = OnSheet(chosen.Page, p) };
@@ -178,6 +192,10 @@ public sealed partial class PdfView
                 _selMark = m with { Area = d.To, Key = "" };   // the frame stays where it was dropped; the real one follows
             }
         }
+        else if (_tool == PdfMarkKind.Redact)
+        {
+            if (d.Points.Count > 1) AddBox(d.Page, d.Points[0], d.Points[1]);
+        }
         else
         {
             var points = _tool == PdfMarkKind.Pen ? PdfAnnots.Smooth(d.Points) : d.Points.Count > 1 && (d.Points[1] - d.Points[0]).Length >= 4 ? d.Points.ToArray() : null;
@@ -214,6 +232,7 @@ public sealed partial class PdfView
     {
         _failed = null;
         _selAtSend = _sel;
+        _boxesLast = false;
         _client?.Mark(edit);
         _save.IsEnabled = true;
     }
@@ -222,6 +241,7 @@ public sealed partial class PdfView
     {
         _anchor = _caret = default;
         _sel = (mark.Page, mark.Index);
+        _box = -1;
         _selMark = mark;
         ShowMarkBar();
         _surface.InvalidateVisual();
@@ -229,6 +249,7 @@ public sealed partial class PdfView
 
     public void Deselect()
     {
+        if (_box >= 0) { _box = -1; ShowMarkBar(); _surface.InvalidateVisual(); }
         if (_sel == null) return;
         _sel = null; _selMark = null;
         if (_drag is { Move: true } or { Resize: true }) _drag = null;
@@ -238,6 +259,7 @@ public sealed partial class PdfView
 
     private void DeleteSelected()
     {
+        if (_box >= 0) { DeleteBox(); return; }
         if (_draft != null) { _draft = null; CloseEditor(); }   // being typed again: what's typed goes with it
         if (_selMark is not { Key.Length: > 0 } m || _client == null || !CanMark) return;
         SendMark(new(PdfMarkOp.Delete, m.Kind, m.Page) { Index = m.Index, Key = m.Key });
@@ -249,15 +271,18 @@ public sealed partial class PdfView
     public bool MarkKey(string gesture)
     {
         if (_layout == null) return false;
-        if (_sel != null && (Core.Settings.Shortcuts.Is("viewerdelete", gesture) || gesture.EndsWith("Delete", StringComparison.Ordinal) || gesture == "Backspace"))
+        bool deletes = Core.Settings.Shortcuts.Is("viewerdelete", gesture) || gesture.EndsWith("Delete", StringComparison.Ordinal) || gesture == "Backspace";
+        if (deletes && (_sel != null || _box >= 0))
         {
             DeleteSelected();
             return true;
         }
+        // while redacting a delete key is never the file's
+        if (deletes && (_boxes.Count > 0 || _tool == PdfMarkKind.Redact)) { Note("Click a box, then press Delete"); return true; }
         if (gesture != "Esc") return false;
         if (_drag != null) { _drag = null; _surface.InvalidateVisual(); }
         else if (_tool != NoTool) { _tool = NoTool; _surface.Cursor = null; _noteShown = null; ShowNote(); ShowMarkBar(); }
-        else if (_sel != null) Deselect();
+        else if (_sel != null || _box >= 0) Deselect();
         else return false;
         return true;
     }
@@ -292,6 +317,7 @@ public sealed partial class PdfView
     private void PaintMarkup(DrawingContext dc)
     {
         if (_layout == null) return;
+        PaintBoxes(dc);
         foreach (var (page, kind, points, color) in _ghosts) Sketch(dc, page, kind, points, color);
         if (_drag is { Move: false, Resize: false } d) Sketch(dc, d.Page, _tool, d.Points, ColourOf(_tool));
         if (_selMark is not { } m || _sel == null) return;
@@ -321,6 +347,7 @@ public sealed partial class PdfView
         }
         if (points.Count < 2) return;
         var box = new Rect(ToView(page, points[0]), ToView(page, points[1]));
+        if (kind == PdfMarkKind.Redact) { dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(160, 0, 0, 0)), new Pen(Brushes.Red, 1), box); return; }
         if (kind == PdfMarkKind.Box) dc.DrawRectangle(null, pen, box);
         else if (kind == PdfMarkKind.Circle) dc.DrawEllipse(null, pen, new Point(box.X + box.Width / 2, box.Y + box.Height / 2), box.Width / 2, box.Height / 2);
         else

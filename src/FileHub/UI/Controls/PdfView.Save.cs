@@ -38,6 +38,7 @@ public sealed partial class PdfView
 
     public bool UndoKey()
     {
+        if (_boxesLast && _boxUndo.Count > 0) { Command("undo"); return true; }
         if (_form == null || !_form.Info.Widgets.Any(w => w.Fillable) && Doc == null && !_markOpen) return false;
         Command("undo");
         return true;
@@ -68,8 +69,8 @@ public sealed partial class PdfView
         bool form = _form != null && _form.Info.Widgets.Any(w => w.Fillable) || Dirty || Doc != null || _markOpen && _form != null;
         foreach (var b in _formButtons) b.Visibility = form ? Visibility.Visible : Visibility.Collapsed;
         _save.IsEnabled = Dirty;
-        _undo.IsEnabled = Doc?.CanUndo == true && _form is { Conflict: false };
-        _redo.IsEnabled = Doc?.CanRedo == true && _form is { Conflict: false };
+        _undo.IsEnabled = _boxesLast && _boxUndo.Count > 0 || Doc?.CanUndo == true && _form is { Conflict: false };
+        _redo.IsEnabled = _boxesLast && _boxRedo.Count > 0 || Doc?.CanRedo == true && _form is { Conflict: false };
     }
 
     private void ClearSaving()
@@ -104,6 +105,9 @@ public sealed partial class PdfView
         }
         var discard = ("PdfDiscard", _discardAsked ? "Click again to discard" : "Discard changes", (Action)(() => Command("discard")));
         var saveAs = ("PdfBarSaveAs", "Save as…", (Action)(() => Command("saveas")));
+        if (_boxes.Count > 0)
+            Line($"{(_boxes.Count == 1 ? "1 area" : $"{_boxes.Count} areas")} marked. Nothing is removed until you apply.",
+                ("PdfApplyRedaction", "Apply redaction…", ApplyRedaction), ("PdfClearBoxes", "Clear", () => { ChangeBoxes(() => { _box = -1; _boxes.Clear(); }); KeysBack?.Invoke(); }));
         if (_form != null)
         {
             if (_form.Conflict) Line("This file changed on disk since your unsaved changes were made.", ("PdfBarSaveAs", "Save my version as…", () => Command("saveas")), discard);
@@ -138,6 +142,7 @@ public sealed partial class PdfView
         {
             case "save":
                 Commit();
+                if (_boxes.Count > 0 && !HasChanges) { ApplyRedaction(); return true; }
                 // a full rewrite over a signed file would break it: a new file is offered instead
                 if (_form.Signatures > 0 && Doc is { Dirty: true, Current.Whole: true })
                 {
@@ -152,8 +157,8 @@ public sealed partial class PdfView
             case "replace": if (_form.Conflict) return true; Commit(); SaveTo(_path!, true); return true;
             case "saveas": if (Ask(" (filled)", "Save as") is { } to) SaveTo(to, false); return true;
             case "flatten": if (Ask(" (flat)", "Save a flattened copy") is { } flat) FlattenTo(flat); return true;
-            case "undo": Commit(); CloseEditor(); _failed = null; _client.Undo(); return Doc != null || _client.Busy;
-            case "redo": Commit(); CloseEditor(); _failed = null; _client.Redo(); return Doc != null;
+            case "undo": if (BoxUndo(false)) return true; Commit(); CloseEditor(); _failed = null; _client.Undo(); return Doc != null || _client.Busy;
+            case "redo": if (BoxUndo(true)) return true; Commit(); CloseEditor(); _failed = null; _client.Redo(); return Doc != null;
             case "discard":
                 if (!_discardAsked) { _discardAsked = true; ShowFormBar(); return true; }
                 _discardAsked = false; _failed = null;
@@ -172,7 +177,7 @@ public sealed partial class PdfView
     }
 
     /// <summary>Where to save to; null when cancelled. A test names the file itself (--viewer pdf saveas &lt;file&gt;).</summary>
-    private string? Ask(string suffix, string title)
+    private string? Ask(string suffix, string title, bool fresh = false)
     {
         if (App.TestMode || _path == null) return null;
         Commit();
@@ -180,7 +185,10 @@ public sealed partial class PdfView
         {
             Title = title, Filter = "PDF files|*.pdf", DefaultExt = ".pdf", AddExtension = true,
             FileName = System.IO.Path.GetFileNameWithoutExtension(_path) + suffix + ".pdf", InitialDirectory = System.IO.Path.GetDirectoryName(_path),
+            OverwritePrompt = !fresh,   // fresh: a taken name is refused afterwards, so "replace it?" would mislead
         };
+        for (int n = 2; fresh && File.Exists(System.IO.Path.Combine(dialog.InitialDirectory!, dialog.FileName)); n++)
+            dialog.FileName = $"{System.IO.Path.GetFileNameWithoutExtension(_path)}{suffix} {n}.pdf";
         return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
     }
 
@@ -257,6 +265,7 @@ public sealed partial class PdfView
     /// <summary>--viewer pdf field|type|press|choose|tab|save|…: what the mouse and keys do in a form.</summary>
     private bool? FormTest(string command, string arg)
     {
+        if (RedactTest(command, arg) is { } redacted) return redacted;
         switch (command)
         {
             case "field":   // by name, or name#2 for its second widget

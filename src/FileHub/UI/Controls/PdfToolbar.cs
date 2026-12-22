@@ -18,7 +18,7 @@ internal sealed class PdfToolbar : Border
 
     public event Action<PdfMarkKind>? Tool;
     public event Action<uint>? Color;
-    public event Action? Delete, Comments;
+    public event Action? Delete, Comments, Reduce;
     /// <summary>A click anywhere on the row: the viewer takes the keys, so Delete and Ctrl+Z mean the markup.</summary>
     public event Action? Used;
 
@@ -51,6 +51,9 @@ internal sealed class PdfToolbar : Border
         _tools[PdfMarkKind.Arrow].Button.RenderTransformOrigin = new Point(0.5, 0.5);
         _tools[PdfMarkKind.Arrow].Button.RenderTransform = new RotateTransform(-45);
 
+        Add(PdfMarkKind.Retype, "PdfRetype", "Fix text", "Fix text", "Fix a typo in the page's own text (the old wording stays inside the file)");
+        Add(PdfMarkKind.Redact, "PdfRedact", "Redact", "Redact", "Mark areas to remove for good, in a new copy of the file");
+
         foreach (var (value, name) in Colours)
         {
             var dot = new Ellipse { Width = 14, Height = 14, Fill = Frozen(value) };
@@ -68,6 +71,9 @@ internal sealed class PdfToolbar : Border
         var list = Plain("PdfComments", "\uE90A", "List of comments and markup", "Comments");
         list.Click += (_, _) => Comments?.Invoke();
         _row.Children.Add(list);
+        var reduce = Plain("PdfReduce", "Reduce size", "Save a smaller copy", "Reduce file size");
+        reduce.Click += (_, _) => Reduce?.Invoke();
+        _row.Children.Add(reduce);
     }
 
     /// <summary>The signature button, for its right-click menu.</summary>

@@ -173,6 +173,12 @@ internal static unsafe partial class PdfHost
         var marked = ReadPages(input).ToList();
         ClosePages();
         if (_formType == PdfForms.XfaDynamic) { Refuse(output, "This form can't be changed here"); return; }
+        if (e.Kind == PdfMarkKind.Retype)
+        {
+            if (e.Page < 0 || e.Page >= PdfNative.GetPageCount(_doc)) Refuse(output, "That page isn't there");
+            else Retype(e, marked.ToArray(), output);
+            return;
+        }
         var rules = new Dictionary<(int, int), Rules>();
         Scan(rules);
         int count = PdfNative.GetPageCount(_doc), selectPage = -1, selectIndex = -1;
