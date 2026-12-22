@@ -149,6 +149,26 @@ public sealed class ThumbDb : IDisposable
         return true;
     }, false);
 
+    /// <summary>
+    /// Once (application_id 1): PDF thumbnails made before form fields were drawn may show blank forms, so each is made
+    /// again. Marked by a negated stamp: the old picture still serves a sleeping drive (GetAnyVersion) until the pass, or
+    /// a view of the folder, reaches it on an awake one. Its own marker: user_version belongs to the video redos.
+    /// </summary>
+    public void RedoPdfsOnce() => Guard(() =>
+    {
+        lock (_writeLock)
+        {
+            using var c = Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA application_id"; if (Convert.ToInt64(cmd.ExecuteScalar()) >= 1) return true;
+            using var tx = c.BeginTransaction(); cmd.Transaction = tx;
+            cmd.CommandText = "UPDATE thumbs SET modified = -modified WHERE modified > 0 AND length(img) > 1 AND path LIKE '%.pdf'";
+            Log.Info($"thumbs.db: {cmd.ExecuteNonQuery():N0} PDF thumbnails will be made again, with form fields");
+            cmd.CommandText = "PRAGMA application_id = 1"; cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+        return true;
+    }, false);
+
     /// <summary>Every file that got no thumbnail is tried again (a decoder was added to FileHub's library).</summary>
     public void RetryFailed() => Guard(() =>
     {

@@ -127,6 +127,7 @@ public partial class ExplorerWindow
             case "viewerinfo": return pane.Media.PictureCommand("info");
             case "viewercopy": return pane.Media.PictureCommand("copy");
             case "viewerhud": return pane.Media.ToggleHud();
+            case "viewerprint": return pane.Media.IsPdfShown && pane.Media.PictureCommand("print");
         }
         return false;
     }

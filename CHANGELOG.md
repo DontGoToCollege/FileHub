@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.220
+
+### Added
+- **Print PDFs** from the toolbar, `Ctrl+P` or the right-click menu: pages, copies, fit or actual size, two-sided, greyscale, with a preview and Cancel. Filled-in form fields print. If a printer gets a page wrong, tick "Print as picture".
+- **Double-click or Enter opens a PDF in FileHub.** There is a switch for it, and "a PDF opens at" (width, whole page or 100%), on the Media viewer page. Open with works as before.
+
+### Fixed
+- **Form thumbnails are no longer blank.** PDF thumbnails now show filled-in fields; all of them are redrawn once after this update.
+- A damaged PDF can't stall or take down FileHub while it makes thumbnails or reads text for search: both now run in their own background processes.
+
 ## 0.3.219
 
 ### Added

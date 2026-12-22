@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using FileHub.Core.Pdf;
+using FileHub.Core.Settings;
 using FileHub.Platform;
 
 namespace FileHub.UI.Controls;
@@ -62,6 +63,7 @@ public sealed partial class PdfView : Grid
     private void Connect(string? password = null)
     {
         _triedPassword = password != null;
+        _secret = password;
         var client = _client = new PdfClient(_path!, password);
         void Post(Action a) => Dispatcher.BeginInvoke(() => { if (client == _client) a(); }, DispatcherPriority.Normal);   // a late answer for another file is dropped
         client.Opened = sizes => Post(() => Opened(sizes));
@@ -91,6 +93,7 @@ public sealed partial class PdfView : Grid
     private void Reset()
     {
         _client?.Dispose(); _client = null;
+        _secret = null;
         _slow.Stop();
         _sizes = null; _layout = null; _problem = null; _restore = null;
         _whole.Clear(); _tiles.Clear(); _bad.Clear();
@@ -116,6 +119,8 @@ public sealed partial class PdfView : Grid
         _sizes = sizes;
         var place = Places.GetValueOrDefault(_path!);
         if (place != null) { _fit = place.Fit; _zoom = place.Zoom; _rotate = place.Rotate; }
+        else if (AppSettings.Current.Viewer.PdfOpensAt is var opens && opens != PdfZoom.FitWidth)
+            (_fit, _zoom) = opens == PdfZoom.FitPage ? (Fit.Page, 1.0) : (Fit.None, 1.0);
         _restore = place;
         Relayout();
         Update();
@@ -335,6 +340,7 @@ public sealed partial class PdfView : Grid
             case "info": ToggleProperties(); break;
             case "find": OpenFind(); break;
             case "sidebar": ToggleSidebar(); break;
+            case "print": return ShowPrint() != null;
             default: return false;
         }
         return true;
@@ -389,6 +395,7 @@ public sealed partial class PdfView : Grid
             ["firstPageMs"] = _firstMs, ["lastRenderMs"] = _client?.LastRenderMs, ["toolbar"] = _bar.IsVisible,
         };
         AddTextInfo(info);
+        info["print"] = _printWindow?.Info();
         if (_layout == null) return info;
         int page = _layout.Current(_y, ViewH);
         var size = Pixels(_layout[page]);

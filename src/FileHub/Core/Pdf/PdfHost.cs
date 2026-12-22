@@ -18,6 +18,8 @@ internal static unsafe partial class PdfHost
     public const int MaxSide = 4096;           // the biggest bitmap one request may ask for
     public const long SharedBytes = PixelsAt + (long)MaxSide * MaxSide * 4;
     public const byte Ready = 0x52, OpenCommand = 1, RenderCommand = 2, TextCommand = 3, FindCommand = 4, OutlineCommand = 5, InfoCommand = 6;
+    public const byte PrintCommand = 7, ThumbCommand = 8, DocumentTextCommand = 9, PrintProgress = 20;
+    public const int PrintRequest = 1;          // the cancel slot's value that stops a print
     public const byte Ok = 0, Cancelled = 1, Failed = 2, NeedsPassword = 3, Unreadable = 4;
     private const int PagesKept = 6;           // parsed pages kept open: tiles of one page don't reparse it
     private const long InMemoryMax = 512L << 20;
@@ -50,6 +52,9 @@ internal static unsafe partial class PdfHost
                     case FindCommand: Find(input.ReadInt32(), input.ReadString(), output); break;
                     case OutlineCommand: Outline(output); break;
                     case InfoCommand: Info(output); break;
+                    case PrintCommand: Print(input, output, shared); break;
+                    case ThumbCommand: Thumb(shared, input.ReadString(), input.ReadInt32(), output); break;
+                    case DocumentTextCommand: DocumentText(input.ReadString(), input.ReadInt64(), output); break;
                     case RenderCommand:
                         int id = input.ReadInt32(), page = input.ReadInt32(), fullW = input.ReadInt32(), fullH = input.ReadInt32(),
                             x = input.ReadInt32(), y = input.ReadInt32(), w = input.ReadInt32(), h = input.ReadInt32(), rotate = input.ReadInt32();

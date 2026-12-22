@@ -211,7 +211,9 @@ public sealed partial class ShellImaging
         if (TryGetCached(key) is { } cached) return cached;
         try
         {
-            if (DiskCacheEnabled && _thumbs.Get(path, modifiedTicks) is { Length: > 1 } stored && FromStream(new MemoryStream(stored), size, upright: false) is { } bmp)
+            // asleep: an older look beats none (a PDF still to be drawn again has its stamp negated)
+            if (DiskCacheEnabled && (_thumbs.Get(path, modifiedTicks) ?? (DriveState.IsAsleep(path) ? _thumbs.GetAnyVersion(path) : null)) is { Length: > 1 } stored
+                && FromStream(new MemoryStream(stored), size, upright: false) is { } bmp)
                 return bmp;
         }
         catch (Exception e) { Log.Warn("Stored thumbnail: " + e.Message); }

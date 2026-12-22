@@ -16,6 +16,7 @@ internal static partial class PdfSelfTest
     {
         Layout();
         Logic();
+        PrintLogic();
         if (!Library.Pdfium.Installed) return;
         string dir = Path.Combine(Path.GetTempPath(), "filehub-pdf-test-" + Environment.ProcessId);
         try
@@ -23,6 +24,7 @@ internal static partial class PdfSelfTest
             Directory.CreateDirectory(dir);
             Helper(dir);
             TextAndSearch(dir);
+            BackgroundHelper(dir);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

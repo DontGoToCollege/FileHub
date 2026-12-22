@@ -92,6 +92,9 @@ public sealed partial class PdfView
             case "thumb": _sidebar.Pick(false, int.Parse(arg) - 1); break;
             case "password": _password.Password = arg; Unlock(); break;
             case "properties": ToggleProperties(); break;
+            case "print": return ShowPrint() != null;
+            case "printto": if (ShowPrint() is not { } to) return false; to.Output = arg; break;
+            case "printset": return arg.Split('=', 2) is [var key, var value] && _printWindow?.Set(key, value) == true;
             case "menu":   // built but not opened (a popup would take the focus); "menu x y" as fractions of the pages' area
                 var f = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 var at = f.Length == 2 ? new Point(double.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture) * ViewW, double.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture) * ViewH) : default;

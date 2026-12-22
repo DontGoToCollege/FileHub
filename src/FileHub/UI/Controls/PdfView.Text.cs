@@ -241,6 +241,7 @@ public sealed partial class PdfView
         if (LinkAt(at)?.Uri is { } uri)
             yield return ("Copy link address", "", true, () => { if (App.TestMode) _copied = uri; else FileOperations.CopyText(uri); });
         yield return ("Find…", "Ctrl+F", true, OpenFind);
+        yield return ("Print…", "Ctrl+P", true, () => ShowPrint());
         yield return ("Document properties", "I", true, ToggleProperties);
     }
 

@@ -12,6 +12,7 @@ namespace FileHub.UI.Hub;
 /// </summary>
 public sealed class MediaViewerPage : UserControl, IRefreshablePage
 {
+    private readonly TextBlock _pdfium = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) };
     private readonly TextBlock _mpv = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
 
     public MediaViewerPage()
@@ -61,14 +62,26 @@ public sealed class MediaViewerPage : UserControl, IRefreshablePage
         note.SetResourceReference(StyleProperty, "Secondary");
         root.Children.Add(note);
 
+        root.Children.Add(Label("PDFs"));
+        root.Children.Add(Check("OpenPdf", "Open PDFs in FileHub (Enter and double-click; off: in their default app, and Open with always offers others)", AppSettings.Current.Explorer.OpenPdfInFileHub, b => AppSettings.Current.Explorer.OpenPdfInFileHub = b));
+        var pdfZoom = new ComboBox { Name = "PdfZoom", Width = 360, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8),
+            ItemsSource = new[] { "Opens fitted to the width (default)", "Opens with the whole page in view", "Opens at 100%" }, SelectedIndex = (int)v.PdfOpensAt };
+        pdfZoom.SelectionChanged += (_, _) => { v.PdfOpensAt = (PdfZoom)pdfZoom.SelectedIndex; Save(); };
+        root.Children.Add(pdfZoom);
+        root.Children.Add(_pdfium);
+
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         void OnChanged() => Dispatcher.BeginInvoke(RefreshPage);
         Loaded += (_, _) => Library.Changed += OnChanged;
         Unloaded += (_, _) => Library.Changed -= OnChanged;
     }
 
-    public void RefreshPage() =>
+    public void RefreshPage()
+    {
+        _pdfium.Text = Library.Pdfium.Installed ? "" : "PDFs open here once PDFium is installed (Dependencies).";
+        _pdfium.Visibility = Library.Pdfium.Installed ? Visibility.Collapsed : Visibility.Visible;
         _mpv.Text = Library.Mpv.Installed ? $"The video player, mpv, is installed ({Library.Mpv.Version ?? "version unknown"})." : "The video player, mpv, isn't installed: videos can't play until it is.";
+    }
 
     private static void Save() => AppSettings.Current.Save();
 

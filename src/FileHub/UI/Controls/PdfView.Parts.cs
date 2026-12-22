@@ -120,6 +120,7 @@ public sealed partial class PdfView
         left.RenderTransformOrigin = new Point(0.5, 0.5); left.RenderTransform = new ScaleTransform(-1, 1);
         Tool("PdfRotate", "\uE7AD", "Rotate right (R)", "Rotate right", () => Command("rotate"), true);
         Tool("PdfFind", "\uE721", "Find (Ctrl+F)", "Find", OpenFind, true);
+        Tool("PdfPrint", "\uE749", "Print (Ctrl+P)", "Print", () => ShowPrint(), true);
         Tool("PdfProperties", "\uE946", "Document properties (I)", "Document properties", ToggleProperties, true);
     }
 

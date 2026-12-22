@@ -165,6 +165,7 @@ public sealed class FolderView
 }
 
 public enum VideoAutoplay { Muted, WithSound, ClickToPlay }
+public enum PdfZoom { FitWidth, FitPage, Actual }
 
 /// <summary>How a picture first shows (Hub → Media viewer). FitIfLarger: fits, never enlarged past 100%.</summary>
 public enum PictureZoom { FitIfLarger, Fit, Actual, FitWidth, FitHeight }
@@ -172,6 +173,8 @@ public enum PictureZoom { FitIfLarger, Fit, Actual, FitWidth, FitHeight }
 /// <summary>The media viewer's video player (Hub → Media viewer).</summary>
 public sealed class ViewerSettings : SettingsBase
 {
+    /// <summary>How a PDF not seen yet this session opens.</summary>
+    public PdfZoom PdfOpensAt { get; set; }
     private VideoAutoplay _autoplay = VideoAutoplay.ClickToPlay;
     private bool _hardwareDecoding = true;
     /// <summary>A video selected with the side pane open: plays muted, with sound, or waits for Play (the default; muted, owner's call 2026-12-20). Full window plays it, muted unless WithSound. Never on a sleeping drive.</summary>
@@ -280,6 +283,9 @@ public sealed class ExplorerSettings : SettingsBase
     private bool _openMediaInFileHub = true;
     /// <summary>Enter or a double-click on a picture opens FileHub's viewer in Full window (off: its default app). Videos follow with the video player.</summary>
     public bool OpenMediaInFileHub { get => _openMediaInFileHub; set => Set(ref _openMediaInFileHub, value); }
+    private bool _openPdfInFileHub = true;
+    /// <summary>Enter or a double-click on a PDF opens FileHub's viewer in Full window (off: its default app).</summary>
+    public bool OpenPdfInFileHub { get => _openPdfInFileHub; set => Set(ref _openPdfInFileHub, value); }
     /// <summary>Where and how big the last Explorer window was when it closed; new windows open the same way (null: the default).</summary>
     public SavedWindow? LastWindow { get; set; }
     /// <summary>How many file actions the History menu keeps (and Alt+Z can undo), 1-100.</summary>

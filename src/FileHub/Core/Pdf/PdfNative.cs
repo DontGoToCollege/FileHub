@@ -8,6 +8,7 @@ internal static unsafe partial class PdfNative
 {
     public const int Annot = 0x01;                                                  // FPDF_ANNOT
     public const int Bgra = 4;                                                      // FPDFBitmap_BGRA: with an alpha channel, form text is smoothed in grey (BGRx gives it colour fringes)
+    public const int Grayscale = 0x08, Printing = 0x800;                            // FPDF_GRAYSCALE, FPDF_PRINTING
     public const uint ErrorPassword = 4;
 
     [StructLayout(LayoutKind.Sequential)] public struct SizeF { public float Width, Height; }
@@ -49,6 +50,14 @@ internal static unsafe partial class PdfNative
     public static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> FormBeforeClosePage;
     public static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int, int, int, int, int, int, void> DrawForms;
 
+    // printing and the background helper (PdfHost.Print, PdfHost.Work)
+    public static delegate* unmanaged[Cdecl]<IntPtr, void> CloseDocument;
+    public static delegate* unmanaged[Cdecl]<IntPtr, void> ExitForms;
+    public static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, int, int, int, int, int, void> RenderPage;       // to a device context
+    public static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, int, int, int, int, int, void> RenderBitmap;
+    public static delegate* unmanaged[Cdecl]<IntPtr, int, int> FlattenPage;
+    public static delegate* unmanaged[Cdecl]<IntPtr, int, int, char*, int> TextGetText;
+
     public static void Load(string dll)
     {
         IntPtr lib = NativeLibrary.Load(dll);
@@ -70,6 +79,12 @@ internal static unsafe partial class PdfNative
         FormAfterLoadPage = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)F("FORM_OnAfterLoadPage");
         FormBeforeClosePage = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)F("FORM_OnBeforeClosePage");
         DrawForms = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int, int, int, int, int, int, void>)F("FPDF_FFLDraw");
+        CloseDocument = (delegate* unmanaged[Cdecl]<IntPtr, void>)F("FPDF_CloseDocument");
+        ExitForms = (delegate* unmanaged[Cdecl]<IntPtr, void>)F("FPDFDOC_ExitFormFillEnvironment");
+        RenderPage = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, int, int, int, int, int, void>)F("FPDF_RenderPage");
+        RenderBitmap = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, int, int, int, int, int, void>)F("FPDF_RenderPageBitmap");
+        FlattenPage = (delegate* unmanaged[Cdecl]<IntPtr, int, int>)F("FPDFPage_Flatten");
+        TextGetText = (delegate* unmanaged[Cdecl]<IntPtr, int, int, char*, int>)F("FPDFText_GetText");
         LoadText(lib);
         InitLibrary();
     }
