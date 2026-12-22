@@ -133,6 +133,8 @@ public static class SelfTest
         // name pool and paths
         Eq("index path", () => Fx.Ix.PathOf(Fx.Holiday), @"C:\Photos\Holiday 2024.JPG");
         Eq("index find path ignores case", () => Fx.Ix.FindByPath(@"c:\PHOTOS\résumé.pdf") == Fx.Resume, true);
+        Eq("name pool search misses nothing", () => PoolFilterMisses(), "");
+        Eq("folder sizes follow changes", () => FolderSizesFollow(), "");
 
         // sorting
         Eq("sort numbers by value", () => Math.Sign(SearchEngine.CompareNames("file9", "file10")), -1);
@@ -270,6 +272,51 @@ public static class SelfTest
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
         if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));
         return _failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>Folder totals made once must stay right through adds, size changes, removes and renames.</summary>
+    private static string FolderSizesFollow()
+    {
+        var ix = new FileIndex(16);
+        int root = ix.AddRoot("C:\\"), a = ix.Add("a", root, 0, 0, 0, FileAttributes.Directory), b = ix.Add("b", a, 0, 0, 0, FileAttributes.Directory);
+        int one = ix.Add("one", a, 5, 0, 0, FileAttributes.Normal), two = ix.Add("two", b, 7, 0, 0, FileAttributes.Normal);
+        string Now() => $"{ix.FolderSize(root)},{ix.FolderSize(a)},{ix.FolderSize(b)}";
+        var got = new List<string> { Now() };
+        for (int i = 0; i < 40; i++) ix.Add("more" + i, b, 1, 0, 0, FileAttributes.Normal);   // past the array's size
+        got.Add(Now());
+        ix.Update(two, 100, 0, FileAttributes.Normal); ix.Rename(one, "uno"); got.Add(Now());
+        ix.Remove(one); got.Add(Now());
+        ix.Remove(b); got.Add(Now());
+        var s = string.Join(" ", got);
+        return s == "12,12,7 52,52,47 145,145,140 140,140,140 0,0,0" ? "" : s;
+    }
+
+    /// <summary>The pool search must pass every entry a plain comparison matches: ends of names, renames, 2-byte names, chunk ends.</summary>
+    private static string PoolFilterMisses()
+    {
+        var ix = new FileIndex(16);
+        int root = ix.AddRoot("C:\\");
+        for (int i = 0; i < 60_000; i++) ix.Add("Report " + i + (i % 500 == 0 ? " 한국" : i % 7 == 0 ? " É.TXT" : ".txt"), root, 0, 0, 0, FileAttributes.Normal);
+        ix.Rename(7, "moved to the end.zip");
+        var texts = new[] { "re", "REPORT", "txt", "t 59999.t", "end.zip", "한국", "59999", "qq", ".zip" };
+        var bad = new List<string>();
+        foreach (var text in texts)
+            foreach (bool matchCase in new[] { false, true })
+            {
+                var filter = ix.PoolFilter(text, matchCase);
+                if (filter == null) continue;   // non-ASCII text or no AVX2: the search reads every name
+                var cmp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+                int missed = 0, passed = 0;
+                for (int i = 1; i < ix.Count; i++)
+                {
+                    bool may = filter(in ix[i]);
+                    if (may) passed++;
+                    if (!may && ix.NameOf(i).Contains(text, cmp)) missed++;
+                }
+                if (missed > 0) bad.Add($"{text}: missed {missed}");
+                if (text == "qq" && passed > 200) bad.Add($"qq passed {passed} (not filtering)");
+            }
+        return string.Join(", ", bad);
     }
 
     internal static void Eq<T>(string name, Func<T> actual, T expected)

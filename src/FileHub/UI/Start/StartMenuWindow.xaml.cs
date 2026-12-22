@@ -75,7 +75,7 @@ public sealed class PinTile : ObservableObject
 
 public partial class StartMenuWindow : Window
 {
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(45) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.Zero };   // next idle moment: only keys already waiting are lumped together
     private CancellationTokenSource? _cts;
     private bool _ignoreDeactivate;
 

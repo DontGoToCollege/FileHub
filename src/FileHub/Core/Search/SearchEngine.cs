@@ -78,13 +78,15 @@ public sealed class SearchEngine
         var buckets = new List<int>[(count + chunk - 1) / chunk + 1];
         bool matchAll = root.IsMatchAll;
 
+        var filter = matchAll ? null : root.Filter(index);
+
         try
         {
             Parallel.For(0, buckets.Length, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = workers }, b =>
             {
                 int start = b * chunk, end = Math.Min(count, start + chunk);
                 if (start >= end) { buckets[b] = new List<int>(0); return; }
-                buckets[b] = Scan(index, entries, start, end, root, matchAll, ct);
+                buckets[b] = Scan(index, entries, start, end, root, matchAll, filter, ct);
             });
         }
         catch (OperationCanceledException) { throw; }
@@ -215,18 +217,18 @@ public sealed class SearchEngine
 
     /// <summary>One worker's share of the index: each name is read from the pool once and handed to the query.</summary>
     [System.Runtime.CompilerServices.SkipLocalsInit]
-    private static List<int> Scan(FileIndex index, Entry[] entries, int start, int end, QueryNode root, bool matchAll, CancellationToken ct)
+    private static List<int> Scan(FileIndex index, Entry[] entries, int start, int end, QueryNode root, bool matchAll, EntryFilter? filter, CancellationToken ct)
     {
         var list = new List<int>(matchAll ? end - start : 256);
         Span<char> buf = stackalloc char[256];
         string? path = null;
         for (int i = start; i < end; i++)
         {
+            if ((i & 0xFFFF) == 0) ct.ThrowIfCancellationRequested();
             ref var e = ref entries[i];
-            if (e.IsDeleted) continue;
+            if (e.IsDeleted || filter != null && !filter(in e)) continue;
             path = null;
             if (matchAll || root.Match(index, i, ref e, index.Name(in e, buf), ref path)) list.Add(i);
-            if ((i & 0xFFFF) == 0) ct.ThrowIfCancellationRequested();
         }
         return list;
     }

@@ -666,6 +666,9 @@ public sealed class IndexService : IDisposable
         try
         {
             int existing = index.FindByPath(path);
+            // a listed folder reported as new may be another one moved in under its name (the old one's delete is ignored
+            // because the path exists): list it afresh, or the index and the content search keep the old files
+            if (existing >= 0 && index[existing].IsDirectory && index[existing].Parent >= 0 && Directory.Exists(path)) { index.Remove(existing); existing = -1; }
             if (existing >= 0)
             {
                 // already listed (a re-created file, or a snapshot older than the change): refresh it and re-read its contents

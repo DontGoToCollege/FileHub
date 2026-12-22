@@ -182,7 +182,7 @@ public sealed class ExplorerTab : ObservableObject
         IsLoading = true;
         string path = _path;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        long quickMs = -1;
+        long quickMs = -1, viewMs = 0, listMs = 0, sortMs = 0, waitMs = 0;   // the index preview's parts, for the slow-load log line
         bool shownQuick = false;
         try
         {
@@ -192,11 +192,15 @@ public sealed class ExplorerTab : ObservableObject
                 var (fv, quick) = await Task.Run(() =>
                 {
                     var v = ReadFolderView(path);
+                    viewMs = sw.ElapsedMilliseconds;
                     var q = IndexListing(path, cts.Token, trustEmpty: DriveState.IsAsleep(path));
+                    listMs = sw.ElapsedMilliseconds;
                     if (q != null) Prepare(q, v?.SortBy ?? defaults.DefaultSortBy, v?.SortDescending ?? defaults.DefaultSortDescending);
+                    sortMs = sw.ElapsedMilliseconds;
                     return (v, q);
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
+                waitMs = sw.ElapsedMilliseconds;
                 ApplyFolderView(fv);
                 if (quick != null)
                 {
@@ -241,8 +245,8 @@ public sealed class ExplorerTab : ObservableObject
             Status = IsVirtual ? $"{items.Count} items" : $"{items.Count:N0} items";
             if (path == NetworkPlaces.NetworkPath && items.Count == 0) Status = @"No computers found (Windows' network discovery may be off). Type \\NAME in the address bar to open one.";
             WatchFolder(path);
-            if (diskMs > 400)
-                Log.Info($"Slow folder load: {diskMs} ms for {items.Count:N0} items (index preview: {(shownQuick ? quickMs + " ms" : "none")}) {path}");
+            if (diskMs > 400 || App.TestMode)
+                Log.Info($"Slow folder load: {diskMs} ms for {items.Count:N0} items (index preview: {(shownQuick ? quickMs + " ms" : "none")}: view {viewMs}, list {listMs - viewMs}, sort {sortMs - listMs}, waiting for the window {waitMs - sortMs}, showing {quickMs - waitMs}) {path}");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

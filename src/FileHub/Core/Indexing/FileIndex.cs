@@ -23,6 +23,9 @@ public struct Entry
     public readonly bool IsDeleted => NameRef < 0;
 }
 
+/// <summary>A quick test on an entry that passes every one a query could match, and maybe more.</summary>
+public delegate bool EntryFilter(in Entry e);
+
 /// <summary>
 /// In-memory, columnar-ish file index. Reads are lock-free (readers grab the array reference and
 /// count once); mutations (add / remove / rename) are serialized with a lock.
@@ -142,6 +145,58 @@ public sealed class FileIndex
 
     public ReadOnlySpan<char> Name(int id, Span<char> buffer) => Name(in _entries[id], buffer);
 
+    /// <summary>
+    /// Searches the name pool itself for an ASCII text (every chunk in one go, a bit per 16 bytes where it starts) and
+    /// returns a test that passes every entry whose name could hold it, so a search reads only those names: decoding and
+    /// comparing all 2.8M took ~23 ms. Null when this can't help (one letter, non-ASCII text, no AVX2).
+    /// </summary>
+    public EntryFilter? PoolFilter(string text, bool matchCase)
+    {
+        if (text.Length < 2 || !Vector256.IsHardwareAccelerated || !Ascii.IsValid(text)) return null;
+        byte[] lo = Encoding.ASCII.GetBytes(matchCase ? text : text.ToLowerInvariant()), up = Encoding.ASCII.GetBytes(matchCase ? text : text.ToUpperInvariant());
+        byte[][] chunks; int used;
+        lock (_lock) { chunks = _chunks; used = _chunkUsed; }
+        var marks = new ulong[chunks.Length][];
+        Parallel.For(0, chunks.Length, c => marks[c] = Mark(chunks[c], c == chunks.Length - 1 ? used : chunks[c].Length, lo, up));
+        int last = chunks.Length - 1, m = lo.Length;
+        return (in Entry e) =>
+        {
+            long r = e.NameRef;
+            if (r < 0) return false;
+            int length = (int)(r & 0xFFFF), offset = (int)((r >> 17) & (ChunkSize - 1)), chunk = (int)(r >> 39);
+            // a 2-byte name, or one stored after the scan (renamed or added meanwhile): let the query look at it
+            if ((r & 1L << 16) != 0 || chunk > last || chunk == last && offset >= used) return true;
+            if (length < m) return false;
+            var bits = marks[chunk];
+            for (int b = offset >> 4, end = (offset + length - m) >> 4; b <= end; b++)
+                if ((bits[b >> 6] & 1UL << b) != 0) return true;
+            return false;
+        };
+    }
+
+    /// <summary>One chunk's marks: 32 positions at a time are checked for the text's first and last letter.</summary>
+    private static ulong[] Mark(byte[] pool, int used, byte[] lo, byte[] up)
+    {
+        var bits = new ulong[(used >> 10) + 1];
+        int m = lo.Length, i = 0;
+        Vector256<byte> first = Vector256.Create(lo[0]), firstUp = Vector256.Create(up[0]), end = Vector256.Create(lo[m - 1]), endUp = Vector256.Create(up[m - 1]);
+        ref byte p = ref MemoryMarshal.GetArrayDataReference(pool);
+        for (; i + 31 + m <= used; i += 32)
+        {
+            Vector256<byte> a = Vector256.LoadUnsafe(ref p, (nuint)i), z = Vector256.LoadUnsafe(ref p, (nuint)(i + m - 1));
+            uint hits = ((Vector256.Equals(a, first) | Vector256.Equals(a, firstUp)) & (Vector256.Equals(z, end) | Vector256.Equals(z, endUp))).ExtractMostSignificantBits();
+            for (; hits != 0; hits &= hits - 1) Check(i + System.Numerics.BitOperations.TrailingZeroCount(hits));
+        }
+        for (; i <= used - m; i++) Check(i);
+        return bits;
+
+        void Check(int at)
+        {
+            for (int j = 0; j < lo.Length; j++) { byte b = pool[at + j]; if (b != lo[j] && b != up[j]) return; }
+            bits[at >> 10] |= 1UL << (at >> 4);
+        }
+    }
+
     /// <summary>An entry's name as a string (allocates): for display and the few callers that keep it. Empty when deleted.</summary>
     [SkipLocalsInit]
     public string NameOf(int id)
@@ -210,7 +265,11 @@ public sealed class FileIndex
                                    NextSibling = parent >= 0 ? _entries[parent].FirstChild : 0 };
         if (parent >= 0) _entries[parent].FirstChild = id + 1;
         Volatile.Write(ref _count, id + 1);
-        _changes++;
+        if (_folderSizes != null)
+        {
+            if (id >= _folderSizes.Length) Array.Resize(ref _folderSizes, _entries.Length);
+            if ((attrs & FileAttributes.Directory) == 0) AddSize(parent, size);
+        }
         return id;
     }
 
@@ -227,7 +286,7 @@ public sealed class FileIndex
     {
         ref var e = ref _entries[id];
         if (e.IsDeleted) return;
-        _changes++;
+        if (_folderSizes != null) AddSize(e.Parent, -(e.IsDirectory ? _folderSizes[id] : e.Size));
         if (!e.IsDirectory) { Volatile.Write(ref e.NameRef, -1); _deleted++; return; }
         // a folder: find its whole subtree in one forward pass (a child's id is always above its parent's, since entries
         // are only appended and moves are remove + add), not one full-index scan per subfolder
@@ -323,35 +382,38 @@ public sealed class FileIndex
             if (id < 0 || id >= _count) return;
             ref var e = ref _entries[id];
             if (e.IsDeleted) return;
+            if (_folderSizes != null && !e.IsDirectory) AddSize(e.Parent, ((attrs & FileAttributes.Directory) == 0 ? size : 0) - e.Size);
             e.Size = size; e.Modified = modified; e.Attributes = attrs;
-            _changes++;
         }
     }
 
-    private long[]? _folderSizes;
-    private int _changes, _sizesStamp;
-    private long _sizesAt;
+    private long[]? _folderSizes;   // by id, folders only; made on first use, then kept up to date by every change
 
-    /// <summary>Total size of everything under a folder, from one reverse pass over the whole index (a child's id is
-    /// always above its parent's). Recomputed after changes, at most every 2 s, so a busy folder can't make every lookup pay.</summary>
+    /// <summary>A change in a file's size, carried up its folders.</summary>
+    private void AddSize(int folder, long by)
+    {
+        for (var sizes = _folderSizes!; by != 0 && folder >= 0; folder = _entries[folder].Parent) sizes[folder] += by;
+    }
+
+    /// <summary>Total size of everything under a folder. The first call adds them all up in one reverse pass over the index
+    /// (a child's id is always above its parent's); adding it all again after each change cost ~15 ms a folder load.</summary>
     public long FolderSize(int id)
     {
         lock (_lock)
         {
             if (id < 0 || id >= _count) return 0;
-            if (_folderSizes == null || _sizesStamp != _changes && Environment.TickCount64 - _sizesAt > 2000)
+            if (_folderSizes == null)
             {
-                var t = new long[_count];
+                var t = new long[_entries.Length];
                 for (int i = _count - 1; i >= 0; i--)
                 {
                     ref var e = ref _entries[i];
-                    if (e.IsDeleted) continue;
-                    if (!e.IsDirectory) t[i] = e.Size;
-                    if (e.Parent >= 0 && e.Parent < i) t[e.Parent] += t[i];
+                    if (e.IsDeleted || e.Parent < 0 || e.Parent >= i) continue;
+                    t[e.Parent] += e.IsDirectory ? t[i] : e.Size;
                 }
-                _folderSizes = t; _sizesStamp = _changes; _sizesAt = Environment.TickCount64;
+                _folderSizes = t;
             }
-            return id < _folderSizes.Length ? _folderSizes[id] : 0;
+            return _entries[id].IsDirectory && !_entries[id].IsDeleted ? _folderSizes[id] : 0;
         }
     }
 

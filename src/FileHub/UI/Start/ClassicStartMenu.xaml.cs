@@ -26,7 +26,7 @@ public partial class ClassicStartMenu : Window
     private bool _scanning, _ignoreDeactivate;
     private StartTheme? _theme;
     private CancellationTokenSource? _cts;
-    private readonly DispatcherTimer _fileTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    private readonly DispatcherTimer _fileTimer = new() { Interval = TimeSpan.Zero };   // next idle moment: only keys already waiting are lumped together
     private Native.WinEventProc? _fgProc;   // kept alive while hooked
     private IntPtr _fgHook;
     // auto-hide taskbar: Explorer shows it only while it is the active window, so the menu opens without activating

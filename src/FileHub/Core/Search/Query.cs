@@ -39,6 +39,10 @@ public abstract class QueryNode
     public abstract bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path);
     public virtual bool NeedsPath => false;
     public virtual bool IsMatchAll => false;
+    /// <summary>Length of the text every matching name must contain (0: none).</summary>
+    public virtual int Needle => 0;
+    /// <summary>A cheap test run before this node on every entry, or null when there is none (see FileIndex.PoolFilter).</summary>
+    public virtual EntryFilter? Filter(FileIndex index) => null;
 }
 
 public sealed class TrueNode : QueryNode
@@ -59,6 +63,8 @@ public sealed class AndNode : QueryNode
     }
     public override bool NeedsPath => Children.Any(c => c.NeedsPath);
     public override bool IsMatchAll => Children.All(c => c.IsMatchAll);
+    // every child has to match, so any one child's test will do: the longest text's lets the fewest names through
+    public override EntryFilter? Filter(FileIndex index) => Children.OrderByDescending(c => c.Needle).Select(c => c.Filter(index)).FirstOrDefault(f => f != null);
 }
 
 public sealed class OrNode : QueryNode
@@ -71,6 +77,13 @@ public sealed class OrNode : QueryNode
         return false;
     }
     public override bool NeedsPath => Children.Any(c => c.NeedsPath);
+    public override EntryFilter? Filter(FileIndex index)
+    {
+        var any = new EntryFilter[Children.Length];
+        for (int i = 0; i < any.Length; i++)
+            if (Children[i].Filter(index) is { } f) any[i] = f; else return null;
+        return (in Entry e) => { foreach (var f in any) if (f(in e)) return true; return false; };
+    }
 }
 
 public sealed class NotNode : QueryNode
@@ -87,6 +100,8 @@ public sealed class ContainsNode : QueryNode
     private readonly string _text; private readonly StringComparison _cmp; private readonly bool _onPath;
     public ContainsNode(string text, bool matchCase, bool onPath) { _text = text; _cmp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase; _onPath = onPath; }
     public override bool NeedsPath => _onPath;
+    public override int Needle => _onPath ? 0 : _text.Length;
+    public override EntryFilter? Filter(FileIndex index) => _onPath ? null : index.PoolFilter(_text, _cmp == StringComparison.Ordinal);
     public override bool Match(FileIndex index, int id, ref Entry e, ReadOnlySpan<char> name, ref string? path)
     {
         if (_onPath) { path ??= index.PathOf(id); return path.Contains(_text, _cmp); }
@@ -225,6 +240,11 @@ public sealed class PathSetNode : QueryNode
         if (e.IsDeleted || !_byParent.TryGetValue((e.Parent, string.GetHashCode(name, StringComparison.OrdinalIgnoreCase)), out var names)) return false;
         foreach (var n in names) if (name.Equals(n, StringComparison.OrdinalIgnoreCase)) return true;
         return false;
+    }
+    public override EntryFilter? Filter(FileIndex index)
+    {
+        var folders = _byParent.Keys.Select(k => k.parent).ToHashSet();
+        return (in Entry e) => folders.Contains(e.Parent);
     }
 }
 

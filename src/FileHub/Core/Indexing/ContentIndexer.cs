@@ -335,18 +335,23 @@ public sealed class ContentIndexer : IDisposable
         var files = new List<ToRead>();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         long tList = 0, tStamps = 0;
-        foreach (var path in ExpandFolders(paths, contentExts, metaExts))
+        foreach (var (path, size, modified) in ExpandFolders(paths, contentExts, metaExts))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                if (!File.Exists(path)) { if (!Directory.Exists(path)) _db.RemovePath(path); continue; }   // gone: drop it and, for a folder, its children
-                var fi = new FileInfo(path);
-                string ext = FileTypes.ExtensionOf(fi.Name);
-                bool content = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, fi.Length, maxBytes);
+                long length = size, written = modified;
+                if (size < 0)   // not from the index's listing: ask the disk
+                {
+                    if (!File.Exists(path)) { if (!Directory.Exists(path)) _db.RemovePath(path); continue; }   // gone: drop it and, for a folder, its children
+                    var fi = new FileInfo(path);
+                    length = fi.Length; written = fi.LastWriteTimeUtc.Ticks;
+                }
+                string ext = FileTypes.ExtensionOf(Path.GetFileName(path));
+                bool content = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, length, maxBytes);
                 bool meta = _settings.Index.MetadataIndexing && metaExts.Contains(ext);
                 if (!content && !meta || !seen.Add(path)) continue;
-                files.Add((-1, path, ext, fi.LastWriteTimeUtc.Ticks, fi.Length, content, meta, 0));
+                files.Add((-1, path, ext, written, length, content, meta, 0));
             }
             catch (Exception ex) { Log.Warn("Re-index failed for " + path + ": " + ex.Message); }
         }
@@ -418,21 +423,44 @@ public sealed class ContentIndexer : IDisposable
     }
 
     /// <summary>Replaces each existing folder with the indexable files inside it; files and gone paths pass through.</summary>
-    private static IEnumerable<string> ExpandFolders(List<string> paths, HashSet<string> contentExts, HashSet<string> metaExts)
+    /// <summary>
+    /// The changed paths, each folder replaced by the files under it that get read. A folder the index holds is listed from
+    /// the index, with each file's size and date: listing it from the disk took up to 5 s. Size -1 = ask the disk.
+    /// </summary>
+    private IEnumerable<(string path, long size, long modified)> ExpandFolders(List<string> paths, HashSet<string> contentExts, HashSet<string> metaExts)
     {
         var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var index = _index.Index;
+        bool Wanted(string name) { string ext = FileTypes.ExtensionOf(name); return contentExts.Contains(ext) || metaExts.Contains(ext); }
         foreach (var path in paths)
         {
             if (Path.GetDirectoryName(path) == null) continue;   // never a whole drive: that's the full pass's job (0.3.197)
-            if (!Directory.Exists(path)) { yield return path; continue; }
-            List<string> files;   // listed up front: a folder deleted mid-listing mustn't throw out of the whole batch
-            try { files = Directory.EnumerateFiles(path, "*", opts).ToList(); } catch { continue; }
-            if (files.Count > 20000) Log.Info($"Changed folder {path} holds {files.Count:N0} files: listing it for the content index");
-            foreach (var f in files)
+            if (!Directory.Exists(path)) { yield return (path, -1, 0); continue; }
+            int listed = 0;
+            int dir = index.FindDirectory(path);
+            if (dir >= 0 && (index[dir].Attributes & FileAttributes.ReparsePoint) == 0)
             {
-                string ext = FileTypes.ExtensionOf(Path.GetFileName(f));
-                if (contentExts.Contains(ext) || metaExts.Contains(ext)) yield return f;
+                var folders = new Stack<int>();
+                folders.Push(dir);
+                while (folders.Count > 0)
+                    foreach (int id in index.Children(folders.Pop()))
+                    {
+                        var e = index[id];
+                        if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                        if (e.IsDirectory) { folders.Push(id); continue; }
+                        listed++;
+                        if (Wanted(index.NameOf(id))) yield return (index.PathOf(id), e.Size, e.Modified);
+                    }
             }
+            else   // left out of the index: from the disk
+            {
+                List<string> files;   // listed up front: a folder deleted mid-listing mustn't throw out of the whole batch
+                try { files = Directory.EnumerateFiles(path, "*", opts).ToList(); } catch { continue; }
+                listed = files.Count;
+                foreach (var f in files)
+                    if (Wanted(Path.GetFileName(f))) yield return (f, -1, 0);
+            }
+            if (listed > 20000) Log.Info($"Changed folder {path} holds {listed:N0} files: listed for the content index");
         }
     }
 

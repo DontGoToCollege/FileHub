@@ -20,7 +20,7 @@ namespace FileHub.UI.Explorer;
 public partial class ExplorerPane : UserControl
 {
     public ExplorerTab Tab { get; }
-    private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(70) };
+    private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.Zero };   // next idle moment: only keys already waiting are lumped together
     private readonly ObservableCollection<NavNode> _navRoots = new();
     private bool _suppressNav;
     private string? _pendingSelect;

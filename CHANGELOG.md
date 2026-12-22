@@ -2,6 +2,21 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.230
+
+### Faster
+- **No pause while typing.** Every search box (Explorer, the Hub and both Start menus) starts searching as soon as you type, instead of after 45-70 ms.
+- **Plain word searches are about twice as fast or better** on 2.8 million files (two letters or more; "report" 18 ms to 9 ms). Results are unchanged.
+- **Folder sizes are no longer added up again** after every file change (about 15 ms saved on a folder load).
+- **A moved or new folder's files are listed from the index** for the content search, not read from the disk again (which took up to 5 seconds).
+
+### Fixed
+- A folder deleted and replaced by another of the same name is now listed afresh, so searches don't keep the old files.
+
+The "Slow folder load" log line now says which part took the time.
+
+**Worth trying by hand:** type in an Explorer window's search box (also in a snapped tile), clear it with Esc, and open a folder from the results.
+
 ## 0.3.229
 
 ### Added

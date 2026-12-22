@@ -14,7 +14,7 @@ namespace FileHub.UI.Hub;
 
 public partial class SearchPage : UserControl
 {
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.Zero };   // next idle moment: only keys already waiting are lumped together
     private CancellationTokenSource? _cts;
     private string _typeFilter = "";
     private SortKey _sort = SortKey.None;
