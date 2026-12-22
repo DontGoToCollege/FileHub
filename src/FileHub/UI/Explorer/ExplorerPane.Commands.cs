@@ -312,10 +312,10 @@ public partial class ExplorerPane
             case "forward": Tab.Forward(); break;
             case "up": Tab.Up(); break;
             case "newfolder":
-                if (folder != null && FileOperations.NewFolder(folder) is { } nf) { _pendingSelect = nf; Tab.Refresh(); Dispatcher.BeginInvoke(() => FileList.BeginRename(FileList.SelectedItem), DispatcherPriority.ApplicationIdle); }
+                if (folder != null && FileOperations.NewFolder(folder) is { } nf) { _pendingSelect = _renameAfterLoad = nf; Tab.Refresh(); }
                 break;
             case "newfile":
-                if (folder != null && FileOperations.NewFile(folder) is { } nfile) { _pendingSelect = nfile; Tab.Refresh(); Dispatcher.BeginInvoke(() => FileList.BeginRename(FileList.SelectedItem), DispatcherPriority.ApplicationIdle); }
+                if (folder != null && FileOperations.NewFile(folder) is { } nfile) { _pendingSelect = _renameAfterLoad = nfile; Tab.Refresh(); }
                 break;
             case "copypath":
                 FileOperations.CopyText(paths.Count > 0 ? string.Join(Environment.NewLine, paths.Select(p => "\"" + p + "\"")) : folder ?? "");

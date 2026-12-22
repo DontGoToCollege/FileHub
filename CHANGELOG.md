@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.233
+
+### Fixed
+- A new folder or file opens its name box straight away, as in Windows Explorer. Leave it alone and it keeps the name "New folder".
+
+**Worth trying by hand:** Ctrl+Shift+N, type a name and press Enter; then make another and click elsewhere without typing.
+
 ## 0.3.232
 
 ### Fixed

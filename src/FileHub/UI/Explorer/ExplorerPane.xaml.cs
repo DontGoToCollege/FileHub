@@ -24,6 +24,7 @@ public partial class ExplorerPane : UserControl
     private readonly ObservableCollection<NavNode> _navRoots = new();
     private bool _suppressNav;
     private string? _pendingSelect;
+    private string? _renameAfterLoad;   // a new file or folder: its name box opens once the reload has listed it
     private List<string>? _pendingAlso;   // added to the selection once _pendingSelect is selected
     private double _navWidth = 220;
 
@@ -128,6 +129,11 @@ public partial class ExplorerPane : UserControl
                     if (_pendingSelect != null && !FileList.SelectPath(_pendingSelect)) Log.Info("Couldn't select " + _pendingSelect + ": not in the folder's listing");
                     else _pendingAlso?.RemoveAll(p => FileList.SelectPath(p, add: true));
                     _pendingSelect = null; _pendingAlso = null;
+                }
+                if (!Tab.IsLoading && _renameAfterLoad is { } made)
+                {
+                    _renameAfterLoad = null;
+                    if (FileList.SelectPath(made)) Dispatcher.BeginInvoke(() => FileList.BeginRename(FileList.SelectedItem), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 }
                 break;
             case nameof(ExplorerTab.Status):
