@@ -1,5 +1,9 @@
 using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using FileHub.UI.Explorer;
 
 namespace FileHub.UI.Controls;
 
@@ -12,11 +16,78 @@ public partial class MediaPane
     /// <summary>An edge arrow or swipe: previous/next, where the toolbar's and uosc's buttons go.</summary>
     internal void StepFromEdge(int dir) => VideoMessage?.Invoke(new[] { dir > 0 ? "next" : "prev" });
 
+    // ------------------------------------------------------------------ the snap drag (SnapDrag): a press in the picture,
+    // the video or the tile's bar, dragged. The press's owner keeps the mouse and forwards it here (screen pixels).
+
+    private readonly SnapDrag _snap = new();
+    private ExplorerWindow? _snapWindow;
+
+    /// <summary>A picture or video filling the pane (Full window, fullscreen), not the side pane.</summary>
+    internal bool CanSnapDrag => IsFull(_state) && _current is { } i && (IsPicture(i) || IsVideo(i));
+    internal bool SnapArmed => _snap.State != SnapDrag.Phase.Idle;
+    internal bool SnapDragging => _snap.State is SnapDrag.Phase.Dragging or SnapDrag.Phase.Cancelled;
+
+    internal void SnapDown(Point screen)
+    {
+        SnapLost();
+        if (CanSnapDrag && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null) _snap.Arm(screen);
+    }
+
+    /// <summary>True when the move belongs to the drag: the press's own handling leaves it alone.</summary>
+    internal bool SnapMove(Point screen)
+    {
+        if (!SnapArmed || _snapWindow is not { } w) return false;
+        if (!_snap.Move(screen, VisualTreeHelper.GetDpi(this).DpiScaleX, w.SnapOverOther(this, screen))) return false;
+        if (_snap.State == SnapDrag.Phase.Dragging) w.SnapDragOver(this, screen);
+        return true;
+    }
+
+    /// <summary>True when the press had become a drag: it drops (unless cancelled) and is no click.</summary>
+    internal bool SnapUp(Point screen)
+    {
+        bool drop = _snap.State == SnapDrag.Phase.Dragging;
+        if (!_snap.Up()) return false;
+        if (drop) _snapWindow?.SnapDragDrop(this, screen);
+        return true;
+    }
+
+    /// <summary>The drag is off (Esc, right click, another file, the layout changed): nothing will happen at the release.</summary>
+    internal void SnapCancel()
+    {
+        bool dragging = _snap.State == SnapDrag.Phase.Dragging;
+        _snap.Cancel();
+        if (dragging) _snapWindow?.SnapDragEnd(this);
+    }
+
+    /// <summary>The mouse capture went: no release is coming.</summary>
+    internal void SnapLost() { SnapCancel(); _snap.Reset(); }
+
+    /// <summary>A tile's bar (the header row, its empty part: buttons keep their own presses) drags the tile too, also with
+    /// a zoomed picture.</summary>
+    private void WireBarDrag()
+    {
+        Point At(MouseEventArgs e) => HeaderBar.PointToScreen(e.GetPosition(HeaderBar));
+        bool noMenu = false;
+        HeaderBar.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 1) return;
+            SnapDown(At(e));
+            if (SnapArmed) { HeaderBar.CaptureMouse(); e.Handled = true; }
+        };
+        HeaderBar.MouseMove += (_, e) => { if (SnapArmed) SnapMove(At(e)); };
+        HeaderBar.MouseLeftButtonUp += (_, e) => { if (!SnapArmed) return; SnapUp(At(e)); HeaderBar.ReleaseMouseCapture(); e.Handled = true; };
+        HeaderBar.LostMouseCapture += (_, _) => SnapLost();
+        HeaderBar.PreviewMouseRightButtonDown += (_, e) => { noMenu = SnapDragging; if (noMenu) { SnapCancel(); e.Handled = true; } };
+        HeaderBar.PreviewMouseRightButtonUp += (_, e) => { if (noMenu) e.Handled = true; noMenu = false; };
+    }
+
     /// <summary>For --viewer-state: the shown stage's arrows and swipe.</summary>
     private object? EdgeInfo() => IsVideoShown && _host is { IsVisible: true } h ? h.EdgeInfo() : _view is { IsVisible: true } v ? v.EdgeInfo() : null;
 
-    /// <summary>--viewer pointer move|down|dbl|up|leave fx fy, and --viewer drag fx0 fy0 fx1 fy1 ms (fractions of the stage):
-    /// the mouse over the video (posted to its window, as real input arrives) or the picture (its handlers), without the real mouse.</summary>
+    /// <summary>--viewer pointer move|down|altdown|dbl|up|leave|rdown|rup|capture fx fy, and --viewer drag|holddrag|bardrag
+    /// fx0 fy0 fx1 fy1 ms (fractions of the stage, past its edges too): the mouse over the video (posted to its window, as
+    /// real input arrives) or the picture (its handlers), without the real mouse. holddrag keeps the button down; bardrag
+    /// drags the tile's bar (its logic, not its WPF events).</summary>
     public void TestPointer(string cmd, string[] a)
     {
         double F(int i) => double.Parse(a[i], CultureInfo.InvariantCulture);
@@ -28,13 +99,19 @@ public partial class MediaPane
         }
         if (cmd == "pointer") { At(a[0], F(1), F(2)); return; }
         double x0 = F(0), y0 = F(1), x1 = F(2), y1 = F(3); int ms = (int)F(4), steps = Math.Max(2, ms / 15), n = 0;
+        if (cmd == "bardrag")
+        {
+            Point P(double fx, double fy) => StageHost.PointToScreen(new Point(fx * StageHost.ActualWidth, fy * StageHost.ActualHeight));
+            SnapDown(P(x0, y0)); SnapMove(P(x1, y1)); SnapUp(P(x1, y1));
+            return;
+        }
         At("move", x0, y0); At("down", x0, y0);
         var t = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms / steps)) };
         t.Tick += (_, _) =>
         {
             double k = (double)++n / steps;
             At("move", x0 + (x1 - x0) * k, y0 + (y1 - y0) * k);
-            if (n >= steps) { t.Stop(); At("up", x1, y1); }
+            if (n >= steps) { t.Stop(); if (cmd == "drag") At("up", x1, y1); }
         };
         t.Start();
     }

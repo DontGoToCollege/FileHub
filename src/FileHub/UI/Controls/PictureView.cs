@@ -28,6 +28,9 @@ public sealed class PictureView : Grid
     public Func<int, bool>? CanStep;
     /// <summary>The picture fills its pane, so the right-click menu offers Snap left and Snap right.</summary>
     public Func<bool>? CanSnap;
+    /// <summary>The pane it's in: a press in the picture that's dragged snaps it (SnapDrag).</summary>
+    internal MediaPane? Pane { get; init; }
+    private bool _noMenu, _testAlt;   // a right click that cancelled a drag opens no menu; --viewer pointer altdown
     private readonly TextBlock _zoomText = new() { Foreground = Brushes.White };
     private readonly Border _zoomBox, _badgeBox, _infoBox, _errorBox;
     private readonly Viewbox _bar;
@@ -149,7 +152,9 @@ public sealed class PictureView : Grid
         _stage.MouseLeftButtonDown += OnDown;
         _stage.MouseMove += OnMove;
         _stage.MouseLeftButtonUp += OnUp;
-        _stage.LostMouseCapture += (_, _) => { _dragging = false; if (_edge.Pressed != 0) { _edge.Cancel(); SlideTo(0, 150); } };
+        _stage.PreviewMouseRightButtonDown += (_, e) => e.Handled = RightDown();
+        _stage.PreviewMouseRightButtonUp += (_, e) => { e.Handled = _noMenu; _noMenu = false; };
+        _stage.LostMouseCapture += (_, _) => { _dragging = false; Pane?.SnapLost(); if (_edge.Pressed != 0) { _edge.Cancel(); SlideTo(0, 150); } };
         _stage.MouseLeave += (_, _) => ShowArrow(0);
         var menu = new ContextMenu();
         MenuItem Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); return mi; }
@@ -449,6 +454,16 @@ public sealed class PictureView : Grid
     private bool Down(Point p, int clicks)
     {
         if (EdgeDown(p, clicks)) { Capture(); return true; }
+        // the middle, on a picture that fits (Alt: also a zoomed one): a drag snaps it, so it doesn't pan (a waiting video's
+        // thumbnail drags too)
+        bool alt = _testAlt || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+        if (Kind != "error" && Pane?.CanSnapDrag == true && SnapDrag.CanArm(clicks, Edge().Zone(p.X, p.Y) == 0, false, Zoomed, alt))
+        {
+            StopAnimation();
+            Pane.SnapDown(_stage.PointToScreen(p));
+            Capture();
+            return false;
+        }
         if (!HasPicture || Kind == "asleep") return false;
         if (clicks == 2)
         {
@@ -462,6 +477,20 @@ public sealed class PictureView : Grid
         StartPan(p);
         Capture();
         return false;
+    }
+
+    /// <summary>Bigger than the pane, so there's something to pan.</summary>
+    private bool Zoomed
+    {
+        get { var (rw, rh) = Turned; double s = Target.s; return HasPicture && (rw * s > _stage.ActualWidth + 0.5 || rh * s > _stage.ActualHeight + 0.5); }
+    }
+
+    /// <summary>A right click while dragging only cancels the drag.</summary>
+    private bool RightDown()
+    {
+        _noMenu = Pane?.SnapDragging == true;
+        if (_noMenu) Pane!.SnapCancel();
+        return _noMenu;
     }
 
     // test input (--viewer pointer) takes no capture: WPF's synthetic move at capture would bring in the real, far-away cursor
@@ -478,6 +507,7 @@ public sealed class PictureView : Grid
             else if (_edge.Vertical) { _edge.Cancel(); if (HasPicture && Kind != "asleep") StartPan(p); }   // up or down: a pan, not a swipe
             return;
         }
+        if (Pane?.SnapArmed == true && Pane.SnapMove(_stage.PointToScreen(p))) { ShowArrow(0); return; }
         if (!_dragging) { Hover(p); return; }
         _center += p - _last; _last = p;
         _fit = false;
@@ -490,6 +520,7 @@ public sealed class PictureView : Grid
     private void Up(Point p)
     {
         if (_edge.Pressed != 0) { EdgeUp(p); _stage.ReleaseMouseCapture(); return; }
+        if (Pane?.SnapArmed == true) { Pane.SnapUp(_stage.PointToScreen(p)); _stage.ReleaseMouseCapture(); return; }
         if (!_dragging) return;
         _dragging = false; _stage.ReleaseMouseCapture();
         if (_trail.Count >= 2)
@@ -610,7 +641,10 @@ public sealed class PictureView : Grid
         switch (act)
         {
             case "move": Move(p); break;
-            case "down": Down(p, 1); break;
+            case "down": _testAlt = false; Down(p, 1); break;
+            case "altdown": _testAlt = true; Down(p, 1); break;
+            case "rdown": RightDown(); break;
+            case "capture": _dragging = false; Pane?.SnapLost(); break;
             case "dbl": Down(p, 2); break;
             case "up": Up(p); break;
             case "leave": ShowArrow(0); break;

@@ -26,6 +26,17 @@ public sealed class TilePanel : Panel
 
     public IReadOnlyList<UIElement> Shown => _tiles;
 
+    /// <summary>The tiles' places now, in their order.</summary>
+    public Rect[] Rects() => _layout.Arrange(_size, Gap, Scale);
+
+    /// <summary>The places the snap layout would give that many tiles (sizes even), for the drag's drop shape.</summary>
+    public Rect[] Preview(int count)
+    {
+        var l = new TileLayout { Rows = TileLayout.Upright(_size) };
+        l.Reset(count);
+        return l.Arrange(_size, Gap, Scale);
+    }
+
     /// <summary>One tile over the whole panel, the others and the dividers hidden (Full window); null: all of them.</summary>
     public UIElement? Only { get => _only; set { _only = value; Apply(); } }
 

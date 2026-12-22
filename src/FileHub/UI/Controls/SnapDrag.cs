@@ -1,0 +1,52 @@
+/// <summary>The drag that snaps a picture or video beside its folder: whether a press may become one, when it does, and where letting go puts it. Plain logic, self-tested.</summary>
+using System.Windows;
+
+namespace FileHub.UI.Controls;
+
+public sealed class SnapDrag
+{
+    /// <summary>How far (DIP) a press has to travel before it's a drag, so a click or a shaky hand never snaps.</summary>
+    public const double Start = 24;
+
+    /// <summary>Armed: pressed, not yet a drag. Cancelled: it was one; the button's release still belongs to it.</summary>
+    public enum Phase { Idle, Armed, Dragging, Cancelled }
+    public Phase State { get; private set; }
+    private Point _from;
+
+    /// <summary>A single press in the middle (not an edge zone, not uosc's controls or an open menu of its) can become a
+    /// drag; on a picture zoomed past its tile only with Alt, so dragging it still pans.</summary>
+    public static bool CanArm(int clicks, bool inMiddle, bool menuOpen, bool zoomed, bool alt) => clicks == 1 && inMiddle && !menuOpen && (!zoomed || alt);
+
+    public void Arm(Point at) { _from = at; State = Phase.Armed; }
+    public void Reset() => State = Phase.Idle;
+
+    /// <summary>True when the move is the drag's (the press's own handling leaves it alone). It starts sideways; a way up
+    /// or down only counts once the pointer is over another tile (<paramref name="overOther"/>), where it can swap.</summary>
+    public bool Move(Point at, double scale, bool overOther)
+    {
+        if (State == Phase.Armed)
+        {
+            var by = at - _from;
+            if (Math.Abs(by.X) >= Start * scale || overOther && by.Length >= Start * scale) State = Phase.Dragging;
+        }
+        return State is Phase.Dragging or Phase.Cancelled;
+    }
+
+    /// <summary>Esc, a right click, the file or the layout changing.</summary>
+    public void Cancel() => State = State is Phase.Dragging or Phase.Cancelled ? Phase.Cancelled : Phase.Idle;
+
+    /// <summary>The release: true when the press had become a drag (so it's no click).</summary>
+    public bool Up()
+    {
+        bool dragged = State is Phase.Dragging or Phase.Cancelled;
+        State = Phase.Idle;
+        return dragged;
+    }
+
+    /// <summary>Where letting go lands (TileLayout.DropAt); beside its folder only while the window has room for one more tile.</summary>
+    public static (TileDrop Drop, int Target) Target(IReadOnlyList<Rect> tiles, int from, Point at, bool roomForOne)
+    {
+        var d = TileLayout.DropAt(tiles, from, at);
+        return !roomForOne && d.Drop is TileDrop.Before or TileDrop.After ? (TileDrop.None, -1) : d;
+    }
+}

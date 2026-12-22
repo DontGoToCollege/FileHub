@@ -70,6 +70,7 @@ public partial class ExplorerWindow
     /// <summary>One tile left: the window is its usual self again, with that tab's picture in Full window or its folder.</summary>
     private void LeaveTiles()
     {
+        CancelSnapDrag();
         var keep = _shown[0];
         bool viewing = Viewing(keep.Pane);
         _tiled = false;
@@ -95,6 +96,7 @@ public partial class ExplorerWindow
 
     private void ShowTiles()
     {
+        CancelSnapDrag();
         Tiles.Show(_shown.Select(t => (UIElement)t.Pane).ToList(), even: true);
         foreach (var t in _shown) t.Pane.Media.Sharing = _shown.Count;   // one picture memory budget between them
         ApplyFrameless();
@@ -144,6 +146,7 @@ public partial class ExplorerWindow
     private void SwapTiles(int a, int b)
     {
         if (!_tiled || a == b || a < 0 || b < 0 || a >= _shown.Count || b >= _shown.Count) return;
+        CancelSnapDrag();
         (_shown[a], _shown[b]) = (_shown[b], _shown[a]);
         Tiles.Show(_shown.Select(t => (UIElement)t.Pane).ToList());
     }
@@ -188,6 +191,102 @@ public partial class ExplorerWindow
         if (!_tiled || _active is not { } t) return;
         if (!Viewing(t.Pane)) CloseTab(t);
         else if (!t.Pane.Media.PdfScroll("Esc")) t.Pane.LeaveViewer();   // the PDF's find bar or properties close first
+    }
+
+    // ------------------------------------------------------------------ the snap drag (SnapDrag; MediaPane forwards the mouse)
+    // Also from a single Full window: then its one tile is the whole panel.
+
+    private MediaPane? _dragPane;   // the pane being dragged, once the press has become a drag
+    private SnapPreview? _preview;
+    private (TileDrop Drop, int Target) _drop;
+    private Rect _shape;            // the drop shape's strong part, in the panel
+    private bool _saidFull;
+
+    private (IReadOnlyList<Rect> Tiles, int From) DragTiles(MediaPane m) =>
+        _tiled ? (Tiles.Rects(), _shown.FindIndex(t => t.Pane.Media == m)) : (new[] { new Rect(Tiles.RenderSize) }, 0);
+
+    public bool SnapOverOther(MediaPane m, Point screen)
+    {
+        var (tiles, from) = DragTiles(m);
+        return TileLayout.DropAt(tiles, from, Tiles.PointFromScreen(screen)) is (TileDrop.Swap, _);
+    }
+
+    public void SnapDragOver(MediaPane m, Point screen)
+    {
+        if (_dragPane != m)
+        {
+            CancelSnapDrag();
+            _dragPane = m; _saidFull = false;
+            if (_preview == null)
+            {
+                // the window changing under the shape ends the drag
+                Deactivated += (_, _) => CancelSnapDrag();
+                LocationChanged += (_, _) => CancelSnapDrag();
+                SizeChanged += (_, _) => CancelSnapDrag();
+                StateChanged += (_, _) => CancelSnapDrag();
+            }
+            if (_preview is not { Gone: false }) _preview = new SnapPreview(this);
+        }
+        var (tiles, from) = DragTiles(m);
+        if (from < 0) return;
+        bool fits = TilesFit(tiles.Count + 1);
+        var at = Tiles.PointFromScreen(screen);
+        _drop = SnapDrag.Target(tiles, from, at, fits);
+        if (_drop.Drop == TileDrop.None)
+        {
+            _preview!.Away();
+            if (!fits && !_saidFull && TileLayout.DropAt(tiles, from, at).Drop != TileDrop.None) { _saidFull = true; Note(WindowFull); }
+            return;
+        }
+        Rect faint;
+        if (_drop.Drop == TileDrop.Swap) { _shape = tiles[_drop.Target]; faint = tiles[from]; }
+        else
+        {
+            // the layout it really makes: the folder goes in beside the dragged tile (TileLayout.Snap)
+            var after = Tiles.Preview(tiles.Count + 1);
+            int mine = _drop.Drop == TileDrop.Before ? from : from + 1;
+            _shape = after[mine]; faint = after[mine == from ? from + 1 : from];
+        }
+        _preview!.ShowAt(new Rect(Tiles.PointToScreen(default), Tiles.PointToScreen(new Point(Tiles.ActualWidth, Tiles.ActualHeight))), _shape, faint);
+    }
+
+    public void SnapDragDrop(MediaPane m, Point screen)
+    {
+        SnapDragOver(m, screen);
+        var (drop, target) = _drop;
+        SnapDragEnd(m);
+        var entry = Tabs.FirstOrDefault(t => t.Pane.Media == m);
+        if (entry == null || drop == TileDrop.None) return;
+        if (drop == TileDrop.Swap) { SwapTiles(_shown.IndexOf(entry), target); FocusTile(entry); }
+        else Snap(entry.Pane, left: drop == TileDrop.Before);
+    }
+
+    public void SnapDragEnd(MediaPane m)
+    {
+        if (_dragPane != m) return;
+        _dragPane = null; _drop = default;
+        _preview?.Away();
+    }
+
+    /// <summary>True when there was a drag to cancel.</summary>
+    public bool CancelSnapDrag()
+    {
+        if (_dragPane is not { } m) return false;
+        m.SnapCancel();
+        return true;
+    }
+
+    /// <summary>--viewer-state: the drag's drop and shape (window coordinates, as the tiles are given).</summary>
+    public object SnapInfo()
+    {
+        var at = Tiles.TranslatePoint(_shape.TopLeft, this);
+        return new Dictionary<string, object?>
+        {
+            ["dragging"] = _dragPane != null, ["drop"] = _drop.Drop.ToString(), ["target"] = _drop.Target,
+            ["shape"] = _preview?.On == true ? $"{at.X:0.##},{at.Y:0.##} {_shape.Width:0.##}x{_shape.Height:0.##}" : null,
+            ["overlay"] = _preview?.Handle.ToInt64() ?? 0, ["overlayVisible"] = _preview?.IsVisible == true,
+            ["overlayForeground"] = _preview != null && Native.GetForegroundWindow() == _preview.Handle,
+        };
     }
 
     /// <summary>A short note over the window (a popup, so it shows over a video too).</summary>

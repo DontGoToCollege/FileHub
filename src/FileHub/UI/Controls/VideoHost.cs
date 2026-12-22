@@ -22,12 +22,13 @@ public sealed class VideoHost : HwndHost
     /// <summary>The Explorer window whose player this is (a pane torn off into a window with none brings it along).</summary>
     public Window OwnerWindow { get; set; }
     /// <summary>The media pane that last started a video with it.</summary>
-    public MediaPane? User { get; set; }
+    public MediaPane? User { get => _user; set { if (value != _user) DropDrag(); _user = value; } }
+    private MediaPane? _user;
     /// <summary>Its window is closing: mpv is quitting, nothing may load.</summary>
     public bool Closing { get; set; }
 
     private IntPtr _hwnd;
-    private bool _tracking, _swallowUp;
+    private bool _tracking, _swallowUp, _noMenu;
 
     public VideoHost(Window owner)
     {
@@ -41,7 +42,15 @@ public sealed class VideoHost : HwndHost
         Retheme();
         ThemeManager.Changed += OnTheme;
         // hidden (another file, the tab or viewer gone): no arrow, and the video back in place for the next one
-        IsVisibleChanged += (_, _) => { if (!IsVisible) { HideArrow(now: true); _edge.Cancel(); ResetPan(); } };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { DropDrag(); HideArrow(now: true); _edge.Cancel(); ResetPan(); } };
+    }
+
+    /// <summary>This player is hidden or leaves its pane: a drag from it is off, and its release is no click.</summary>
+    private void DropDrag()
+    {
+        if (_user?.SnapDragging != true) return;
+        _user.SnapCancel();
+        _swallowUp = true;
     }
 
     /// <summary>uosc in FileHub's colours: a running mpv takes them at once (uosc re-reads its options when
@@ -109,6 +118,16 @@ public sealed class VideoHost : HwndHost
                     Player.Input("keydown MOUSE_ENTER"); Player.Input("keyup MOUSE_ENTER");   // hover: keypress didn't set it, keydown did
                 }
                 if (_edge.Pressed != 0) { EdgeMove(x, y); break; }   // a press in an edge zone is ours, not uosc's
+                if (User is { SnapArmed: true } dragger)
+                {
+                    bool was = dragger.SnapDragging;
+                    if (dragger.SnapMove(Screen(x, y)))
+                    {
+                        // it's a drag now: uosc gets the button back and hears no more of it
+                        if (!was) { HideArrow(); Key("keyup", "MBTN_LEFT"); }
+                        break;
+                    }
+                }
                 Hover(x, y);
                 Player.Input($"mouse {x} {y}");   // physical pixels, as mpv's own window and osd-dimensions are
                 handled = true;
@@ -121,12 +140,22 @@ public sealed class VideoHost : HwndHost
             case 0x0201 when EdgeDown(x, y, dbl: false): Down(); break;   // an edge zone: an arrow click or a swipe, never uosc's
             case 0x0202 when _edge.Pressed != 0: EdgeUp(x, y); Up(); break;
             case 0x0203 when EdgeDown(x, y, dbl: true): Down(); break;     // a second click on an arrow steps again (no Full window)
-            case 0x0215 when _edge.Pressed != 0: _edge.Cancel(); PanTo(0, 150); break;   // WM_CAPTURECHANGED mid-swipe: back in place
-            case 0x0201: Down(); _downAt = (x, y); Key("keydown", "MBTN_LEFT"); break;
+            case 0x0215 when lParam != hwnd:   // WM_CAPTURECHANGED: a swipe goes back in place, a drag is off
+                User?.SnapLost();
+                if (_edge.Pressed != 0) { _edge.Cancel(); PanTo(0, 150); }
+                break;
+            case 0x0201:
+                Down(); _downAt = (x, y); _swallowUp = false; Key("keydown", "MBTN_LEFT");
+                // in the middle (clear of the edge zones and uosc's controls and menus) a drag snaps the video
+                var z = Edge();
+                if (User is { } u && SnapDrag.CanArm(1, x >= z.LeftEnd && x < z.RightStart && y >= 0 && y < z.Bottom, Player.Prop("user-data/uosc/menu/type") is { ValueKind: System.Text.Json.JsonValueKind.String }, false, false))
+                    u.SnapDown(Screen(x, y));
+                break;
             case 0x0202:
+                bool dragged = User?.SnapUp(Screen(x, y)) == true;
                 Up();
                 if (_swallowUp) { _swallowUp = false; handled = true; }
-                else
+                else if (!dragged)
                 {
                     Key("keyup", "MBTN_LEFT");
                     // a click (no drag) in the middle, away from uosc's top bar, control bar and volume edge: play/pause
@@ -146,7 +175,9 @@ public sealed class VideoHost : HwndHost
                 if (msg != 0x020C) Down(); else Up();
                 Key(msg == 0x020C ? "keyup" : "keydown", ((wParam.ToInt64() >> 16) & 0xFFFF) == 1 ? "MBTN_BACK" : "MBTN_FORWARD");
                 return new IntPtr(1);
-            case 0x0204 or 0x0206: Down(); handled = true; break;   // WM_RBUTTONDOWN / DBLCLK
+            case 0x0204 or 0x0206 when User is { SnapDragging: true } d: d.SnapCancel(); _noMenu = true; break;   // a right click cancels a drag
+            case 0x0204 or 0x0206: Down(); _noMenu = false; handled = true; break;   // WM_RBUTTONDOWN / DBLCLK
+            case 0x0205 when _noMenu: _noMenu = false; break;   // the left button still has the mouse
             case 0x0205:   // WM_RBUTTONUP: FileHub's menu
                 Up(); handled = true;
                 User?.OnVideoRightClick();
@@ -162,6 +193,9 @@ public sealed class VideoHost : HwndHost
         void Down() { User?.OnVideoClick(); SetCapture(hwnd); }
         void Up() { if (GetCapture() == hwnd) ReleaseCapture(); }
     }
+
+    /// <summary>A client point in screen pixels.</summary>
+    private Point Screen(int x, int y) => GetWindowRect(_hwnd, out var r) ? new Point(r.Left + x, r.Top + y) : default;
 
     /// <summary>The point (screen pixels) is within the top-level window's resize border (WindowChrome's, 6 DIP): the
     /// window must stay resizable where the video touches its edge.</summary>
@@ -295,7 +329,7 @@ public sealed class VideoHost : HwndHost
     internal void TestPointer(string act, double fx, double fy)
     {
         int x = (int)(fx * _w), y = (int)(fy * _h);
-        int msg = act switch { "move" => 0x0200, "down" => 0x0201, "up" => 0x0202, "dbl" => 0x0203, "leave" => 0x02A3, _ => 0 };
+        int msg = act switch { "move" => 0x0200, "down" or "altdown" => 0x0201, "up" => 0x0202, "dbl" => 0x0203, "leave" => 0x02A3, "rdown" => 0x0204, "rup" => 0x0205, "capture" => 0x0215, _ => 0 };
         if (msg == 0) return;
         _tracking = act != "leave";   // posted moves skip TrackMouseEvent: with the real mouse elsewhere its leave would come at once
         PostMessageW(_hwnd, msg, (IntPtr)(act is "down" or "dbl" || act == "move" && _edge.Pressed != 0 ? 1 : 0), (IntPtr)((y << 16) | (x & 0xFFFF)));

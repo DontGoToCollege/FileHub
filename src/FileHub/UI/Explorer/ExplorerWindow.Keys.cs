@@ -33,6 +33,9 @@ public partial class ExplorerWindow
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
         var pane = _active?.Pane;
+        // any key ends a snap drag; Esc does only that
+        if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt) && CancelSnapDrag() && key == Key.Escape)
+        { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
         bool inText = InTextBox;
         var mods = Keyboard.Modifiers;

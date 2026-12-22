@@ -33,7 +33,7 @@ public partial class MediaPane
             if (m.Width >= 1024 && m.Height >= 1024) PictureDecoder.MaxTexture = (int)Math.Min(m.Width, m.Height);
         }
         if (_view != null) return _view;
-        _view = new PictureView();
+        _view = new PictureView { Pane = this };
         _view.SetFullscreen(_state == ViewerState.Fullscreen);
         ApplyPictureHud();
         _view.NeedFull += LoadFull; _view.CanStep = CanStep;
@@ -109,6 +109,7 @@ public partial class MediaPane
     private bool _shownSince;   // a picture was shown since the last Release: its memory goes back to Windows soon after
     private void Release()
     {
+        SnapCancel();
         bool had = _shownSince; _shownSince = false;
         HideVideo(); _resume = null; _userMuted = null;
         HideAudio(); HidePdf(); HidePicture();

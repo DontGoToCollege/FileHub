@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);
@@ -215,7 +215,7 @@ public sealed class MpvPlayer : IDisposable
             ? $@"--input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=no --vo=null --vid=no --audio-display=no --keep-open=yes " +
               $"--input-default-bindings=no --media-controls=no --osc=no --load-scripts=no --terminal=no --config-dir=\"{Mpv.ConfigDir}\""
             : $@"--wid={Host.ToInt64()} --input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=yes --keep-open=yes --focus-on=never " +
-                      "--input-vo-keyboard=no --input-default-bindings=no --media-controls=no --osc=no --osd-bar=no --terminal=no " +
+                      "--input-vo-keyboard=no --input-default-bindings=no --media-controls=no --osc=no --osd-bar=no --terminal=no --window-dragging=no " +
                       $"--config-dir=\"{Mpv.ConfigDir}\" --hwdec={Hwdec} --screenshot-dir=\"{Mpv.ScreenshotDir}\" \"--screenshot-template=%F %wH.%wM.%wS\"";
         Process p;
         lock (_life)

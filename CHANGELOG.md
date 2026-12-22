@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.224
+
+### Added
+- **Drag to snap.** In Full window or fullscreen, hold the left button in the middle of a picture or video and drag left or right: a see-through shape shows where it lands, and letting go snaps it there with its folder beside it. Drop it on another tile to swap the two, or drag a tile by its top bar. A zoomed picture still pans; `Alt+drag` snaps it. `Esc` or a right-click cancels.
+
 ## 0.3.223
 
 ### Added

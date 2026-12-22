@@ -71,7 +71,7 @@ public partial class App
                 // like holding →); videos: play, pause, toggle, seek <s>, seekby <s>, mute, volume <n>, freeze/thaw (suspend mpv), retry;
                 string vCmd = args[++i]; var sw = System.Diagnostics.Stopwatch.StartNew();
                 double vArg = vCmd is "zoom" or "seek" or "seekby" or "volume" or "volumeby" or "speed" or "speedby" or "sid" or "aid" or "page" && i + 1 < args.Length && double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) ? z : 0;
-                if (vCmd is "pointer" or "drag" && (vCmd == "pointer" ? 3 : 5) is var pn && i + pn < args.Length)   // the mouse over the viewer's stage (MediaPane.TestPointer)
+                if (vCmd is "pointer" or "drag" or "holddrag" or "bardrag" && (vCmd == "pointer" ? 3 : 5) is var pn && i + pn < args.Length)   // the mouse over the viewer's stage (MediaPane.TestPointer)
                 { UI.Explorer.ExplorerWindow.Front?.ActivePane?.Media.TestPointer(vCmd, args[(i + 1)..(i + 1 + pn)]); i += pn; any = true; break; }
                 if (vCmd == "hold" && i + 2 < args.Length && int.TryParse(args[i + 1], out int holdN) && int.TryParse(args[i + 2], out int holdMs))
                 {
@@ -105,6 +105,7 @@ public partial class App
                         {
                             string gesture = args[++i], focus = i + 1 < args.Length && args[i + 1] is "viewer" or "list" ? args[++i] : "";
                             var win = UI.Explorer.ExplorerWindow.Front!;
+                            if (gesture == "Esc" && win.CancelSnapDrag()) { Log.Info("Test viewer key Esc: the drag"); break; }
                             if (win.IsTiled && gesture == "Esc") { win.TileEsc(); Log.Info("Test viewer key Esc: the tile"); break; }
                             Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
                             break;
@@ -229,7 +230,7 @@ public partial class App
             ["panes"] = w.Tabs.Where(t => t.Pane.IsVisible).Select(t => $"{t.Title}{(t.Pane == w.ActivePane ? "*" : "")} {t.Pane.ViewerState} {Box(t.Pane, w)}").OrderBy(x => x, StringComparer.Ordinal).ToList(),
             ["dividers"] = UI.Explorer.ExplorerWindow.WindowDividers(w).Select(d => Box(d, w)).ToList(),
             ["client"] = $"{w.Root.ActualWidth:0}x{w.Root.ActualHeight:0}",
-            ["tiles"] = w.TileInfo(), ["fullscreen"] = w.TilesFullscreen, ["players"] = w.Videos.Count,
+            ["tiles"] = w.TileInfo(), ["fullscreen"] = w.TilesFullscreen, ["players"] = w.Videos.Count, ["snap"] = w.SnapInfo(),
         }).ToList();
     }
 

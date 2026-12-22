@@ -5,7 +5,7 @@
     <Border x:Name="Frame" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="StageRow" Height="Auto"/><RowDefinition x:Name="InfoRow" Height="*"/></Grid.RowDefinitions>
-        <Grid x:Name="HeaderBar" Margin="4,4,4,0">
+        <Grid x:Name="HeaderBar" Margin="4,4,4,0" Background="Transparent">
             <!-- snap layout: the active tile's mark -->
             <Border x:Name="ActiveLine" Height="2" Margin="-4,-4,-4,0" VerticalAlignment="Top" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
             <Button x:Name="BackToFiles" Style="{StaticResource CommandButton}" HorizontalAlignment="Left" Visibility="Collapsed" Click="BackToFiles_Click">

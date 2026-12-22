@@ -213,6 +213,35 @@ public static class SelfTest
             return $"{P(9, Free, Mine)} {P(9, New, Free)} {P(9, New, Old)} {P(2, New, Old)} {P(1)} {P(1, New)} {P(1, Mine)}";
         }, "1 1 -1 1 -1 0 0");
         Eq("tile after close", () => string.Join(" ", new[] { (0, 3), (1, 3), (3, 3), (2, 2), (0, 1) }.Select(x => UI.Controls.TileLayout.AfterClose(x.Item1, x.Item2))), "0 1 2 1 0");
+        Eq("snap drag press", () =>
+        {
+            static bool A(int clicks = 1, bool middle = true, bool menu = false, bool zoomed = false, bool alt = false) => UI.Controls.SnapDrag.CanArm(clicks, middle, menu, zoomed, alt);
+            return $"{A()} {A(clicks: 2)} {A(middle: false)} {A(menu: true)} {A(zoomed: true)} {A(zoomed: true, alt: true)}";
+        }, "True False False False False True");
+        Eq("snap drag start", () =>
+        {
+            string Run(double dx, double dy, bool over, double scale = 1)
+            {
+                var d = new UI.Controls.SnapDrag(); d.Arm(new(100, 100));
+                d.Move(new(100 + dx, 100 + dy), scale, over);
+                return d.State.ToString();
+            }
+            return $"{Run(23, 0, false)} {Run(-24, 0, false)} {Run(0, 80, false)} {Run(0, 80, true)} {Run(10, 10, true)} {Run(30, 0, false, 1.5)} {Run(36, 0, false, 1.5)}";
+        }, "Armed Dragging Armed Dragging Armed Armed Dragging");
+        Eq("snap drag cancel", () =>
+        {
+            var d = new UI.Controls.SnapDrag(); d.Arm(default); d.Cancel();
+            var early = $"{d.State} {d.Move(new(99, 0), 1, false)} {d.Up()}";
+            d.Arm(default); d.Move(new(99, 0), 1, false); d.Cancel();
+            return $"{early} {d.State} {d.Move(new(200, 0), 1, false)} {d.Up()} {d.State}";
+        }, "Idle False False Cancelled True True Idle");
+        Eq("snap drag target", () =>
+        {
+            var one = new[] { new System.Windows.Rect(0, 0, 900, 600) };
+            var two = new[] { new System.Windows.Rect(0, 0, 450, 600), new System.Windows.Rect(450, 0, 450, 600) };
+            string T(System.Windows.Rect[] r, double x, bool room = true) { var t = UI.Controls.SnapDrag.Target(r, 0, new(x, 300), room); return $"{t.Drop}{t.Target}"; }
+            return $"{T(one, 100)} {T(one, 450)} {T(one, 800)} {T(one, 950)} {T(one, 100, false)} {T(two, 700, false)}";
+        }, "Before0 None-1 After0 None-1 None-1 Swap1");
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
 

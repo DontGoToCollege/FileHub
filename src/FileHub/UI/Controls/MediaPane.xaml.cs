@@ -61,6 +61,7 @@ public partial class MediaPane : UserControl
         Unloaded += (_, _) => { var item = _current; var resume = VideoResume(); Release(); _reshow = item; _resume = resume; SetFullSpeed(false); DetachHost(); };
         _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _rest.Tick += (_, _) => LoadVideo();
+        WireBarDrag();
         Loaded += (_, _) => { SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; if (_current == null) Show(i); } };   // something else may have been shown meanwhile
     }
 
@@ -80,6 +81,7 @@ public partial class MediaPane : UserControl
     public void SetState(ViewerState s)
     {
         bool wasFull = IsFull(_state);
+        if (s != _state) SnapCancel();
         _state = s;
         CloseTileBtn.Visibility = _tile && IsFull(s) ? Visibility.Visible : Visibility.Collapsed;
         BackToFiles.Visibility = s == ViewerState.Full ? Visibility.Visible : Visibility.Collapsed;
@@ -118,6 +120,7 @@ public partial class MediaPane : UserControl
         // the same file again (a selection event that changed nothing): no flicker; a new modified time reloads
         // a playing video that changed on disk is left playing
         if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null)) { _current = item; if (_video != null) _video = item; return; }
+        SnapCancel();   // the file under a drag changed
         _current = item;
         int v = ++_version;
         if (item == null || item.IsVirtual)
