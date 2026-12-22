@@ -15,6 +15,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - No line width or font size setting (resize a text box to size its text). Added text outside Western European letters is saved as a picture of the text.
 - Other programs' stamps, lines and typed text are shown and listed but can't be edited. Not yet checked in Adobe Acrobat.
 
+## 0.3.226
 
 ### Added
 - **Fill in PDF forms and save them** in the viewer: text, tick boxes, choice buttons, drop-downs and lists, with Tab to move on and the common totals worked out. Save (Ctrl+S), Save as, a flattened copy (the values become part of the page), undo and redo.
