@@ -27,11 +27,21 @@ public sealed class ThumbDb : IDisposable
         _file = file;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         _connString = new SqliteConnectionStringBuilder { DataSource = file, Cache = SqliteCacheMode.Private, Pooling = true }.ToString();
-        try { Init(); }
-        catch (Exception ex) when (MetaDb.IsCorrupt(ex)) { Reset(); }
+        _opened = new Task(() => Platform.StartupLog.Timed("thumbs.db opened", () =>
+        {
+            try { Init(); }
+            catch (Exception ex) when (MetaDb.IsCorrupt(ex)) { ResetUnlocked(); }   // no lock: see MetaDb
+        }));
+        _opened.Start(TaskScheduler.Default);
     }
 
-    private SqliteConnection Open() { var c = new SqliteConnection(_connString); c.Open(); return c; }
+    private readonly Task _opened;
+
+    private SqliteConnection Open()
+    {
+        if (Task.CurrentId != _opened.Id) _opened.GetAwaiter().GetResult();
+        var c = new SqliteConnection(_connString); c.Open(); return c;
+    }
 
     private void Init()
     {
@@ -59,21 +69,20 @@ public sealed class ThumbDb : IDisposable
     }, false);
 
     /// <summary>Starts over with an empty file, once per run (a thumbnail cache has nothing worth saving).</summary>
-    private void Reset()
+    private void Reset() { lock (_writeLock) ResetUnlocked(); }
+
+    private void ResetUnlocked()
     {
-        lock (_writeLock)
-        {
-            if (_resets++ > 0) return;
-            Log.Warn("thumbs.db is damaged; starting a fresh one (thumbnails are made again)");
-            SqliteConnection.ClearAllPools();
-            foreach (var f in new[] { _file + "-wal", _file + "-shm", _file })   // the WAL first, so a fresh file never meets it
-                for (int i = 0; ; i++)
-                {
-                    try { File.Delete(f); break; }
-                    catch (IOException) when (i < 40) { Thread.Sleep(250); SqliteConnection.ClearAllPools(); }
-                }
-            Init();
-        }
+        if (_resets++ > 0) return;
+        Log.Warn("thumbs.db is damaged; starting a fresh one (thumbnails are made again)");
+        SqliteConnection.ClearAllPools();
+        foreach (var f in new[] { _file + "-wal", _file + "-shm", _file })   // the WAL first, so a fresh file never meets it
+            for (int i = 0; ; i++)
+            {
+                try { File.Delete(f); break; }
+                catch (IOException) when (i < 40) { Thread.Sleep(250); SqliteConnection.ClearAllPools(); }
+            }
+        Init();
     }
 
     private T Guard<T>(Func<T> work, T fallback)

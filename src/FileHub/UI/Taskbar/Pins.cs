@@ -20,23 +20,48 @@ public static class Pins
     private static TaskbarSettings S => AppSettings.Current.Taskbar;
     private static readonly string WindowsPins = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
 
-    public static void Load()
+    /// <param name="later">At start: the bar comes up first and the pins follow, as each one asks the disk and the shell.</param>
+    public static void Load(bool later = false)
     {
         if (S.Pins == null) { S.Pins = ImportFromWindows(); AppSettings.Current.Save(); Log.Info($"Taskbar: {S.Pins.Count} pins copied from Windows' taskbar"); }
+        var paths = S.Pins.ToList();
+        if (!later) { Show(paths, Read(paths)); return; }
+        Sta(() =>
+        {
+            var read = StartupLog.Timed("taskbar pins read", () => Read(paths));
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (!TaskbarManager.Running) return;
+                if (S.Pins!.SequenceEqual(paths)) { Show(paths, read); TaskbarManager.SyncTasks(); }
+                else Load();   // pinned or unpinned meanwhile
+            });
+        });
+    }
+
+    private static List<(string Path, TaskItem? Item)> Read(List<string> paths) =>
+        paths.Select(p => Newest(p)).Select(n => (n, Make(n, icon: false))).ToList();
+
+    private static void Show(List<string> was, List<(string Path, TaskItem? Item)> read)
+    {
         // a pinned Discord-style program moved to its new version's folder since: pin that one (else it shows as a second icon)
-        for (int i = 0; i < S.Pins.Count; i++)
-            if (Newest(S.Pins[i]) is var n && n != S.Pins[i]) { Rekey(OrderKey(S.Pins[i]), OrderKey(n)); Log.Info($"Taskbar pin {S.Pins[i]} -> {n}"); S.Pins[i] = n; AppSettings.Current.Save(); }
-        All = S.Pins.Select(p => Make(p, icon: false)).Where(p => p != null).Select(p => p!).ToList();
+        for (int i = 0; i < was.Count; i++)
+            if (read[i].Path is var n && n != was[i]) { Rekey(OrderKey(was[i]), OrderKey(n)); Log.Info($"Taskbar pin {was[i]} -> {n}"); S.Pins![i] = n; AppSettings.Current.Save(); }
+        All = read.Where(r => r.Item != null).Select(r => r.Item!).ToList();
         // icons after the bar is up: the shell took 4.5 s for them once at sign-in, with the whole window waiting (0.3.140)
         var pins = All;
-        var t = new Thread(() =>
+        Sta(() =>
         {
             foreach (var pin in pins)
             {
                 var img = ShellImaging.FromShell(pin.PinPath!, 32, Native.SIIGBF_ICONONLY);
                 if (img != null) System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => pin.Icon = img);
             }
-        }) { IsBackground = true, Name = "FileHub.PinIcons" };
+        });
+    }
+
+    private static void Sta(ThreadStart work)
+    {
+        var t = new Thread(work) { IsBackground = true, Name = "FileHub.Pins" };
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
     }

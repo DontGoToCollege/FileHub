@@ -29,8 +29,10 @@ public static class Program
             else { using var o = Console.OpenStandardOutput(); o.Write(Encoding.UTF8.GetBytes(answer)); }
             return 0;
         }
+        StartupLog.Begin();
         var app = new App();
         app.InitializeComponent();
+        StartupLog.Lap("app resources");
         return app.Run();
     }
 }

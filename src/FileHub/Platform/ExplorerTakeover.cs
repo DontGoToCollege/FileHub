@@ -17,7 +17,7 @@ internal static class ExplorerTakeover
 
     private static IntPtr _hook;
     private static readonly Native.WinEventProc _proc = OnShow;
-    private static dynamic? _shell;
+    [ThreadStatic] private static dynamic? _shell;   // one per takeover thread
     private static long _letUntil;
 
     /// <summary>FileHub's own "Open in Windows Explorer": the next Explorer window (within 5 s) stays Explorer.</summary>
@@ -39,37 +39,71 @@ internal static class ExplorerTakeover
         Take(hwnd);
     }
 
-    private static async void Take(IntPtr hwnd)
+    /// <summary>A takeover not done by then means Explorer hangs: its window is shown again and left alone.</summary>
+    private const int GiveUpMs = 8000;
+
+    /// <summary>Each takeover runs on a thread of its own: its calls into Explorer can take seconds, or never come back.</summary>
+    private static void Take(IntPtr hwnd)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        string? folder = null, select = null;
-        int count = 0;
-        long stableSince = -1;
-        // wait for its folder, then for "show in folder" to select the file (it does that once the view has loaded;
-        // a window in front selects its first item before that, so wait for the selection to settle)
-        while (sw.ElapsedMilliseconds < 4000)
+        int state = 0;   // 0 reading Explorer, 1 done with it, 2 given up: whoever leaves 0 first decides
+        IntPtr styleBefore = IntPtr.Zero;
+        bool seeThrough = false;
+        void ShowAgain()
         {
-            await Task.Delay(40);
-            if (!IsWindow(hwnd)) return;
-            var (path, selected, n, ready) = Read(hwnd, all: false);
-            if (path == null) continue;   // still navigating
-            if (folder == null)
-            {
-                if (path.StartsWith("::") || !Directory.Exists(path)) return;   // not a folder on disk: Explorer keeps it
-                folder = path;
-                // see-through rather than hidden: a hidden Explorer window holds back the selection and Windows waits ~10 s on it
-                SetWindowLongPtrW(hwnd, -20 /*GWL_EXSTYLE*/, GetWindowLongPtrW(hwnd, -20) | 0x80000 /*WS_EX_LAYERED*/);
-                SetLayeredWindowAttributes(hwnd, 0, 0, 2 /*LWA_ALPHA*/);
-            }
-            if (!ready) { stableSince = -1; continue; }
-            if (stableSince < 0 || selected?[0] != select || n != count) { select = selected?[0]; count = n; stableSince = sw.ElapsedMilliseconds; continue; }
-            if (sw.ElapsedMilliseconds - stableSince >= (select != null ? 250 : 400)) break;   // settled (nothing selected: a plain folder window)
+            if (!seeThrough || !IsWindow(hwnd)) return;
+            SetLayeredWindowAttributes(hwnd, 0, 255, 2);   // first: unlike the style, it asks nothing of a hung window
+            SetWindowLongPtrW(hwnd, -20 /*GWL_EXSTYLE*/, styleBefore);
         }
-        if (folder == null) return;
-        var also = count > 1 ? Read(hwnd, all: true).Selected?.Skip(1).ToList() : null;   // the whole selection, read once
-        Native.PostMessageW(hwnd, 0x0010 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
-        Log.Info($"Explorer window on {folder} taken over in {sw.ElapsedMilliseconds} ms" + (select != null ? $", selecting {Path.GetFileName(select)}" + (also is { Count: > 0 } ? $" and {also.Count} more" : "") : ""));
-        App.OpenFolderWindow(folder, select, also);
+        void Run()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string? folder = null, select = null;
+            int count = 0;
+            long stableSince = -1;
+            // wait for its folder, then for "show in folder" to select the file (it does that once the view has loaded;
+            // a window in front selects its first item before that, so wait for the selection to settle)
+            while (sw.ElapsedMilliseconds < 4000)
+            {
+                Thread.Sleep(40);
+                if (!IsWindow(hwnd) || Volatile.Read(ref state) != 0) return;
+                var (path, selected, n, ready) = Read(hwnd, all: false);
+                if (path == null) continue;   // still navigating
+                if (folder == null)
+                {
+                    if (path.StartsWith("::") || !Directory.Exists(path)) return;   // not a folder on disk: Explorer keeps it
+                    folder = path;
+                    // see-through rather than hidden: a hidden Explorer window holds back the selection and Windows waits ~10 s on it
+                    styleBefore = GetWindowLongPtrW(hwnd, -20 /*GWL_EXSTYLE*/);
+                    seeThrough = true;
+                    SetWindowLongPtrW(hwnd, -20, styleBefore | 0x80000 /*WS_EX_LAYERED*/);
+                    SetLayeredWindowAttributes(hwnd, 0, 0, 2 /*LWA_ALPHA*/);
+                    if (Volatile.Read(ref state) != 0) { ShowAgain(); return; }   // given up in between
+                }
+                if (!ready) { stableSince = -1; continue; }
+                if (stableSince < 0 || selected?[0] != select || n != count) { select = selected?[0]; count = n; stableSince = sw.ElapsedMilliseconds; continue; }
+                if (sw.ElapsedMilliseconds - stableSince >= (select != null ? 250 : 400)) break;   // settled (nothing selected: a plain folder window)
+            }
+            if (folder == null) return;
+            var also = count > 1 ? Read(hwnd, all: true).Selected?.Skip(1).ToList() : null;   // the whole selection, read once
+            if (Interlocked.CompareExchange(ref state, 1, 0) != 0) return;
+            Native.PostMessageW(hwnd, 0x0010 /*WM_CLOSE*/, IntPtr.Zero, IntPtr.Zero);
+            Log.Info($"Explorer window on {folder} taken over in {sw.ElapsedMilliseconds} ms" + (select != null ? $", selecting {Path.GetFileName(select)}" + (also is { Count: > 0 } ? $" and {also.Count} more" : "") : ""));
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => App.OpenFolderWindow(folder, select, also));
+        }
+        var thread = new Thread(() =>
+        {
+            try { Run(); }
+            catch (Exception ex) { Log.Warn("Explorer takeover: " + ex.Message); if (Volatile.Read(ref state) == 0) ShowAgain(); }
+            finally { Interlocked.CompareExchange(ref state, 1, 0); }
+        }) { IsBackground = true, Name = "Explorer takeover" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        _ = Task.Delay(GiveUpMs).ContinueWith(_ =>
+        {
+            if (Interlocked.CompareExchange(ref state, 2, 0) != 0) return;
+            Log.Warn($"Explorer didn't answer in {GiveUpMs / 1000} s: its window is left as it is");
+            ShowAgain();
+        });
     }
 
     /// <summary>An Explorer window's folder, its first (or every) selected item, how many are selected and whether it has

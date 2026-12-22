@@ -49,6 +49,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        StartupLog.Lap("WPF start");
         Core.Search.Calc.SelfCheck();   // debug builds only
         var args = e.Args;
         TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase);
@@ -66,7 +67,9 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        StartupLog.Lap("single instance");
         Paths.PrepareDataDir();
+        StartupLog.Lap("data folder");
         // full speed while starting (Windows parks a windowless tray app on its slow cores), back to normal after 30 s
         bool logon = args.Contains("--logon", StringComparer.OrdinalIgnoreCase);
         Native.FullSpeed(true);
@@ -96,7 +99,9 @@ public partial class App : Application
         // a window closed before FileHub exited (or crashed) stays closed: only tabs still open at Exit come back
         if (!Settings.Explorer.LastTabsOpenAtExit) Settings.Explorer.LastTabs.Clear();
         Settings.Explorer.LastTabsOpenAtExit = false;   // this run's Exit sets it again if a window is still open then
+        StartupLog.Lap("settings");
         ThemeManager.Apply(Settings.General.Theme);
+        StartupLog.Lap("theme");
 
         Db = new MetaDb(Paths.MetaDbFile);
         Thumbs = new ThumbDb(Paths.ThumbDbFile);
@@ -108,13 +113,21 @@ public partial class App : Application
         Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); };
         Search = new SearchEngine(Index, Db);
         Content = new ContentIndexer(Index, Db, Settings);
+        // the journal catch-up, a rebuild and the content and thumbnail passes wait until the UI is up (searching the
+        // snapshot doesn't): at sign-in they fought the first windows for the disk
+        var uiUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Index.HeavyWorkAfter = uiUp.Task;
         Index.Start();
         ThumbPass = new ThumbIndexer(Index, Thumbs, Settings, Content);
         // a folder of videos shown before the pass reaches it: the length comes from the index, not an extra read of each
         ShellImaging.LengthOf = p => Content.Durations(new[] { p }).TryGetValue(p, out var s) ? ShellImaging.ParseLength(s) : null;
-        // at sign-in the content and thumbnail passes wait, so the disk and CPU go to the desktop and FileHub's own start
-        if (logon) _ = Task.Delay(20_000).ContinueWith(_ => { Content.Start(); ThumbPass.Start(); WpdService.StartWatching(); });
-        else { Content.Start(); ThumbPass.Start(); WpdService.StartWatching(); }   // a phone plugged in is indexed for search
+        // at sign-in the passes wait 20 s more, so the disk and CPU go to the desktop
+        _ = Task.Run(async () =>
+        {
+            await Task.WhenAny(uiUp.Task, Task.Delay(60_000));
+            if (logon) await Task.Delay(20_000);
+            Content.Start(); ThumbPass.Start(); WpdService.StartWatching();   // a phone plugged in is indexed for search
+        });
         if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
             _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });
 
@@ -123,13 +136,25 @@ public partial class App : Application
         StartButton = new StartButtonHook();
         StartButton.StartRequested += () => Dispatcher.BeginInvoke(ToggleStartMenu);
         _hotkeys = new HotkeyManager();
+        StartupLog.Lap("index, images and hooks");
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) ShellPaths.RefreshEnvironment(); };   // WM_SETTINGCHANGE "Environment"
         WhenShellReady(() =>
         {
+            StartupLog.Lap("until Explorer's taskbar is there");
             _tray = new TrayIcon();
+            StartupLog.Lap("tray icon");
             ApplySettings();
+            StartupLog.Lap("rest of settings");
             Log.Info($"Ready {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms after the process started");
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, PrewarmStartMenu);
+            StartupLog.Report("Ready");
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                StartupLog.Lap("first paint");
+                PrewarmStartMenu();
+                StartupLog.Lap("Start menu prewarm");
+                StartupLog.Report("idle UI");
+                uiUp.TrySetResult();
+            });
         });
 
         _single.ArgsReceived += a => Dispatcher.BeginInvoke(() => { Log.Info("Launched by another program: " + string.Join(" ", a)); HandleArgs(a, false); });
@@ -267,6 +292,9 @@ public partial class App : Application
     {
         var app = Instance;
         app.Dispatcher.VerifyAccess();
+        // a window asked for while FileHub sits in the background can find it in efficiency mode (slow cores, about 3x)
+        Native.FullSpeed(true);
+        _ = Task.Delay(2000).ContinueWith(_ => Native.FullSpeed(false));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         ExplorerWindow win;
         ExplorerTab? tab = null;
@@ -400,12 +428,19 @@ public partial class App : Application
 
     // ------------------------------------------------------------------ settings side effects
 
+    private static Task _shellWrites = Task.CompletedTask;
+
     public static void ApplySettings()
     {
         var app = Instance;
         var s = Settings;
         ThemeManager.Apply(s.General.Theme);
-        if (!TestMode) { ShellPaths.SetFolderHandler(s.Explorer.OpenFoldersInFileHub); ShellPaths.PutOnPath(); }   // also refreshes the exe path after a move
+        if (!TestMode)   // off the UI thread, one after another: at sign-in starting the guard and the registry can be slow
+        {
+            bool verb = s.Explorer.OpenFoldersInFileHub;
+            _shellWrites = _shellWrites.ContinueWith(_ => StartupLog.Timed("folder handler and PATH",
+                () => { ShellPaths.SetFolderHandler(verb); ShellPaths.PutOnPath(); }), TaskScheduler.Default);   // also refreshes the exe path after a move
+        }
         if (!TestMode || Platform.ExplorerTakeover.TestTakeover) Platform.ExplorerTakeover.Set(s.Explorer.OpenFoldersInFileHub);   // "show in folder" from other programs
         // The Hub hotkey is captured by the low-level hook so it wins over apps that registered the
         // same combination (e.g. Claude desktop owns Ctrl+Alt+Space). RegisterHotKey is only a fallback.
@@ -445,7 +480,8 @@ public partial class App : Application
                 if (!HubHotkeyRegistered && !string.IsNullOrWhiteSpace(s.General.HubHotkey)) Log.Warn("Could not register hub hotkey " + s.General.HubHotkey);
             }
         }
-        if (app._tray != null) app._tray.Visible = s.General.ShowTrayIcon;
+        // after what's being drawn: Windows' tray can keep the caller waiting on a busy Explorer
+        app.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { if (app._tray != null && !app._exiting) StartupLog.Timed("tray icon shown", () => app._tray.Visible = Settings.General.ShowTrayIcon); });
         if (!TestMode) ShellUtil.SetStartWithWindows(s.General.StartWithWindows);   // a test build must never become the one that starts with Windows
         Imaging.DiskCacheEnabled = s.Index.ThumbnailCaching;
         Imaging.SetMemoryLimit(s.Index.MemCacheBySize, s.Index.MemCacheCount, s.Index.MemCacheMB);
@@ -453,13 +489,15 @@ public partial class App : Application
         // the Classic style (from Springboard): theme, the other style's window closed, Start button clicks, Explorer helper
         if (s.StartMenu.Style == StartMenuStyle.Classic) app._start?.HideMenu(); else app._classic?.HideMenu();
         app._classic?.ApplyTheme(StartTheme.Find(s.StartMenu.ClassicTheme));
+        StartupLog.Lap("shortcuts and shell");
         FileHub.UI.Taskbar.TaskbarManager.Apply();
+        StartupLog.Lap("taskbar");
         if (StartButton != null)
         {
             // never in test mode: the hook would swallow the owner's real clicks on Start; not needed while FileHub's taskbar replaces Windows'
             if (s.StartMenu.ReplaceStartButton && !TestMode && !FileHub.UI.Taskbar.TaskbarManager.Running) StartButton.Install(); else StartButton.Uninstall();
         }
-        if (s.StartMenu.ExplorerHelper && !TestMode) { if (app._explorerHelper == null) { app._explorerHelper = new ExplorerHelper(); app._explorerHelper.Start(); } }
+        if (s.StartMenu.ExplorerHelper && !TestMode) { if (app._explorerHelper == null) { var helper = app._explorerHelper = new ExplorerHelper(); app.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (app._explorerHelper == helper) helper.Start(); }); } }
         else if (app._explorerHelper != null) { var h = app._explorerHelper; app._explorerHelper = null; Task.Run(h.Dispose); }
     }
 
@@ -566,6 +604,7 @@ public partial class App : Application
     {
         try
         {
+            _shellWrites.Wait(5000);   // one still on its way must not put the verb back
             if (!TestMode) ShellPaths.SetFolderHandler(false);   // folders open in Explorer while FileHub is closed (the guard covers crashes)
             Settings?.Save();
             Index?.SaveIfChanged();

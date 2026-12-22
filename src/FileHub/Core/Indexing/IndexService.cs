@@ -91,6 +91,9 @@ public sealed partial class IndexService : IDisposable
         return roots;
     }
 
+    /// <summary>The start-up catch-up and rebuild wait for this (the UI being up); loading the snapshot does not.</summary>
+    public Task HeavyWorkAfter { get; set; } = Task.CompletedTask;
+
     public void Start()
     {
         Task.Run(async () =>
@@ -110,6 +113,7 @@ public sealed partial class IndexService : IDisposable
             }
             if (RealTime) Watch(GetRoots());
             _ = Task.Run(ConsumeChangesAsync);
+            await Task.WhenAny(HeavyWorkAfter, Task.Delay(60_000));   // State stays Loading, so nothing is saved meanwhile
 
             var missed = loaded != null && _settings.Index.UseChangeJournal && !_settings.Index.RebuildOnStartup ? CatchUpFromJournal() : null;
             bool stale = loaded == null || loaded.LiveCount == 0   // never built (stopped during the first listing)

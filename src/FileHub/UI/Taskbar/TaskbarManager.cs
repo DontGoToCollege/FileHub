@@ -47,8 +47,9 @@ internal static class TaskbarManager
         _running = true;
         Log.Info("Taskbar: starting");
         TaskList.Start();
-        Pins.Load();
-        SystemStatus.Start();
+        StartupLog.Lap("taskbar window list");
+        Pins.Load(later: true);
+        StartupLog.Lap("taskbar pins");
         TaskList.Changed += SyncTasks;
         TaskList.ActiveChanged += CheckFullscreen;
         TaskList.Changed += CheckFullscreen;   // a full-screen window closing while another monitor has the focus
@@ -58,9 +59,12 @@ internal static class TaskbarManager
             _tray = new ShellTray();
             _tray.Changed += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(TrayChanged);
             _tray.Start();
+            StartupLog.Lap("taskbar tray");
         }
         _guard = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, (_, _) => Guard(), System.Windows.Application.Current.Dispatcher);
         _guard.Stop();
+        // the audio and network services can be slow to answer at sign-in: asked once the bar is up
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(() => StartupLog.Timed("volume, network, battery", SystemStatus.Start), DispatcherPriority.Background);
         if (!App.TestMode) HideExplorer();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { if (_running) { Flyout.Warm<CalendarFlyout>(); Flyout.Warm<TrayOverflowFlyout>(); } }, DispatcherPriority.ApplicationIdle);
@@ -72,6 +76,7 @@ internal static class TaskbarManager
         _running = false;
         Log.Info("Taskbar: stopping");
         _guard?.Stop();
+        _hiding.Wait(3000);   // a hide still on its way must not land after ShowExplorer
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         TaskList.Changed -= SyncTasks;
         TaskList.ActiveChanged -= CheckFullscreen;
@@ -114,7 +119,7 @@ internal static class TaskbarManager
         SyncTasks();
     }
 
-    private static void SyncTasks() { foreach (var b in _bars) b.SyncTasks(TaskList.Items); }
+    internal static void SyncTasks() { foreach (var b in _bars) b.SyncTasks(TaskList.Items); }
 
     public static IntPtr BarOn(IntPtr monitor)
     {
@@ -299,17 +304,36 @@ internal static class TaskbarManager
     // ------------------------------------------------------------------ Windows' taskbars
 
     /// <summary>Hides Explorer's taskbars and has the main one auto-hide (so it reserves no space even if it shows).</summary>
-    private static void HideExplorer()
+    private static async void HideExplorer()
     {
         var s = AppSettings.Current.Taskbar;
         IntPtr main = Native.ExplorerTray();
-        if (main == IntPtr.Zero) { Log.Warn("Taskbar: Explorer's taskbar not found"); return; }
-        if (s.ExplorerAutoHideBefore == null) { s.ExplorerAutoHideBefore = Native.TaskbarAutoHides(); AppSettings.Current.Save(); }
-        SetExplorerAutoHide(main, true);
-        foreach (var h in Native.ExplorerTrays()) Suppress(h);
+        if (main == IntPtr.Zero) { Log.Warn("Taskbar: Explorer's taskbar not found"); ReserveSpace = true; return; }
+        // all of this waits for Explorer to answer, so none of it on the UI thread
+        ReserveSpace = false;
+        var asked = Task.Run(Native.TaskbarAutoHides);
+        _hiding = asked;
+        bool before = await asked;
+        if (!_running) return;
+        if (s.ExplorerAutoHideBefore == null) { s.ExplorerAutoHideBefore = before; AppSettings.Current.Save(); }
+        var hiding = Task.Run(() => StartupLog.Timed("hiding Windows' taskbar", () =>
+        {
+            SetExplorerAutoHide(main, true);
+            foreach (var h in Native.ExplorerTrays()) Suppress(h);
+        }));
+        _hiding = hiding;
+        await hiding;
+        if (!_running) return;
         HookExplorerShow();
         _guard?.Start();
+        // only now does FileHub's bar reserve its space: Explorer's has let go of the edge
+        ReserveSpace = true;
+        StartupLog.Timed("reserving the taskbar's space", () => { foreach (var b in _bars) b.Place(); });
     }
+
+    private static Task _hiding = Task.CompletedTask;
+    /// <summary>False while Windows' taskbar is still being hidden: the bars show, without reserving space yet.</summary>
+    internal static bool ReserveSpace { get; private set; } = true;
 
     private static void ShowExplorer()
     {

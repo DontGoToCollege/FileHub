@@ -215,7 +215,7 @@ public partial class TaskbarWindow : Window
         }
         else
         {
-            AppBar(!S.AutoHide);
+            AppBar(!S.AutoHide && TaskbarManager.ReserveSpace);
             if (_appbar) r = AppBarPos(r);
         }
         _lastRect = r;

@@ -20,9 +20,17 @@ public sealed class MetaDb : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         _file = file;
         _connString = new SqliteConnectionStringBuilder { DataSource = file, Cache = SqliteCacheMode.Private, Pooling = true /* private cache + WAL: readers never wait on the content indexer's writes */ }.ToString();
-        try { Init(); }
-        catch (Exception ex) when (IsCorrupt(ex)) { Recover(); }
+        // opened on the side (at sign-in a 5 GB file can take seconds): whoever asks first waits in Open
+        _opened = new Task(() => Platform.StartupLog.Timed("meta.db opened", () =>
+        {
+            try { Init(); }
+            // no lock here: a writer holding it is waiting in Open for this very task, so nothing is writing
+            catch (Exception ex) when (IsCorrupt(ex)) { RecoverUnlocked(); }
+        }));
+        _opened.Start(TaskScheduler.Default);
     }
+
+    private readonly Task _opened;
 
     /// <summary>SQLite's "malformed" (11) or "not a database" (26): the file is damaged, and only a fresh one helps.</summary>
     public static bool IsCorrupt(Exception ex) => ex is SqliteException { SqliteErrorCode: 11 or 26 };
@@ -36,44 +44,43 @@ public sealed class MetaDb : IDisposable
     /// content indexer re-reads the files, thumbnails are made again) except folder views and saved values, which are
     /// carried over when they can still be read. Once per run, so a damage that keeps coming back can't loop re-indexing.
     /// </summary>
-    public void Recover()
+    public void Recover() { lock (_writeLock) RecoverUnlocked(); }
+
+    private void RecoverUnlocked()
     {
-        lock (_writeLock)
+        if (_recoveries++ > 0) { RecoverRequested = false; Log.Warn("meta.db is damaged again; not replacing it twice in one run"); return; }
+        Log.Warn("meta.db is damaged ('malformed'); replacing it with a fresh one and re-indexing file contents");
+        var views = new List<(string, string)>(); var values = new List<(string, string)>();
+        void Salvage(string sql, List<(string, string)> into)
         {
-            if (_recoveries++ > 0) { RecoverRequested = false; Log.Warn("meta.db is damaged again; not replacing it twice in one run"); return; }
-            Log.Warn("meta.db is damaged ('malformed'); replacing it with a fresh one and re-indexing file contents");
-            var views = new List<(string, string)>(); var values = new List<(string, string)>();
-            void Salvage(string sql, List<(string, string)> into)
+            try
             {
-                try
-                {
-                    using var c = Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql;
-                    using var r = cmd.ExecuteReader();
-                    while (r.Read()) if (!r.IsDBNull(0) && !r.IsDBNull(1)) into.Add((r.GetString(0), r.GetString(1)));
-                }
-                catch (Exception ex) { Log.Warn("Could not carry over from the damaged meta.db: " + ex.Message); }
+                using var c = Open(); using var cmd = c.CreateCommand(); cmd.CommandText = sql;
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) if (!r.IsDBNull(0) && !r.IsDBNull(1)) into.Add((r.GetString(0), r.GetString(1)));
             }
-            Salvage("SELECT path, json FROM folder_views", views);
-            Salvage("SELECT key, value FROM kv WHERE key <> 'fts_v2_cursor'", values);
-            SqliteConnection.ClearAllPools();
-            // the WAL first: a fresh file must never meet the old file's WAL
-            foreach (var f in new[] { _file + "-wal", _file + "-shm", _file })
-                for (int i = 0; ; i++)
-                {
-                    try { File.Delete(f); break; }
-                    catch (IOException) when (i < 40) { Thread.Sleep(250); SqliteConnection.ClearAllPools(); }   // a search may still have it open
-                }
-            Init();
-            using (var c = Open())
-            using (var tx = c.BeginTransaction())
-            {
-                foreach (var (p, j) in views) { using var cmd = c.CreateCommand(); cmd.Transaction = tx; cmd.CommandText = "INSERT OR REPLACE INTO folder_views(path, json) VALUES($p,$j)"; cmd.Parameters.AddWithValue("$p", p); cmd.Parameters.AddWithValue("$j", j); cmd.ExecuteNonQuery(); }
-                foreach (var (k, v) in values) { using var cmd = c.CreateCommand(); cmd.Transaction = tx; cmd.CommandText = "INSERT OR REPLACE INTO kv(key, value) VALUES($k,$v)"; cmd.Parameters.AddWithValue("$k", k); cmd.Parameters.AddWithValue("$v", v); cmd.ExecuteNonQuery(); }
-                tx.Commit();
-            }
-            RecoverRequested = false;
-            Log.Info($"Fresh meta.db ready ({views.Count} folder views and {values.Count} saved values carried over); file contents are being re-indexed");
+            catch (Exception ex) { Log.Warn("Could not carry over from the damaged meta.db: " + ex.Message); }
         }
+        Salvage("SELECT path, json FROM folder_views", views);
+        Salvage("SELECT key, value FROM kv WHERE key <> 'fts_v2_cursor'", values);
+        SqliteConnection.ClearAllPools();
+        // the WAL first: a fresh file must never meet the old file's WAL
+        foreach (var f in new[] { _file + "-wal", _file + "-shm", _file })
+            for (int i = 0; ; i++)
+            {
+                try { File.Delete(f); break; }
+                catch (IOException) when (i < 40) { Thread.Sleep(250); SqliteConnection.ClearAllPools(); }   // a search may still have it open
+            }
+        Init();
+        using (var c = Open())
+        using (var tx = c.BeginTransaction())
+        {
+            foreach (var (p, j) in views) { using var cmd = c.CreateCommand(); cmd.Transaction = tx; cmd.CommandText = "INSERT OR REPLACE INTO folder_views(path, json) VALUES($p,$j)"; cmd.Parameters.AddWithValue("$p", p); cmd.Parameters.AddWithValue("$j", j); cmd.ExecuteNonQuery(); }
+            foreach (var (k, v) in values) { using var cmd = c.CreateCommand(); cmd.Transaction = tx; cmd.CommandText = "INSERT OR REPLACE INTO kv(key, value) VALUES($k,$v)"; cmd.Parameters.AddWithValue("$k", k); cmd.Parameters.AddWithValue("$v", v); cmd.ExecuteNonQuery(); }
+            tx.Commit();
+        }
+        RecoverRequested = false;
+        Log.Info($"Fresh meta.db ready ({views.Count} folder views and {values.Count} saved values carried over); file contents are being re-indexed");
     }
 
     private void Init()
@@ -282,6 +289,7 @@ public sealed class MetaDb : IDisposable
 
     private SqliteConnection Open()
     {
+        if (Task.CurrentId != _opened.Id) _opened.GetAwaiter().GetResult();
         var c = new SqliteConnection(_connString);
         c.Open();
         return c;
