@@ -26,7 +26,7 @@ public sealed class MediaViewerPage : UserControl, IRefreshablePage
         root.Children.Add(Label("A video selected while the side pane is open"));
         var autoplay = new ComboBox { Name = "Autoplay", Width = 360, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12),
             ItemsSource = new[] { "Plays muted", "Plays with sound", "Waits for Play (muted)" }, SelectedIndex = (int)v.Autoplay };
-        autoplay.SelectionChanged += (_, _) => { v.Autoplay = (VideoAutoplay)autoplay.SelectedIndex; Save(); };
+        autoplay.SelectionChanged += (_, _) => { v.Autoplay = (VideoAutoplay)autoplay.SelectedIndex; v.Muted = null; Save(); };   // a new choice here beats the last mute button press
         root.Children.Add(autoplay);
 
         root.Children.Add(Check("HardwareDecoding", "Hardware decoding (the graphics card decodes videos; applies from the next video)", v.HardwareDecoding, b => v.HardwareDecoding = b));

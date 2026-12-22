@@ -39,6 +39,7 @@ public sealed class VideoHost : HwndHost
         Player.Stopped += why => Dispatcher.BeginInvoke(() => User?.OnStopped(this, why));
         Player.LoopChanged += on => Dispatcher.BeginInvoke(() => User?.OnLoopChanged(on));
         Player.MuteChanged += muted => Dispatcher.BeginInvoke(() => User?.OnMuteChanged(this, muted));
+        Player.VolumeChanged += volume => Dispatcher.BeginInvoke(() => User?.OnVolumeChanged(this, volume));
         Player.ClientMessage += args => Dispatcher.BeginInvoke(() => User?.OnClientMessage(this, args));
         Retheme();
         ThemeManager.Changed += OnTheme;
@@ -183,7 +184,7 @@ public sealed class VideoHost : HwndHost
                 break;
             case 0x020A:   // WM_MOUSEWHEEL
                 handled = true;
-                User?.OnVideoWheel((short)((wParam.ToInt64() >> 16) & 0xFFFF));
+                User?.OnVideoWheel((short)((wParam.ToInt64() >> 16) & 0xFFFF), Player.Flag("user-data/filehub/over-volume") == true);
                 break;
         }
         return IntPtr.Zero;
@@ -193,7 +194,7 @@ public sealed class VideoHost : HwndHost
         void Up() { if (GetCapture() == hwnd) ReleaseCapture(); }
     }
 
-    /// <summary>A click (no drag) clear of the arrows' bands, uosc's top bar, control bar and volume edge: play/pause.</summary>
+    /// <summary>A click (no drag) clear of the arrows' bands, uosc's top bar and control bar: play/pause.</summary>
     private void CenterClick(int x, int y)
     {
         var z = Edge();
@@ -228,11 +229,11 @@ public sealed class VideoHost : HwndHost
     private double _pan;   // px the video is moved by (mpv's video-pan-x) while a swipe drags it
     private DispatcherTimer? _panTimer, _panBack;
 
-    /// <summary>Zones in this window's pixels; uosc's volume slider (40 DIP, half that from the edge) and its timeline and buttons stay uosc's.</summary>
+    /// <summary>Zones in this window's pixels; uosc's timeline and control bar (the volume slider in it) stay uosc's.</summary>
     private EdgeSwipe Edge()
     {
         double s = GetDpiForWindow(_hwnd) / 96.0, ui = Player.Number("display-hidpi-scale") ?? s;
-        return _edge.Layout(_w, _h, s, 1.5 * 40 * ui + 8 * s, Math.Max(_h * 0.25, 110 * ui));
+        return _edge.Layout(_w, _h, s, 0, Math.Max(_h * 0.25, 110 * ui));
     }
 
     private void Hover(int x, int y)
@@ -322,7 +323,7 @@ public sealed class VideoHost : HwndHost
     }
 
     /// <summary>Back in place at once: on both of mpv's connections, so no drag value still on its way can land after it.</summary>
-    private void ResetPan()
+    internal void ResetPan()
     {
         _panTimer?.Stop(); _panBack?.Stop();
         if (_pan == 0) return;
@@ -341,10 +342,10 @@ public sealed class VideoHost : HwndHost
     internal void TestPointer(string act, double fx, double fy)
     {
         int x = (int)(fx * _w), y = (int)(fy * _h);
-        int msg = act switch { "move" => 0x0200, "down" or "altdown" => 0x0201, "up" => 0x0202, "dbl" => 0x0203, "leave" => 0x02A3, "rdown" => 0x0204, "rup" => 0x0205, "capture" => 0x0215, _ => 0 };
+        int msg = act switch { "move" => 0x0200, "down" or "altdown" => 0x0201, "up" => 0x0202, "dbl" => 0x0203, "leave" => 0x02A3, "wheelup" or "wheeldown" => 0x020A, "rdown" => 0x0204, "rup" => 0x0205, "capture" => 0x0215, _ => 0 };
         if (msg == 0) return;
         _tracking = act != "leave";   // posted moves skip TrackMouseEvent: with the real mouse elsewhere its leave would come at once
-        PostMessageW(_hwnd, msg, (IntPtr)(act is "down" or "dbl" || act == "move" && _edge.Pressed != 0 ? 1 : 0), (IntPtr)((y << 16) | (x & 0xFFFF)));
+        PostMessageW(_hwnd, msg, (IntPtr)(act == "wheelup" ? 120 << 16 : act == "wheeldown" ? -120 << 16 : act is "down" or "dbl" || act == "move" && _edge.Pressed != 0 ? 1 : 0), (IntPtr)((y << 16) | (x & 0xFFFF)));
     }
 
     // ------------------------------------------------------------------ native

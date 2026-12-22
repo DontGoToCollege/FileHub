@@ -224,7 +224,7 @@ public partial class MediaPane : UserControl
     private readonly DispatcherTimer _rest;   // a video loads once the selection has rested 200 ms (fast browsing starts no loads)
     private (string path, double pos, bool paused)? _resume;
     private (string path, double pos, bool paused) _loading;   // the place the load under way resumes at (path null: none)
-    private bool? _userMuted;               // the user's own mute choice in this pane, once they made one
+    private bool _silenced;                 // another tile has the sound: muted by FileHub, whatever the user's choice
     private bool _mutedByUs, _videoSpeed;
     /// <summary>For --viewer-state.</summary>
     public Dictionary<string, object?> ViewerInfo()

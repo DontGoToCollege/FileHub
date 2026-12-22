@@ -26,7 +26,7 @@ public static partial class SelfTest
             // one bad enum (also under a folder path), a wrong type, a null; unknown keys from a newer version
             var json = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
             json["Viewer"]!["Autoplay"] = "Backwards";
-            json["Viewer"]!["DefaultVolume"] = 40;
+            json["Viewer"]!["Volume"] = 40;
             json["Viewer"]!["NewerThing"] = 7;
             json["NewerSection"] = new JsonObject { ["A"] = 1 };
             json["Search"]!["MaxResults"] = "lots";
@@ -39,11 +39,11 @@ public static partial class SelfTest
             File.WriteAllText(file, json.ToJsonString());
             var damagedFile = new SettingsFile(file);
             var r = damagedFile.Load();
-            Must(r.Viewer.Autoplay == VideoAutoplay.ClickToPlay && r.Viewer.DefaultVolume == 40, "a bad enum costs only itself");
+            Must(r.Viewer.Autoplay == VideoAutoplay.ClickToPlay && r.Viewer.Volume == 40, "a bad enum costs only itself");
             Must(r.Search.MaxResults == 5000 && r.StartMenu.Style == StartMenuStyle.List && r.General.HubHotkey == "Ctrl+Alt+Space", "a wrong type and a null cost only themselves");
             Must(r.Explorer.FolderViews[@"C:\it's. [here]"] is { View: ViewMode.Details, SortBy: "Size" } && r.Explorer.FolderViews[@"D:\b"].View == ViewMode.List, "a bad value in one folder's view");
             Must(Directory.GetFiles(dir, "settings.json.bad-*").Length == 1, "the bad file is kept");
-            r.Viewer.DefaultVolume = 41;
+            r.Viewer.Volume = 41;
             damagedFile.Save(r);
             var kept = JsonNode.Parse(File.ReadAllText(file))!;
             Must((int?)kept["Viewer"]!["NewerThing"] == 7 && (int?)kept["NewerSection"]!["A"] == 1 && (bool?)kept["Explorer"]!["FolderViews"]![@"D:\b"]!["Newer"] == true, "unknown keys are written back");
@@ -55,8 +55,8 @@ public static partial class SelfTest
             foreach (var (name, text) in new[] { ("truncated", good[..(good.Length / 2)]), ("garbage", "not json {{"), ("zeros", new string('\0', 500)), ("empty", "") })
             {
                 File.WriteAllText(file, text);
-                Must(new SettingsFile(file).Load().Viewer.DefaultVolume == 41, name + " file falls back to the backup");
-                Must((double?)JsonNode.Parse(File.ReadAllText(file))!["Viewer"]!["DefaultVolume"] == 41, name + " file is put right");
+                Must(new SettingsFile(file).Load().Viewer.Volume == 41, name + " file falls back to the backup");
+                Must((double?)JsonNode.Parse(File.ReadAllText(file))!["Viewer"]!["Volume"] == 41, name + " file is put right");
             }
 
             // only the newest ten backups stay
@@ -68,12 +68,12 @@ public static partial class SelfTest
 
             // two threads saving while reading back: the file is always whole
             var other = a.Viewer;
-            var writers = Enumerable.Range(0, 2).Select(t => Task.Run(() => { for (int i = 0; i < 40; i++) { other.DefaultVolume = t * 1000 + i; again.Save(a); } })).ToArray();
+            var writers = Enumerable.Range(0, 2).Select(t => Task.Run(() => { for (int i = 0; i < 40; i++) { other.Volume = t * 1000 + i; again.Save(a); } })).ToArray();
             int torn = 0;
             while (!Task.WaitAll(writers, 1))
                 try { if (SettingsFile.Parse(File.ReadAllText(file)) == null) torn++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
             again.Save(a);
-            Must(torn == 0 && new SettingsFile(file).Load().Viewer.DefaultVolume == a.Viewer.DefaultVolume && Directory.GetFiles(dir, "*.tmp").Length == 0, $"two threads saving ({torn} torn reads)");
+            Must(torn == 0 && new SettingsFile(file).Load().Viewer.Volume == a.Viewer.Volume && Directory.GetFiles(dir, "*.tmp").Length == 0, $"two threads saving ({torn} torn reads)");
 
             // an older file is migrated once
             File.WriteAllText(file, """{"Version":1,"StartMenu":{"Style":"Tiles","SearchContent":false},"Index":{"ContentExtensions":["txt"]}}""");

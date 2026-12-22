@@ -1,4 +1,5 @@
 /// <summary>The media pane's part in a tiled window's limits: its sound (one tile at a time) and being paused when the videos drop frames.</summary>
+using FileHub.Core.Settings;
 using FileHub.UI.Explorer;
 
 namespace FileHub.UI.Controls;
@@ -28,22 +29,37 @@ public partial class MediaPane
     /// <summary>Another tile has the sound: a video is muted (and stays so until the user unmutes it), audio pauses.</summary>
     internal void Silence()
     {
-        bool audio = _audio is { Audible: true };
-        if (audio) _audio!.Command("pause");
-        if (_userMuted != false && (audio || !Sounding)) return;   // nothing to take back
-        _userMuted = _mutedByUs = true; _muteSetAt = Environment.TickCount64;
-        if (_video != null && !_videoAnimated) Player?.SetProperty("mute", true);
+        if (_audio is { Audible: true }) { _audio.Command("pause"); return; }
+        // a waiting video is marked too once the user has chosen sound, or it would come back with it
+        if (_video == null || _videoAnimated || !Sounding && AppSettings.Current.Viewer.Muted != false) return;
+        _silenced = _mutedByUs = true; _muteSetAt = Environment.TickCount64;
+        Player?.SetProperty("mute", true);
     }
 
     /// <summary>mpv's mute changed. FileHub's own changes are known already; the rest are the user's (uosc's button and
-    /// volume slider). Only tiles care at once: elsewhere the next state change picks it up (ApplyMute).</summary>
+    /// volume slider).</summary>
     internal void OnMuteChanged(VideoHost h, bool muted)
     {
-        if (h != _host || h.User != this || _videoStage != "video" || _videoAnimated || TiledWindow == null) return;
+        if (h != _host || h.User != this || _videoStage != "video" || _videoAnimated) return;
         // the same as asked for, or a report from before FileHub's own change just now
         if (muted == _mutedByUs || Environment.TickCount64 - _muteSetAt < 300) return;
-        _userMuted = _mutedByUs = muted; _muteSetAt = Environment.TickCount64;
+        ChooseMute(muted);
+    }
+
+    /// <summary>The user's own mute or unmute: the next video, other windows and the next start follow it.</summary>
+    private void ChooseMute(bool muted)
+    {
+        _silenced = false; _mutedByUs = muted;
+        AppSettings.Current.Viewer.Muted = muted;
         if (!muted) TakeSound();
+    }
+
+    /// <summary>The volume of the video on screen is kept. A report from before it was shown is the load's own.</summary>
+    internal void OnVolumeChanged(VideoHost h, double volume)
+    {
+        if (h != _host || h.User != this || _videoStage != "video" || _videoAnimated) return;
+        double v = Math.Round(volume);
+        AppSettings.Current.Viewer.Volume = v;   // the settings store saves a second after the last change
     }
 
     /// <summary>A video (not an animated picture) is running in this pane, so it can be paused to spare the others.</summary>

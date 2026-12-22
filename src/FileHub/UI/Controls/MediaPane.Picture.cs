@@ -111,7 +111,7 @@ public partial class MediaPane
     {
         SnapCancel();
         bool had = _shownSince; _shownSince = false;
-        HideVideo(); _resume = null; _userMuted = null;
+        HideVideo(); _resume = null; _silenced = false; _stills.Clear();
         HideAudio(); HidePdf(); HidePicture();
         foreach (var p in _pending.Values) p.cts.Cancel();
         _pending.Clear(); _cache.Clear();

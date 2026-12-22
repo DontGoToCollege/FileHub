@@ -184,7 +184,7 @@ public sealed class PictureView : Grid
     /// <summary>Black behind the picture in fullscreen, the theme otherwise.</summary>
     public void SetFullscreen(bool on)
     {
-        if (on) Background = Brushes.Black; else SetResourceReference(BackgroundProperty, "CardBackgroundBrush");
+        _fullscreen = on; Backdrop();
         _fullBtn.Content = on ? "\uE73F" : "\uE740";
         AutomationProperties.SetName(_fullBtn, on ? "Leave fullscreen" : "Fullscreen");
     }
@@ -194,6 +194,7 @@ public sealed class PictureView : Grid
     /// <summary>The stored thumbnail, stretched to fit, while the sharp decode runs (or for good: RAW, a sleeping drive).</summary>
     public void ShowPlaceholder(BitmapSource? thumb, string? badge, bool asleep, string button = "View")
     {
+        Backdrop();
         _img.Source = thumb;
         _w = Math.Max(1, thumb?.PixelWidth ?? 1); _h = Math.Max(1, thumb?.PixelHeight ?? 1); _decodedLong = 0;
         _rot = 0; _fx = _fy = 1; _fit = true; _mode = AppSettings.Current.Viewer.PictureZoom; FullAsked = false; Frames = 0; Error = null;
@@ -206,6 +207,19 @@ public sealed class PictureView : Grid
         Refit();
         SlideIn();
     }
+
+    /// <summary>A video's own frame where mpv will draw it: fitted (small ones enlarged too) on black.</summary>
+    public void ShowStill(BitmapSource frame, bool button, string text)
+    {
+        ShowPlaceholder(frame, null, button, text);
+        _mode = PictureZoom.Fit; Refit();
+        Background = Brushes.Black;
+    }
+
+    public void HideButton() => _viewBtn.Visibility = Visibility.Collapsed;
+
+    private bool _fullscreen;
+    private void Backdrop() { if (_fullscreen) Background = Brushes.Black; else SetResourceReference(BackgroundProperty, "CardBackgroundBrush"); }
 
     /// <summary>The sleeping drive's View button while the wake runs.</summary>
     public void Waking() { _viewBtn.Content = "Waking the drive…"; _viewBtn.IsEnabled = false; }
@@ -235,6 +249,7 @@ public sealed class PictureView : Grid
     /// <summary>The error state: "Can't open this file (reason)" or <paramref name="text"/>, with an extra button (Install, Retry) when <paramref name="action"/> is given.</summary>
     public void ShowError(string reason, string? action = null, string? text = null)
     {
+        Backdrop();
         _img.Source = null; Kind = "error"; Error = reason;
         _errorText.Text = text ?? $"Can't open this file ({reason})";
         _actionBtn.Content = action; _actionBtn.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
@@ -246,6 +261,7 @@ public sealed class PictureView : Grid
     /// <summary>Drops the bitmap (viewer closed, or not a picture).</summary>
     public void Clear()
     {
+        Backdrop();
         StopAnimation(); _incoming = 0; _out = false; SlideTo(0, 0); ShowArrow(0);
         _img.Source = null; Kind = "none"; Error = null; Frames = 0; FullAsked = false;
         _errorBox.Visibility = Visibility.Collapsed; _viewBtn.Visibility = Visibility.Collapsed; SetBadge(null);

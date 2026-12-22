@@ -44,9 +44,11 @@ public partial class MediaPane
         if (!Library.Mpv.Installed) { ShowVideoError("error", "the video player, mpv, isn't installed", "Install"); return; }
         bool asleep = DriveState.IsAsleep(item.FullPath);
         bool click = !resume && !IsFull(_state) && AppSettings.Current.Viewer.Autoplay == VideoAutoplay.ClickToPlay;
-        // Full window: no stretched 256 px thumbnail while mpv loads (owner, 2026-12-21), just the dark stage until the first frame
-        view.ShowPlaceholder(IsFull(_state) && !asleep ? null : _videoThumb, null, asleep || click, "Play");
         _videoStage = asleep ? "asleep" : click ? "play" : "placeholder";
+        view.Visibility = Visibility.Visible;
+        // the player may still show the last video's frame: it stays until this one's frame, or mpv's, is there
+        if (asleep) { view.ShowPlaceholder(_videoThumb, null, true, "Play"); HideHostWhenDrawn(); }
+        else StandInFor(item, resume ? _resume!.Value.pos : 0, click);
         if (asleep || click) return;   // selecting isn't a real action on a sleeping drive: Play wakes it
         ClaimHost()?.Player.Start();   // the window's mpv starts (and warms up) while the selection rests
         if (resume) LoadVideo(); else _rest.Start();
@@ -67,12 +69,14 @@ public partial class MediaPane
         if (_video is not { } item || ClaimHost() is not { } h) return;
         var r = _loading = _resume is { } x && x.path == item.FullPath ? x : default; _resume = null;
         _videoStage = "placeholder"; _videoError = null; _firstFrameMs = -1; _firstWarm = null;
-        if (!_videoAnimated && _view != null) { _view.Visibility = Visibility.Visible; _view.ShowPlaceholder(IsFull(_state) ? null : _videoThumb, null, false); }
-        h.Visibility = Visibility.Hidden;   // until mpv's first frame
+        if (_videoAnimated) h.Visibility = Visibility.Hidden;   // until mpv's first frame: the picture's own is under it
+        else StandIn(false);
+        // a tile new to the sound doesn't take it from the one being listened to
+        if (!_videoAnimated && AppSettings.Current.Viewer.Muted == false && TiledWindow is { } tiled && tiled.Tabs.Any(t => t.Pane.Media != this && t.Pane.Media.Sounding)) _silenced = true;
         _mutedByUs = WantMute(); _muteSetAt = Environment.TickCount64;
         if (!_mutedByUs && !_videoAnimated) TakeSound();
         h.Player.Showing = true;
-        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated || AppSettings.Current.Viewer.Loop, volume: _videoAnimated ? null : AppSettings.Current.Viewer.DefaultVolume);
+        h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated || AppSettings.Current.Viewer.Loop, volume: _videoAnimated ? null : AppSettings.Current.Viewer.Volume);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
         if (!_videoAnimated) ApplyVideoHud(h.Player);
     }
@@ -91,8 +95,13 @@ public partial class MediaPane
     {
         _rest.Stop();
         if (_video == null) return;
-        _video = null; _videoAnimated = false; _videoStage = "none"; _videoError = null; _videoThumb = null;
-        if (_host?.User == this) { _host.Player.Showing = false; _host.Player.Stop(); _host.Visibility = Visibility.Hidden; }
+        _video = null; _videoAnimated = false; _videoStage = "none"; _videoError = null; _videoThumb = null; _stillFrame = null;
+        if (_host is { } h && h.User == this)
+        {
+            h.Player.Showing = false; h.Player.Stop();
+            // hidden after this turn: another video taking its place keeps the frame up until it has its own
+            Dispatcher.BeginInvoke(() => { if (h.User == this && (_video == null || _videoAnimated && _videoStage != "video")) h.Visibility = Visibility.Hidden; }, DispatcherPriority.Send);
+        }
         if (_view != null) _view.Visibility = Visibility.Visible;
         SetVideoSpeed(false);
     }
@@ -154,12 +163,13 @@ public partial class MediaPane
         if (_videoAnimated) { _video = null; _videoAnimated = false; _videoStage = "none"; return; }   // its first frame stays
         _videoStage = "play";
         _view?.ShowPlaceholder(_videoThumb, null, true, "Play");
+        if (_resume is { } r) StandInFor(item, r.pos, true);   // the frame it was at
     }
 
     private (string path, double pos, bool paused)? VideoResume() =>
         _video is { } v && !_videoAnimated && _videoStage == "video" && Player is { } p ? (v.FullPath, p.Number("time-pos") ?? 0, p.Flag("pause") ?? false) : _resume;
 
-    private static void ApplyVideoHud(MpvPlayer p) => p.Command("script-message-to", "uosc", "set-min-visibility", AppSettings.Current.Viewer.VideoHud ? "1" : "0", "timeline,controls,volume");
+    private static void ApplyVideoHud(MpvPlayer p) => p.Command("script-message-to", "uosc", "set-min-visibility", AppSettings.Current.Viewer.VideoHud ? "1" : "0", "timeline,controls");
 
     /// <summary>The picture HUD; its toolbar only in Full window and fullscreen, and never over a video's placeholder.</summary>
     private void ApplyPictureHud() => _view?.SetHud(AppSettings.Current.Viewer.PictureHud, IsFull(_state) && !IsVideoShown);
@@ -179,28 +189,22 @@ public partial class MediaPane
     /// <summary>A volume change unmutes (keys, wheel; uosc's slider does the same in Volume.lua), as the user's own choice.</summary>
     private void Unmute(MpvPlayer p)
     {
-        if ((p.Flag("mute") ?? _mutedByUs) == false) return;
-        _userMuted = _mutedByUs = false; _muteSetAt = Environment.TickCount64;
+        if (_videoAnimated || (p.Flag("mute") ?? _mutedByUs) == false) return;
+        _muteSetAt = Environment.TickCount64;
+        ChooseMute(false);
         p.SetProperty("mute", false);
-        TakeSound();
     }
 
-    /// <summary>The player's "Make this volume the default" button: every video starts at this volume from now on.</summary>
-    public void SaveDefaultVolume()
-    {
-        if (Player is not { } p || p.Number("volume") is not double v) return;
-        AppSettings.Current.Viewer.DefaultVolume = Math.Round(v);
-        AppSettings.Current.Save();
-        p.Command("show-text", $"Default volume: {Math.Round(v)}%", 1500);
-    }
+    private bool WantMute() => StartsMuted(_videoAnimated, _silenced, AppSettings.Current.Viewer.Muted, AppSettings.Current.Viewer.Autoplay);
 
-    private bool WantMute() => _videoAnimated || (_userMuted ?? AppSettings.Current.Viewer.Autoplay != VideoAutoplay.WithSound);
+    /// <summary>Animated pictures and a tile without the sound are muted; else the user's last choice; before they ever
+    /// made one, muted unless the setting says with sound (Split and Full window alike, owner's call 2026-12-20).</summary>
+    public static bool StartsMuted(bool animated, bool silenced, bool? chosen, VideoAutoplay autoplay) => animated || silenced || (chosen ?? autoplay != VideoAutoplay.WithSound);
 
-    /// <summary>Muted (Split and Full window alike, owner's call 2026-12-20) unless the setting says with sound or the user chose themselves (a mute FileHub didn't ask for, from uosc or a key).</summary>
+    /// <summary>The shown video muted or unmuted to match, on a viewer state change.</summary>
     private void ApplyMute()
     {
         if (Player is not { } p || _videoStage is not ("video" or "placeholder")) return;
-        if (_videoStage == "video" && Environment.TickCount64 - _muteSetAt > 500 && p.Flag("mute") is { } now && now != _mutedByUs) _userMuted = now;
         bool want = WantMute();
         if (want == _mutedByUs) return;
         _mutedByUs = want; _muteSetAt = Environment.TickCount64;
@@ -218,8 +222,9 @@ public partial class MediaPane
     {
         if (h != _host || h.User != this || _video?.FullPath != path || _videoStage != "placeholder") return;
         _videoStage = "video"; _firstFrameMs = ms; _firstWarm = warm;
+        h.ResetPan();
         h.Visibility = Visibility.Visible;
-        if (_view != null) _view.Visibility = Visibility.Collapsed;
+        AfterRender(() => { if (_videoStage == "video" && h.User == this && _view != null) _view.Visibility = Visibility.Collapsed; });   // under it until it's drawn
         SetVideoSpeed(true);
         string name = Path.GetFileName(path);
         Log.Info($"Viewer video: {name} first frame {ms} ms ({(warm ? "warm" : "cold")}, file open at {h.Player.LoadedMs} ms)");
@@ -252,9 +257,9 @@ public partial class MediaPane
     internal void OnLoopChanged(bool on) { if (_videoAnimated || AppSettings.Current.Viewer.Loop == on) return; AppSettings.Current.Viewer.Loop = on; AppSettings.Current.Save(); }
     internal void OnVideoClick() { if (!IsKeyboardFocusWithin) Focus(); }
     internal void OnVideoDoubleClick() { if (_state == ViewerState.Full) BackRequested?.Invoke(); else if (_state == ViewerState.Split) ExpandRequested?.Invoke(); }
-    internal void OnVideoWheel(int delta)
+    internal void OnVideoWheel(int delta, bool overVolume)
     {
-        if (AppSettings.Current.Viewer.WheelSeeks) Player?.Command("seek", delta > 0 ? 5 : -5, "relative+exact");
+        if (AppSettings.Current.Viewer.WheelSeeks && !overVolume) Player?.Command("seek", delta > 0 ? 5 : -5, "relative+exact");
         else if (Player is { } p) { Unmute(p); p.Command("add", "volume", delta > 0 ? 5 : -5); }
     }
 
@@ -356,7 +361,10 @@ public partial class MediaPane
             case "screenshot": p.Command("screenshot"); Log.Info($"Viewer screenshot of {Path.GetFileName(_video.FullPath)} to {Mpv.ScreenshotDir}"); break;
             case "seek": p.Command("seek", arg, "absolute+exact"); break;
             case "seekby": p.Command("seek", arg, "relative+exact"); break;   // keyframe seeks jumped many seconds on sparse-keyframe files
-            case "mute": _userMuted = _mutedByUs = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64; p.SetProperty("mute", _mutedByUs); if (!_mutedByUs) TakeSound(); break;
+            case "mute":
+                bool mute = !(p.Flag("mute") ?? _mutedByUs); _muteSetAt = Environment.TickCount64;
+                if (_videoAnimated) _mutedByUs = mute; else ChooseMute(mute);
+                p.SetProperty("mute", mute); break;
             case "volume": Unmute(p); p.SetProperty("volume", arg); break;
             case "freeze": p.Freeze(true); break;
             case "thaw": p.Freeze(false); break;
@@ -375,7 +383,7 @@ public partial class MediaPane
         return new()
         {
             ["pid"] = p?.Pid, ["alive"] = p?.Alive, ["holdsPlayer"] = mine, ["stage"] = _videoStage, ["error"] = _videoError, ["animated"] = _videoAnimated,
-            ["firstFrameMs"] = _firstFrameMs, ["warm"] = _firstWarm, ["userMuted"] = _userMuted,
+            ["firstFrameMs"] = _firstFrameMs, ["warm"] = _firstWarm, ["silenced"] = _silenced, ["chosenMute"] = AppSettings.Current.Viewer.Muted,
             ["time-pos"] = P("time-pos"), ["duration"] = P("duration"), ["pause"] = P("pause"), ["mute"] = P("mute"), ["volume"] = P("volume"), ["speed"] = P("speed"),
             ["video-params"] = P("video-params"), ["video-target-params"] = P("video-target-params"), ["hwdec-current"] = P("hwdec-current"),
             ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,

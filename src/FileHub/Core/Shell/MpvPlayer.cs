@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type", "frame-drop-count", "decoder-frame-drop-count" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type", "user-data/filehub/over-volume", "frame-drop-count", "decoder-frame-drop-count" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);
@@ -46,6 +46,8 @@ public sealed class MpvPlayer : IDisposable
     private volatile bool _loopOn;
     /// <summary>mpv's mute changed, whoever did it (uosc, a key, FileHub's own Load).</summary>
     public event Action<bool>? MuteChanged;
+    /// <summary>mpv's volume, whenever it's reported (uosc's slider, keys, FileHub's own Load).</summary>
+    public event Action<double>? VolumeChanged;
     private bool? _muteWas;   // the first report after a start is no change
 
     private Process? _proc;
@@ -111,7 +113,7 @@ public sealed class MpvPlayer : IDisposable
             Send("set_property", "hwdec", Hwdec);   // the Hub's setting applies from the next video
             _loopOn = loop; Send("set_property", "loop-file", loop ? "inf" : "no");
             Send("set_property", "mute", mute);
-            if (volume is { } v) Send("set_property", "volume", v);   // the default volume (here, as a command before mpv starts is dropped)
+            if (volume is { } v) Send("set_property", "volume", v);   // the last volume (here, as a command before mpv starts is dropped)
             Send("set_property", "pause", pause);
             Send("set_property", "start", start > 0 ? start.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "none");
             Send(out _loadReq, "loadfile", path);
@@ -389,6 +391,7 @@ public sealed class MpvPlayer : IDisposable
                         if (_muteWas is { } was && was != muted) MuteChanged?.Invoke(muted);
                         _muteWas = muted;
                     }
+                    if (name == "volume" && v.ValueKind == JsonValueKind.Number) VolumeChanged?.Invoke(v.GetDouble());
                     // the end, loop off (keep-open pauses on the last frame, where Play did nothing): back to the start, paused, so any
                     // Play (uosc, keys, menu) plays it again. A Play at the end can't be caught: mpv folds its pause→false→true into no event.
                     if (name == "loop-file" && v.ValueKind != JsonValueKind.Undefined)

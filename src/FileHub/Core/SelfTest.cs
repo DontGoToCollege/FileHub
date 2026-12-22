@@ -209,6 +209,14 @@ public static partial class SelfTest
         Eq("phone path make", () => WpdService.Make("dev1", "DEVICE") + " " + WpdService.Make("dev1", "o12"), "::WPD:dev1 ::WPD:dev1>o12");
         Eq("phone path test", () => $"{WpdService.IsWpd("::WPD:x")} {WpdService.IsWpd(null)} {WpdService.IsWpd("::{x}")}", "True False False");
 
+        // a video's stand-in frame: where FFmpeg seeks, and never enlarged
+        Eq("video still args", () => { var a = VideoStill.Args("v.mp4", 0, 800, 600); var r = VideoStill.Args("v.mp4", 12.5, 800, 600); return $"{a.Contains("-ss")} {r[Array.IndexOf(r, "-ss") + 1]} {a.Any(x => x.Contains("min(iw,800)") && x.Contains("min(ih,600)"))}"; }, "False 12.5 True");
+
+        Eq("video still HDR", () => string.Join(" ", new[] { "  Stream #0:0: Video: hevc, yuv420p10le(tv, bt2020nc/bt2020/smpte2084), 3840x2160", "  Stream #0:0: Video: hevc, yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67), 1920x1080", "  Stream #0:0: Video: h264, yuv420p(tv, bt709), 1280x720", "    title           : smpte2084 test" }.Select(VideoStill.IsHdr)), "True True False False");
+
+        // a video's sound: FileHub's own mutes win, then the user's last choice, then the autoplay setting
+        Eq("video starts muted", () => string.Join(" ", new (bool a, bool s, bool? c, VideoAutoplay p)[] { (false, false, null, VideoAutoplay.ClickToPlay), (false, false, null, VideoAutoplay.WithSound), (false, false, false, VideoAutoplay.Muted), (false, false, true, VideoAutoplay.WithSound), (false, true, false, VideoAutoplay.WithSound), (true, false, false, VideoAutoplay.WithSound) }.Select(t => UI.Controls.MediaPane.StartsMuted(t.a, t.s, t.c, t.p))), "True False False True True True");
+
         // Copy/Send's favourite folders: which folder is added, and long paths shortened without looking alike
         static string Fav(string? folder, params (string, bool, bool)[] items) => string.Join(",", UI.Common.Favourites.Targets(items, folder));
         Eq("favourite: the right-clicked folder", () => Fav(@"C:\a", (@"C:\a\b", true, true)), @"C:\a\b");

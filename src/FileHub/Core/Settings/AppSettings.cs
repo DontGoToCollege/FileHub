@@ -185,9 +185,13 @@ public sealed class ViewerSettings : SettingsBase
     public bool VideoHud { get => _videoHud; set => Set(ref _videoHud, value); }
     /// <summary>H in the picture viewer: the info panel (Full window), the badge and the zoom readout shown (the default) or hidden. Apart from VideoHud (owner's call 2026-12-20).</summary>
     public bool PictureHud { get => _pictureHud; set => Set(ref _pictureHud, value); }
-    private double _defaultVolume = 100;
-    /// <summary>The volume every video starts at (mpv's 0-130), set by the player's "Make this volume the default" button.</summary>
-    public double DefaultVolume { get => _defaultVolume; set => Set(ref _defaultVolume, value); }
+    private double _volume = 100;
+    /// <summary>The last volume a video was set to (mpv's 0-130): every video starts at it.</summary>
+    public double Volume { get => _volume; set => Set(ref _volume, value); }
+    private bool? _muted;
+    /// <summary>The user's own last mute or unmute of a video; null until they make one (then <see cref="Autoplay"/> decides).
+    /// FileHub's own mutes (tiles, autoplay) are never stored here.</summary>
+    public bool? Muted { get => _muted; set => Set(ref _muted, value); }
     private PictureZoom _pictureZoom;
     /// <summary>The zoom a picture opens at, and keeps while the window is resized until zoomed by hand.</summary>
     public PictureZoom PictureZoom { get => _pictureZoom; set => Set(ref _pictureZoom, value); }

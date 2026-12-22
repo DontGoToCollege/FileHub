@@ -3,6 +3,7 @@ local Button = require('elements/Button')
 local CycleButton = require('elements/CycleButton')
 local ManagedButton = require('elements/ManagedButton')
 local Speed = require('elements/Speed')
+local VolumeBar = require('elements/VolumeBar') -- FileHub
 
 -- sizing:
 --   static - shrink, have highest claim on available space, disappear when there's not enough of it
@@ -191,6 +192,9 @@ function Controls:init_options()
 				})
 				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
 			end
+		elseif kind == 'volume-bar' then -- FileHub: the horizontal volume slider, shrinks as speed does
+			local element = VolumeBar:new('control_' .. i, {anchor_id = 'controls', render_order = self.render_order})
+			table_assign(control, {element = element, sizing = 'dynamic', scale = 1, ratio = 3.6, ratio_min = 1.8, volume = true})
 		elseif kind == 'speed' then
 			if not Elements.speed then
 				local element = Speed:new({anchor_id = 'controls', render_order = self.render_order})
@@ -346,6 +350,18 @@ function Controls:update_dimensions()
 		end
 	end
 
+	-- FileHub: the volume slider goes first, so a narrow tile keeps its buttons
+	for _, control in ipairs(self.layout) do
+		if control.volume and min_content_width > available_width then
+			control.hide = true
+			control.element.enabled = false
+			statics_width = statics_width - spacing
+			min_content_width = min_content_width - size * control.scale * control.ratio_min - spacing
+			max_dynamics_width = max_dynamics_width - size * control.scale * control.ratio
+			dynamic_units = dynamic_units - control.scale * control.ratio
+		end
+	end
+
 	-- Hide & disable elements in the middle until we fit into available width
 	if min_content_width > available_width then
 		local i = math.ceil(#self.layout / 2 + 0.1)
@@ -353,7 +369,7 @@ function Controls:update_dimensions()
 			i = i + (a * (a % 2 == 0 and 1 or -1))
 			local control = self.layout[i]
 
-			if control.sizing ~= 'gap' and control.sizing ~= 'space' then
+			if control.sizing ~= 'gap' and control.sizing ~= 'space' and not control.hide then
 				control.hide = true
 				if control.element then control.element.enabled = false end
 				if control.sizing == 'static' then
