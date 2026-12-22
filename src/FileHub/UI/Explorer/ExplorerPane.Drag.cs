@@ -24,12 +24,16 @@ public partial class ExplorerPane
     {
         e.Effects = DragDropEffects.None;
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.OriginalSource is DependencyObject d && FindAncestor<TreeViewItem>(d)?.DataContext is NavNode n && !n.Path.StartsWith("::") && n.Path.Length > 0
-            && !FileOperations.TargetInsideSource((string[])e.Data.GetData(DataFormats.FileDrop), n.Path))
+            && !NavNothing((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e.KeyStates))
             e.Effects = FileOperations.DropEffect((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e.KeyStates);
         else if (VirtualTarget(e) != null) e.Effects = DragDropEffects.Copy;   // files with no path (a phone's, a browser's): written into the folder
         DropHighlight.Show(e.Effects == DragDropEffects.None ? null : FindAncestor<TreeViewItem>((DependencyObject)e.OriginalSource));
         e.Handled = true;
     }
+
+    // onto itself, or onto the folder it's already in (Ctrl still copies there)
+    private static bool NavNothing(string[] files, string target, DragDropKeyStates keys) =>
+        FileOperations.TargetInsideSource(files, target) || !keys.HasFlag(DragDropKeyStates.ControlKey) && FileOperations.AlreadyThere(files, target);
 
     private void NavTree_DragLeave(object sender, DragEventArgs e) => DropHighlight.Show(null);
 
@@ -39,7 +43,7 @@ public partial class ExplorerPane
         if (VirtualTarget(e) is { } vt) { SaveVirtual(e, vt); return; }
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.OriginalSource is not DependencyObject d || FindAncestor<TreeViewItem>(d)?.DataContext is not NavNode n || n.Path.StartsWith("::")) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
-        if (FileOperations.TargetInsideSource(files, n.Path)) return;
+        if (NavNothing(files, n.Path, e.KeyStates)) return;
         OnFilesDropped(files, n.Path, FileOperations.DropMoves(files, n.Path, e.KeyStates));
         e.Handled = true;
     }
@@ -50,7 +54,7 @@ public partial class ExplorerPane
     {
         if ((sender as FrameworkElement)?.Tag is not string target || target.StartsWith("::") || !e.Data.GetDataPresent(DataFormats.FileDrop)
             || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || FileOperations.TargetInsideSource(files, target)
-            || files.All(f => string.Equals(Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)))   // already there
+            || FileOperations.AlreadyThere(files, target))
             return DragDropEffects.None;
         return FileOperations.DropEffect(files, target, e.KeyStates);
     }

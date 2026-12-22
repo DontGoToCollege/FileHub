@@ -73,13 +73,14 @@ public partial class ExplorerWindow
 
     private void OnViewerState(ExplorerPane pane, ViewerState old, ViewerState s)
     {
-        if (_tiled) { if (pane.IsTile) { ApplyFrameless(); UpdateTileCaption(); } return; }
+        if (_tiled) { if (pane.IsTile) { ApplyFrameless(); UpdateTitle(); } return; }
         bool full = s is ViewerState.Full or ViewerState.Fullscreen;
         if (full && _fullPane == null && SlotOf(pane) >= 0) EnterFull(pane);
         if (pane != _fullPane) return;   // a pane not on screen changes nothing here
         if (s == ViewerState.Fullscreen) EnterFullscreen(); else LeaveFullscreen();
         if (!full) LeaveFull();
         ApplyFrameless();
+        UpdateTitle();
     }
 
     private System.Windows.Shell.WindowChrome? _framedChrome;   // the normal chrome while frameless is on
@@ -120,7 +121,7 @@ public partial class ExplorerWindow
         _fullPane = pane;
         TabRow.Visibility = Visibility.Collapsed;
         Tiles.Only = pane;
-        OnMediaItem(pane);
+        UpdateTitle();
     }
 
     private void LeaveFull()
@@ -129,14 +130,25 @@ public partial class ExplorerWindow
         TabRow.Visibility = Visibility.Visible;
         Tiles.Only = null;
         _fullPane = null;
-        ResetCaption();
+        UpdateTitle();
     }
 
-    /// <summary>In Full window the caption names the shown file; the window's Title (what AutoHotkey reads) stays the folder's name.</summary>
     private void OnMediaItem(ExplorerPane pane)
     {
-        if (_tiled) { if (pane == _active?.Pane) UpdateTileCaption(); return; }
-        if (pane == _fullPane) CaptionTitle.Text = pane.MediaItem?.Name ?? Title;
+        if (pane == (_tiled ? _active?.Pane : _fullPane)) UpdateTitle();
+    }
+
+    /// <summary>The one place the window's title and caption are set. While the viewer is what the window shows (Full window,
+    /// fullscreen, the active tile) the title names the viewer and the file (WindowTitles) and the caption the file; else
+    /// both are the folder's name.</summary>
+    public void UpdateTitle()
+    {
+        if (_active is not { } active) return;
+        var p = _tiled ? active.Pane : _fullPane;
+        var viewed = p?.ViewerState is ViewerState.Full or ViewerState.Fullscreen ? p.MediaItem : null;
+        string folder = active.Tab.WindowTitle;   // the other pane or tile keeps off it
+        Title = WindowTitles.For(folder, viewed);
+        CaptionTitle.Text = viewed?.Name ?? folder;
     }
 
     /// <summary>Fullscreen: the caption row goes too and the window covers its whole monitor (restored to Normal first,

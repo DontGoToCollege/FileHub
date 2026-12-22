@@ -8,7 +8,7 @@ namespace FileHub.UI.Controls;
 public readonly record struct DividerPlace(int Column, int Tile, bool Vertical, Rect Bounds);
 
 /// <summary>What letting a dragged tile go does: it goes before or after the folder that opens beside it, or swaps with another tile.</summary>
-public enum TileDrop { None, Before, After, Swap }
+public enum TileDrop { None, Before, After, Swap, Only }
 
 public sealed class TileLayout
 {
@@ -147,15 +147,29 @@ public sealed class TileLayout
         shares[i + 1] = both - first;
     }
 
-    /// <summary>Where a drag of tile <paramref name="from"/> lands: the left third of its own tile puts it before the folder
-    /// that opens beside it, the right third after it, the middle nowhere; over another tile the two swap.</summary>
-    public static (TileDrop Drop, int Target) DropAt(IReadOnlyList<Rect> tiles, int from, Point at)
+    /// <summary>Half-open, so neighbouring places never share a point (Rect.Contains takes both edges).</summary>
+    public static bool Inside(Rect r, Point p) => p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+
+    /// <summary>The top middle of the tiles: the middle third of the width, the top 15% of the height.</summary>
+    public static Rect OnlyZone(IReadOnlyList<Rect> tiles)
     {
+        var all = tiles.Aggregate(Rect.Empty, Rect.Union);
+        return new Rect(all.X + all.Width / 3, all.Y, all.Width / 3, all.Height * 0.15);
+    }
+
+    /// <summary>Where a drag of tile <paramref name="from"/> lands. One tile (not tiled yet): its left third puts it before the
+    /// folder that opens beside it, the right third after it, the middle nowhere. Tiled: over another tile the two swap, on
+    /// itself nothing happens, and the window's top middle (<see cref="OnlyZone"/>) wins over both: that tile alone stays.</summary>
+    /// <paramref name="topCounts"/> false: as if there were no top zone (SnapDrag.TopCounts).
+    public static (TileDrop Drop, int Target) DropAt(IReadOnlyList<Rect> tiles, int from, Point at, bool topCounts = true)
+    {
+        if (topCounts && tiles.Count > 1 && Inside(OnlyZone(tiles), at)) return (TileDrop.Only, from);
         for (int i = 0; i < tiles.Count; i++)
         {
             var r = tiles[i];
             if (at.X < r.Left || at.X >= r.Right || at.Y < r.Top || at.Y >= r.Bottom) continue;
             if (i != from) return (TileDrop.Swap, i);
+            if (tiles.Count > 1) break;
             double x = at.X - r.Left;
             return x < r.Width / 3 ? (TileDrop.Before, i) : x >= r.Width * 2 / 3 ? (TileDrop.After, i) : (TileDrop.None, -1);
         }

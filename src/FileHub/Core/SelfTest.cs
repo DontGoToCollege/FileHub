@@ -190,11 +190,13 @@ public static partial class SelfTest
 
         // the media viewer's edge zones and swipes
         static UI.Controls.EdgeSwipe E(double w, double h, double s = 1, double rr = 0, double rb = 0) => new UI.Controls.EdgeSwipe().Layout(w, h, s, rr, rb);
-        Eq("edge zone widths", () => $"{E(1000, 600).LeftEnd} {E(300, 600).LeftEnd} {E(3000, 600).LeftEnd} {E(3000, 600, 1.5).LeftEnd} {E(150, 600).LeftEnd}", "150 64 200 300 50");
+        Eq("edge zone widths", () => $"{E(1000, 600).LeftEnd} {E(200, 600).LeftEnd} {E(3000, 600).LeftEnd} {E(1920, 600).LeftEnd} {E(150, 600).LeftEnd}", "250 64 750 480 50");
+        Eq("edge arrow band", () => { var e = E(1920, 600); return $"{e.ArrowLeftEnd} {e.ArrowRightStart} {e.ArrowX(-1)} {e.ArrowX(1)} {E(3000, 600, 1.5).ArrowLeftEnd} {E(300, 600).ArrowLeftEnd}"; }, "200 1720 100 1820 300 64");
+        Eq("edge click only on the band", () => { var e = E(1000, 600); return $"{e.Zone(200, 300)} {e.OnArrow(-1, 200, 300)} {e.OnArrow(-1, 149, 300)} {e.Zone(800, 300)} {e.OnArrow(1, 800, 300)} {e.OnArrow(1, 851, 300)}"; }, "-1 False True 1 False True");
         Eq("edge zones", () => { var e = E(1000, 600); return $"{e.Zone(100, 300)} {e.Zone(500, 300)} {e.Zone(900, 300)} {e.Zone(999, 0)}"; }, "-1 0 1 1");
-        Eq("edge reserves", () => { var e = E(1000, 600, 1, 60, 120); return $"{e.RightStart} {e.RightEnd} {e.Zone(950, 300)} {e.Zone(100, 500)} {e.ArrowY}"; }, "850 940 0 0 300");
+        Eq("edge reserves", () => { var e = E(1000, 600, 1, 60, 120); return $"{e.RightStart} {e.RightEnd} {e.Zone(950, 300)} {e.Zone(100, 500)} {e.ArrowY}"; }, "750 940 0 0 300");
         Eq("edge arrow above the bottom strip", () => E(1000, 200, 1, 0, 110).ArrowY, 60.0);
-        Eq("edge right zone keeps room", () => E(400, 600, 1, 90).RightStart, 250.0);
+        Eq("edge right zone keeps room", () => E(400, 600, 1, 90).ArrowRightStart, 250.0);
         Eq("edge arrow hit", () => { var e = E(1000, 600); return $"{e.OnArrow(1, 900, 300)} {e.OnArrow(1, 900, 100)} {e.OnArrow(-1, 900, 300)}"; }, "True False False");
         Eq("edge swipe decide", () => string.Join(" ", new[] { (-250.0, 0.0), (250, 0), (-100, 0), (-60, -1500), (-60, 1500), (-10, -3000) }.Select(t => UI.Controls.EdgeSwipe.Decide(t.Item1, 1000, t.Item2, 1))), "1 -1 0 1 0 0");
         Eq("edge swipe gesture", () =>
@@ -213,10 +215,28 @@ public static partial class SelfTest
         Eq("tiles fit", () => { bool F(int n, double w, double h, bool rows = false) => UI.Controls.TileLayout.Fits(n, new(w, h), 0, rows); return $"{F(4, 480, 320)} {F(4, 479, 320)} {F(4, 480, 319)} {F(3, 480, 320, true)} {F(3, 479, 320, true)}"; }, "True False False True False");
         Eq("tile drop", () =>
         {
-            var l = new UI.Controls.TileLayout(); l.Reset(2);
-            var r = l.Arrange(new(1000, 600), 0, 1);
-            return string.Join(" ", new[] { 100.0, 250, 400, 700, 1200 }.Select(x => UI.Controls.TileLayout.DropAt(r, 0, new(x, 300))).Select(d => $"{d.Drop}{d.Target}"));
-        }, "Before0 None-1 After0 Swap1 None-1");
+            string At(int tiles, params double[] xs)
+            {
+                var l = new UI.Controls.TileLayout(); l.Reset(tiles);
+                var r = l.Arrange(new(1000, 600), 0, 1);
+                return string.Join(" ", xs.Select(x => UI.Controls.TileLayout.DropAt(r, 0, new(x, 300))).Select(d => $"{d.Drop}{d.Target}"));
+            }
+            return At(1, 100, 500, 900, 1200) + " | " + At(2, 100, 250, 400, 700);   // tiled: on itself nothing
+        }, "Before0 None-1 After0 None-1 | None-1 None-1 None-1 Swap1");
+        Eq("drag onto its own folder", () =>
+        {
+            static bool A(string target, params string[] f) => Core.Shell.FileOperations.AlreadyThere(f, target);
+            return $"{A(@"C:\a", @"C:\a\x", @"c:\A\y")} {A(@"C:\a\", @"C:\a\x")} {A(@"C:\", @"C:\x")} {A(@"C:\b", @"C:\a\x")} {A(@"C:\a", @"C:\a\x", @"C:\b\y")}";
+        }, "True True True False False");
+        Eq("tile drop top middle", () =>
+        {
+            var l = new UI.Controls.TileLayout(); l.Reset(3);
+            var r = l.Arrange(new(900, 600), 0, 1);   // one tile left, two stacked right
+            string At(System.Windows.Rect[] t, int from, double x, double y) { var d = UI.Controls.TileLayout.DropAt(t, from, new(x, y)); return $"{d.Drop}{d.Target}"; }
+            var one = new[] { new System.Windows.Rect(0, 0, 900, 600) };
+            // over another tile and over the dragged tile itself; just outside (below, left, right); not tiled: no such zone
+            return $"{At(r, 0, 450, 10)} {At(r, 1, 500, 89)} {At(r, 1, 500, 90)} {At(r, 0, 299, 10)} {At(r, 1, 600, 10)} {At(one, 0, 450, 10)}";
+        }, "Only0 Only1 None-1 None-1 None-1 None-1");
         Eq("tile snap order", () =>
         {
             var t = new List<string> { "a" };
@@ -231,6 +251,9 @@ public static partial class SelfTest
             return $"{P(9, Free, Mine)} {P(9, New, Free)} {P(9, New, Old)} {P(2, New, Old)} {P(1)} {P(1, New)} {P(1, Mine)}";
         }, "1 1 -1 1 -1 0 0");
         Eq("tile after close", () => string.Join(" ", new[] { (0, 3), (1, 3), (3, 3), (2, 2), (0, 1) }.Select(x => UI.Controls.TileLayout.AfterClose(x.Item1, x.Item2))), "0 1 2 1 0");
+        Eq("window title", () => string.Join(" | ", new[] { "v.mp4", "i.PNG", "a.mp3", "d.pdf", "t.txt" }
+            .Select(n => UI.Common.WindowTitles.For("Downloads", UI.Common.FileItem.FromPath(@"C:\no such folder\" + n))).Append(UI.Common.WindowTitles.For("Downloads", null))),
+            "FileHub Video Player - v.mp4 | FileHub Image Viewer - i.PNG | FileHub Audio Player - a.mp3 | FileHub PDF Viewer - d.pdf | Downloads | Downloads");
         Eq("snap drag press", () =>
         {
             static bool A(int clicks = 1, bool middle = true, bool menu = false, bool zoomed = false, bool alt = false) => UI.Controls.SnapDrag.CanArm(clicks, middle, menu, zoomed, alt);
@@ -260,6 +283,23 @@ public static partial class SelfTest
             string T(System.Windows.Rect[] r, double x, bool room = true) { var t = UI.Controls.SnapDrag.Target(r, 0, new(x, 300), room); return $"{t.Drop}{t.Target}"; }
             return $"{T(one, 100)} {T(one, 450)} {T(one, 800)} {T(one, 950)} {T(one, 100, false)} {T(two, 700, false)}";
         }, "Before0 None-1 After0 None-1 None-1 Swap1");
+        Eq("snap drag top zone", () =>
+        {
+            var l = new UI.Controls.TileLayout(); l.Reset(2);
+            var r = l.Arrange(new(900, 600), 0, 1);
+            var zone = UI.Controls.TileLayout.OnlyZone(r);
+            string Run(System.Windows.Point press, params System.Windows.Point[] moves)
+            {
+                var d = new UI.Controls.SnapDrag(); d.Arm(press, zone);
+                foreach (var p in moves) d.Move(p, 1, false);
+                d.Up();   // the answer must outlive the release: the drop asks then
+                var t = UI.Controls.SnapDrag.Target(r, 0, moves[^1], true, d.TopCounts);
+                return $"{t.Drop}{t.Target}";
+            }
+            static System.Windows.Point P(double x, double y) => new(x, y);
+            // started inside and never left (own tile, then the other tile's part: a swap); left and came back; started outside
+            return $"{Run(P(350, 20), P(390, 20))} {Run(P(440, 20), P(500, 20))} {Run(P(350, 20), P(350, 300), P(390, 20))} {Run(P(200, 300), P(390, 20))}";
+        }, "None-1 Swap1 Only0 Only0");
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
         Eq("settings are kept", SettingsKept, "");

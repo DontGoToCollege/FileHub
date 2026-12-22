@@ -230,7 +230,7 @@ public partial class ExplorerWindow
         if (target.Length == 0 || target.StartsWith("::")) return DragDropEffects.None;   // This PC, a phone, the network
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return Core.Shell.VirtualDrop.Has(e.Data) ? DragDropEffects.Copy : DragDropEffects.None;
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || Core.Shell.FileOperations.TargetInsideSource(files, target)
-            || files.All(f => string.Equals(System.IO.Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)))   // already there
+            || Core.Shell.FileOperations.AlreadyThere(files, target))
             return DragDropEffects.None;
         return Core.Shell.FileOperations.DropEffect(files, target, e.KeyStates);
     }

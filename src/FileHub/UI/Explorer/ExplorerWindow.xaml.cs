@@ -168,7 +168,7 @@ public partial class ExplorerWindow : Window
         if (_active != null && _active != entry) _active.IsActive = false;
         _active = entry;
         entry.IsActive = true;
-        Title = entry.Tab.WindowTitle;
+        UpdateTitle();
         MarkTiles();
         _shellWindow?.Located();
     }

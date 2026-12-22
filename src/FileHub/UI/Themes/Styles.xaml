@@ -565,6 +565,7 @@
 
     <!-- ===================================================== menus -->
     <Style TargetType="ContextMenu">
+        <Setter Property="common:WindowTitles.NamePopup" Value="True"/>
         <Setter Property="Background" Value="{DynamicResource MenuBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>

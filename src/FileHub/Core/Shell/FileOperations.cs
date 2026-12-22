@@ -228,6 +228,10 @@ public static class FileOperations
     public static DragDropEffects DropEffect(IReadOnlyList<string> files, string target, DragDropKeyStates keys)
         => DropMoves(files, target, keys) ? DragDropEffects.Move : DragDropEffects.Copy;
 
+    /// <summary>True when every dragged item is in the target folder already: a drop there has nothing to do (but copy, with Ctrl).</summary>
+    public static bool AlreadyThere(IReadOnlyList<string> files, string target)
+        => files.All(f => string.Equals(Path.GetDirectoryName(f)?.TrimEnd('\\'), target.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>True when the drop target is one of the dragged folders or inside one (Windows would refuse: "destination is a subfolder of the source").</summary>
     public static bool TargetInsideSource(IEnumerable<string> sources, string target)
     {

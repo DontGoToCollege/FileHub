@@ -20,7 +20,7 @@
         </Grid.RowDefinitions>
 
         <TextBlock VerticalAlignment="Center" Margin="12,0,150,0" TextTrimming="CharacterEllipsis" FontSize="12">
-            <Run x:Name="CaptionPrefix"/><Run x:Name="CaptionTitle" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"/>
+            <Run x:Name="CaptionPrefix"/><Run x:Name="CaptionTitle"/>
         </TextBlock>
 
         <!-- tab strip -->

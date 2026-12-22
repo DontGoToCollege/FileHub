@@ -1,8 +1,9 @@
 namespace FileHub.UI.Controls;
 
 /// <summary>
-/// The media viewer's edge zones: the left and right ~15% of the stage show an arrow to step to the previous or next
-/// file, and a press there dragged sideways slides the content (drag left = next, drag right = previous). Plain numbers
+/// The media viewer's edge zones: the left and right quarter of the stage show an arrow to step to the previous or next
+/// file, and a press there dragged sideways slides the content (drag left = next, drag right = previous); only a click
+/// close to the edge, on the arrow's narrower band, steps. Plain numbers
 /// only, so the picture view (DIP) and the video host (physical pixels) share it and the self-test checks it.
 /// </summary>
 public sealed class EdgeSwipe
@@ -16,18 +17,23 @@ public sealed class EdgeSwipe
     public double RightStart { get; private set; }
     public double RightEnd { get; private set; }
     public double Bottom { get; private set; }
+    private double _bandLeft, _bandRight;   // the arrow's band: it sits in its middle, and only a click there steps
+    public double ArrowLeftEnd => _bandLeft;
+    public double ArrowRightStart => _bandRight;
 
     /// <summary>The zones for a stage of <paramref name="w"/> × <paramref name="h"/> at <paramref name="s"/> units per DIP:
-    /// each 15% of the width, 64-200 DIP (never over a third). <paramref name="reserveRight"/> and <paramref name="reserveBottom"/>
+    /// each 25% of the width, at least 64 DIP (never over a third); the arrow's band inside it is 15%, 64-200 DIP.
+    /// <paramref name="reserveRight"/> and <paramref name="reserveBottom"/>
     /// are strips left to something else (uosc's volume slider, its timeline and buttons); the right zone widens to keep
     /// room for its arrow beside the strip.</summary>
     public EdgeSwipe Layout(double w, double h, double s, double reserveRight = 0, double reserveBottom = 0)
     {
         _w = Math.Max(1, w); _h = h; _s = s;
-        double zone = Math.Min(Math.Clamp(w * 0.15, 64 * s, 200 * s), w / 3);
-        LeftEnd = zone;
+        double zone = Math.Min(Math.Max(w * 0.25, 64 * s), w / 3), band = Math.Min(Math.Clamp(w * 0.15, 64 * s, 200 * s), w / 3);
+        LeftEnd = zone; _bandLeft = band;
         RightEnd = w - reserveRight;
-        RightStart = Math.Max(zone, Math.Min(w - zone, RightEnd - (ArrowSize + 16) * s));
+        double Start(double wide) => Math.Max(wide, Math.Min(w - wide, RightEnd - (ArrowSize + 16) * s));
+        RightStart = Start(zone); _bandRight = Start(band);
         Bottom = h - reserveBottom;
         return this;
     }
@@ -35,12 +41,15 @@ public sealed class EdgeSwipe
     /// <summary>-1 left zone, +1 right zone, 0 neither.</summary>
     public int Zone(double x, double y) => y < 0 || y >= Bottom || x < 0 ? 0 : x < LeftEnd ? -1 : x >= RightStart && x < RightEnd ? 1 : 0;
 
-    public double ArrowX(int dir) => dir < 0 ? LeftEnd / 2 : (RightStart + RightEnd) / 2;
+    public double ArrowX(int dir) => dir < 0 ? _bandLeft / 2 : (_bandRight + RightEnd) / 2;
     /// <summary>The stage's middle, or higher where a bottom strip is kept (the arrow stays clear of it).</summary>
     public double ArrowY => Math.Min(_h / 2, Bottom - (ArrowSize / 2 + 8) * _s);
 
-    /// <summary>A click here presses that zone's arrow (its height and a little more, the zone's whole width).</summary>
-    public bool OnArrow(int dir, double x, double y) => dir != 0 && Zone(x, y) == dir && Math.Abs(y - ArrowY) <= (ArrowSize / 2 + 16) * _s;
+    /// <summary>Within the arrow's band of that zone (any height).</summary>
+    public bool InBand(int dir, double x) => dir < 0 ? x < _bandLeft : x >= _bandRight;
+
+    /// <summary>A click here presses that zone's arrow (its height and a little more, the band's whole width).</summary>
+    public bool OnArrow(int dir, double x, double y) => dir != 0 && Zone(x, y) == dir && InBand(dir, x) && Math.Abs(y - ArrowY) <= (ArrowSize / 2 + 16) * _s;
 
     // ------------------------------------------------------------------ the press and drag
 

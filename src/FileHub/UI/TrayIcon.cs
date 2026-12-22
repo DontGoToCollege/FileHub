@@ -25,7 +25,7 @@ public sealed class TrayIcon : IDisposable
 
     private static ContextMenuStrip BuildMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Text = FileHub.UI.Common.WindowTitles.ContextMenu };
         menu.Items.Add("Open Explorer", null, (_, _) => App.ShowExplorer());
         menu.Items.Add("Open File Hub", null, (_, _) => App.ShowHub());
         menu.Items.Add("Start menu", null, (_, _) => App.ToggleStartMenu());

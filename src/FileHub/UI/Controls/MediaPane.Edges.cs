@@ -25,12 +25,13 @@ public partial class MediaPane
     /// <summary>A picture or video filling the pane (Full window, fullscreen), not the side pane.</summary>
     internal bool CanSnapDrag => IsFull(_state) && _current is { } i && (IsPicture(i) || IsVideo(i));
     internal bool SnapArmed => _snap.State != SnapDrag.Phase.Idle;
+    internal bool SnapTopCounts => _snap.TopCounts;
     internal bool SnapDragging => _snap.State is SnapDrag.Phase.Dragging or SnapDrag.Phase.Cancelled;
 
     internal void SnapDown(Point screen)
     {
         SnapLost();
-        if (CanSnapDrag && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null) _snap.Arm(screen);
+        if (CanSnapDrag && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null) _snap.Arm(screen, _snapWindow.OnlyZoneOnScreen());
     }
 
     /// <summary>True when the move belongs to the drag: the press's own handling leaves it alone.</summary>

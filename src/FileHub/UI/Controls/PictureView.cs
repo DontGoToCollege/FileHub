@@ -577,6 +577,7 @@ public sealed class PictureView : Grid
     {
         int z = Edge().Zone(p.X, p.Y);
         if (z == 0 || clicks >= 2 && !_edge.OnArrow(z, p.X, p.Y)) return false;   // a double-click off the arrow still zooms
+        if (Zoomed && !_edge.InBand(z, p.X)) return false;   // a zoomed picture pans everywhere but close to the edge
         _canPrev = CanStep?.Invoke(-1) == true; _canNext = CanStep?.Invoke(1) == true;
         if (!_canPrev && !_canNext) return false;   // one file: the edges are the picture's
         _edge.Down(z, p.X, p.Y, Environment.TickCount64);

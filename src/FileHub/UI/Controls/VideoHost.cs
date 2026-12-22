@@ -159,9 +159,7 @@ public sealed class VideoHost : HwndHost
                 else if (!dragged)
                 {
                     Key("keyup", "MBTN_LEFT");
-                    // a click (no drag) in the middle, away from uosc's top bar, control bar and volume edge: play/pause
-                    if (Math.Abs(x - _downAt.x) < 5 && Math.Abs(y - _downAt.y) < 5 && x > Math.Max(_w * 0.1, Edge().LeftEnd) && x < Math.Min(_w * 0.9, _edge.RightStart) && y > _h * 0.15 && y < _h * 0.75)
-                    { _pausedByClickAt = Environment.TickCount64; User?.OnVideoCenterClick(); }
+                    if (Math.Abs(x - _downAt.x) < 5 && Math.Abs(y - _downAt.y) < 5) CenterClick(x, y);
                 }
                 break;
             case 0x0203:   // WM_LBUTTONDBLCLK: Full window, not mpv's fullscreen
@@ -193,6 +191,14 @@ public sealed class VideoHost : HwndHost
         // the pane takes the keys (WPF keeps keyboard focus; this window never takes it), and a drag keeps the mouse
         void Down() { User?.OnVideoClick(); SetCapture(hwnd); }
         void Up() { if (GetCapture() == hwnd) ReleaseCapture(); }
+    }
+
+    /// <summary>A click (no drag) clear of the arrows' bands, uosc's top bar, control bar and volume edge: play/pause.</summary>
+    private void CenterClick(int x, int y)
+    {
+        var z = Edge();
+        if (x <= Math.Max(_w * 0.1, z.ArrowLeftEnd) || x >= Math.Min(_w * 0.9, z.ArrowRightStart) || y <= _h * 0.15 || y >= _h * 0.75) return;
+        _pausedByClickAt = Environment.TickCount64; User?.OnVideoCenterClick();
     }
 
     /// <summary>A client point in screen pixels.</summary>
@@ -259,6 +265,8 @@ public sealed class VideoHost : HwndHost
     {
         int z = Edge().Zone(x, y);
         if (z == 0 || User is not { } u || dbl && !_edge.OnArrow(z, x, y)) return false;   // a double-click off the arrow is still Full window
+        // an open uosc menu reaching into the wide zone keeps its own presses
+        if (!_edge.InBand(z, x) && Player.Prop("user-data/uosc/menu/type") is { ValueKind: System.Text.Json.JsonValueKind.String }) return false;
         _canPrev = u.CanStep(-1); _canNext = u.CanStep(1);
         if (!_canPrev && !_canNext) return false;   // one file: the edges stay uosc's
         _edge.Down(z, x, y, Environment.TickCount64);
@@ -279,7 +287,7 @@ public sealed class VideoHost : HwndHost
         if (click)
         {
             if (_edge.OnArrow(z, x, y) && (z > 0 ? _canNext : _canPrev)) User?.StepFromEdge(z);
-            else { Player.Input($"mouse {x} {y}"); Player.Input("keydown MBTN_LEFT"); Player.Input("keyup MBTN_LEFT"); }   // uosc gets the click it was held back from
+            else { Player.Input($"mouse {x} {y}"); Player.Input("keydown MBTN_LEFT"); Player.Input("keyup MBTN_LEFT"); CenterClick(x, y); }   // uosc gets the click it was held back from; off the arrow's band it pauses too
             return;
         }
         if (r == 0 || !(r > 0 ? _canNext : _canPrev)) { if (swiped) PanTo(0, 150); return; }

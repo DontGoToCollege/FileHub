@@ -91,8 +91,8 @@ public partial class ExplorerWindow
         ApplyFrameless();
         ShowPanes();
         FocusTile(keep);
-        if (viewing) { OnMediaItem(keep.Pane); return; }
-        ResetCaption();
+        UpdateTitle();
+        if (viewing) return;
         if (AppSettings.Current.Explorer.ShowPreviewPane) keep.Pane.SetViewerState(ViewerState.Split, animate: false);
     }
 
@@ -165,18 +165,8 @@ public partial class ExplorerWindow
     {
         if (!_tiled) return;
         foreach (var t in _shown) t.Pane.SetTileActive(t == _active, line: _framedChrome == null);   // frameless: no mark
-        UpdateTileCaption();
+        UpdateTitle();
     }
-
-    /// <summary>The caption names the active tile's file, else it's the window's title (the active tile's folder).</summary>
-    private void UpdateTileCaption()
-    {
-        if (_active?.Pane is { } p && Viewing(p) && p.MediaItem is { } item) CaptionTitle.Text = item.Name;
-        else ResetCaption();
-    }
-
-    private void ResetCaption() => CaptionTitle.SetBinding(System.Windows.Documents.Run.TextProperty,
-        new System.Windows.Data.Binding(nameof(Title)) { Source = this, Mode = System.Windows.Data.BindingMode.OneWay });
 
     public void ToggleTilesFullscreen()
     {
@@ -207,10 +197,18 @@ public partial class ExplorerWindow
     private (IReadOnlyList<Rect> Tiles, int From) DragTiles(MediaPane m) =>
         _tiled ? (Tiles.Rects(), _shown.FindIndex(t => t.Pane.Media == m)) : (new[] { new Rect(Tiles.RenderSize) }, 0);
 
+    /// <summary>The top-middle zone in screen pixels (null: not tiled), for a press to know it started there.</summary>
+    public Rect? OnlyZoneOnScreen()
+    {
+        if (!_tiled) return null;
+        var z = TileLayout.OnlyZone(Tiles.Rects());
+        return new Rect(Tiles.PointToScreen(z.TopLeft), Tiles.PointToScreen(z.BottomRight));
+    }
+
     public bool SnapOverOther(MediaPane m, Point screen)
     {
         var (tiles, from) = DragTiles(m);
-        return TileLayout.DropAt(tiles, from, Tiles.PointFromScreen(screen)) is (TileDrop.Swap, _);
+        return TileLayout.DropAt(tiles, from, Tiles.PointFromScreen(screen), m.SnapTopCounts).Drop is TileDrop.Swap or TileDrop.Only;
     }
 
     public void SnapDragOver(MediaPane m, Point screen)
@@ -233,15 +231,16 @@ public partial class ExplorerWindow
         if (from < 0) return;
         bool fits = TilesFit(tiles.Count + 1);
         var at = Tiles.PointFromScreen(screen);
-        _drop = SnapDrag.Target(tiles, from, at, fits);
+        _drop = SnapDrag.Target(tiles, from, at, fits, m.SnapTopCounts);
         if (_drop.Drop == TileDrop.None)
         {
             _preview!.Away();
-            if (!fits && !_saidFull && TileLayout.DropAt(tiles, from, at).Drop != TileDrop.None) { _saidFull = true; Note(WindowFull); }
+            if (!fits && !_saidFull && TileLayout.DropAt(tiles, from, at, m.SnapTopCounts).Drop != TileDrop.None) { _saidFull = true; Note(WindowFull); }
             return;
         }
         Rect faint;
-        if (_drop.Drop == TileDrop.Swap) { _shape = tiles[_drop.Target]; faint = tiles[from]; }
+        if (_drop.Drop == TileDrop.Only) _shape = faint = new Rect(Tiles.RenderSize);   // the whole window
+        else if (_drop.Drop == TileDrop.Swap) { _shape = tiles[_drop.Target]; faint = tiles[from]; }
         else
         {
             // the layout it really makes: the folder goes in beside the dragged tile (TileLayout.Snap)
@@ -259,8 +258,20 @@ public partial class ExplorerWindow
         SnapDragEnd(m);
         var entry = Tabs.FirstOrDefault(t => t.Pane.Media == m);
         if (entry == null || drop == TileDrop.None) return;
-        if (drop == TileDrop.Swap) { SwapTiles(_shown.IndexOf(entry), target); FocusTile(entry); }
+        if (drop == TileDrop.Only) KeepOnly(entry);
+        else if (drop == TileDrop.Swap) { SwapTiles(_shown.IndexOf(entry), target); FocusTile(entry); }
         else Snap(entry.Pane, left: drop == TileDrop.Before);
+    }
+
+    /// <summary>The top-middle drop: every other tile closes (unsaved PDF changes ask first; cancel leaves all as it was)
+    /// and this one fills the window, its video playing on. Tabs that aren't tiles stay.</summary>
+    private void KeepOnly(TabEntry keep, bool asked = false)
+    {
+        if (!_tiled || !_shown.Contains(keep)) return;
+        var others = _shown.Where(t => t != keep).ToList();
+        if (!asked && AskBeforeClosing(others.Select(t => t.Pane).ToList(), () => KeepOnly(keep, true))) return;
+        FocusTile(keep);
+        foreach (var t in others) CloseTab(t, asked: true);
     }
 
     public void SnapDragEnd(MediaPane m)

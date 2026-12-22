@@ -203,7 +203,7 @@ public partial class ExplorerPane : UserControl
         }
         Crumbs.ItemsSource = list;
         CrumbScroll.ScrollToRightEnd();
-        if (Window.GetWindow(this) is ExplorerWindow w && w.ActivePane == this) w.Title = Tab.WindowTitle;   // the other pane or tile keeps off it
+        if (Window.GetWindow(this) is ExplorerWindow w && w.ActivePane == this) w.UpdateTitle();
     }
 
     private bool _replacing;
