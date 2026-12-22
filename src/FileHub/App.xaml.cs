@@ -105,6 +105,7 @@ public partial class App : Application
         Images = new ImageLoader(Imaging);
         Index = new IndexService(Settings);
         Index.MoveRows = (from, to, progress) => { long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); };
+        Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); };
         Search = new SearchEngine(Index, Db);
         Content = new ContentIndexer(Index, Db, Settings);
         Index.Start();
@@ -536,6 +537,10 @@ public partial class App : Application
         WindowsClosing = true;
         foreach (var w in _explorers) w.CommitPdfs();   // a field being typed in goes to its draft
         Core.Pdf.PdfDocs.Drain(3000);
+        // Windows ends the process from here without closing the windows or running OnExit
+        foreach (var w in _explorers) foreach (var t in w.Tabs) t.Pane.PersistColumns();
+        Settings?.Save();
+        Index?.SaveIfChanged();
         base.OnSessionEnding(e);
     }
 
@@ -562,6 +567,7 @@ public partial class App : Application
         try
         {
             if (!TestMode) ShellPaths.SetFolderHandler(false);   // folders open in Explorer while FileHub is closed (the guard covers crashes)
+            Settings?.Save();
             Index?.SaveIfChanged();
             _hook?.Dispose();
             StartButton?.Dispose();

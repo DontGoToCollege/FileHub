@@ -1,13 +1,11 @@
 using System.ComponentModel;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FileHub.Platform;
 
 namespace FileHub.Core.Settings;
 
-public abstract class SettingsBase : INotifyPropertyChanged
+public abstract class SettingsBase : Extensible, INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
@@ -15,6 +13,7 @@ public abstract class SettingsBase : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        SettingsStore.Touched();   // saved by itself a second later
     }
 }
 
@@ -130,20 +129,20 @@ public sealed class SearchSettings : SettingsBase
     public List<SavedSearch> Saved { get; set; } = new();
 }
 
-public sealed class SavedSearch
+public sealed class SavedSearch : Extensible
 {
     public string Name { get; set; } = "";
     public string Query { get; set; } = "";
 }
 
-public sealed class ColumnSpec
+public sealed class ColumnSpec : Extensible
 {
     public string Key { get; set; } = "Name";
     public double Width { get; set; } = 300;
 }
 
 /// <summary>An Explorer window's place and size in WPF units, kept in settings.json.</summary>
-public sealed class SavedWindow
+public sealed class SavedWindow : Extensible
 {
     public double Left { get; set; }
     public double Top { get; set; }
@@ -152,7 +151,7 @@ public sealed class SavedWindow
     public bool Maximized { get; set; }
 }
 
-public sealed class FolderView
+public sealed class FolderView : Extensible
 {
     public ViewMode View { get; set; } = ViewMode.Details;
     public string SortBy { get; set; } = "Name";
@@ -349,7 +348,7 @@ public sealed class ContextMenuSettings : SettingsBase
 }
 
 /// <summary>Context menu entries (by label; separators as "---1", "---2"…) in the owner's order, and the hidden ones.</summary>
-public sealed class MenuLayout
+public sealed class MenuLayout : Extensible
 {
     public List<string> Order { get; set; } = new();
     public List<string> Hidden { get; set; } = new();
@@ -493,7 +492,7 @@ public sealed class TaskbarSettings : SettingsBase
     }
 }
 
-public sealed class TaskbarMonitorSettings
+public sealed class TaskbarMonitorSettings : Extensible
 {
     public bool Show { get; set; } = true;
     public TaskbarEdge Edge { get; set; } = TaskbarEdge.Bottom;
@@ -513,8 +512,8 @@ public sealed class AppSettings : SettingsBase
     public ContextMenuSettings ContextMenu { get; set; } = new();
     public StartMenuSettings StartMenu { get; set; } = new();
     public TaskbarSettings Taskbar { get; set; } = new();
-    /// <summary>Settings format: Load raises older files one step at a time (1 = Start menu content search on). Files from
-    /// before it have none, so it starts at 0.</summary>
+    /// <summary>Settings format: SettingsMigrations raises older files one step at a time. Files from before it have none,
+    /// so it starts at 0.</summary>
     public int Version { get; set; }
     /// <summary>FileHub-level "open with" overrides: extension (no dot) -> program path.</summary>
     public Dictionary<string, string> Associations { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -522,63 +521,11 @@ public sealed class AppSettings : SettingsBase
     [JsonIgnore] public static AppSettings Current { get; private set; } = new();
     public static event Action? Saved;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
-    };
+    public static AppSettings Load() => Current = SettingsStore.Load();
 
-    public static AppSettings Load()
-    {
-        try
-        {
-            if (File.Exists(Paths.SettingsFile))
-            {
-                var json = File.ReadAllText(Paths.SettingsFile);
-                var s = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-                if (s != null)
-                {
-                    Current = s;
-                    if (s.Version < 1)
-                    {
-                        // 0.3.22: Start menu content search became the default; it was off, and every PC had to tick it by hand
-                        s.StartMenu.SearchContent = true;
-                        s.Version = 1;
-                        s.Save();
-                    }
-                    if (s.Version < 2)
-                    {
-                        // 0.3.51: Springboard's Classic menu became the default style (the owner's choice); Tiles and List stay in Settings
-                        s.StartMenu.Style = StartMenuStyle.Classic;
-                        s.Version = 2;
-                        s.Save();
-                    }
-                    if (s.Version < 3)
-                    {
-                        // 0.3.122: PDFs' text is searched (read by PDFium); lists saved before it don't have them
-                        if (!s.Index.ContentExtensions.Contains("pdf", StringComparer.OrdinalIgnoreCase)) s.Index.ContentExtensions.Add("pdf");
-                        s.Version = 3;
-                        s.Save();
-                    }
-                    return s;
-                }
-            }
-        }
-        catch (Exception ex) { Log.Error("Failed to load settings; using defaults", ex); }
-        Current = new AppSettings();
-        return Current;
-    }
-
+    /// <summary>Writes settings.json if anything changed. Changes also get saved by themselves (SettingsStore).</summary>
     public void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Paths.DataDir);
-            var json = JsonSerializer.Serialize(this, JsonOptions);
-            File.WriteAllText(Paths.SettingsFile, json);
-            Saved?.Invoke();
-        }
-        catch (Exception ex) { Log.Error("Failed to save settings", ex); }
+        if (SettingsStore.Save(this)) Saved?.Invoke();
     }
 }

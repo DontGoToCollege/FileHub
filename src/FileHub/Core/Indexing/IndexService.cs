@@ -12,7 +12,7 @@ public enum IndexState { Idle, Loading, Building, Ready }
 /// applies file-system change events, and persists the snapshot. All public events fire on a
 /// background thread; UI code must marshal.
 /// </summary>
-public sealed class IndexService : IDisposable
+public sealed partial class IndexService : IDisposable
 {
     private readonly AppSettings _settings;
     private readonly ChangeMonitor _monitor = new();
@@ -32,7 +32,6 @@ public sealed class IndexService : IDisposable
     public bool Paused { get; private set; }
     private readonly ManualResetEventSlim _runGate = new(true);
     public bool RealTime => _settings.Index.RealTimeIndexing;
-    private DateTime _lastOverflowRebuild = DateTime.MinValue;
     public long ProgressCount { get; private set; }
 
     public event Action? IndexChanged;          // index instance swapped (rebuild)
@@ -76,7 +75,7 @@ public sealed class IndexService : IDisposable
                 {
                     if (!d.IsReady) continue;
                     if ((d.DriveType == DriveType.Fixed || (d.DriveType == DriveType.Removable && _settings.Index.IndexRemovableDrives))
-                        && !offLetters.Contains(d.Name[..1]))
+                        && !offLetters.Contains(d.Name[..1]) && !IsImageDrive(d.Name))
                         roots.Add(d.RootDirectory.FullName);
                 }
                 catch { }
@@ -112,42 +111,20 @@ public sealed class IndexService : IDisposable
             if (RealTime) Watch(GetRoots());
             _ = Task.Run(ConsumeChangesAsync);
 
-            bool caughtUp = loaded != null && _settings.Index.UseChangeJournal && !_settings.Index.RebuildOnStartup && CatchUpFromJournal();
-            bool stale = loaded == null
+            var missed = loaded != null && _settings.Index.UseChangeJournal && !_settings.Index.RebuildOnStartup ? CatchUpFromJournal() : null;
+            bool stale = loaded == null || loaded.LiveCount == 0   // never built (stopped during the first listing)
                          || _settings.Index.RebuildOnStartup
-                         || !caughtUp && (DateTime.UtcNow - loaded.BuiltUtc).TotalHours >= Math.Max(1, _settings.Index.RebuildIntervalHours);
+                         || missed == null && (DateTime.UtcNow - loaded.BuiltUtc).TotalHours >= Math.Max(1, _settings.Index.RebuildIntervalHours);
             await SyncDrivesAsync(crawl: !stale);   // a full rebuild follows anyway: no need to crawl new drives first
             _driveMask = string.Join("", Environment.GetLogicalDrives());
             _drivePoll = new Timer(_ => PollDrives(), null, 3000, 3000);
             if (stale) await RebuildAsync();
-            else SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
-        });
-    }
-
-    /// <summary>Replays what changed on every indexed drive since the last snapshot save, from the NTFS change journals;
-    /// false (nothing replayed) unless every drive could account for that whole time.</summary>
-    private bool CatchUpFromJournal()
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        var marks = UsnJournal.Load();
-        var all = new List<string>();
-        var moves = new List<(string From, string To)>();
-        foreach (var root in GetRoots())
-        {
-            if (!marks.TryGetValue(root, out var mark)) { Log.Info($"No change journal position saved for {root}: the timed rebuild applies"); return false; }
-            try
+            else
             {
-                var changed = UsnJournal.ChangedSince(root, mark, _lifetime.Token);
-                if (changed == null) return false;
-                all.AddRange(changed.Value.Paths);
-                moves.AddRange(changed.Value.Moves);
+                SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
+                if (missed != null) await RelistAsync(missed.Where(r => !DriveState.IsAsleep(r)).ToList());   // a sleeping drive isn't woken for this
             }
-            catch (Exception e) { Log.Info($"Change journal of {root}: {e.Message}; the timed rebuild applies"); return false; }
-        }
-        foreach (var p in all) _monitor.Inject(new FsChange(ExistsOnDisk(p) ? FsChangeKind.Changed : FsChangeKind.Deleted, p));
-        if (moves.Count > 0) Core.Shell.Tags.Moved(moves);
-        Log.Info($"Caught up from the change journals: {all.Count:N0} changed paths in {sw.ElapsedMilliseconds} ms");
-        return true;
+        });
     }
 
     // ------------------------------------------------------------------ drives
@@ -219,6 +196,7 @@ public sealed class IndexService : IDisposable
     {
         ContentIndexer.ForgetDrives();
         var roots = GetRoots(withExcluded: true).ToList();
+        ForgetImageDrives(roots);
         var index = Index;
         var present = new Dictionary<char, (string key, string label, string kind)>();
         // a clone shares its original's ID: the letter the drive was last seen under keeps it, the other counts as new
@@ -534,7 +512,7 @@ public sealed class IndexService : IDisposable
                 // the watcher reports the watched root as the old path when it lost the old name; treat it as a new item,
                 // never as "the drive moved" (removing the root would empty the whole index)
                 bool rootOld = id >= 0 && index[id].Parent < 0;
-                if (rootOld) { Log.Warn($"Rename event with drive root as old path ({c.OldPath} -> {c.Path}); treated as new"); id = -1; }
+                if (rootOld) id = -1;   // common under load (thousands a day): not worth a log line
                 string newName = Path.GetFileName(c.Path);
                 if (id >= 0)
                 {
@@ -573,23 +551,9 @@ public sealed class IndexService : IDisposable
                     _ = Task.Run(ReplayOverflowsAsync);
                     break;
                 }
-                OverflowRebuild(c.Path);
+                OverflowRelist(c.Path);
                 break;
         }
-    }
-
-    private void OverflowRebuild(string root)
-    {
-        // never let a noisy disk trigger back-to-back full rebuilds
-        if ((DateTime.UtcNow - _lastOverflowRebuild).TotalMinutes < 30) { Log.Warn("Watcher overflow; rebuild skipped (last overflow rebuild < 30 min ago)"); return; }
-        _lastOverflowRebuild = DateTime.UtcNow;
-        Log.Warn("Watcher overflow; scheduling rebuild");
-        _ = Task.Delay(5000).ContinueWith(_ =>
-        {
-            // an unplugged drive's watcher fails too: the drive check sets it aside, no rebuild needed
-            if (!Directory.Exists(root)) { Log.Info($"Rebuild skipped: {root} is gone (unplugged)"); return Task.CompletedTask; }
-            return RebuildAsync();
-        });
     }
 
     // where each NTFS drive's change journal was when its watcher started or its last overflow was replayed (needs admin)
@@ -620,16 +584,16 @@ public sealed class IndexService : IDisposable
                 try
                 {
                     // the position now, read before the journal: a change in between is replayed twice, never missed
-                    if (!_liveMarks.TryGetValue(root, out var since) || !UsnJournal.Read(new[] { root }).TryGetValue(root, out var now)) { OverflowRebuild(root); continue; }
+                    if (!_liveMarks.TryGetValue(root, out var since) || !UsnJournal.Read(new[] { root }).TryGetValue(root, out var now)) { OverflowRelist(root); continue; }
                     var changed = UsnJournal.ChangedSince(root, since, _lifetime.Token);
                     _liveMarks[root] = now;
-                    if (changed == null) { OverflowRebuild(root); continue; }
+                    if (changed == null) { OverflowRelist(root); continue; }
                     foreach (var p in changed.Value.Paths) _monitor.Inject(new FsChange(ExistsOnDisk(p) ? FsChangeKind.Changed : FsChangeKind.Deleted, p));
                     if (changed.Value.Moves.Count > 0) Core.Shell.Tags.Moved(changed.Value.Moves);
                     Log.Info($"Watcher overflow on {root}: replayed {changed.Value.Paths.Count:N0} changed paths from the change journal in {sw.ElapsedMilliseconds} ms");
                 }
                 catch (OperationCanceledException) { return; }
-                catch (Exception e) { Log.Info($"Watcher overflow on {root}: change journal not usable ({e.Message})"); OverflowRebuild(root); }
+                catch (Exception e) { Log.Info($"Watcher overflow on {root}: change journal not usable ({e.Message})"); OverflowRelist(root); }
             }
         }
     }

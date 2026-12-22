@@ -12,7 +12,7 @@ namespace FileHub.Core;
 /// run before every release by publish.ps1. Touches no disk (but the report and the PDF checks' temp files), registry, network, WPF, COM or the real
 /// index: queries run against a small index made in memory. Each check pins today's behaviour.
 /// </summary>
-public static class SelfTest
+public static partial class SelfTest
 {
     private static readonly List<string> Lines = new();
     private static int _failed;
@@ -140,6 +140,17 @@ public static class SelfTest
                 .Select(p => IndexBuilder.InExcluded(p, ex, Array.Empty<string>()) ? "out" : "in")), "in,out,in,out,in,in");
         Eq("a root added inside an excluded folder still updates", () => IndexBuilder.InExcluded(@"C:\Skip\proj\a.txt", ex, new[] { @"C:\skip\proj\" }), false);
         Eq("folder sizes follow changes", () => FolderSizesFollow(), "");
+        Eq("only drives without a usable journal are listed again", () => string.Join(",", IndexService.SplitCatchUp(new[] { "C:", "F:", "G:" }, r => r != "F:")!), "F:");
+        Eq("a folder root inside an indexed drive needs no listing of its own", () => string.Join(",", IndexService.Outermost(new[] { @"C:\", @"C:\x\", @"D:\y\" })), @"C:\,D:\y\");
+        Eq("no journal rights: the timed rebuild", () => IndexService.SplitCatchUp(new[] { "C:" }, _ => throw new UnauthorizedAccessException()) == null, true);
+        Eq("an overflow is listed once the burst ends or the half hour is up", () =>
+        {
+            var now = new DateTime(2026, 1, 1, 12, 0, 0);
+            return $"{IndexService.RelistWait(now, default).TotalSeconds} {IndexService.RelistWait(now, now.AddMinutes(-10)).TotalMinutes} {IndexService.RelistWait(now, now.AddHours(-1)).TotalSeconds}";
+        }, "5 20 5");
+        Eq("disk images are left out, Storage Spaces and the Windows drive aren't", () =>
+            string.Join(" ", new[] { IndexService.IsImageBus(14, false), IndexService.IsImageBus(15, false), IndexService.IsImageBus(16, false), IndexService.IsImageBus(15, true), IndexService.IsImageBus(null, false) }),
+            "True True False False False");
 
         // sorting
         Eq("sort numbers by value", () => Math.Sign(SearchEngine.CompareNames("file9", "file10")), -1);
@@ -251,6 +262,7 @@ public static class SelfTest
         }, "Before0 None-1 After0 None-1 None-1 Swap1");
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
+        Eq("settings are kept", SettingsKept, "");
 
         Eq("tile sound", () =>
         {

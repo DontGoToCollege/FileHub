@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using FileHub.Core.Settings;
 using FileHub.Platform;
 
 namespace FileHub.Core.Shell;
@@ -39,11 +40,17 @@ public static class Tags
         lock (Lock)
         {
             if (_tags != null) return _tags;
-            Dictionary<string, string>? read = null;
-            try { if (File.Exists(FilePath)) read = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)); }
-            catch (Exception e) { Log.Warn("tags.json unreadable: " + e.Message); }
-            return _tags = new Dictionary<string, string>(read ?? new(), StringComparer.OrdinalIgnoreCase);
+            var read = SafeJsonFile.Read(FilePath, Parse, out bool rewrite, out _readOnly);
+            _tags = new Dictionary<string, string>(read ?? new(), StringComparer.OrdinalIgnoreCase);
+            if (rewrite && read != null) SafeJsonFile.Write(FilePath, JsonSerializer.Serialize(_tags));
+            return _tags;
         }
+    }
+
+    internal static (Dictionary<string, string> Value, bool Lossy)? Parse(string json)
+    {
+        try { return (JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new(), false); }
+        catch (JsonException) { return null; }
     }
 
     /// <summary>The tag's colour name ("Red"…) or null.</summary>
@@ -93,17 +100,18 @@ public static class Tags
         if (any) Save();
     }
 
+    private static readonly object SaveLock = new();
+    private static bool _readOnly;   // tags.json couldn't be opened: never write over it
+
     private static void Save()
     {
-        string json;
-        lock (Lock) json = JsonSerializer.Serialize(_tags);
-        try
+        lock (SaveLock)   // one writer at a time, and the newest tags last
         {
-            string tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, FilePath, true);   // never a half-written file
+            string json;
+            lock (Lock) json = JsonSerializer.Serialize(_tags);
+            try { if (!_readOnly) SafeJsonFile.Write(FilePath, json); }
+            catch (Exception e) { Log.Warn("tags.json not saved: " + e.Message); }
         }
-        catch (Exception e) { Log.Warn("tags.json not saved: " + e.Message); }
         Changed?.Invoke();
     }
 }
