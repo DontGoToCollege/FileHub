@@ -79,7 +79,8 @@ public sealed class IndexSettings : SettingsBase
     {
         "txt","md","log","json","xml","yaml","yml","ini","cfg","conf","toml","csv","rtf","html","htm","css","js","ts","jsx","tsx",
         "cs","csproj","sln","vb","fs","py","java","kt","c","cpp","h","hpp","rs","go","rb","php","swift","sql","ps1","psm1","bat","cmd","sh",
-        "docx","xlsx","pptx","pdf","reg","nfo","srt","vtt"
+        "docx","xlsx","pptx","pdf","reg","nfo","srt","vtt",
+        "zip","cbz","7z","rar"   // the names of what's inside
     };
     public bool MetadataIndexing { get => _metadataIndexing; set => Set(ref _metadataIndexing, value); }
     public List<string> MetadataExtensions { get; set; } = new()

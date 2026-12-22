@@ -9,7 +9,7 @@ namespace FileHub.Core.Database;
 /// SQLite database (meta.db) holding everything the flat name index does not: full-text content,
 /// extracted file properties/metadata, thumbnail cache, per-folder view settings and misc key/values.
 /// </summary>
-public sealed class MetaDb : IDisposable
+public sealed partial class MetaDb : IDisposable
 {
     private readonly string _connString;
     private readonly string _file;

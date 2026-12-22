@@ -421,6 +421,7 @@ public static partial class SelfTest
 
         Eq("drive file table records", MftRecords, "");
 
+        ContentChecks();
         Pdf.PdfSelfTest.Run();
 
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");

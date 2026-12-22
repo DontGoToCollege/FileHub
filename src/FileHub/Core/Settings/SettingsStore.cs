@@ -148,6 +148,8 @@ internal static class SettingsMigrations
         s => { if (!s.Index.ContentExtensions.Contains("pdf", StringComparer.OrdinalIgnoreCase)) s.Index.ContentExtensions.Add("pdf"); },
         // 4 (0.3.234): "Make this volume the default" became the last volume used; the one set there carries on
         s => { if (s.Viewer.UnknownSettings?.TryGetValue("DefaultVolume", out var v) == true && v.ValueKind == JsonValueKind.Number) s.Viewer.Volume = v.GetDouble(); },
+        // 5 (0.3.236): archives are searched by the names of the files inside them
+        s => { foreach (var x in new[] { "zip", "cbz", "7z", "rar" }) if (!s.Index.ContentExtensions.Contains(x, StringComparer.OrdinalIgnoreCase)) s.Index.ContentExtensions.Add(x); },
     };
 
     public static int Latest => Steps.Length;

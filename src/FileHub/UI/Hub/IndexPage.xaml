@@ -85,7 +85,7 @@
                     <TextBlock Text="File contents (full-text search with content:)" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ContentOn" Content="Index text inside files (txt, code, Office documents…)"/>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Skip files larger than" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="Read the text of each file up to" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="MaxMbBox" Width="50" MinHeight="26" Padding="4,2"/>
                         <TextBlock Text="MB" VerticalAlignment="Center" Margin="6,0,0,0"/>
                     </StackPanel>

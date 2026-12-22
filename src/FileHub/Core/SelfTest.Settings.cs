@@ -78,7 +78,7 @@ public static partial class SelfTest
             // an older file is migrated once
             File.WriteAllText(file, """{"Version":1,"StartMenu":{"Style":"Tiles","SearchContent":false},"Index":{"ContentExtensions":["txt"]},"Viewer":{"DefaultVolume":40}}""");
             var m = new SettingsFile(file).Load();
-            Must(m.Version == 4 && m.Viewer.Volume == 40 && m.StartMenu.Style == StartMenuStyle.Classic && !m.StartMenu.SearchContent && m.Index.ContentExtensions.SequenceEqual(new[] { "txt", "pdf" }), "migrations from version 1");
+            Must(m.Version == 5 && m.Viewer.Volume == 40 && m.StartMenu.Style == StartMenuStyle.Classic && !m.StartMenu.SearchContent && m.Index.ContentExtensions.SequenceEqual(new[] { "txt", "pdf", "zip", "cbz", "7z", "rar" }), "migrations from version 1");
 
             Must(Shell.Tags.Parse("""{"C:\\a":"Red"}""") is { Value.Count: 1 } && Shell.Tags.Parse("{ broken") == null, "tags parse");
         }

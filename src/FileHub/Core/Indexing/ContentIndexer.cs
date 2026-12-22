@@ -1,10 +1,6 @@
 using System.IO;
-using System.IO.Compression;
-using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Threading.Channels;
-using System.Xml;
 using FileHub.Core.Database;
 using FileHub.Core.Search;
 using FileHub.Core.Settings;
@@ -18,10 +14,10 @@ namespace FileHub.Core.Indexing;
 
 /// <summary>
 /// Background full-text and metadata indexer. Walks the name index, extracts text from files with
-/// whitelisted extensions (plain text, code, Office XML) and shell properties from media/documents,
+/// whitelisted extensions (and unknown ones that look like text) and shell properties from media/documents,
 /// and stores them in SQLite FTS5 tables. Re-indexes individual files when the watcher reports changes.
 /// </summary>
-public sealed class ContentIndexer : IDisposable
+public sealed partial class ContentIndexer : IDisposable
 {
     private readonly IndexService _index;
     private readonly MetaDb _db;
@@ -125,6 +121,7 @@ public sealed class ContentIndexer : IDisposable
                 if (_db.RecoverRequested) { Status("Repairing the content index…"); _db.Recover(); RequestFullPass(); Status("Content indexing idle"); }
                 // one try per run: if it fails, indexing carries on with the old table (writes work on both) and it resumes next start
                 if (!upgraded) { upgraded = true; _db.UpgradeContentFts(ct, (done, total) => Status($"Upgrading the content index (one time) {done:N0} / {total:N0}")); Status("Content indexing idle"); }
+                if (lastPass == DateTime.MinValue) _db.RereadOnce("reread_office_1", "content_meta", "docx", "xlsx", "pptx");   // 0.3.236: more of each is read
                 if (_paused) { Thread.Sleep(1000); continue; }
                 if (!_settings.Index.ContentIndexing && !_settings.Index.MetadataIndexing) { Thread.Sleep(2000); continue; }
 
@@ -225,14 +222,28 @@ public sealed class ContentIndexer : IDisposable
         var totals = new Dictionary<char, int>();   // per drive: files to read, done or not
         var entries = index.Entries; int count = index.Count;
         Span<char> nameBuf = stackalloc char[256];
+        bool contentOn = _settings.Index.ContentIndexing, metaOn = _settings.Index.MetadataIndexing;
+        var contentNames = contentExts.GetAlternateLookup<ReadOnlySpan<char>>();
+        var metaNames = metaExts.GetAlternateLookup<ReadOnlySpan<char>>();
+        var skippedFolders = new Dictionary<int, bool>();   // a folder's id → unknown types in it aren't read
         for (int i = 0; i < count; i++)
         {
             ref var e = ref entries[i];
             if (e.IsDeleted || e.IsDirectory) continue;
-            string ext = new string(FileTypes.ExtensionSpan(index.Name(in e, nameBuf)));
-            if (ext.Length == 0) continue;
-            bool wantContent = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, e.Size, maxBytes);
-            bool wantMeta = _settings.Index.MetadataIndexing && metaExts.Contains(ext);
+            var extSpan = FileTypes.ExtensionSpan(index.Name(in e, nameBuf));
+            var reading = contentOn ? WhatToRead(contentExts, extSpan, e.Size, e.Attributes, maxBytes) : Reading.No;
+            string? metaExt = null;
+            bool wantMeta = metaOn && metaNames.TryGetValue(extSpan, out metaExt);
+            if (reading == Reading.Sniffed && e.Parent >= 0)
+            {
+                if (!skippedFolders.TryGetValue(e.Parent, out bool skip))
+                {
+                    try { skip = InSkippedPlace(index.PathOf(e.Parent).TrimEnd('\\') + "\\"); } catch { skip = true; }
+                    skippedFolders[e.Parent] = skip;
+                }
+                if (skip) reading = Reading.No;
+            }
+            bool wantContent = reading != Reading.No;
             if (!wantContent && !wantMeta) continue;
             string path;
             try { path = index.PathOf(i); } catch { continue; }
@@ -245,7 +256,8 @@ public sealed class ContentIndexer : IDisposable
             int drive = DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31);
             // no path or fresh ext string kept per file: millions of them held the whole pass took hundreds of MB (0.3.50);
             // the path is looked up from the index when the file is read
-            ext = contentExts.TryGetValue(ext, out var ce) ? ce : metaExts.TryGetValue(ext, out var me) ? me : ext;
+            // "" = sniff it; else the list's own string
+            string ext = reading == Reading.Listed && contentNames.TryGetValue(extSpan, out var ce) ? ce : reading == Reading.Sniffed ? "" : metaExt ?? "";
             if (wantContent || wantMeta) todo.Add((i, null, ext, e.Modified, e.Size, wantContent, wantMeta, drive));
         }
         // on each drive: small files first, then under 1 MB, the largest last (storing costs about what the text weighs, so
@@ -273,7 +285,7 @@ public sealed class ContentIndexer : IDisposable
             long bytes = 0; int end = k;
             for (; end < todo.Count && end - k < 2000; end++)
             {
-                long size = todo[end].content ? todo[end].size : 0;   // a photo read only for its details costs no memory
+                long size = todo[end].content ? Math.Min(todo[end].size, maxBytes) : 0;   // only that much is read; details alone cost none
                 if (end > k && bytes + size > 64L << 20) break;
                 bytes += size;
             }
@@ -335,23 +347,26 @@ public sealed class ContentIndexer : IDisposable
         var files = new List<ToRead>();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         long tList = 0, tStamps = 0;
-        foreach (var (path, size, modified) in ExpandFolders(paths, contentExts, metaExts))
+        foreach (var (path, size, modified, attrs) in ExpandFolders(paths, contentExts, metaExts, maxBytes))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
                 long length = size, written = modified;
+                var attributes = attrs;
                 if (size < 0)   // not from the index's listing: ask the disk
                 {
                     if (!File.Exists(path)) { if (!Directory.Exists(path)) _db.RemovePath(path); continue; }   // gone: drop it and, for a folder, its children
                     var fi = new FileInfo(path);
-                    length = fi.Length; written = fi.LastWriteTimeUtc.Ticks;
+                    length = fi.Length; written = fi.LastWriteTimeUtc.Ticks; attributes = fi.Attributes;
                 }
                 string ext = FileTypes.ExtensionOf(Path.GetFileName(path));
-                bool content = _settings.Index.ContentIndexing && contentExts.Contains(ext) && SizeOk(ext, length, maxBytes);
+                var reading = _settings.Index.ContentIndexing ? WhatToRead(contentExts, ext, length, attributes, maxBytes) : Reading.No;
+                if (reading == Reading.Sniffed && InSkippedPlace(path)) reading = Reading.No;
+                bool content = reading != Reading.No;
                 bool meta = _settings.Index.MetadataIndexing && metaExts.Contains(ext);
                 if (!content && !meta || !seen.Add(path)) continue;
-                files.Add((-1, path, ext, written, length, content, meta, 0));
+                files.Add((-1, path, reading == Reading.Sniffed ? "" : ext, written, length, content, meta, 0));
             }
             catch (Exception ex) { Log.Warn("Re-index failed for " + path + ": " + ex.Message); }
         }
@@ -408,7 +423,7 @@ public sealed class ContentIndexer : IDisposable
                     if (index == null || index[t.id].IsDeleted) return;   // deleted since the scan
                     path = index.PathOf(t.id);
                 }
-                // a PDF read before PDFium is there isn't stored, so the next pass reads it again
+                // a PDF (7z, rar) read before PDFium (7-Zip) is there isn't stored, so the next pass reads it again
                 if (t.content && ExtractText(path, t.ext, maxBytes) is { } body) content.Add((path, t.modified, t.size, body));
                 if (t.meta)
                 {
@@ -422,20 +437,24 @@ public sealed class ContentIndexer : IDisposable
         }
     }
 
-    /// <summary>Replaces each existing folder with the indexable files inside it; files and gone paths pass through.</summary>
     /// <summary>
     /// The changed paths, each folder replaced by the files under it that get read. A folder the index holds is listed from
     /// the index, with each file's size and date: listing it from the disk took up to 5 s. Size -1 = ask the disk.
     /// </summary>
-    private IEnumerable<(string path, long size, long modified)> ExpandFolders(List<string> paths, HashSet<string> contentExts, HashSet<string> metaExts)
+    private IEnumerable<(string path, long size, long modified, FileAttributes attributes)> ExpandFolders(List<string> paths, HashSet<string> contentExts, HashSet<string> metaExts, long maxBytes)
     {
         var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
         var index = _index.Index;
-        bool Wanted(string name) { string ext = FileTypes.ExtensionOf(name); return contentExts.Contains(ext) || metaExts.Contains(ext); }
+        // size and attributes 1 and none when they aren't known yet: ProcessPaths asks again with the real ones
+        bool Wanted(string name, long size, FileAttributes attributes)
+        {
+            string ext = FileTypes.ExtensionOf(name);
+            return metaExts.Contains(ext) || WhatToRead(contentExts, ext, size, attributes, maxBytes) != Reading.No;
+        }
         foreach (var path in paths)
         {
             if (Path.GetDirectoryName(path) == null) continue;   // never a whole drive: that's the full pass's job (0.3.197)
-            if (!Directory.Exists(path)) { yield return (path, -1, 0); continue; }
+            if (!Directory.Exists(path)) { yield return (path, -1, 0, 0); continue; }
             int listed = 0;
             int dir = index.FindDirectory(path);
             if (dir >= 0 && (index[dir].Attributes & FileAttributes.ReparsePoint) == 0)
@@ -449,7 +468,7 @@ public sealed class ContentIndexer : IDisposable
                         if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
                         if (e.IsDirectory) { folders.Push(id); continue; }
                         listed++;
-                        if (Wanted(index.NameOf(id))) yield return (index.PathOf(id), e.Size, e.Modified);
+                        if (Wanted(index.NameOf(id), e.Size, e.Attributes)) yield return (index.PathOf(id), e.Size, e.Modified, e.Attributes);
                     }
             }
             else   // left out of the index: from the disk
@@ -458,93 +477,10 @@ public sealed class ContentIndexer : IDisposable
                 try { files = Directory.EnumerateFiles(path, "*", opts).ToList(); } catch { continue; }
                 listed = files.Count;
                 foreach (var f in files)
-                    if (Wanted(Path.GetFileName(f))) yield return (f, -1, 0);
+                    if (Wanted(Path.GetFileName(f), 1, 0)) yield return (f, -1, 0, 0);
             }
             if (listed > 20000) Log.Info($"Changed folder {path} holds {listed:N0} files: listed for the content index");
         }
-    }
-
-    // ------------------------------------------------------------------ extraction
-
-    private static readonly Regex TagStrip = new("<[^>]+>", RegexOptions.Compiled);
-    private static readonly Regex WsCollapse = new(@"[ \t\r\f\v]+", RegexOptions.Compiled);
-
-    /// <summary>The size limit is for the text: a PDF is mostly pictures and fonts, so a big one is still read (its text capped).</summary>
-    private static bool SizeOk(string ext, long size, long maxBytes) =>
-        size <= maxBytes || ext.Equals("pdf", StringComparison.OrdinalIgnoreCase) && size <= Pdfium.MaxFile;
-
-    /// <summary>The file's text for the content index; null only for a PDF while PDFium isn't installed.</summary>
-    public static string? ExtractText(string path, string ext, long maxBytes)
-    {
-        try
-        {
-            switch (ext.ToLowerInvariant())
-            {
-                case "docx": return OfficeXml(path, "word/document.xml");
-                case "xlsx": return OfficeXml(path, "xl/sharedStrings.xml");
-                case "pptx": return OfficeZipAll(path, "ppt/slides/");
-                case "pdf": return Pdfium.Text(path, maxBytes) is { } pdf ? Clean(pdf) : null;
-                case "html": case "htm": return Clean(TagStrip.Replace(ReadText(path, maxBytes), " "));
-                default: return Clean(ReadText(path, maxBytes));
-            }
-        }
-        // gone since the scan, or held open by another program (an .xlsx open in Excel): store nothing, so a later pass reads it
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException
-            || ex is IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) }) { return null; }
-        catch (Exception ex) { Log.Warn("Extract failed for " + path + ": " + ex.Message); return string.Empty; }
-    }
-
-    private static string ReadText(string path, long maxBytes)
-    {
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
-        if (fs.Length > maxBytes) return string.Empty;
-        // binary sniff: NUL bytes in the first 8 KB => not text
-        var head = new byte[Math.Min(8192, fs.Length)];
-        int n = fs.Read(head, 0, head.Length);
-        for (int i = 0; i < n; i++) if (head[i] == 0) { if (!(n >= 2 && (head[0] == 0xFF && head[1] == 0xFE || head[0] == 0xFE && head[1] == 0xFF))) return string.Empty; break; }
-        fs.Position = 0;
-        using var reader = new StreamReader(fs, Encoding.UTF8, true);
-        return reader.ReadToEnd();
-    }
-
-    private static string OfficeXml(string path, string part)
-    {
-        using var zip = ZipFile.OpenRead(path);
-        var entry = zip.GetEntry(part);
-        if (entry == null) return string.Empty;
-        using var s = entry.Open();
-        return XmlText(s);
-    }
-
-    private static string OfficeZipAll(string path, string prefix)
-    {
-        using var zip = ZipFile.OpenRead(path);
-        var sb = new StringBuilder();
-        foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)))
-        {
-            using var s = entry.Open();
-            sb.Append(XmlText(s)).Append('\n');
-        }
-        return Clean(sb.ToString());
-    }
-
-    private static string XmlText(Stream s)
-    {
-        var sb = new StringBuilder();
-        using var reader = XmlReader.Create(s, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Ignore });
-        while (reader.Read())
-        {
-            if (reader.NodeType == XmlNodeType.Text || reader.NodeType == XmlNodeType.CDATA) { sb.Append(reader.Value).Append(' '); }
-            else if (reader.NodeType == XmlNodeType.Element && (reader.LocalName == "p" || reader.LocalName == "br" || reader.LocalName == "tab")) sb.Append('\n');
-        }
-        return Clean(sb.ToString());
-    }
-
-    private static string Clean(string text)
-    {
-        if (string.IsNullOrEmpty(text)) return string.Empty;
-        text = WsCollapse.Replace(text, " ");
-        return text.Length > 2_000_000 ? text[..2_000_000] : text;
     }
 
     public void Dispose() => _cts.Cancel();
