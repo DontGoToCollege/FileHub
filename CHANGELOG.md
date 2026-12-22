@@ -7,7 +7,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 ### Fixed
 - Files that change inside excluded folders (the Recycle Bin, System Volume Information, or any you add) no longer get added to search between rebuilds. Ones already added go at the next rebuild.
 
-**Worth trying by hand:** delete a file, then search for its name: it should no longer show a copy from the Recycle Bin.
+**Worth trying by hand:** delete a folder, then search for a file that was inside it: no copy from the Recycle Bin should show.
 
 ## 0.3.231
 
