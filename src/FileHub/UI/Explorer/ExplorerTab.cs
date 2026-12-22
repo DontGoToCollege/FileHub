@@ -31,6 +31,7 @@ public sealed partial class ExplorerTab : ObservableObject
     private readonly List<string> _back = new(), _forward = new();
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _searchCts;
+    private string? _shownSearch, _partialSearch;   // the search listed now; and it again while only its names are
     private bool _hasCustomView;
 
     public string Path { get => _path; private set { if (Set(ref _path, value)) { OnPropertyChanged(nameof(IsVirtual)); OnPropertyChanged(nameof(CanGoUp)); } } }
@@ -531,6 +532,7 @@ public sealed partial class ExplorerTab : ObservableObject
         }
         var cts = new CancellationTokenSource();
         _searchCts = cts;
+        if (!IsSearch) _shownSearch = _partialSearch = null;
         IsSearch = true; IsLoading = true;
         var s = AppSettings.Current.Search;
         var options = new SearchOptions
@@ -539,10 +541,10 @@ public sealed partial class ExplorerTab : ObservableObject
             // inside a phone folder the search is that folder's phone files; at Home/This PC everything, phones included
             ScopePath = WpdService.IsWpd(_path) || !IsVirtual ? _path : null, Sort = SortKey.None, IncludeContent = AppSettings.Current.Index.ContentIndexing,
         };
-        try
+        string key = text + "\n" + options.ScopePath;
+        void Show(SearchResult result, bool namesOnly)
         {
-            var result = await Task.Run(() => App.Search.Search(text, options, cts.Token), cts.Token);
-            if (cts.IsCancellationRequested) return;
+            if (cts.IsCancellationRequested || !IsSearch) return;
             var items = FileItem.FromSearch(result, SortKey.None, false);
             // content searches keep the best-match order (like Explorer's search results by relevance);
             // picking a sort while searching still re-sorts them; name matches sort by the folder's sort, content matches stay after them
@@ -551,17 +553,43 @@ public sealed partial class ExplorerTab : ObservableObject
                 if (result.ContentFrom >= result.Ids.Length) SortItems(items);
                 else { var names = items.GetRange(0, result.ContentFrom); SortItems(names); items.RemoveRange(0, names.Count); items.InsertRange(0, names); }
             }
-            Items = items;
+            if (_partialSearch != key) Items = items;
+            else
+            {
+                // the contents arrived under the names already listed: patched in, keeping selection, keys and scroll
+                IsInPlaceUpdate = true;
+                try { Items = FileItem.Reuse(_items, items); } finally { IsInPlaceUpdate = false; }
+            }
+            _shownSearch = key; _partialSearch = namesOnly ? key : null;
+            if (namesOnly) { Status = $"{result.TotalMatches:N0} name matches · searching file contents…"; return; }
             Status = result.Truncated
                 ? $"{result.TotalMatches:N0} results (showing {items.Count:N0}) · {result.Elapsed.TotalMilliseconds:F0} ms"
                 : $"{result.TotalMatches:N0} results · {result.Elapsed.TotalMilliseconds:F0} ms";
             if (result.Device.Count > 0) Status += $" · {result.Device.Count:N0} on the phone";
             if (result.Error != null) Status += " · " + result.Error;
         }
+        try
+        {
+            var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            // a reload of the list already shown (after a delete) waits for both parts, so content rows don't blink out
+            Action<SearchResult>? namesFirst = _shownSearch == key ? null : names =>
+            {
+                if (names.Ids.Length + names.Device.Count > 0) ui.BeginInvoke(() => Show(names, true));
+                else ui.BeginInvoke(() => { if (!cts.IsCancellationRequested) Status = "No name matches · searching file contents…"; });
+            };
+            var result = await Task.Run(() => App.Search.Search(text, options, cts.Token, namesFirst), cts.Token);
+            Show(result, false);
+        }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Status = "Search failed: " + ex.Message; }
         finally { if (_searchCts == cts) IsLoading = false; }
     }
+
+    /// <summary>A new keystroke: the running search stops at once, both parts.</summary>
+    public void CancelSearch() => _searchCts?.Cancel();
+
+    /// <summary>This text's name matches are listed and its contents still coming: Enter needn't start it again.</summary>
+    public bool AwaitingContents(string text) => _searchCts is { IsCancellationRequested: false } && IsSearch && text == SearchText && _partialSearch != null;
 
     public void CancelLoads() { _loadCts?.Cancel(); _searchCts?.Cancel(); StopWatching(); }
 

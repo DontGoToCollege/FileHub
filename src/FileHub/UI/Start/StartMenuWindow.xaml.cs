@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -301,7 +301,8 @@ public partial class StartMenuWindow : Window
         Hint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
         ShowHome(!has);
         _timer.Stop();
-        if (has) _timer.Start(); else { _cts?.Cancel(); ResultsList.ItemsSource = null; }
+        _cts?.Cancel();
+        if (has) _timer.Start(); else ResultsList.ItemsSource = null;
     }
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
@@ -329,34 +330,50 @@ public partial class StartMenuWindow : Window
         if (text.Length == 0) return;
         var s = AppSettings.Current.StartMenu;
         int take = Math.Clamp(s.MaxSearchResults, 3, 30);
+        bool partial = false;   // (UI thread) the list shows this search's names, its contents still coming
+        // namesOnly shows just the rows that stay put (SearchEngine.QuickList), so nothing moves or leaves under the
+        // highlight and Enter opens the same file in both stages
+        void Show(SearchResult result, bool namesOnly)
+        {
+            var ranked = SearchEngine.QuickList(result, text, take, namesOnly);
+            var items = ranked.Select(id => FileItem.FromEntry(result.Index, id)).ToList();
+            items.AddRange(result.Device.Take(namesOnly ? 3 : Math.Max(3, take - items.Count)).Select(FileItem.WpdResult));   // phone files, after the disk's
+            // nothing by name: wait, rather than put the web row under Enter and then move it
+            if (namesOnly && items.Count == 0)
+            {
+                Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) ResultsHeader.Text = "No name matches, searching file contents…"; });
+                return;
+            }
+            foreach (var it in items) it.SetIconSize(32, false);
+            if (Calc.TryEval(text, out double sum))
+                items.Insert(0, FileItem.Virtual("= " + Calc.Format(sum), CalcPrefix + Calc.Format(sum), "Calculator · Enter copies the result", glyph: "\uE8EF"));
+            if (s.WebSearchUrl.Contains("%s"))
+                items.Add(FileItem.Virtual($"Search the web for “{text}”", WebPrefix + text, "Opens in your browser", glyph: "\uE774"));
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (cts.IsCancellationRequested) return;
+                string? keep = partial ? (ResultsList.SelectedItem as FileItem)?.FullPath : null;
+                bool keys = partial && ResultsList.IsKeyboardFocusWithin;
+                if (partial && ResultsList.ItemsSource is List<FileItem> shown) items = FileItem.Reuse(shown, items);
+                partial = namesOnly;
+                ResultsList.ItemsSource = items;
+                ResultsHeader.Text = namesOnly ? $"Best matches ({result.TotalMatches:N0} by name, searching contents…)"
+                    : result.TotalMatches == 0 ? "No matches" : $"Best matches ({result.TotalMatches:N0} total)";
+                MoreBtn.Content = namesOnly ? "See all results in File Hub  ›" : $"See all {result.TotalMatches:N0} results in File Hub  ›";
+                if (items.Count > 0) ResultsList.SelectedIndex = Math.Max(0, items.FindIndex(i => i.FullPath == keep));
+                if (keys)
+                {
+                    ResultsList.UpdateLayout();
+                    (ResultsList.ItemContainerGenerator.ContainerFromIndex(ResultsList.SelectedIndex) as ListBoxItem)?.Focus();
+                }
+            });
+        }
         Task.Run(() =>
         {
             try
             {
                 var options = new SearchOptions { MaxResults = 20000, Sort = SortKey.None, IncludeContent = s.SearchContent };
-                var result = App.Search.Search(text, options, cts.Token);
-                // a typed content: search is already best-match first (your documents first); re-ranking by name would bury them
-                var ranked = result.Ranked ? result.Ids.Take(take).ToList() : SearchEngine.RankForQuickSearch(result, text, take).ToList();
-                // content matches (best first) get at least a third of the list, so file names can't crowd them out
-                var content = result.Ids.Skip(result.ContentFrom).Take(take).ToList();
-                int room = Math.Min(content.Count, Math.Max(take - ranked.Count, take / 3));
-                if (ranked.Count > take - room) ranked.RemoveRange(take - room, ranked.Count - (take - room));
-                ranked.AddRange(content.Take(room));
-                var items = ranked.Select(id => FileItem.FromEntry(result.Index, id)).ToList();
-                items.AddRange(result.Device.Take(Math.Max(3, take - items.Count)).Select(FileItem.WpdResult));   // phone files, after the disk's
-                foreach (var it in items) it.SetIconSize(32, false);
-                if (Calc.TryEval(text, out double sum))
-                    items.Insert(0, FileItem.Virtual("= " + Calc.Format(sum), CalcPrefix + Calc.Format(sum), "Calculator · Enter copies the result", glyph: "\uE8EF"));
-                if (s.WebSearchUrl.Contains("%s"))
-                    items.Add(FileItem.Virtual($"Search the web for “{text}”", WebPrefix + text, "Opens in your browser", glyph: "\uE774"));
-                Dispatcher.BeginInvoke(() =>
-                {
-                    if (cts.IsCancellationRequested) return;
-                    ResultsList.ItemsSource = items;
-                    ResultsHeader.Text = result.TotalMatches == 0 ? "No matches" : $"Best matches ({result.TotalMatches:N0} total)";
-                    MoreBtn.Content = $"See all {result.TotalMatches:N0} results in File Hub  ›";
-                    if (items.Count > 0) ResultsList.SelectedIndex = 0;
-                });
+                Show(App.Search.Search(text, options, cts.Token, names => Show(names, true)), false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Log.Warn("Start search failed: " + ex.Message); }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -444,33 +444,50 @@ public partial class ClassicStartMenu : Window
         _cts = cts;
         var s = AppSettings.Current.StartMenu;
         int take = Math.Clamp(s.MaxSearchResults, 3, 30);
+        if (ResultList.ItemsSource is not List<AppEntry> rows) return;
+        var head = rows.Where(r => !r.Target.StartsWith(HubPrefix) && !r.Target.StartsWith(WebPrefix)).ToList();   // calculator, programs
+        bool seen = false;   // (UI thread) the user has had this list while the contents were still coming
+        // namesOnly: the name rows that stay put once the contents arrive (SearchEngine.QuickList)
+        void Show(SearchResult result, bool namesOnly)
+        {
+            // programs already listed above (their shortcuts are in the index too)
+            bool Listed(int id) => result.Index.PathOf(id) is var p && Path.GetExtension(p).ToLowerInvariant() is ".lnk" or ".url" or ".appref-ms"
+                && p.Contains(@"\Start Menu\", StringComparison.OrdinalIgnoreCase);
+            var files = new List<AppEntry>();
+            foreach (int id in SearchEngine.QuickList(result, text, take, namesOnly, id => !Listed(id)))
+            {
+                string path = result.Index.PathOf(id);
+                files.Add(new AppEntry { Name = Path.GetFileName(path), Target = path, Detail = Path.GetDirectoryName(path), IsFolder = result.Index[id].IsDirectory });
+            }
+            // phone files (connected or not), a few, after the disk's
+            foreach (var d in result.Device.Take(namesOnly ? 3 : Math.Max(3, take - files.Count)))
+                files.Add(new AppEntry { Name = d.Entry.Name, Target = d.Entry.Path, Detail = d.Folder, IsFolder = d.Entry.IsFolder });
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (cts.IsCancellationRequested || SearchBox.Text.Trim() != text) return;
+                // once seen, the highlighted row stays highlighted (Enter opens the same thing), wherever it now sits
+                string? keep = seen ? (ResultList.SelectedItem as AppEntry)?.Target : null;
+                bool keys = seen && ResultList.IsKeyboardFocusWithin;
+                int at = ResultList.SelectedIndex;
+                seen = namesOnly;
+                if (namesOnly && files.Count == 0) return;   // nothing by name: the list stays as it is
+                var next = head.Concat(files).Concat(Tail(text)).ToList();
+                ResultList.ItemsSource = next;
+                int kept = next.FindIndex(r => r.Target == keep);
+                ResultList.SelectedIndex = kept >= 0 ? kept : Math.Max(0, at);
+                if (keys)
+                {
+                    ResultList.UpdateLayout();
+                    (ResultList.ItemContainerGenerator.ContainerFromIndex(ResultList.SelectedIndex) as ListBoxItem)?.Focus();
+                }
+            });
+        }
         Task.Run(() =>
         {
             try
             {
                 var options = new SearchOptions { MaxResults = 20000, Sort = SortKey.None, IncludeContent = s.SearchContent };
-                var result = App.Search.Search(text, options, cts.Token);
-                var ids = result.Ranked ? result.Ids.Take(take * 2) : SearchEngine.RankForQuickSearch(result, text, take * 2);
-                var files = new List<AppEntry>();
-                foreach (int id in ids)
-                {
-                    string path = result.Index.PathOf(id);
-                    // programs already listed above (their shortcuts are in the index too)
-                    if (Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".url" or ".appref-ms" && path.Contains(@"\Start Menu\", StringComparison.OrdinalIgnoreCase)) continue;
-                    files.Add(new AppEntry { Name = Path.GetFileName(path), Target = path, Detail = Path.GetDirectoryName(path), IsFolder = result.Index[id].IsDirectory });
-                    if (files.Count == take) break;
-                }
-                // phone files (connected or not), a few, after the disk's
-                foreach (var d in result.Device.Take(Math.Max(3, take - files.Count)))
-                    files.Add(new AppEntry { Name = d.Entry.Name, Target = d.Entry.Path, Detail = d.Folder, IsFolder = d.Entry.IsFolder });
-                Dispatcher.BeginInvoke(() =>
-                {
-                    if (cts.IsCancellationRequested || SearchBox.Text.Trim() != text || ResultList.ItemsSource is not List<AppEntry> rows) return;
-                    int keep = ResultList.SelectedIndex;
-                    var head = rows.Where(r => !r.Target.StartsWith(HubPrefix) && !r.Target.StartsWith(WebPrefix));
-                    ResultList.ItemsSource = head.Concat(files).Concat(Tail(text)).ToList();
-                    ResultList.SelectedIndex = Math.Max(0, keep);
-                });
+                Show(App.Search.Search(text, options, cts.Token, names => Show(names, true)), false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Log.Warn("Classic start search failed: " + ex.Message); }

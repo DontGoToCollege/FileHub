@@ -108,13 +108,14 @@ public partial class ExplorerPane
         bool has = SearchBox.Text.Length > 0;
         SearchHint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
         ClearSearchBtn.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        Tab.CancelSearch();
         _searchTimer.Stop(); _searchTimer.Start();
     }
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { SearchBox.Text = ""; FileList.FocusList(); e.Handled = true; }
-        else if (e.Key == Key.Enter) { _searchTimer.Stop(); _ = Tab.SearchAsync(SearchBox.Text); FileList.FocusList(); e.Handled = true; }
+        else if (e.Key == Key.Enter) { _searchTimer.Stop(); if (!Tab.AwaitingContents(SearchBox.Text)) _ = Tab.SearchAsync(SearchBox.Text); FileList.FocusList(); e.Handled = true; }
         else if (e.Key == Key.Down) { FileList.FocusList(); e.Handled = true; }
     }
 

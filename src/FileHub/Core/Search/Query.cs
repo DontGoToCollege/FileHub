@@ -288,6 +288,14 @@ public static class QueryParser
         public string? Error { get; init; }
     }
 
+    /// <summary>The words IncludeContent looks for in file contents, or null when this query doesn't: plain words only (no key:,
+    /// operators or wildcards), 3+ characters so a one-letter prefix doesn't scan the whole FTS index.</summary>
+    public static string? PlainContentText(string? text, SearchOptions options)
+    {
+        string plain = (text ?? "").Trim();
+        return options.IncludeContent && !options.RegexMode && plain.Length >= 3 && plain.IndexOfAny(new[] { ':', '|', '!', '(', ')', '*', '?' }) < 0 ? plain : null;
+    }
+
     public static ParseResult Parse(string text, SearchOptions options, FileIndex index)
     {
         var p = new Parser(text ?? string.Empty, options, index);
@@ -295,10 +303,7 @@ public static class QueryParser
         {
             var root = p.ParseExpression();
             QueryNode? nameRoot = null;
-            // plain words only (no key:, operators or wildcards), 3+ characters so a one-letter prefix doesn't scan the whole FTS index
-            string plain = (text ?? "").Trim();
-            if (options.IncludeContent && options.ContentSearch != null && !options.RegexMode && !root.IsMatchAll
-                && plain.Length >= 3 && plain.IndexOfAny(new[] { ':', '|', '!', '(', ')', '*', '?' }) < 0)
+            if (options.ContentSearch != null && !root.IsMatchAll && PlainContentText(text, options) is { } plain)
             {
                 var paths = options.ContentSearch(plain, options.ContentLimit);
                 if (paths.Count > 0)
@@ -325,7 +330,7 @@ public static class QueryParser
             QueryNode final = extra.Count == 0 ? TrueNode.Instance : extra.Count == 1 ? extra[0] : new AndNode(extra);
             return new ParseResult { Root = final, HasContentTerm = p.HasContent, ContentMatches = p.ContentMatches, ContentRank = p.ContentRank, NameRoot = nameRoot };
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)   // a content: term's query, interrupted
         {
             return new ParseResult { Root = new AndNode(new QueryNode[] { new ContainsNode(text ?? "", options.MatchCase, options.MatchPath) }), Error = ex.Message };
         }

@@ -216,6 +216,15 @@ public sealed class FileItem : ObservableObject
     /// A search's rows: the drives' matches, then the phone's merged in by the search's sort (both are already in that
     /// order); with no sort (disk or best-match order) the phone's follow.
     /// </summary>
+    /// <summary>A later version of the same search: rows already shown keep their object, so their icon and selection stay.</summary>
+    public static List<FileItem> Reuse(IEnumerable<FileItem> shown, List<FileItem> next)
+    {
+        var old = new Dictionary<string, FileItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var i in shown) old[i.FullPath] = i;
+        for (int i = 0; i < next.Count; i++) if (old.TryGetValue(next[i].FullPath, out var kept)) next[i] = kept;
+        return next;
+    }
+
     public static List<FileItem> FromSearch(SearchResult r, SortKey sort, bool desc)
     {
         var items = new List<FileItem>(r.Ids.Length + r.Device.Count);

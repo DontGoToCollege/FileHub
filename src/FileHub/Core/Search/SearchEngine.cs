@@ -24,12 +24,15 @@ public sealed class SearchResult
 /// <summary>Runs parsed queries over the in-memory index in parallel, then sorts/caps.</summary>
 public sealed class SearchEngine
 {
-    private readonly IndexService _indexService;
-    private readonly MetaDb _db;
+    private readonly Func<FileIndex> _index;
+    private readonly Func<string, int, CancellationToken, List<string>> _content;
 
     public SearchEngine(IndexService indexService, MetaDb db)
+        : this(() => indexService.Index, (q, limit, ct) => db.SearchContent(q, limit, ct: ct)) { }
+
+    internal SearchEngine(Func<FileIndex> index, Func<string, int, CancellationToken, List<string>> content)
     {
-        _indexService = indexService; _db = db;
+        _index = index; _content = content;
     }
 
     private static readonly string[] UserPlaces = new[]
@@ -58,17 +61,33 @@ public sealed class SearchEngine
         return 1;
     }
 
-    public SearchResult Search(string text, SearchOptions options, CancellationToken ct)
+    /// <param name="namesFirst">Given, and the query also looks in file contents: called (on this thread) with the name matches
+    /// alone while the contents are still being searched. The returned result is the same with or without it.</param>
+    public SearchResult Search(string text, SearchOptions options, CancellationToken ct, Action<SearchResult>? namesFirst = null)
     {
         var sw = Stopwatch.StartNew();
-        var index = _indexService.Index;
-        options.ContentSearch ??= (q, limit) => _db.SearchContent(q, limit);
+        var content = options.ContentSearch ?? ((q, limit) => _content(q, limit, ct));
+        if (namesFirst == null || QueryParser.PlainContentText(text, options) is not { } plain) return Run(text, options, content, sw, ct);
+        var pending = Task.Run(() => content(plain, options.ContentLimit), ct);
+        // the name pass may throw (cancelled) before anyone waits for this one: its error is still looked at
+        _ = pending.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        var names = Run(text, options, null, sw, ct);
+        if (!pending.IsCompleted) namesFirst(names);
+        var paths = pending.GetAwaiter().GetResult();
+        return paths.Count == 0 ? names : Run(text, options, (_, _) => paths, sw, ct);
+    }
+
+    private SearchResult Run(string text, SearchOptions options, Func<string, int, List<string>>? content, Stopwatch sw, CancellationToken ct)
+    {
+        var index = _index();
         // a phone folder as the scope (searching from inside it): that folder's phone files only, no drives
         string? phoneScope = FileHub.Core.Shell.WpdService.IsWpd(options.ScopePath) ? options.ScopePath : null;
         if (phoneScope != null) options.ScopePath = null;
         QueryParser.ParseResult parsed;
+        var given = options.ContentSearch;
+        options.ContentSearch = content;
         try { parsed = QueryParser.Parse(text, options, index); }
-        finally { if (phoneScope != null) options.ScopePath = phoneScope; }
+        finally { options.ContentSearch = given; if (phoneScope != null) options.ScopePath = phoneScope; }
         var root = parsed.Root;
 
         int count = phoneScope != null ? 0 : index.Count;
@@ -422,6 +441,24 @@ public sealed class SearchEngine
     private static class Zero<T> where T : unmanaged
     {
         public static readonly T Value = typeof(T) == typeof(byte) ? (T)(object)(byte)'0' : (T)(object)'0';
+    }
+
+    /// <summary>
+    /// The files a Start menu lists: the best name matches, and content matches (best first) getting at least a third of the
+    /// <paramref name="take"/> places, so file names can't crowd them out. namesOnly (contents still coming): just the name
+    /// rows that stay where they are once those arrive. keep drops files the menu already lists elsewhere.
+    /// </summary>
+    public static List<int> QuickList(SearchResult result, string text, int take, bool namesOnly, Func<int, bool>? keep = null)
+    {
+        keep ??= _ => true;
+        // a typed content: search is already best-match first (your documents first); re-ranking by name would bury them
+        var list = (result.Ranked ? result.Ids : RankForQuickSearch(result, text, take * 2)).Where(keep).Take(take).ToList();
+        if (namesOnly) return list.Take(take - take / 3).ToList();
+        var content = result.Ids.Skip(result.ContentFrom).Where(keep).Take(take).ToList();
+        int room = Math.Min(content.Count, Math.Max(take - list.Count, take / 3));
+        if (list.Count > take - room) list.RemoveRange(take - room, list.Count - (take - room));
+        list.AddRange(content.Take(room));
+        return list;
     }
 
     /// <summary>Ranks a capped result set for the Start-menu style quick search: apps and exact/prefix name matches first.</summary>

@@ -96,6 +96,7 @@ public partial class FileListControl : UserControl
             return;
         }
         var selected = new HashSet<string>(SelectedItems.Select(i => i.FullPath), StringComparer.OrdinalIgnoreCase);
+        var focused = List.IsKeyboardFocusWithin ? (Keyboard.FocusedElement as ListViewItem)?.DataContext as FileItem : null;
         var sv = FindScrollViewer(List);
         double offset = sv?.VerticalOffset ?? 0;
         _items = new System.Collections.ObjectModel.ObservableCollection<FileItem>(value);
@@ -105,6 +106,12 @@ public partial class FileListControl : UserControl
         if (selected.Count > 0)
             Reselect(it => selected.Contains(it.FullPath));
         if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
+        // the rows were rebuilt: the one with the keys gets them back (after the scroll; off screen, the list itself)
+        if (focused != null) Dispatcher.BeginInvoke(() =>
+        {
+            var now = _items?.FirstOrDefault(i => string.Equals(i.FullPath, focused.FullPath, StringComparison.OrdinalIgnoreCase));
+            if (now != null && List.ItemContainerGenerator.ContainerFromItem(now) is ListViewItem row) row.Focus(); else List.Focus();
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>Makes shown match next (same order), keeping the rows of unchanged files; false (nothing touched) when

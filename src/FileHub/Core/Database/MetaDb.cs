@@ -515,7 +515,7 @@ public sealed class MetaDb : IDisposable
     /// Full-text search over file contents (and optionally extracted properties). Returns matching paths, best match
     /// first (FTS5 rank: a short note about the word beats a long licence file that mentions it once).
     /// </summary>
-    public List<string> SearchContent(string userQuery, int limit, bool includeProps = true)
+    public List<string> SearchContent(string userQuery, int limit, bool includeProps = true, CancellationToken ct = default)
     {
         var results = new List<string>();
         string match = ToFtsQuery(userQuery);
@@ -523,15 +523,18 @@ public sealed class MetaDb : IDisposable
         try
         {
             using var c = Open();
+            // this connection is this search's alone; disposing the registration (before c) waits for a running interrupt
+            using var interrupt = ct.Register(() => SQLitePCL.raw.sqlite3_interrupt(c.Handle));
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (table, meta) in includeProps ? new[] { ("content_fts", "content_meta"), ("props_fts", "props") } : new[] { ("content_fts", "content_meta") })
             {
+                ct.ThrowIfCancellationRequested();   // an interrupt between two statements does nothing by itself
                 using var cmd = c.CreateCommand();
                 cmd.Parameters.AddWithValue("$q", match);
                 cmd.Parameters.AddWithValue("$n", limit);
-                // ranking scores every match, so a half-typed word in 50,000 files ("con") costs ~1 s; counting is cheap
-                // with the prefix index. Past 5,000 matches skip the rank (the caller still lists your documents first).
-                cmd.CommandText = $"SELECT count(*) FROM {table} WHERE {table} MATCH $q";
+                // ranking scores every match, so a half-typed word in 50,000 files ("con") costs ~1 s. Past 5,000 matches
+                // skip the rank (the caller still lists your documents first); counting stops there too (325k: 785 ms → 2).
+                cmd.CommandText = $"SELECT count(*) FROM (SELECT 1 FROM {table} WHERE {table} MATCH $q LIMIT 5001)";
                 bool rank = Convert.ToInt64(cmd.ExecuteScalar()) <= 5000;
                 // the path comes from the meta table (same rowid); the FTS row has none (schema 2) or its whole text with it
                 cmd.CommandText = rank
@@ -541,6 +544,7 @@ public sealed class MetaDb : IDisposable
                 while (r.Read()) { var p = r.GetString(0); if (seen.Add(p)) results.Add(p); }
             }
         }
+        catch (SqliteException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (SqliteException ex) { Log.Warn("FTS query failed: " + ex.Message); if (IsCorrupt(ex)) RecoverRequested = true; }
         return results;
     }

@@ -129,6 +129,21 @@ public static partial class SelfTest
         Eq("q type filter chip", () => Q("", new SearchOptions { TypeFilter = "pictures" }), "Holiday 2024.JPG");
         Eq("q scope folder", () => Q("", new SearchOptions { ScopePath = @"C:\Photos\" }), "Holiday 2024.JPG,Résumé.pdf");
         Eq("q match case option", () => Q("holiday", new SearchOptions { MatchCase = true }), "");
+        // names first, then contents: the final result is the single pass's, and the names stage is its head
+        var engine = new SearchEngine(() => Fx.Ix, (_, _, _) => { Thread.Sleep(300); return new() { @"C:\Photos\Résumé.pdf", @"C:\file9.txt" }; });
+        var both = new SearchOptions { IncludeContent = true };
+        SearchResult? names = null, staged = null, single = null;
+        string Ids(SearchResult? r) => r == null ? "none" : string.Join(",", r.Ids.Select(Fx.Ix.NameOf)) + $" from {r.ContentFrom} of {r.TotalMatches}";
+        Eq("stages end as one pass", () => { staged = engine.Search("notes", both, default, r => names = r); single = engine.Search("notes", both, default); return Ids(staged); }, "notes.txt,Résumé.pdf,file9.txt from 1 of 3");
+        Eq("one pass", () => Ids(single), "notes.txt,Résumé.pdf,file9.txt from 1 of 3");
+        Eq("names stage is the head", () => Ids(names), "notes.txt from 1 of 1");
+        // the Start menus' merge: contents get their third, and the names stage is where the final list starts
+        var quick = engine.Search("file", both, default);
+        string Quick(int take, bool namesOnly, Func<int, bool>? keep = null) => string.Join(",", SearchEngine.QuickList(quick, "file", take, namesOnly, keep).Select(Fx.Ix.NameOf));
+        Eq("quick list keeps room for contents", () => Quick(3, false), "file9.txt,file10.txt,Résumé.pdf");
+        Eq("quick list names stage", () => Quick(3, true), "file9.txt,file10.txt");
+        Eq("quick list content takes a third from names", () => SearchEngine.QuickList(single!, "notes", 1, false).Count, 1);
+        Eq("quick list left-out file", () => Quick(3, false, id => Fx.Ix.NameOf(id) != "file9.txt"), "file10.txt,Résumé.pdf");
 
         // name pool and paths
         Eq("index path", () => Fx.Ix.PathOf(Fx.Holiday), @"C:\Photos\Holiday 2024.JPG");

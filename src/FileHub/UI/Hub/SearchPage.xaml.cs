@@ -60,12 +60,13 @@ public partial class SearchPage : UserControl
         bool has = SearchBox.Text.Length > 0;
         Hint.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
         ClearBtn.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        _cts?.Cancel();
         _timer.Stop(); _timer.Start();
     }
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { _timer.Stop(); Remember(); RunSearch(); Results.FocusList(); e.Handled = true; }
+        if (e.Key == Key.Enter) { _timer.Stop(); Remember(); if (_partialKey == null || _cts?.IsCancellationRequested != false) RunSearch(); Results.FocusList(); e.Handled = true; }
         else if (e.Key == Key.System && e.SystemKey == Key.Down) { History_Click(HistoryBtn, e); e.Handled = true; }
         else if (e.Key == Key.Down) { Results.FocusList(); e.Handled = true; }
     }
@@ -183,6 +184,8 @@ public partial class SearchPage : UserControl
         if (Preview.Visibility == Visibility.Visible) Preview.Show(sel.Count == 1 ? sel[0] : null);
     }
 
+    private string? _shownKey, _partialKey;   // the search listed now; and it again while only its names are
+
     private void RunSearch()
     {
         _cts?.Cancel();
@@ -198,25 +201,34 @@ public partial class SearchPage : UserControl
             IncludeContent = AppSettings.Current.Index.ContentIndexing,
         };
         Busy.Visibility = Visibility.Visible;
+        string key = string.Join("\n", text, _typeFilter, _sort, _desc, string.Join(",", _thenBy));
+        // names only: listed while the contents are still being searched
+        void Show(SearchResult result, bool namesOnly)
+        {
+            var items = FileItem.FromSearch(result, options.Sort, options.SortDescending);   // drives and phone, in the search's order
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (cts.IsCancellationRequested) return;
+                if (namesOnly && items.Count == 0) { StatusText.Text = "No name matches · searching file contents…"; _builder?.ShowStatus(StatusText.Text); return; }
+                // contents arriving under the names already listed are patched in, keeping selection, keys and scroll
+                if (_partialKey != key) Results.Items = items; else Results.ReplaceItems(FileItem.Reuse(Results.Items!, items));
+                _shownKey = key; _partialKey = namesOnly ? key : null;
+                if (!namesOnly) Busy.Visibility = Visibility.Collapsed;
+                string status = namesOnly ? $"{result.TotalMatches:N0} name matches · searching file contents…" : result.Truncated
+                    ? $"{result.TotalMatches:N0} matches (showing first {items.Count:N0}) · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed"
+                    : $"{result.TotalMatches:N0} matches · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed";
+                if (!namesOnly && result.Device.Count > 0) status += $" · {result.Device.Count:N0} on the phone";
+                if (result.Error != null) status += "  ·  ⚠ " + result.Error;
+                StatusText.Text = status;
+                _builder?.ShowStatus(status);
+            });
+        }
+        bool again = _shownKey == key;   // a reload of this list (after a delete) waits for both parts
         Task.Run(() =>
         {
             try
             {
-                var result = App.Search.Search(text, options, cts.Token);
-                var items = FileItem.FromSearch(result, options.Sort, options.SortDescending);   // drives and phone, in the search's order
-                Dispatcher.BeginInvoke(() =>
-                {
-                    if (cts.IsCancellationRequested) return;
-                    Results.Items = items;
-                    Busy.Visibility = Visibility.Collapsed;
-                    string status = result.Truncated
-                        ? $"{result.TotalMatches:N0} matches (showing first {items.Count:N0}) · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed"
-                        : $"{result.TotalMatches:N0} matches · {result.Elapsed.TotalMilliseconds:F0} ms · {result.Index.LiveCount:N0} items indexed";
-                    if (result.Device.Count > 0) status += $" · {result.Device.Count:N0} on the phone";
-                    if (result.Error != null) status += "  ·  ⚠ " + result.Error;
-                    StatusText.Text = status;
-                    _builder?.ShowStatus(status);
-                });
+                Show(App.Search.Search(text, options, cts.Token, again ? null : names => Show(names, true)), false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -450,6 +462,7 @@ public partial class SearchPage : UserControl
                 {
                     if (cts.IsCancellationRequested) return;
                     Results.Items = items;
+                    _shownKey = _partialKey = null;
                     Busy.Visibility = Visibility.Collapsed;
                     StatusText.Text = dupes.Count == 0 ? "No duplicates found."
                         : $"{dupes.Count:N0} {(dupes.Count == 1 ? "group" : "groups")} of duplicates, {files:N0} files, {SizeRange.Format(wasted)} could be freed"
