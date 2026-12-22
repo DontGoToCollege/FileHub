@@ -58,6 +58,8 @@ public sealed partial class PdfView
                 if (stale) Fill(now);
             }
         }
+        MarksChanged(state);
+        ShowMarkBar();
         if (state.Refused.Length > 0) Note(state.Refused, 5);
         else if (state.Note.Length > 0) Note(state.Note, 6);
         ShowFormBar();
@@ -106,9 +108,31 @@ public sealed partial class PdfView
             return;
         }
         _field = w;
-        _editor = Make(w);
+        Host(Make(w), w.Label.Length > 0 ? w.Label : w.Name);
+        _surface.InvalidateVisual();
+        if (clicked && w.Type is PdfFieldType.CheckBox or PdfFieldType.Radio) _client.Edit(new(PdfEditKind.Toggle, w.Page, w.Index) { Name = w.Name });
+        if (App.TestMode) return;   // a test drives a window that must not take focus
+        var editor = _editor;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_editor != editor) return;
+            editor!.Focus();
+            // clicked: typing adds to what's there; tabbed into: typing replaces it
+            if (editor is TextBox t) { if (clicked) t.CaretIndex = t.Text.Length; else t.SelectAll(); }
+            else if (clicked && editor is ComboBox { IsEditable: false } c) c.IsDropDownOpen = true;
+            // the click that made the list also picks what's under it
+            else if (clicked && editor is ListBox list)
+                for (var d = list.InputHitTest(Mouse.GetPosition(list)) as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+                    if (d is ListBoxItem item) { item.IsSelected = list.SelectionMode == SelectionMode.Single || !item.IsSelected; break; }
+        }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    /// <summary>Puts a control over the page: a field's, or the box a note or added text is typed in.</summary>
+    private void Host(FrameworkElement editor, string name)
+    {
+        _editor = editor;
         _editor.Tag = "PdfField";
-        AutomationProperties.SetName(_editor, w.Label.Length > 0 ? w.Label : w.Name);
+        AutomationProperties.SetName(_editor, name);
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_editor, true);
         _editor.PreviewKeyDown += EditorKey;
         // Save is greyed until something changed: typing counts at once, not only when the field is left
@@ -129,22 +153,6 @@ public sealed partial class PdfView
         };
         _fieldLayer.Children.Add(_editor);
         PlaceEditor();
-        _surface.InvalidateVisual();
-        if (clicked && w.Type is PdfFieldType.CheckBox or PdfFieldType.Radio) _client.Edit(new(PdfEditKind.Toggle, w.Page, w.Index));
-        if (App.TestMode) return;   // a test drives a window that must not take focus
-        var editor = _editor;
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (_editor != editor) return;
-            editor.Focus();
-            // clicked: typing adds to what's there; tabbed into: typing replaces it
-            if (editor is TextBox t) { if (clicked) t.CaretIndex = t.Text.Length; else t.SelectAll(); }
-            else if (clicked && editor is ComboBox { IsEditable: false } c) c.IsDropDownOpen = true;
-            // the click that made the list also picks what's under it
-            else if (clicked && editor is ListBox list)
-                for (var d = list.InputHitTest(Mouse.GetPosition(list)) as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
-                    if (d is ListBoxItem item) { item.IsSelected = list.SelectionMode == SelectionMode.Single || !item.IsSelected; break; }
-        }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private FrameworkElement Make(PdfWidget w)
@@ -165,7 +173,7 @@ public sealed partial class PdfView
                 // drawn by the page underneath; this is its focus ring and what the keyboard presses
                 var b = new Button { Name = "PdfCheck", Background = Brushes.Transparent, BorderThickness = new Thickness(1.5), MinHeight = 0, MinWidth = 0, Padding = default, Style = BareButton() };
                 b.SetResourceReference(Control.BorderBrushProperty, "AccentBrush");
-                b.Click += (_, _) => { if (_field != null) _client?.Edit(new(PdfEditKind.Toggle, _field.Page, _field.Index)); };
+                b.Click += (_, _) => { if (_field != null) _client?.Edit(new(PdfEditKind.Toggle, _field.Page, _field.Index) { Name = _field.Name }); };
                 return b;
             }
             case PdfFieldType.Text when w.Password:
@@ -197,7 +205,7 @@ public sealed partial class PdfView
                 {
                     if (_placing || c.SelectedIndex < 0 || _field == null) return;
                     _sent = (string)c.SelectedItem;
-                    _client?.Edit(new(PdfEditKind.Choose, _field.Page, _field.Index, "", new[] { c.SelectedIndex }));
+                    _client?.Edit(new(PdfEditKind.Choose, _field.Page, _field.Index, "", new[] { c.SelectedIndex }) { Name = _field.Name });
                 };
                 return c;
             }
@@ -210,7 +218,7 @@ public sealed partial class PdfView
                 {
                     if (_placing || _field == null) return;
                     var chosen = list.SelectedItems.Cast<object>().Select(o => list.Items.IndexOf(o)).ToArray();
-                    _client?.Edit(new(PdfEditKind.Choose, _field.Page, _field.Index, "", chosen));
+                    _client?.Edit(new(PdfEditKind.Choose, _field.Page, _field.Index, "", chosen) { Name = _field.Name });
                 };
                 return list;
             }
@@ -250,6 +258,7 @@ public sealed partial class PdfView
 
     private void PlaceEditor()
     {
+        if (_draft != null) { PlaceDraft(); return; }
         if (_editor == null || _field == null || _layout == null) return;
         var r = ViewRect(_field);
         double zoom = _layout[_field.Page].Width / (_rotate % 2 == 0 ? _sizes![_field.Page].W : _sizes![_field.Page].H);
@@ -267,13 +276,14 @@ public sealed partial class PdfView
     /// <summary>Sends what has been typed, if it's new. True when something went.</summary>
     public bool Commit()
     {
+        if (_draft != null) { CommitDraft(); CloseEditor(); return true; }
         if (_editor == null || _field == null || _client == null) return false;
         string? text = _editor switch { TextBox t => t.Text, PasswordBox p => p.Password, ComboBox { IsEditable: true } c => c.Text, _ => null };
         if (text == null) return false;
         text = text.Replace("\r\n", "\n");
         if (text == _sent) return false;
         _sent = text;
-        _client.Edit(new(PdfEditKind.Text, _field.Page, _field.Index, text));
+        _client.Edit(new(PdfEditKind.Text, _field.Page, _field.Index, text) { Name = _field.Name });
         return true;
     }
 
@@ -281,7 +291,7 @@ public sealed partial class PdfView
     {
         if (_editor == null) return;
         var editor = _editor;
-        _editor = null; _field = null;
+        _editor = null; _field = null; _draft = null;
         bool had = editor.IsKeyboardFocusWithin;
         _fieldLayer.Children.Remove(editor);
         if (had) KeysBack?.Invoke();
@@ -292,6 +302,7 @@ public sealed partial class PdfView
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
+        if (_draft != null) { DraftKey(e, key, mods); return; }
         if (key == Key.Tab && mods is ModifierKeys.None or ModifierKeys.Shift) { e.Handled = true; TabOn(mods == ModifierKeys.Shift); }
         else if (key == Key.Escape && mods == ModifierKeys.None)
         {

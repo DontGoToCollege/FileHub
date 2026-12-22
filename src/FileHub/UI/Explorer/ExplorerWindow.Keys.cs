@@ -47,6 +47,9 @@ public partial class ExplorerWindow
                 "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
         if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
+        // a PDF's markup takes Delete and Esc first: with something selected, Delete is never the file's
+        if (!inText && pane != null && MarkupKey(pane, ListEditorWindow.FormatGesture(mods, key), pane.Media.IsKeyboardFocusWithin))
+        { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
         // Ctrl+Z undoes in a PDF form while its viewer has the keys
         if (bound is "undo" or "undo2" && !inText && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfUndo()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
@@ -68,6 +71,11 @@ public partial class ExplorerWindow
         else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
+
+    /// <summary>Delete and Esc for the marks on a PDF, while its viewer has the keys (in Full window and fullscreen it
+    /// always does). True when used.</summary>
+    public static bool MarkupKey(ExplorerPane pane, string gesture, bool viewerFocused)
+        => (viewerFocused || pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen) && pane.Media.PdfMarkKey(gesture);
 
     /// <summary>A key for the media viewer: in Full window and fullscreen always, in Split only while the viewer has the
     /// keys, except play/pause (Space), which also works from the list unless the user is typing a name to jump to it.
@@ -146,6 +154,7 @@ public partial class ExplorerWindow
             case "viewersave": return pane.Media.IsPdfShown && pane.Media.PictureCommand("save");
             case "viewersaveas": return pane.Media.IsPdfShown && pane.Media.PictureCommand("saveas");
             case "viewerredo": return pane.Media.IsPdfShown && pane.Media.PictureCommand("redo");
+            case "viewermarkup": return pane.Media.IsPdfShown && pane.Media.PictureCommand("markup");
         }
         return false;
     }

@@ -76,6 +76,7 @@ public sealed partial class PdfView : Grid
         client.Found = (id, page, matches, searched, end) => Post(() => HitsFound(id, page, matches, searched, end));
         client.Copied = (text, cut) => Post(() => TextCopied(text, cut));
         client.FormChanged = state => Post(() => FormArrived(state));
+        client.Listed = (generation, _, marks, end) => Post(() => CommentsArrived(generation, marks, end));
         client.Start();
     }
 
@@ -95,7 +96,7 @@ public sealed partial class PdfView : Grid
 
     private void Reset()
     {
-        ClearForm(); ClearSaving();
+        ClearForm(); ClearSaving(); ClearMarks();
         _client?.Dispose(); _client = null;
         _secret = null;
         _slow.Stop();
@@ -128,7 +129,9 @@ public sealed partial class PdfView : Grid
         _restore = place;
         Relayout();
         Update();
+        ShowMarkBar();
         ShowSidebar();
+        ListComments();
     }
 
     private void Fail(PdfProblem problem, string why)
@@ -160,6 +163,8 @@ public sealed partial class PdfView : Grid
     private void Arrived(PdfJob job, BitmapSource? bitmap)
     {
         if (job.Thumb) { _sidebar.SetThumb(job, bitmap); return; }
+        // a drawing just made is on the page's picture now
+        if (_ghosts.Count > 0 && _client?.Busy == false && !_stale.Contains(job)) _ghosts.RemoveAll(g => g.Page == job.Page);
         _stale.Remove(job);
         if (bitmap == null) _bad.Add(job);
         else if (job.W == job.FullW && job.H == job.FullH) _whole[job.Page] = (job, bitmap);
@@ -333,6 +338,7 @@ public sealed partial class PdfView : Grid
                 dc.DrawText(new FormattedText("This page can't be drawn", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     new Typeface("Segoe UI"), 13, Brushes.Gray, dpi), new Point(at.X + 12, at.Y + 12));
         }
+        PaintMarkup(dc);
     }
 
     // ------------------------------------------------------------------ commands, keys, wheel
@@ -357,6 +363,7 @@ public sealed partial class PdfView : Grid
             case "find": OpenFind(); break;
             case "sidebar": ToggleSidebar(); break;
             case "print": return ShowPrint();
+            case "markup": ToggleMarkup(); break;
             default: return FormCommand(cmd);
         }
         return true;
@@ -367,6 +374,7 @@ public sealed partial class PdfView : Grid
     {
         if (_layout == null) return false;
         if (gesture == "Ctrl+A") { SelectAll(); return true; }
+        if (gesture == "Esc" && MarkKey(gesture)) return true;
         if (gesture == "Esc" && _propertiesCard.Visibility == Visibility.Visible) { ToggleProperties(); return true; }
         if (gesture == "Esc" && IsFinding) { CloseFind(); return true; }
         if (gesture is "F3" or "Shift+F3" && IsFinding) { Step(gesture == "F3" ? 1 : -1); return true; }

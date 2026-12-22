@@ -67,6 +67,12 @@ public sealed partial class PdfView
             info["selection"] = $"{from.Page + 1}:{from.Caret} - {to.Page + 1}:{to.Caret}";
         }
         if (_form != null) info["form"] = FormInfo();
+        if (_markOpen || _listed.Count > 0) info["markup"] = new
+        {
+            open = _markOpen, tool = _tool == NoTool ? null : _tool.ToString(), selected = _selMark == null ? null : $"{_selMark.Kind} page {_selMark.Page + 1} #{_selMark.Index} at {_selMark.Area.X:0},{_selMark.Area.Y:0} {_selMark.Area.Width:0}x{_selMark.Area.Height:0}",
+            marks = string.Join("; ", _text.OrderBy(t => t.Key).SelectMany(t => t.Value.Marks).Take(40).Select(m => $"p{m.Page + 1} {m.Kind} {m.Area.X:0},{m.Area.Y:0} {m.Area.Width:0}x{m.Area.Height:0} {m.Color & 0xFFFFFF:X6} {m.Text}".TrimEnd())),
+            comments = _sidebar.CommentsShown ? _listed.Count : (int?)null, typing = _draft?.Kind.ToString(), undo = Doc?.CanUndo,
+        };
         info["textPages"] = _text.Count; info["copied"] = _copied; info["opened"] = _opened; info["note"] = _note.Visibility == Visibility.Visible ? _noteText.Text : null;
         if (IsFinding) info["find"] = new { text = _findText, count = _findCount.Text, hits = _hitCount, page = _hit?.Page + 1, searched = _searched, done = _findDone, firstHitMs = _firstHitMs, ms = _findMs };
         if (_side.Visibility == Visibility.Visible) info["sidebar"] = new { outline = _sidebar.OutlineShown, thumbs = _sidebar.Thumbs, rows = _sidebar.Rows, entries = _sidebar.Marks, width = _side.ActualWidth };

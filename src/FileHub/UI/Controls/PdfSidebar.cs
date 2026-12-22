@@ -43,13 +43,18 @@ public sealed class PdfSidebar : DockPanel
     /// <summary>A page or outline entry was picked: page, how far down it, web address.</summary>
     public event Action<int, float, string?>? Chosen;
     public event Action<List<PdfJob>>? ThumbsWanted;
-    public event Action? OutlineWanted;
+    public event Action? OutlineWanted, CommentsWanted;
+    public event Action<PdfMark>? CommentPicked;
 
     private readonly ListBox _pages = new() { Name = "PdfThumbs", BorderThickness = default, Background = Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly TreeView _outline = new() { Name = "PdfOutline", BorderThickness = default, Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
     private readonly TextBlock _noOutline = new() { Text = "This file has no outline", Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Visibility = Visibility.Collapsed };
     private readonly ToggleButton _pagesTab = new() { Name = "PdfTabPages", Content = "Pages", IsChecked = true, Focusable = false };
     private readonly ToggleButton _outlineTab = new() { Name = "PdfTabOutline", Content = "Outline", Focusable = false };
+    private readonly ToggleButton _commentsTab = new() { Name = "PdfTabComments", Content = "Notes", ToolTip = "Comments and markup", Focusable = false };
+    private readonly ListBox _comments = new() { Name = "PdfCommentList", BorderThickness = default, Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _noComments = new() { Text = "No comments or markup", Margin = new Thickness(10), TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private List<PdfMark> _listed = new();
     private Page[] _items = Array.Empty<Page>();
     private List<Mark>? _marks;
     private (float W, float H)[] _sizes = Array.Empty<(float, float)>();
@@ -60,15 +65,23 @@ public sealed class PdfSidebar : DockPanel
     public PdfSidebar()
     {
         var tabs = new UniformGrid { Rows = 1, Margin = new Thickness(4, 2, 4, 4) };
-        foreach (var tab in new[] { _pagesTab, _outlineTab })
+        foreach (var tab in new[] { _pagesTab, _outlineTab, _commentsTab })
         {
-            tab.Padding = new Thickness(6, 3, 6, 3);
-            tab.Click += (_, _) => ShowTab(tab == _outlineTab);
+            tab.Padding = new Thickness(2, 3, 2, 3);
+            tab.Click += (_, _) => { if (tab == _commentsTab) ShowComments(); else ShowTab(tab == _outlineTab); };
             tabs.Children.Add(tab);
         }
         SetDock(tabs, Dock.Top);
         Children.Add(tabs);
-        Children.Add(new Grid { Children = { _pages, _outline, _noOutline } });
+        Children.Add(new Grid { Children = { _pages, _outline, _noOutline, _comments, _noComments } });
+        AutomationProperties.SetName(_comments, "Comments and markup");
+        ScrollViewer.SetHorizontalScrollBarVisibility(_comments, ScrollBarVisibility.Disabled);
+        _comments.SelectionChanged += (_, _) => { if (!_syncing) PickComment(_comments.SelectedIndex); };
+        // a click on the one already selected goes there again
+        _comments.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(_comments, d) is ListBoxItem { IsSelected: true }) PickComment(_comments.SelectedIndex);
+        };
 
         VirtualizingPanel.SetIsVirtualizing(_pages, true);
         VirtualizingPanel.SetVirtualizationMode(_pages, VirtualizationMode.Recycling);
@@ -111,10 +124,47 @@ public sealed class PdfSidebar : DockPanel
     }
 
     public bool OutlineShown => _outlineTab.IsChecked == true;
+    public bool CommentsShown => _commentsTab.IsChecked == true && IsVisible;
+
+    public void ShowComments()
+    {
+        _pagesTab.IsChecked = _outlineTab.IsChecked = false; _commentsTab.IsChecked = true;
+        _pages.Visibility = _outline.Visibility = _noOutline.Visibility = Visibility.Collapsed;
+        _comments.Visibility = Visibility.Visible;
+        CommentsWanted?.Invoke();
+    }
+
+    public void SetComments(List<PdfMark> marks, bool done)
+    {
+        _syncing = true;
+        bool keys = _comments.IsKeyboardFocusWithin;   // the list is made anew: the keys stay with it (else Ctrl+Z would undo files)
+        _listed = marks.ToList();
+        _comments.ItemsSource = _listed.Select(m => new TextBlock
+        {
+            Text = $"p. {m.Page + 1}  {Called(m.Kind)}{(m.Text.Length > 0 ? ": " + m.Text.ReplaceLineEndings(" ") : "")}",
+            TextWrapping = TextWrapping.Wrap, MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis,
+        }).ToList();
+        if (keys) _comments.Focus();
+        _syncing = false;
+        _noComments.Visibility = done && marks.Count == 0 && _commentsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string Called(PdfMarkKind kind) => kind switch
+    {
+        PdfMarkKind.Pen => "Drawing", PdfMarkKind.Strikeout => "Crossed out", PdfMarkKind.Text => "Text", PdfMarkKind.Other => "Comment", _ => kind.ToString(),
+    };
+
+    public bool PickComment(int n)
+    {
+        if (n < 0 || n >= _listed.Count) return false;
+        CommentPicked?.Invoke(_listed[n]);
+        return true;
+    }
 
     public void ShowTab(bool outline)
     {
-        _pagesTab.IsChecked = !outline; _outlineTab.IsChecked = outline;
+        _pagesTab.IsChecked = !outline; _outlineTab.IsChecked = outline; _commentsTab.IsChecked = false;
+        _comments.Visibility = _noComments.Visibility = Visibility.Collapsed;
         _pages.Visibility = outline ? Visibility.Collapsed : Visibility.Visible;
         _outline.Visibility = outline ? Visibility.Visible : Visibility.Collapsed;
         _noOutline.Visibility = outline && _marks is { Count: 0 } ? Visibility.Visible : Visibility.Collapsed;
@@ -162,6 +212,7 @@ public sealed class PdfSidebar : DockPanel
         _outline.ItemsSource = null;
         _syncing = false;
         _items = Array.Empty<Page>(); _sizes = Array.Empty<(float, float)>(); _marks = null; _asked = false; _current = -1;
+        SetComments(new(), false);
         _noOutline.Visibility = Visibility.Collapsed;
     }
 

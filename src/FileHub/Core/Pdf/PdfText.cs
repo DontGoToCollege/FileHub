@@ -9,7 +9,10 @@ public sealed record PdfLink(Rect Area, int Page, float Down, string? Uri);
 
 /// <summary>One page's characters in PDFium's reading order, each with its box in points of the page as shown (before the
 /// viewer's own turn; empty for spaces and line breaks PDFium adds), and the page's links.</summary>
-public sealed record PdfPageText(int[] Codes, Rect[] Boxes, PdfLink[] Links);
+public sealed record PdfPageText(int[] Codes, Rect[] Boxes, PdfLink[] Links)
+{
+    public PdfMark[] Marks { get; init; } = Array.Empty<PdfMark>();
+}
 
 /// <summary>A search hit: its characters and where they are on the page.</summary>
 public sealed record PdfMatch(int Start, int Count, Rect[] Areas);
@@ -206,7 +209,7 @@ public static class PdfText
             string uri = r.ReadString();
             links[i] = new(area, page, down, uri.Length == 0 ? null : uri);
         }
-        return new(codes, areas, links);
+        return new(codes, areas, links) { Marks = boxes ? PdfAnnots.ReadMarks(r) : Array.Empty<PdfMark>() };
     }
 
     public static PdfMatch[] ReadMatches(BinaryReader r)

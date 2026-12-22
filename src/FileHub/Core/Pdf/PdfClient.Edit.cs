@@ -5,13 +5,17 @@ using FileHub.Platform;
 
 namespace FileHub.Core.Pdf;
 
-/// <summary>The client's form changes, saving and undo. The form as the viewer should show it now. Note: something to tell; Refused: why a change didn't happen.
+/// <summary>The client's form and markup changes, saving and undo. The form as the viewer should show it now. Note: something to tell; Refused: why a change didn't happen.
 /// Redraw: the pages' pictures are out of date.</summary>
 public sealed record PdfFormState(PdfFormInfo Info, int FormType, int Signatures, PdfDoc? Doc, string Note = "", string Refused = "",
-    bool Redraw = false, bool Restored = false, bool Conflict = false, bool Elsewhere = false);
+    bool Redraw = false, bool Restored = false, bool Conflict = false, bool Elsewhere = false)
+{
+    public int SelectPage { get; init; } = -1;    // the mark just added or changed
+    public int SelectIndex { get; init; } = -1;
+}
 
 /// <summary>
-/// The client's changes to a form: loading an unsaved version when the file is opened, one edit, undo, redo and discard,
+/// The client's changes to a form or its markup: loading an unsaved version when the file is opened, one edit, undo, redo and discard,
 /// saving and the flattened copy. They go before any drawing, in the order asked, and are finished even when the viewer
 /// has already moved on, so a change is never lost on the way.
 /// </summary>
@@ -20,7 +24,9 @@ public sealed unsafe partial class PdfClient
     private readonly Queue<Action<PdfHelper>> _work = new();
     private Thread? _thread;
     private int _formType, _signatures;
-    private byte[]? _hash;                  // SHA-256 of what the helper read (forms only)
+    private byte[]? _hash;                  // SHA-256 of what the helper read (worked out when first needed, except for forms)
+    private byte[]? _loaded;                // what the helper has loaded, once there's a history to add to it
+    private bool _editable;                 // small enough to be held whole: it can be filled in and marked up
     private PdfFormInfo _form = new(Array.Empty<PdfWidget>(), false);
     private PdfDoc? _doc;
     private bool _conflict;
@@ -46,6 +52,7 @@ public sealed unsafe partial class PdfClient
     });
 
     public void Edit(PdfEdit edit) => Do(h => Apply(h, edit));
+    public void Mark(PdfMarkEdit edit) => Do(h => ApplyMark(h, edit));
     public void Undo() => Do(h => Move(h, d => d.Undo()));
     public void Redo() => Do(h => Move(h, d => d.Redo()));
     public void Discard() => Do(h =>
@@ -96,7 +103,7 @@ public sealed unsafe partial class PdfClient
         if (h.In.ReadByte() != PdfHost.Ok) { done(PdfSaveResult.Failed, "PDFium couldn't flatten this file"); return; }
         var flat = h.In.ReadBytes(h.In.ReadInt32());
         var (result, message) = PdfSave.Write(target, flat, null,
-            temp => { try { Check(temp, _doc?.Password ?? _keep); return null; } catch (Exception e) { return "The copy couldn't be opened: " + e.Message; } },
+            temp => { try { Check(temp, _doc?.Password ?? _keep, ""); return null; } catch (Exception e) { return "The copy couldn't be opened: " + e.Message; } },
             now => PdfDrafts.Backup(target, now, true));
         done(result, message);
     });
@@ -111,10 +118,10 @@ public sealed unsafe partial class PdfClient
 
     // ------------------------------------------------------------------ on the client's thread
 
-    private void Tell(string note = "", string refused = "", bool redraw = false, bool restored = false, bool elsewhere = false)
+    private void Tell(string note = "", string refused = "", bool redraw = false, bool restored = false, bool elsewhere = false, int selectPage = -1, int selectIndex = -1)
     {
         if (IsDisposed) return;
-        FormChanged?.Invoke(new(_form, _formType, _signatures, _doc, note, refused, redraw, restored, _conflict, elsewhere));
+        FormChanged?.Invoke(new(_form, _formType, _signatures, _doc, note, refused, redraw, restored, _conflict, elsewhere) { SelectPage = selectPage, SelectIndex = selectIndex });
     }
 
     private void ReadFields(PdfHelper h)
@@ -130,20 +137,28 @@ public sealed unsafe partial class PdfClient
         return h.In.ReadBytes(h.In.ReadInt32());
     }
 
-    private static string Checked(PdfHelper h)
+    private static void WritePages(BinaryWriter o, int[] pages)
     {
-        h.Out.Write(PdfHost.CheckCommand); h.Out.Flush();
+        o.Write(pages.Length);
+        foreach (int p in pages) o.Write(p);
+    }
+
+    private static string Checked(PdfHelper h, int[] marked)
+    {
+        h.Out.Write(PdfHost.CheckCommand); WritePages(h.Out, marked); h.Out.Flush();
         if (h.In.ReadByte() != PdfHost.Ok) throw new InvalidDataException("the file couldn't be read back");
         return h.In.ReadString();
     }
 
-    private static bool Load(PdfHelper h, byte[] bytes)
+    private bool Load(PdfHelper h, byte[] bytes)
     {
         h.Out.Write(PdfHost.ReloadCommand); h.Out.Write(bytes.Length); h.Out.Write(bytes); h.Out.Flush();
-        return h.In.ReadByte() == PdfHost.Ok;
+        if (h.In.ReadByte() != PdfHost.Ok) return false;
+        _loaded = bytes;
+        return true;
     }
 
-    /// <summary>After opening a form: brings back its unsaved version (from this run, or the draft of an earlier one).</summary>
+    /// <summary>After opening a file that can be changed: brings back its unsaved version (from this run, or the draft of an earlier one).</summary>
     private void OpenForm(PdfHelper h, string refused = "")
     {
         bool restored, elsewhere;
@@ -160,12 +175,14 @@ public sealed unsafe partial class PdfClient
         restored = false;
         var doc = PdfDocs.Find(_path);
         PdfDraft? draft = doc == null ? PdfDrafts.Load(_path) : null;
+        // only files with a history are read a second time for their fingerprint
+        if (doc != null || draft != null) _hash ??= SHA256.HashData(OriginalBytes(h));
         if (draft != null)
         {
             byte[] disk = OriginalBytes(h);
             if (draft.Bytes.AsSpan().SequenceEqual(disk)) PdfDrafts.Delete(_path);   // saved after all (ended right after)
             else if (_hash!.AsSpan().SequenceEqual(draft.DiskHash))
-                doc = PdfDoc.Restore(_path, draft.Original, disk, Checked(h), draft.State);
+                doc = PdfDoc.Restore(_path, draft.Original, disk, Checked(h, PdfAnnots.Marked(draft.State.Expected)), draft.State);
             else
             {
                 // the file changed since: keep the unsaved version apart, and let the user decide
@@ -191,36 +208,67 @@ public sealed unsafe partial class PdfClient
                 else if (doc.Dirty) _conflict = true;
                 else stale = true;   // saved, then changed by someone else: nothing of ours to keep
             }
-            if (!stale) { doc.Owner = this; _doc = doc; }
+            if (!stale)
+            {
+                doc.Owner = this; _doc = doc;
+                // the helper now holds this version (or, if that wouldn't load, still the file)
+                if (!_conflict) _loaded = restored || !doc.Dirty ? doc.Bytes() : OriginalBytes(h);
+            }
         }
     }
 
 
-    private void Apply(PdfHelper h, PdfEdit edit)
+    private void Apply(PdfHelper h, PdfEdit edit) => Change(h, PdfHost.EditCommand, (o, marked) =>
     {
-        if (_formType == 0 || _hash == null) return;
+        o.Write((byte)edit.Kind); o.Write(edit.Page); o.Write(edit.Index); o.Write(edit.Text);
+        o.Write(edit.Choices?.Length ?? 0);
+        foreach (int c in edit.Choices ?? Array.Empty<int>()) o.Write(c);
+        o.Write(edit.Name);
+        WritePages(o, marked);
+    });
+
+    private void ApplyMark(PdfHelper h, PdfMarkEdit edit) => Change(h, PdfHost.MarkCommand, (o, marked) =>
+    {
+        PdfAnnots.Write(o, edit);
+        WritePages(o, marked);
+    });
+
+    /// <summary>One change: starts the file's history if it has none, has the helper make it and keeps the new version.</summary>
+    private void Change(PdfHelper h, byte command, Action<BinaryWriter, int[]> write)
+    {
+        if (!_editable) return;
         if (_conflict) { Tell(refused: "Save your earlier version somewhere else, or discard it, first"); return; }
         if (_doc == null)
         {
             var other = PdfDocs.Find(_path);
-            if (other is { Owner: not null }) { Tell(refused: "This form is being filled in another FileHub view", elsewhere: true); return; }
+            if (other is { Owner: not null }) { Tell(refused: "This file is being changed in another FileHub view", elsewhere: true); return; }
             // another view left it unsaved since this one opened it: that's shown first, never started over
             if (other is { Dirty: true }) { OpenForm(h, "Your unsaved changes from before are shown now: make that change again"); return; }
-            var doc = new PdfDoc(_path, OriginalBytes(h), _hash, Checked(h)) { Owner = this, Password = _keep, Signatures = _signatures };
+            var original = OriginalBytes(h);
+            _hash ??= SHA256.HashData(original);
+            var doc = new PdfDoc(_path, original, _hash, Checked(h, Array.Empty<int>())) { Owner = this, Password = _keep, Signatures = _signatures };
             PdfDocs.Add(doc);
             _doc = doc;
+            _loaded = original;
         }
         var o = h.Out;
-        o.Write(PdfHost.EditCommand); o.Write((byte)edit.Kind); o.Write(edit.Page); o.Write(edit.Index); o.Write(edit.Text);
-        o.Write(edit.Choices?.Length ?? 0);
-        foreach (int c in edit.Choices ?? Array.Empty<int>()) o.Write(c);
+        o.Write(command);
+        write(o, PdfAnnots.Marked(_doc.Current.Expected));
         o.Flush();
         if (h.In.ReadByte() != PdfHost.Ok) { Tell(refused: h.In.ReadString()); return; }
         string note = h.In.ReadString();
         bool changed = h.In.ReadBoolean();
         if (changed)
         {
+            bool appended = h.In.ReadBoolean();   // only what follows the loaded bytes came back
             var bytes = h.In.ReadBytes(h.In.ReadInt32());
+            if (appended)
+            {
+                var whole = new byte[_loaded!.Length + bytes.Length];
+                _loaded.CopyTo(whole, 0);
+                bytes.CopyTo(whole, _loaded.Length);
+                bytes = whole;
+            }
             string expected = h.In.ReadString();
             lock (_doc)
             {
@@ -229,8 +277,9 @@ public sealed unsafe partial class PdfClient
                 catch (Exception e) { Log.Warn("PDF draft: " + e.Message); note = "Couldn't write the safety copy of your changes: save now. " + e.Message; }
             }
         }
+        int selectPage = h.In.ReadInt32(), selectIndex = h.In.ReadInt32();
         _form = PdfForms.Read(h.In);
-        Tell(note, redraw: true);
+        Tell(note, redraw: true, selectPage: selectPage, selectIndex: selectIndex);
         if (changed) PdfDocs.NotifyChanged();
     }
 
@@ -252,7 +301,7 @@ public sealed unsafe partial class PdfClient
     internal static Action<System.Diagnostics.Process>? CheckStarted;   // --selftest ends the checking helper here
 
     /// <summary>Opens a written file in a helper of its own and says what's in it (<see cref="PdfForms.Digest"/>).</summary>
-    public static string Check(string path, string password)
+    public static string Check(string path, string password, string expected)
     {
         using var h = PdfHelper.Start(Library.Pdfium.MainPath ?? throw new InvalidOperationException("PDFium isn't installed"));
         using (h.Deadline(120_000))
@@ -261,17 +310,18 @@ public sealed unsafe partial class PdfClient
             if (h.In.ReadByte() != PdfHost.Ready) throw new InvalidDataException("the checker didn't start");
             h.Out.Write(PdfHost.OpenCommand); h.Out.Write(path); h.Out.Write(password); h.Out.Flush();
             if (h.In.ReadByte() != PdfHost.Ok) throw new InvalidDataException(h.In.ReadString());
-            ReadOpened(h.In, out _, out _, out _);
-            return Checked(h);
+            ReadOpened(h.In, out _, out _, out _, out _);
+            return Checked(h, PdfAnnots.Marked(expected));
         }
     }
 
-    internal static (float, float)[] ReadOpened(BinaryReader input, out int formType, out int signatures, out byte[]? hash)
+    internal static (float, float)[] ReadOpened(BinaryReader input, out int formType, out int signatures, out bool editable, out byte[]? hash)
     {
         var sizes = new (float, float)[input.ReadInt32()];
         for (int i = 0; i < sizes.Length; i++) sizes[i] = (input.ReadSingle(), input.ReadSingle());
         formType = input.ReadInt32();
         signatures = input.ReadInt32();
+        editable = input.ReadBoolean();
         hash = input.ReadBoolean() ? input.ReadBytes(32) : null;
         return sizes;
     }

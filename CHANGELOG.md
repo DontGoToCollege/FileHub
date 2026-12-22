@@ -2,7 +2,19 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
-## 0.3.226
+## 0.3.227
+
+### Added
+- **Mark up a PDF.** The pencil button on the viewer's toolbar (or E) opens highlight, underline, strikethrough, pen, arrow, box, circle, note, add text, picture and signature, in six colours. Move, resize, recolour and delete what you add; the sidebar's Notes tab lists it all. Undo, drafts, backups and safe saving work as for forms.
+- **Signature.** Draw it or pick a picture once, then one click places it. It's a picture of your signature, not a certificate.
+
+### Changed
+- Saved PDFs no longer grow by the file's own pictures and fonts at each save.
+
+### Limits
+- No line width or font size setting (resize a text box to size its text). Added text outside Western European letters is saved as a picture of the text.
+- Other programs' stamps, lines and typed text are shown and listed but can't be edited. Not yet checked in Adobe Acrobat.
+
 
 ### Added
 - **Fill in PDF forms and save them** in the viewer: text, tick boxes, choice buttons, drop-downs and lists, with Tab to move on and the common totals worked out. Save (Ctrl+S), Save as, a flattened copy (the values become part of the page), undo and redo.

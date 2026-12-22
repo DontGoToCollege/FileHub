@@ -79,6 +79,7 @@ internal static unsafe partial class PdfHost
                 {
                     PdfText.Write(w, l.Area); w.Write(l.Page); w.Write(l.Down); w.Write(l.Uri ?? "");
                 }
+                PdfAnnots.Write(w, Marks(index, page, size));
             }
             finally { if (text != IntPtr.Zero) PdfNative.TextClosePage(text); }
         });

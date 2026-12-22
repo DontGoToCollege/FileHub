@@ -22,6 +22,17 @@ public partial class MediaPane
     {
         pdf.SavedAs += path => PdfSavedAs?.Invoke(path);
         pdf.Unsaved += path => _pdfTouched.Add(path);
+        // the keys went to the list or elsewhere: nothing stays selected to be deleted by surprise later. Not for its own
+        // right-click menu, nor while another program is in front
+        IsKeyboardFocusWithinChanged += (_, e) =>
+        {
+            if ((bool)e.NewValue) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (IsKeyboardFocusWithin || System.Windows.Input.Keyboard.FocusedElement is null or MenuItem or System.Windows.Controls.ContextMenu || Window.GetWindow(this) is not { IsActive: true }) return;
+                pdf.Deselect();
+            });
+        };
         Loaded += (_, _) => WatchDocs(true);
         Unloaded += (_, _) => WatchDocs(false);
         WatchDocs(true);

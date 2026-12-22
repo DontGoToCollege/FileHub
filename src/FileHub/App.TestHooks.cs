@@ -107,7 +107,7 @@ public partial class App
                             var win = UI.Explorer.ExplorerWindow.Front!;
                             if (gesture == "Esc" && win.CancelSnapDrag()) { Log.Info("Test viewer key Esc: the drag"); break; }
                             if (win.IsTiled && gesture == "Esc") { win.TileEsc(); Log.Info("Test viewer key Esc: the tile"); break; }
-                            Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
+                            Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MarkupKey(vp, gesture, focus == "viewer") ? "used by the markup" : UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
                             break;
                         }
                         case "listtype" when i + 1 < args.Length:   // types into the list's jump-to-name, as TextInput would

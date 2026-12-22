@@ -20,6 +20,7 @@ internal static unsafe partial class PdfHost
     public const byte Ready = 0x52, OpenCommand = 1, RenderCommand = 2, TextCommand = 3, FindCommand = 4, OutlineCommand = 5, InfoCommand = 6;
     public const byte PrintCommand = 7, ThumbCommand = 8, DocumentTextCommand = 9, PrintProgress = 20;
     public const byte FieldsCommand = 10, EditCommand = 11, OriginalCommand = 12, ReloadCommand = 13, FlatCommand = 14, CheckCommand = 15;
+    public const byte MarkCommand = 16, MarksCommand = 17;
     public const int PrintRequest = 1;          // the cancel slot's value that stops a print
     public const byte Ok = 0, Cancelled = 1, Failed = 2, NeedsPassword = 3, Unreadable = 4;
     private const int PagesKept = 6;           // parsed pages kept open: tiles of one page don't reparse it
@@ -64,7 +65,9 @@ internal static unsafe partial class PdfHost
                     case OriginalCommand: Original(output); break;
                     case ReloadCommand: Reload(input, output); break;
                     case FlatCommand: Flat(output); break;
-                    case CheckCommand: Check(output); break;
+                    case CheckCommand: Check(input, output); break;
+                    case MarkCommand: Mark(input, output); break;
+                    case MarksCommand: MarkList(input.ReadInt32(), output); break;
                     case RenderCommand:
                         int id = input.ReadInt32(), page = input.ReadInt32(), fullW = input.ReadInt32(), fullH = input.ReadInt32(),
                             x = input.ReadInt32(), y = input.ReadInt32(), w = input.ReadInt32(), h = input.ReadInt32(), rotate = input.ReadInt32();
@@ -134,6 +137,7 @@ internal static unsafe partial class PdfHost
         _signatures = Math.Max(0, PdfNative.GetSignatureCount(_doc));
         output.Write(_formType);
         output.Write(_signatures);
+        output.Write(_data != null);   // held whole in memory: it can be changed
         bool hashed = _formType != 0 && _data != null;
         output.Write(hashed);
         if (hashed) output.Write(System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>(_data, (int)_length)));

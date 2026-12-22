@@ -77,7 +77,7 @@ public static class PdfDocs
     {
         try
         {
-            string got = PdfClient.Check(temp, password);
+            string got = PdfClient.Check(temp, password, expected);
             if (got == expected) return null;
             Log.Warn($"PDF save check: wrote {got}, wanted {expected}");
             return "The written copy didn't read back the same, so the file was left as it was";

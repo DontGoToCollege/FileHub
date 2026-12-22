@@ -27,7 +27,10 @@ public sealed record PdfFormInfo(IReadOnlyList<PdfWidget> Widgets, bool OtherScr
 public enum PdfEditKind : byte { Text = 1, Toggle = 2, Choose = 3 }
 
 /// <summary>One change the user made: the widget, and the typed text or the chosen option numbers.</summary>
-public sealed record PdfEdit(PdfEditKind Kind, int Page, int Index, string Text = "", int[]? Choices = null);
+public sealed record PdfEdit(PdfEditKind Kind, int Page, int Index, string Text = "", int[]? Choices = null)
+{
+    public string Name { get; init; } = "";   // the field's, checked against Index: markup removed before it moves the numbers
+}
 
 /// <summary>Form fields as they cross the helper's pipe, and the fingerprint a saved file is checked against.</summary>
 public static class PdfForms

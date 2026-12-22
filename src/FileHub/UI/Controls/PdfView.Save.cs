@@ -38,7 +38,7 @@ public sealed partial class PdfView
 
     public bool UndoKey()
     {
-        if (_form == null || !_form.Info.Widgets.Any(w => w.Fillable) && Doc == null) return false;
+        if (_form == null || !_form.Info.Widgets.Any(w => w.Fillable) && Doc == null && !_markOpen) return false;
         Command("undo");
         return true;
     }
@@ -50,7 +50,7 @@ public sealed partial class PdfView
             var b = new Button { Name = name, Content = content, ToolTip = tip, Focusable = false, Visibility = Visibility.Collapsed };
             b.SetResourceReference(StyleProperty, glyph ? "IconButton" : "CommandButton");
             AutomationProperties.SetName(b, says);
-            b.Click += (_, _) => click();
+            b.Click += (_, _) => { KeysBack?.Invoke(); click(); };   // Ctrl+Z and Delete then mean the file shown
             _bar.Children.Add(b);
             _formButtons.Add(b);
             return b;
@@ -59,13 +59,13 @@ public sealed partial class PdfView
         Tool("PdfSaveAs", "\uE792", "Save as (Ctrl+Shift+S)", "Save as", () => Command("saveas"), true);
         _undo = Tool("PdfUndo", "\uE7A7", "Undo (Ctrl+Z)", "Undo", () => Command("undo"), true);
         _redo = Tool("PdfRedo", "\uE7A6", "Redo (Ctrl+Y)", "Redo", () => Command("redo"), true);
-        Tool("PdfFlatten", "Flattened copy", "Save a copy with the fields made part of the pages", "Save a flattened copy", () => Command("flatten"), false);
+        Tool("PdfFlatten", "Flattened copy", "Save a copy with the fields and markup made part of the pages", "Save a flattened copy", () => Command("flatten"), false);
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_formBar, true);
     }
 
     private void ShowFormTools()
     {
-        bool form = _form != null && _form.Info.Widgets.Any(w => w.Fillable) || Dirty;
+        bool form = _form != null && _form.Info.Widgets.Any(w => w.Fillable) || Dirty || Doc != null || _markOpen && _form != null;
         foreach (var b in _formButtons) b.Visibility = form ? Visibility.Visible : Visibility.Collapsed;
         _save.IsEnabled = Dirty;
         _undo.IsEnabled = Doc?.CanUndo == true && _form is { Conflict: false };
@@ -287,6 +287,14 @@ public sealed partial class PdfView
             case "tab": if (_field == null) return false; TabOn(arg == "back"); return true;
             case "save" or "undo" or "redo" or "discard" or "replace" or "reload": return Command(command);
             case "saveas": if (arg.Length == 0) return false; SaveTo(arg, false); return true;
+            case "markup": ToggleMarkup(); return true;
+            case "tool": if (!Enum.TryParse<PdfMarkKind>(arg, true, out var tool)) return false; PickTool(tool); return true;
+            case "color": PickColour(0xFF000000 | Convert.ToUInt32(arg, 16)); return true;
+            case "picture": ArmPicture(PdfMarkKind.Picture, arg); return _toPlace != null;
+            case "signature": return UI.Tools.SignatureWindow.TestMake(arg);
+            case "delete": DeleteSelected(); return true;
+            case "comments": ShowComments(); return true;
+            case "comment": return _sidebar.PickComment(int.Parse(arg));
             case "flatten": if (arg.Length == 0) return false; FlattenTo(arg); return true;
             default: return null;
         }

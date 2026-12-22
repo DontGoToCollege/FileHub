@@ -102,13 +102,13 @@ public sealed unsafe partial class PdfClient : IDisposable
                     if (!IsDisposed) Failed?.Invoke(status == PdfHost.NeedsPassword ? PdfProblem.Password : status == PdfHost.Unreadable ? PdfProblem.Unreadable : PdfProblem.Damaged, why);
                     return;
                 }
-                sizes = ReadOpened(helper.In, out _formType, out _signatures, out _hash);
+                sizes = ReadOpened(helper.In, out _formType, out _signatures, out _editable, out _hash);
             }
             lock (_gate) _pages = sizes.Length;
             if (!IsDisposed)
             {
-                // too big to hold in memory: view only, so there's no form to offer
-                lock (_gate) _formWanted = _formType != 0 && _hash != null;
+                // too big to hold in memory: view only, nothing to fill in or mark up
+                lock (_gate) _formWanted = _editable;
                 Opened?.Invoke(sizes);
             }
             Serve(helper);

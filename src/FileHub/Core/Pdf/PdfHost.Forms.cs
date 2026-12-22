@@ -217,11 +217,13 @@ internal static unsafe partial class PdfHost
         string text = input.ReadString();
         var choices = new int[input.ReadInt32()];
         for (int i = 0; i < choices.Length; i++) choices[i] = input.ReadInt32();
+        string name = input.ReadString();
+        int[] marked = ReadPages(input);
         ClosePages();
         var rules = new Dictionary<(int, int), Rules>();
         var before = Scan(rules);
         var w = before.FirstOrDefault(f => f.Page == page && f.Index == index);
-        if (w == null || !w.Fillable || _formType == PdfForms.XfaDynamic) { Refuse(output, "That field can't be filled"); return; }
+        if (w == null || !w.Fillable || name.Length > 0 && w.Name != name || _formType == PdfForms.XfaDynamic) { Refuse(output, "That field can't be filled"); return; }
         var rule = rules.GetValueOrDefault((page, index))!;
         string note = "";
         try
@@ -273,13 +275,32 @@ internal static unsafe partial class PdfHost
         }
         finally { Release(); }
         var after = Scan();
-        int saved = _formType == PdfForms.XfaHybrid ? 1 : _formType, pages = PdfNative.GetPageCount(_doc);
+        int saved = SavedType, pages = PdfNative.GetPageCount(_doc);
         bool changed = PdfForms.Digest(saved, pages, before) != PdfForms.Digest(saved, pages, after);
+        Reply(output, note, changed, after, rules.Values.Any(r => r.Other), marked, -1, -1);
+    }
+
+    /// <summary>The form kind a written copy has: XFA is dropped on the way.</summary>
+    private static int SavedType => _formType == PdfForms.XfaHybrid ? 1 : _formType;
+
+    private static int[] ReadPages(BinaryReader input)
+    {
+        var pages = new int[Math.Clamp(input.ReadInt32(), 0, 100_000)];
+        for (int i = 0; i < pages.Length; i++) pages[i] = input.ReadInt32();
+        return pages;
+    }
+
+    /// <summary>What a change answers: the new version's bytes and fingerprint, the fields, and the mark to select.</summary>
+    private static void Reply(BinaryWriter output, string note, bool changed, List<PdfWidget> after, bool otherScripts, int[] marked, int selectPage, int selectIndex)
+    {
         byte[]? bytes = null;
+        bool appended = false;
         if (changed)
         {
             bytes = Save(_doc, PdfNative.Incremental);
             if (bytes == null) { output.Write(Failed); output.Write("PDFium couldn't write the file"); return; }
+            appended = _data != null && bytes.Length > _length && bytes.AsSpan(0, (int)_length).SequenceEqual(new ReadOnlySpan<byte>(_data, (int)_length));
+            if (appended) bytes = PdfAnnots.Slim(bytes, (int)_length);
             bytes = PdfForms.CompleteXref(bytes);
         }
         output.Write(Ok);
@@ -287,16 +308,18 @@ internal static unsafe partial class PdfHost
         output.Write(changed);
         if (changed)
         {
-            // XFA is dropped only from what this save added to the bytes loaded. The whole file goes back: what's loaded
-            // may be a later version than the original FileHub keeps them against (after undo, or a draft)
-            // shortcut: a very big form sends itself through the pipe at every change; send only the end if that drags
-            bool appended = _data != null && bytes!.Length > _length && bytes.AsSpan(0, (int)_length).SequenceEqual(new ReadOnlySpan<byte>(_data, (int)_length));
+            // XFA is dropped only from what this save added to the bytes loaded. Usually only that goes back: FileHub has
+            // what's loaded. It may be a later version than the original it keeps them against (after undo, or a draft)
             if (_formType == PdfForms.XfaHybrid) PdfForms.DropXfa(bytes!, appended ? (int)_length : 0, _signatures == 0);
-            output.Write(bytes!.Length);
-            output.Write(bytes);
-            output.Write(PdfForms.Digest(saved, pages, after));
+            int from = appended ? (int)_length : 0;
+            output.Write(appended);
+            output.Write(bytes!.Length - from);
+            output.Write(bytes, from, bytes.Length - from);
+            output.Write(PdfForms.Digest(SavedType, PdfNative.GetPageCount(_doc), after) + MarkDigest(marked));
         }
-        PdfForms.Write(output, new(after, rules.Values.Any(r => r.Other)));
+        output.Write(selectPage);
+        output.Write(selectIndex);
+        PdfForms.Write(output, new(after, otherScripts));
     }
 
     private static void Refuse(BinaryWriter output, string why)
@@ -430,11 +453,12 @@ internal static unsafe partial class PdfHost
     }
 
     /// <summary>What a written file holds, for comparing with what it should: form kind, pages and fields.</summary>
-    private static void Check(BinaryWriter output)
+    private static void Check(BinaryReader input, BinaryWriter output)
     {
+        int[] marked = ReadPages(input);
         ClosePages();
         var widgets = Scan();
         output.Write(Ok);
-        output.Write(PdfForms.Digest(PdfNative.GetFormType(_doc), PdfNative.GetPageCount(_doc), widgets));
+        output.Write(PdfForms.Digest(PdfNative.GetFormType(_doc), PdfNative.GetPageCount(_doc), widgets) + MarkDigest(marked));
     }
 }

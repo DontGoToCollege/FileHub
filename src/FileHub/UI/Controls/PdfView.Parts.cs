@@ -51,7 +51,8 @@ public sealed partial class PdfView
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_down, true);
         BuildFindBar();
         Put(barBack, 0, 0, 3);
-        Put(new StackPanel { Children = { _findBar, _formBar } }, 1, 0, 3);
+        BuildMarkBar();
+        Put(new StackPanel { Children = { _markBar, _findBar, _formBar } }, 1, 0, 3);
         Put(BuildSidebar(), 2, 0);
         Put(_surface, 2, 1);
         Put(_fieldLayer, 2, 1);
@@ -121,6 +122,7 @@ public sealed partial class PdfView
         left.RenderTransformOrigin = new Point(0.5, 0.5); left.RenderTransform = new ScaleTransform(-1, 1);
         Tool("PdfRotate", "\uE7AD", "Rotate right (R)", "Rotate right", () => Command("rotate"), true);
         Tool("PdfFind", "\uE721", "Find (Ctrl+F)", "Find", OpenFind, true);
+        Tool("PdfMarkup", "\uE70F", "Markup: highlight, draw, add text, sign (E)", "Markup", () => { KeysBack?.Invoke(); ToggleMarkup(); }, true);
         Tool("PdfPrint", "\uE749", "Print (Ctrl+P)", "Print", () => ShowPrint(), true);
         Tool("PdfProperties", "\uE946", "Document properties (I)", "Document properties", ToggleProperties, true);
         AddFormTools();
@@ -133,10 +135,11 @@ public sealed partial class PdfView
         if (on) Background = Brushes.Black; else SetResourceReference(BackgroundProperty, "ControlBackgroundBrush");
         ShowBar();
         ShowFormBar();
+        ShowMarkBar();
         ShowSidebar();
     }
 
-    public void ToggleToolbar() { _userHidden = !_userHidden; ShowBar(); }
+    public void ToggleToolbar() { _userHidden = !_userHidden; ShowBar(); ShowMarkBar(); }
 
     private void ShowBar() => ((FrameworkElement)_bar.Parent).Visibility = _chromeHidden || _userHidden || _sizes == null ? Visibility.Collapsed : Visibility.Visible;
 

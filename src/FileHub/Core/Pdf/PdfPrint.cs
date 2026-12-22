@@ -137,7 +137,7 @@ public sealed class PdfPrintJob
                 helper.Out.Write(PdfHost.OpenCommand); helper.Out.Write(_path); helper.Out.Write(_password ?? ""); helper.Out.Flush();
                 _password = null;
                 if (helper.In.ReadByte() != PdfHost.Ok) { message = "The file can't be opened: " + helper.In.ReadString(); return; }
-                PdfClient.ReadOpened(helper.In, out _, out _, out _);
+                PdfClient.ReadOpened(helper.In, out _, out _, out _, out _);
             }
             AllowSetForegroundWindow(helper.Process.Id);   // a "Save print output as" box may come up, in front
             var o = _options;

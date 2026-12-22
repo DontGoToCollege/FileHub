@@ -19,6 +19,13 @@ public sealed unsafe partial class PdfClient
     private bool _outlineWanted, _infoWanted;
     private CopyWork? _copy;
     private SearchWork? _search;
+    private (int Generation, int Page)? _marks;
+
+    /// <summary>A page's marks for the comments list: the list's number, the page, its marks, whether that's the last.</summary>
+    public Action<int, int, PdfMark[], bool>? Listed;
+
+    /// <summary>Goes through every page's markup; replaces any pass under way (0: stops it).</summary>
+    public void ListMarks(int generation) => Post(() => _marks = generation == 0 ? null : (generation, 0));
 
     private sealed class CopyWork
     {
@@ -115,6 +122,7 @@ public sealed unsafe partial class PdfClient
         if (_copy is { } copy) return h => CopyPage(h, copy);
         if (_thumbs.Count > 0) return Draw(Take(_thumbs));
         if (_search is { } search) return h => SearchPage(h, search);
+        if (_marks is { } marks) return h => MarksPage(h, marks);
         return null;
     }
 
@@ -199,6 +207,19 @@ public sealed unsafe partial class PdfClient
             if (done) _copy = null;
         }
         if (done) Copied?.Invoke(cut ? copy.Text.ToString(0, PdfText.MaxCopy) : copy.Text.ToString(), cut);
+    }
+
+    private void MarksPage(PdfHelper helper, (int Generation, int Page) at)
+    {
+        helper.Out.Write(PdfHost.MarksCommand); helper.Out.Write(at.Page); helper.Out.Flush();
+        var marks = helper.In.ReadByte() == PdfHost.Ok ? PdfAnnots.ReadMarks(helper.In) : Array.Empty<PdfMark>();
+        bool end = at.Page + 1 >= _pages;
+        lock (_gate)
+        {
+            if (_disposed || _marks != at) return;
+            _marks = end ? null : (at.Generation, at.Page + 1);
+        }
+        if (marks.Length > 0 || end) Listed?.Invoke(at.Generation, at.Page, marks, end);
     }
 
     private void SearchPage(PdfHelper helper, SearchWork search)

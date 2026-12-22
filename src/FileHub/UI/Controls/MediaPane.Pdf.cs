@@ -127,6 +127,9 @@ public partial class MediaPane
     /// <summary>Ctrl+F while the viewer has the keys: the PDF's own find.</summary>
     public bool PdfFind() => IsPdfShown && _pdf!.CanFind && _pdf.Command("find");
 
+    /// <summary>Delete and Esc for the markup, while the viewer has the keys.</summary>
+    public bool PdfMarkKey(string gesture) => IsPdfShown && _pdf!.MarkKey(gesture);
+
     /// <summary>--viewer pdf &lt;command&gt; [argument].</summary>
     public bool PdfTest(string command, string arg) => IsPdfShown && _pdf!.Test(command, arg);
 }

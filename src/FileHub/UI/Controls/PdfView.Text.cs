@@ -57,7 +57,7 @@ public sealed partial class PdfView
         };
         _surface.MouseMove += (_, e) => Move(e.GetPosition(_surface), e.LeftButton == MouseButtonState.Pressed);
         _surface.MouseLeftButtonUp += (_, e) => { Up(e.GetPosition(_surface)); _surface.ReleaseMouseCapture(); };
-        _surface.LostMouseCapture += (_, _) => { _pressed = false; _dragScroll?.Stop(); };
+        _surface.LostMouseCapture += (_, _) => { _pressed = false; _dragScroll?.Stop(); if (_drag != null) { _drag = null; _surface.InvalidateVisual(); } };
         _surface.MouseLeave += (_, _) => { if (!_pressed) Hover(null); };
         _surface.ContextMenu = new ContextMenu();
         _surface.ContextMenuOpening += (_, e) =>
@@ -91,10 +91,14 @@ public sealed partial class PdfView
 
     private void Down(Point p, int clicks, bool shift)
     {
-        if (FieldAt(p) is { } field) { _anchor = _caret = default; _downLink = null; Activate(field, true); _surface.InvalidateVisual(); return; }
+        _pick = null;
+        if (_draft != null) Commit();   // a click away keeps what's typed
+        if (_tool != NoTool && ToolDown(p)) { _downLink = null; _surface.InvalidateVisual(); return; }
+        if (_tool == NoTool && FieldAt(p) is { } field) { _anchor = _caret = default; _downLink = null; Deselect(); Activate(field, true); _surface.InvalidateVisual(); return; }
         if (_editor != null) { Commit(); CloseEditor(); }
+        if (_tool == NoTool && MarkDown(p, clicks)) { _downLink = null; _surface.InvalidateVisual(); return; }
         _pressed = true; _dragged = false; _downAt = _dragAt = p;
-        _downLink = clicks == 1 && !shift ? LinkAt(p) : null;
+        _downLink = clicks == 1 && !shift && _tool == NoTool ? LinkAt(p) : null;
         if (SpotAt(p) is not { } spot) { if (!shift) _anchor = _caret = default; }
         else if (shift) _caret = spot;
         else if (clicks >= 2 && _text.TryGetValue(spot.Page, out var t) && t.Codes.Length > 0)
@@ -111,6 +115,7 @@ public sealed partial class PdfView
 
     private void Move(Point p, bool pressed)
     {
+        if (_drag != null && pressed) { DragTo(p); return; }
         if (!_pressed || !pressed) { Hover(p); return; }
         if (!_dragged && (p - _downAt).Length < 4) return;
         _dragged = true; _dragAt = p;
@@ -136,16 +141,20 @@ public sealed partial class PdfView
 
     private void Up(Point p)
     {
-        bool click = _pressed && !_dragged;
+        if (_drag != null) { DragEnd(p); return; }
+        bool click = _pressed && !_dragged, selecting = _pressed;
         _pressed = false;
         _dragScroll?.Stop();
+        if (selecting && IsTextTool && HasSelection) MarkSelection(_tool);
+        if (click && _pick is { } mark) Select(mark);
+        _pick = null;
         if (click && _downLink is { } link && LinkAt(p) == link) Follow(link.Page, link.Down, link.Uri);
         _downLink = null;
     }
 
     private void Hover(Point? p)
     {
-        if (p is { } over && FieldAt(over) is { } field)
+        if (_tool == NoTool && p is { } over && FieldAt(over) is { } field)
         {
             _surface.Cursor = field.Type == Core.Pdf.PdfFieldType.Text || field.EditableCombo ? Cursors.IBeam : Cursors.Hand;
             ShowLink(field.Label.Length > 0 ? field.Label : null);
@@ -159,7 +168,8 @@ public sealed partial class PdfView
             text = _text.TryGetValue(page, out var t) && t.Boxes.Any(b => b.Width > 0 && b.Contains(on));
         }
         _surface.Cursor = link != null ? Cursors.Hand : text ? Cursors.IBeam : null;
-        ShowLink(link == null ? null : link.Uri ?? $"Go to page {link.Page + 1}");
+        ShowLink(link == null ? p is { } spot ? CommentAt(spot) : null : link.Uri ?? $"Go to page {link.Page + 1}");
+        if (p is { } where) HoverMark(where);
     }
 
     /// <summary>A link or outline entry: a page here, or a web or mail address in the browser (nothing else opens).</summary>
@@ -185,6 +195,7 @@ public sealed partial class PdfView
         // only links that may be followed are kept, so nothing else ever shows as one
         _text[page] = text == null ? new(Array.Empty<int>(), Array.Empty<Rect>(), Array.Empty<PdfLink>())
             : text with { Links = text.Links.Where(l => l.Uri != null ? PdfText.Allowed(l.Uri) != null : l.Page >= 0 && l.Page < _layout.Count).ToArray() };
+        MarksArrived(page);
         _surface.InvalidateVisual();
     }
 
@@ -192,7 +203,7 @@ public sealed partial class PdfView
     private void RequestText(int first, int last)
     {
         foreach (int page in _text.Keys.Where(p => p < first - 3 || p > last + 3).ToList()) _text.Remove(page);
-        _client!.WantText(Enumerable.Range(first, last - first + 1).Where(p => !_text.ContainsKey(p)).ToList());
+        _client!.WantText(Enumerable.Range(first, last - first + 1).Where(p => !_text.ContainsKey(p) || _staleText.Contains(p)).ToList());
     }
 
     public void SelectAll()
@@ -245,11 +256,24 @@ public sealed partial class PdfView
 
     private IEnumerable<(string Name, string Says, bool Enabled, Action Do)> MenuItems(Point at)
     {
+        if (_markOpen && CanMark && MarkAt(at) is { } mark)
+        {
+            if (mark.Kind is PdfMarkKind.Note or PdfMarkKind.Text) yield return ("Edit text", "", true, () => { Select(mark); StartText(mark.Kind, mark.Page, PdfAnnots.Origin(mark.Area, mark.Turn), mark); });
+            yield return ("Delete markup", "Del", true, () => { Select(mark); DeleteSelected(); });
+        }
         yield return ("Copy", "Ctrl+C", HasSelection, () => CopySelection());
         yield return ("Select all", "Ctrl+A", true, SelectAll);
         if (LinkAt(at)?.Uri is { } uri)
             yield return ("Copy link address", "", true, () => { if (App.TestMode) _copied = uri; else FileOperations.CopyText(uri); });
+        if (_markOpen && CanMark && HasSelection)
+        {
+            yield return ("Highlight", "", true, () => MarkSelection(PdfMarkKind.Highlight));
+            yield return ("Underline", "", true, () => MarkSelection(PdfMarkKind.Underline));
+            yield return ("Strikethrough", "", true, () => MarkSelection(PdfMarkKind.Strikeout));
+        }
         yield return ("Find…", "Ctrl+F", true, OpenFind);
+        yield return ("Markup tools", "E", true, ToggleMarkup);
+        if (_markOpen) yield return ("New signature…", "", CanMark, NewSignature);
         if (_form != null && Doc != null)
         {
             yield return ("Save", "Ctrl+S", Dirty, () => Command("save"));
