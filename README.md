@@ -5,7 +5,7 @@ Start-menu replacement, an optional taskbar and a "hub" window for power search 
 It searches file names, file contents (PDFs included) and file properties, and browses sleeping
 hard drives and plugged-in iPhones from its index without waiting on them.
 
-.NET 8 · WPF · single-file self-contained x64 executable · no installer, no admin rights.
+.NET 10 · WPF · single-file self-contained x64 executable · no installer, no admin rights.
 
 ## Versions
 

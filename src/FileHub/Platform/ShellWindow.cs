@@ -158,7 +158,7 @@ public sealed class ShellWindow : IWebBrowser2, IOleServiceProvider, IShellBrows
     private static int QI(object o, Guid riid, out IntPtr ppv)
     {
         var unk = Marshal.GetIUnknownForObject(o);
-        try { return Marshal.QueryInterface(unk, ref riid, out ppv); } finally { Marshal.Release(unk); }
+        try { return Marshal.QueryInterface(unk, in riid, out ppv); } finally { Marshal.Release(unk); }
     }
 
     /// <summary>The folder as riid (IShellItem, IShellFolder, IPersistFolder2…).</summary>

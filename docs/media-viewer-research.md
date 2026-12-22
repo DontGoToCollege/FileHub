@@ -51,7 +51,7 @@ for background tests.
 
 ## 2. What FileHub has today (what the viewer plugs into)
 
-- **WPF on .NET 8**, self-contained single-file exe (~141 MB), ReadyToRun, PerMonitorV2 DPI (`app.manifest`).
+- **WPF on .NET 10**, self-contained single-file exe (~141 MB), ReadyToRun, PerMonitorV2 DPI (`app.manifest`).
   `ExplorerWindow` uses `WindowChrome` (FileHub draws the caption, Windows draws the buttons) and is **not**
   `AllowsTransparency`. That matters: native child windows (the video surface) don't work in transparent WPF windows,
   and this one isn't transparent.

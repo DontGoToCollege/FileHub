@@ -300,7 +300,7 @@ public sealed class VideoHost : HwndHost
     private void PanTo(double px, double ms, Action? done = null)
     {
         _panTimer?.Stop();
-        void Send(double p) { _pan = p; Player.Input(FormattableString.Invariant($"set video-pan-x {p / VideoWidth():0.#####}")); }
+        void Send(double p) { _pan = p; Player.Input(FormattableString.Invariant($"no-osd set video-pan-x {p / VideoWidth():0.#####}")); }
         if (ms <= 0) { Send(px); done?.Invoke(); return; }
         double from = _pan; long t0 = Environment.TickCount64;
         var t = new DispatcherTimer(DispatcherPriority.Render, Dispatcher) { Interval = TimeSpan.FromMilliseconds(15) };
@@ -318,7 +318,7 @@ public sealed class VideoHost : HwndHost
     {
         _panTimer?.Stop(); _panBack?.Stop();
         if (_pan == 0) return;
-        _pan = 0; Player.Input("set video-pan-x 0"); Player.SetProperty("video-pan-x", 0);
+        _pan = 0; Player.Input("no-osd set video-pan-x 0"); Player.SetProperty("video-pan-x", 0);
     }
 
     /// <summary>For --viewer-state.</summary>

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -20,7 +20,7 @@
     <Description>Fast, indexed Windows file explorer replacement</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>embedded</DebugType>
-    <NoWarn>$(NoWarn);CA1416;WFO1000;WFAC010</NoWarn>   <!-- WFAC010: WPF needs the manifest DPI setting -->
+    <NoWarn>$(NoWarn);CA1416;WFO1000;WFO0003</NoWarn>   <!-- WFO0003: WPF needs the manifest DPI setting -->
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
 
     <!-- Self-contained, single-file publish (win-x64). `dotnet publish -c Release` uses these. -->
@@ -37,15 +37,17 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
-    <!-- SQLite 3.46: contentless FTS5 tables that still allow DELETE (contentless_delete, 3.43+) -->
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <!-- SQLite 3.50+ (older has a known security hole): contentless FTS5 tables that still allow DELETE (contentless_delete, 3.43+) -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
 
   <!-- WinForms is only used for the tray icon / Screen; keep its namespaces out of the implicit usings. -->
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <!-- WPF has a ThemeMode of its own since .NET 9 -->
+    <Using Include="FileHub.Core.Settings.ThemeMode" Alias="ThemeMode" />
   </ItemGroup>
 
   <ItemGroup>

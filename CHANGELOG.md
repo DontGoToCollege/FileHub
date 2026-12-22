@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.234
+
+### Changed
+- FileHub runs on .NET 10 (support for .NET 8 ended in November), with a newer SQLite that closes a known security hole.
+
+### Fixed
+- "video-pan-x" no longer appears over a video while you swipe.
+
+**Worth trying by hand:** swipe through a few videos and drag one to snap it; drag a pin in the Start menu and a button on the taskbar.
+
 ## 0.3.233
 
 ### Fixed
