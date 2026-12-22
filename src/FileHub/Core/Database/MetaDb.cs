@@ -98,6 +98,7 @@ public sealed partial class MetaDb : IDisposable
             CREATE TABLE IF NOT EXISTS folder_views(path TEXT PRIMARY KEY, json TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT);
             """);
+        Exec(c, DetailsSchema);
         if (fresh) Exec(c, "PRAGMA user_version = 2");
         else MigrateFtsToRowids(c);
     }
@@ -219,7 +220,7 @@ public sealed partial class MetaDb : IDisposable
             // temp_store=FILE: VACUUM builds its copy in the temp store, which must not be RAM for a multi-GB file
             lock (_writeLock) Exec(c, "PRAGMA auto_vacuum=INCREMENTAL; PRAGMA temp_store=FILE; VACUUM; PRAGMA temp_store=MEMORY;");
         }
-        foreach (var t in new[] { "content_fts", "props_fts" })
+        foreach (var t in new[] { "content_fts", "props_fts", "details_fts" })
         {
             if (Scalar(c, $"SELECT count(DISTINCT segid) FROM {t}_idx") <= 10) continue;
             // a positive merge only joins segments of the same size (4 or more at a level): the negative one used before
@@ -408,11 +409,13 @@ public sealed partial class MetaDb : IDisposable
             var mp = meta.Parameters.Add("$p", SqliteType.Text); var mm = meta.Parameters.Add("$m", SqliteType.Integer); var mj = meta.Parameters.Add("$j", SqliteType.Text);
             using var del = c.CreateCommand(); del.Transaction = tx; del.CommandText = "DELETE FROM props_fts WHERE rowid=$r"; var dr = del.Parameters.Add("$r", SqliteType.Integer);
             using var ins = c.CreateCommand(); ins.Transaction = tx; ins.CommandText = "INSERT INTO props_fts(rowid, path, body) VALUES($r,$p,$b)"; var ir = ins.Parameters.Add("$r", SqliteType.Integer); var ip = ins.Parameters.Add("$p", SqliteType.Text); var ib = ins.Parameters.Add("$b", SqliteType.Text);
+            using var details = new DetailsWriter(c, tx);
             foreach (var (path, modified, json, text) in rows)
             {
                 mp.Value = path; mm.Value = modified; mj.Value = json;
                 long rowid = Convert.ToInt64(meta.ExecuteScalar());
                 dr.Value = rowid; del.ExecuteNonQuery();
+                details.Set(rowid, path, json);
                 if (text.Length > 0) { ir.Value = rowid; ip.Value = path; ib.Value = text; ins.ExecuteNonQuery(); }
             }
             tx.Commit();
@@ -613,7 +616,7 @@ public sealed partial class MetaDb : IDisposable
                 DELETE FROM kv WHERE key='fts_v2_cursor'; PRAGMA user_version = 2;
                 DELETE FROM content_meta;
                 """);
-            if (metadataToo) Exec(c, "DELETE FROM props_fts; DELETE FROM props;");
+            if (metadataToo) { ClearDetails(c); Exec(c, "DELETE FROM props_fts; DELETE FROM props;"); }
         }
     }
 
@@ -722,6 +725,7 @@ public sealed partial class MetaDb : IDisposable
     public long MovePrefix(string from, string to, Action<long>? progress = null)
     {
         long n = MoveRows(Open, _writeLock, ["content_meta", "props", "folder_views"], from, to, progress);
+        HashMoved();
         _views.Clear();
         return n;
     }

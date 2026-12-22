@@ -71,6 +71,9 @@ public sealed class QueryBuilderWindow : Window
         new("is between", Editor.DateRange), new("is on", Editor.Date),
     };
 
+    private static Op[] PixelOps() => new Op[] { new("is more than", Editor.Number, "pixels"), new("is less than", Editor.Number, "pixels"), new("is exactly", Editor.Number, "pixels"), new("is between", Editor.SizeRange) };
+    private static readonly string[] LengthUnits = { "minutes", "seconds", "hours" };
+
     private static readonly Field[] Fields =
     {
         new("name", "Name", new Op[] { new("contains", Editor.Text, "report"), new("doesn't contain", Editor.Text, "draft"), new("starts with", Editor.Text, "IMG_"),
@@ -84,6 +87,19 @@ public sealed class QueryBuilderWindow : Window
         new("path", "Full path", new Op[] { new("contains", Editor.Text, "projects\\src"), new("doesn't contain", Editor.Text, "node_modules") }),
         new("content", "Text inside the file", new Op[] { new("contains", Editor.Text, "quarterly revenue"), new("doesn't contain", Editor.Text, "confidential") }),
         new("meta", "Details (camera, artist, title, author, tags…)", new Op[] { new("contain", Editor.Text, "Canon") }),
+        new("artist", "Artist", new Op[] { new("contains", Editor.Text, "queen") }),
+        new("album", "Album", new Op[] { new("contains", Editor.Text, "greatest hits") }),
+        new("genre", "Genre", new Op[] { new("contains", Editor.Text, "rock") }),
+        new("title", "Title", new Op[] { new("contains", Editor.Text, "intro") }),
+        new("author", "Author", new Op[] { new("contains", Editor.Text, "smith") }),
+        new("camera", "Camera (maker or model)", new Op[] { new("contains", Editor.Text, "canon") }),
+        new("width", "Width (pixels)", PixelOps()),
+        new("height", "Height (pixels)", PixelOps()),
+        new("duration", "Length (audio, video)", new Op[] { new("is longer than", Editor.Size), new("is shorter than", Editor.Size), new("is between", Editor.SizeRange) }),
+        new("bitrate", "Bitrate", new Op[] { new("is higher than", Editor.Number, "kbps"), new("is lower than", Editor.Number, "kbps") }),
+        new("taken", "Date taken (photos)", DateOps()),
+        new("year", "Release year", new Op[] { new("is", Editor.Number, ""), new("is after", Editor.Number, ""), new("is before", Editor.Number, "") }),
+        new("location", "Photo location", new Op[] { new("is known", Editor.None), new("is near (latitude,longitude,radius)", Editor.Text, "43.65,-79.38,5km") }),
         new("attrib", "Attribute", new Op[] { new("is", Editor.Choice, Choices: Attributes), new("is not", Editor.Choice, Choices: Attributes) }),
         new("len", "Name length", new Op[] { new("is longer than", Editor.Number, "characters"), new("is shorter than", Editor.Number, "characters") }),
     };
@@ -145,7 +161,7 @@ public sealed class QueryBuilderWindow : Window
                 string n2 = Num(c.B);
                 return n2.Length == 0 ? "" : "size:" + n1 + Unit(c.Unit) + ".." + n2 + Unit(c.Unit2);
             }
-            case "dm": case "dc":
+            case "dm": case "dc": case "taken":
             {
                 string k = c.Field + ":";
                 return c.Op switch
@@ -167,6 +183,24 @@ public sealed class QueryBuilderWindow : Window
             case "path": return a.Length == 0 ? "" : (c.Op == 1 ? "!" : "") + "path:" + Q(a);
             case "content": return a.Length == 0 ? "" : (c.Op == 1 ? "!" : "") + "content:" + Q(a);
             case "meta": return a.Length == 0 ? "" : "meta:" + Q(a);
+            case "artist": case "album": case "genre": case "title": case "author": case "camera":
+                return a.Length == 0 ? "" : c.Field + ":" + Q(a);
+            case "width": case "height":
+            {
+                string n1 = Num(a), n2 = Num(c.B);
+                if (n1.Length == 0) return "";
+                return c.Op switch { 0 => c.Field + ":>" + n1, 1 => c.Field + ":<" + n1, 2 => c.Field + ":" + n1, _ => n2.Length == 0 ? "" : c.Field + ":" + n1 + ".." + n2 };
+            }
+            case "duration":
+            {
+                static string U(string unit) => unit == "hours" ? "h" : unit == "seconds" ? "s" : "m";
+                string n1 = Num(a), n2 = Num(c.B);
+                if (n1.Length == 0) return "";
+                return c.Op switch { 0 => "duration:>" + n1 + U(c.Unit), 1 => "duration:<" + n1 + U(c.Unit), _ => n2.Length == 0 ? "" : "duration:" + n1 + U(c.Unit) + ".." + n2 + U(c.Unit2) };
+            }
+            case "bitrate": return Num(a) is { Length: > 0 } kbps ? "bitrate:" + (c.Op == 0 ? ">" : "<") + kbps : "";
+            case "year": return a.Length == 4 && Num(a).Length > 0 ? "year:" + (c.Op == 1 ? ">" : c.Op == 2 ? "<" : "") + a : "";
+            case "location": return c.Op == 0 ? "has:location" : a.Length == 0 ? "" : "near:" + a.Replace(" ", "").Replace("\"", "");
             case "attrib": return a.Length == 0 ? "" : (c.Op == 1 ? "!" : "") + "attrib:" + a;
             case "len":
             {
@@ -192,7 +226,7 @@ public sealed class QueryBuilderWindow : Window
                     A = o.Editor switch
                     {
                         Editor.Choice => o.Choices![0].Value, Editor.Folder => Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                        Editor.Text => f.Id == "ext" ? "jpg, .png" : "re port", _ => "3",
+                        Editor.Text => f.Id == "ext" ? "jpg, .png" : f.Id == "location" ? "43.65,-79.38,5km" : "re port", _ => f.Id == "year" ? "2024" : "3",
                     },
                     B = "2",
                 });
@@ -353,14 +387,14 @@ public sealed class QueryBuilderWindow : Window
         fieldBox.SelectionChanged += (_, _) =>
         {
             c.Field = Fields[fieldBox.SelectedIndex].Id; c.Op = 0; c.A = c.B = ""; c.D1 = c.D2 = null; c.Unit = c.Unit2 = "MB";
-            if (c.Field is "dm" or "dc") c.Unit = "days";
+            if (c.Field is "dm" or "dc" or "taken") c.Unit = "days";
             Render(); Changed();
         };
         opBox.SelectionChanged += (_, _) =>
         {
             var before = field.Ops[c.Op].Editor;
             c.Op = opBox.SelectedIndex;
-            if (field.Ops[c.Op].Editor != before) { c.A = c.B = ""; c.D1 = c.D2 = null; if (c.Field is "dm" or "dc") c.Unit = "days"; }
+            if (field.Ops[c.Op].Editor != before) { c.A = c.B = ""; c.D1 = c.D2 = null; if (c.Field is "dm" or "dc" or "taken") c.Unit = "days"; }
             Render(); Changed();
         };
         return row;
@@ -406,15 +440,18 @@ public sealed class QueryBuilderWindow : Window
                 break;
             case Editor.Size:
                 panel.Children.Add(Text(c.A, v => c.A = v, 80, "5"));
-                panel.Children.Add(Pick(SizeUnits, c.Unit, v => c.Unit = v));
+                panel.Children.Add(Pick(c.Field == "duration" ? LengthUnits : SizeUnits, c.Unit, v => c.Unit = v));
                 break;
-            case Editor.SizeRange:
-                panel.Children.Add(Text(c.A, v => c.A = v, 70, "1"));
-                panel.Children.Add(Pick(SizeUnits, c.Unit, v => c.Unit = v));
+            case Editor.SizeRange:   // also width, height (no units) and length
+            {
+                var units = c.Field == "size" ? SizeUnits : c.Field == "duration" ? LengthUnits : null;
+                panel.Children.Add(Text(c.A, v => c.A = v, 70, ""));
+                if (units != null) panel.Children.Add(Pick(units, c.Unit, v => c.Unit = v));
                 panel.Children.Add(Label("and"));
-                panel.Children.Add(Text(c.B, v => c.B = v, 70, "5"));
-                panel.Children.Add(Pick(SizeUnits, c.Unit2, v => c.Unit2 = v));
+                panel.Children.Add(Text(c.B, v => c.B = v, 70, ""));
+                if (units != null) panel.Children.Add(Pick(units, c.Unit2, v => c.Unit2 = v));
                 break;
+            }
             case Editor.Date:
                 panel.Children.Add(Date(c.D1, v => c.D1 = v));
                 break;

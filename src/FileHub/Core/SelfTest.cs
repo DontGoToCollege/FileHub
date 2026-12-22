@@ -421,6 +421,8 @@ public static partial class SelfTest
 
         Eq("drive file table records", MftRecords, "");
 
+        Eq("build copies are test copies", () => string.Join(",", new[] { @"C:\P\FileHub\src\FileHub\bin\Debug\net10.0-windows\win-x64\", @"C:\P\FileHub\.claude\worktrees\a\dist\", @"C:\P\FileHub\", @"D:\Tools\bin\" }.Select(Program.IsBuildCopy)), "True,True,False,False");
+        DetailChecks();
         ContentChecks();
         Pdf.PdfSelfTest.Run();
         Ocr();

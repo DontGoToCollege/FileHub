@@ -48,7 +48,7 @@ public sealed class ThumbIndexer : IDisposable
     {
         _index = index; _db = db; _settings = settings; _content = content;
         _index.IndexChanged += () => _fullPassRequested = true;
-        _index.FileChanged += (path, isDir) => { if (!isDir) _changed.Writer.TryWrite(path); };
+        _index.FileChanged += (path, isDir) => { if (!isDir && !CropFiles.IsTemp(path)) _changed.Writer.TryWrite(path); };
     }
 
     public bool Paused { get => _paused; set { _paused = value; Status(value ? "Thumbnails paused" : IsRunning ? "Thumbnails resuming…" : "Thumbnails idle"); if (!value) _fullPassRequested = true; } }

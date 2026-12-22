@@ -67,7 +67,7 @@ public sealed partial class ContentIndexer : IDisposable
         _index = index; _db = db; _settings = settings;
         _index.IndexChanged += () => RequestFullPass();
         // folders too: a folder created, moved or renamed brings files whose contents aren't indexed under that path yet
-        _index.FileChanged += (path, isDir) => _changed.Writer.TryWrite(path);
+        _index.FileChanged += (path, isDir) => { if (!CropFiles.IsTemp(path)) _changed.Writer.TryWrite(path); };   // reading a half-written crop could stop it from replacing the original
     }
 
     public bool Paused
@@ -121,6 +121,8 @@ public sealed partial class ContentIndexer : IDisposable
                 // a damaged meta.db (seen by a search or a write here) is replaced, then every file is read again
                 if (_db.RecoverRequested) { Status("Repairing the content index…"); _db.Recover(); RequestFullPass(); Status("Content indexing idle"); }
                 // one try per run: if it fails, indexing carries on with the old table (writes work on both) and it resumes next start
+                if (!upgraded) _db.RereadOnce("reread_gps_1", "props", "jpg", "jpeg", "heic", "tif", "tiff", "webp");   // photo locations are read since 0.3.235
+                if (!upgraded) _db.FillDetails(ct, (done, total) => Status($"Upgrading file details for search filters (one time, results incomplete) {done:N0} / {total:N0}"));
                 if (!upgraded) { upgraded = true; _db.UpgradeContentFts(ct, (done, total) => Status($"Upgrading the content index (one time) {done:N0} / {total:N0}")); Status("Content indexing idle"); }
                 if (lastPass == DateTime.MinValue) _db.RereadOnce("reread_office_1", "content_meta", "docx", "xlsx", "pptx");   // 0.3.236: more of each is read
                 if (_paused) { Thread.Sleep(1000); continue; }
@@ -431,7 +433,7 @@ public sealed partial class ContentIndexer : IDisposable
                 {
                     var p = PropertyReader.Read(path);
                     if (p.Count == 0) { props.Add((path, t.modified, "{}", "")); return; }
-                    string text = string.Join(" \n", p.Where(kv => kv.Key is not ("Width" or "Height" or "FrameWidth" or "FrameHeight" or "Bitrate")).Select(kv => kv.Value));
+                    string text = string.Join(" \n", p.Where(kv => kv.Key is not ("Width" or "Height" or "FrameWidth" or "FrameHeight" or "Bitrate" or "Latitude" or "Longitude")).Select(kv => kv.Value));
                     props.Add((path, t.modified, JsonSerializer.Serialize(p), text));
                 }
             }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using FileHub.Platform;
 
@@ -78,9 +79,44 @@ public static class PropertyReader
                 }
                 finally { Native.PropVariantClear(ref pv); }
             }
+            // where a photo was taken, as signed decimal degrees (the shell has degrees, minutes, seconds and N/S, E/W)
+            if (Degrees(store, GpsLatitude, GpsLatitudeRef, "S") is { } lat && Degrees(store, GpsLongitude, GpsLongitudeRef, "W") is { } lon)
+            {
+                result["Latitude"] = lat.ToString("0.######", CultureInfo.InvariantCulture);
+                result["Longitude"] = lon.ToString("0.######", CultureInfo.InvariantCulture);
+            }
         }
         catch (Exception ex) { Log.Warn("Property read failed for " + path + ": " + ex.Message); }
         finally { if (store != null) { try { Marshal.ReleaseComObject(store); } catch { } } }
         return result;
+    }
+
+    private static readonly Native.PROPERTYKEY GpsLatitude = new(new Guid("8727CFFF-4868-4EC6-AD5B-81B98521D1AB"), 100);
+    private static readonly Native.PROPERTYKEY GpsLatitudeRef = new(new Guid("029C0252-5B86-46C7-ACA0-2769FFC8E3D4"), 100);
+    private static readonly Native.PROPERTYKEY GpsLongitude = new(new Guid("C4C4DBB2-B593-466B-BBDA-D03D27D5E43A"), 100);
+    private static readonly Native.PROPERTYKEY GpsLongitudeRef = new(new Guid("33DCF22B-28D5-464C-8035-1EE9EFD25278"), 100);
+
+    [DllImport("propsys.dll")] private static extern int PropVariantGetDoubleElem(ref Native.PROPVARIANT value, uint index, out double result);
+
+    private static double? Degrees(Native.IPropertyStore store, Native.PROPERTYKEY key, Native.PROPERTYKEY refKey, string negative)
+    {
+        if (store.GetValue(ref key, out var pv) != 0) return null;
+        double degrees = 0;
+        try
+        {
+            if (pv.vt != (0x1000 | 5) /*a vector of doubles*/) return null;
+            for (uint i = 0; i < 3; i++)
+                if (PropVariantGetDoubleElem(ref pv, i, out var part) == 0) degrees += part / (i == 0 ? 1 : i == 1 ? 60 : 3600);
+                else return null;
+        }
+        finally { Native.PropVariantClear(ref pv); }
+        if (!double.IsFinite(degrees) || store.GetValue(ref refKey, out var rv) != 0) return null;
+        try
+        {
+            if (Native.PropVariantToStringAlloc(ref rv, out var text) != 0 || text == IntPtr.Zero) return degrees;
+            try { return string.Equals(Marshal.PtrToStringUni(text), negative, StringComparison.OrdinalIgnoreCase) ? -degrees : degrees; }
+            finally { Native.CoTaskMemFree(text); }
+        }
+        finally { Native.PropVariantClear(ref rv); }
     }
 }

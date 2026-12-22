@@ -44,7 +44,7 @@ public sealed class OcrIndexer : IDisposable
         _index = index; _meta = meta; _db = db; _settings = settings; _content = content; _thumbs = thumbs;
         _index.IndexChanged += () => _fullPassRequested = true;
         content.PassFinished += () => _fullPassRequested = true;   // after a rebuild or recovery: put the kept text back
-        _index.FileChanged += (path, isDir) => { if (isDir || Wanted(path) || IsPdf(path)) _changed.Writer.TryWrite(path); };
+        _index.FileChanged += (path, isDir) => { if (isDir || (Wanted(path) || IsPdf(path)) && !CropFiles.IsTemp(path)) _changed.Writer.TryWrite(path); };
     }
 
     public void Start()

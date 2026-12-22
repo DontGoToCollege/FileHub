@@ -89,10 +89,13 @@ public sealed partial class ContentIndexer
         catch (Exception ex) { Log.Warn("Extract failed for " + path + ": " + ex.Message); return string.Empty; }
     }
 
+    /// <summary>Opened so other programs can still save, rename or delete the file meanwhile.</summary>
+    private static FileStream Shared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+
     /// <summary>The first <paramref name="maxBytes"/> of a text file ("" when it isn't text); never reads more than that.</summary>
     private static string ReadText(string path, long maxBytes, bool sniff = false)
     {
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+        using var fs = Shared(path);
         long length = fs.Length;
         var head = new byte[Math.Min(8192, length)];
         int n = fs.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
@@ -130,7 +133,7 @@ public sealed partial class ContentIndexer
 
     private static string OfficeText(string path, Regex parts, int cap)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var zip = new ZipArchive(Shared(path));
         var sb = new StringBuilder();
         long unpacked = 0;
         // a workbook's sheets (mostly numbers) last, so names, shared strings and comments are in before the cap
@@ -194,7 +197,7 @@ public sealed partial class ContentIndexer
     /// <summary>The names of what a zip holds, from its directory alone (nothing is unpacked).</summary>
     private static string ZipNames(string path, int cap)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var zip = new ZipArchive(Shared(path));
         var sb = new StringBuilder();
         foreach (var e in zip.Entries)
         {

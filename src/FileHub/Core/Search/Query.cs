@@ -26,6 +26,8 @@ public sealed class SearchOptions
     /// <summary>Callback used to resolve content:/meta: terms against the full-text database.</summary>
     public Func<string, int, List<string>>? ContentSearch { get; set; }
     public int ContentLimit { get; set; } = 20000;
+    /// <summary>Callback used to resolve artist:, width:, near: and the other file-detail terms.</summary>
+    public Func<DetailTerm, DetailSet>? DetailSearch { get; set; }
     /// <summary>Plain-word searches also list files whose contents match, after the name matches.</summary>
     public bool IncludeContent { get; set; }
 }
@@ -267,13 +269,15 @@ public sealed class EmptyNode : QueryNode
 ///   dm:today|yesterday|thisweek|lastweek|thismonth|lastmonth|thisyear|2024|2024-05|2024-05-01|&gt;2024-01-01|a..b   (dc: created)
 ///   path:text  infolder:C:\dir  parent:C:\dir  regex:pattern  startwith:  endwith:  case:term  ww:term
 ///   attrib:h|s|r|a   empty:   content:text (full-text)  meta:text (extracted properties)  tag:red|any (colour tags)
+///   artist: album: genre: title: author: camera:   width: height: duration: bitrate: year: taken:   near:lat,lon[,5km]  has:location
 /// </summary>
 public static class QueryParser
 {
     private static readonly HashSet<string> Keys = new(StringComparer.OrdinalIgnoreCase)
     {
         "name","file","folder","ext","type","size","dm","dc","datemodified","datecreated","path","infolder","parent","regex","re",
-        "content","meta","tag","startwith","sw","endwith","ew","case","nocase","wholeword","ww","attrib","attr","empty","wildcard","wfn","len"
+        "content","meta","tag","startwith","sw","endwith","ew","case","nocase","wholeword","ww","attrib","attr","empty","wildcard","wfn","len",
+        "artist","album","genre","title","author","camera","width","height","duration","bitrate","year","taken","near","has"
     };
 
     public sealed class ParseResult
@@ -504,6 +508,12 @@ public static class QueryParser
                 {
                     if (SizeRange.TryParse(value, out long lmin, out long lmax)) return new LenNode((int)Math.Min(int.MaxValue, lmin), (int)Math.Min(int.MaxValue, lmax));
                     throw new FormatException("Bad len: " + value);
+                }
+                case "artist": case "album": case "genre": case "title": case "author": case "camera":
+                case "width": case "height": case "duration": case "bitrate": case "year": case "taken": case "near": case "has":
+                {
+                    var detail = DetailTerm.Parse(key, value) ?? throw new FormatException($"Bad {key}: {value}");
+                    return new DetailNode(_o.DetailSearch?.Invoke(detail) ?? new DetailSet());
                 }
                 case "tag":
                     return new PathSetNode(_index, Core.Shell.Tags.PathsWith(value.Trim('"')));

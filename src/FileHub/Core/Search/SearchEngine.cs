@@ -28,11 +28,14 @@ public sealed class SearchEngine
     private readonly Func<string, int, CancellationToken, List<string>> _content;
 
     public SearchEngine(IndexService indexService, MetaDb db)
-        : this(() => indexService.Index, (q, limit, ct) => db.SearchContent(q, limit, ct: ct)) { }
+        : this(() => indexService.Index, (q, limit, ct) => db.SearchContent(q, limit, ct: ct), db.SearchDetails) { }
 
-    internal SearchEngine(Func<FileIndex> index, Func<string, int, CancellationToken, List<string>> content)
+    private readonly Func<DetailTerm, CancellationToken, DetailSet>? _details;
+
+    internal SearchEngine(Func<FileIndex> index, Func<string, int, CancellationToken, List<string>> content,
+        Func<DetailTerm, CancellationToken, DetailSet>? details = null)
     {
-        _index = index; _content = content;
+        _index = index; _content = content; _details = details;
     }
 
     private static readonly string[] UserPlaces = new[]
@@ -86,8 +89,10 @@ public sealed class SearchEngine
         QueryParser.ParseResult parsed;
         var given = options.ContentSearch;
         options.ContentSearch = content;
+        var givenDetails = options.DetailSearch;
+        if (_details != null) options.DetailSearch ??= term => _details(term, ct);
         try { parsed = QueryParser.Parse(text, options, index); }
-        finally { options.ContentSearch = given; if (phoneScope != null) options.ScopePath = phoneScope; }
+        finally { options.ContentSearch = given; options.DetailSearch = givenDetails; if (phoneScope != null) options.ScopePath = phoneScope; }
         var root = parsed.Root;
 
         int count = phoneScope != null ? 0 : index.Count;
