@@ -52,7 +52,8 @@ public partial class App : Application
         StartupLog.Lap("WPF start");
         Core.Search.Calc.SelfCheck();   // debug builds only
         var args = e.Args;
-        TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase);
+        // a copy with a name of its own is always a test: without this, one started without --test rewrote the owner's sign-in task and folder entry
+        TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase) || Environment.GetEnvironmentVariable("FILEHUB_INSTANCE") is { Length: > 0 };
         FileHub.UI.Taskbar.TaskbarManager.TestTray = TestMode && args.Contains("--test-tray", StringComparer.OrdinalIgnoreCase);
         Platform.ExplorerTakeover.TestTakeover = TestMode && args.Contains("--test-takeover", StringComparer.OrdinalIgnoreCase);
         int asleepArg = Array.FindIndex(args, a => a.Equals("--test-asleep", StringComparison.OrdinalIgnoreCase));

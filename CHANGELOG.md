@@ -2,6 +2,21 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.235
+
+### Added
+- **Crop pictures** from the right-click menu or the toolbar. "Save as copy" starts ticked and remembers your choice; without it the picture is replaced and the original goes to the Recycle Bin. Date and camera details are kept.
+- **Crop videos** from the right-click menu. It runs in the background with progress and Cancel.
+- **Double-click the top left of any viewer to close it**, for pictures, videos, audio and PDFs, also frameless, in fullscreen and in tiles.
+- **Next after the last file goes back to the first**, and Previous from the first goes to the last. A tick box on the Hub's Media viewer page turns it off.
+
+### Changed
+- **Double-clicking a video anywhere else** turns fullscreen on or off, or does nothing when frameless. It no longer closes the video.
+
+### Fixed
+- **Drag a tile to its own left or right side to add more tiles again.** 0.3.234 had stopped that.
+- A copy of FileHub started for testing can no longer change the sign-in task, the folder entry or PATH of the real one.
+
 ## 0.3.234
 
 ### Added
