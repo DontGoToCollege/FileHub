@@ -77,10 +77,12 @@ public partial class ExplorerPane : UserControl
         Media.Neighbor = MediaNeighbor;
         Media.ShowInFolderRequested += ShowInFolder;
         // a form saved as a new file beside this one: the list moves to it
-        Media.PdfSavedAs += path =>
+        void SelectSaved(string path)
         {
             if (!Tab.IsSearch && string.Equals(System.IO.Path.GetDirectoryName(path)?.TrimEnd('\\'), Tab.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) && !FileList.SelectPath(path)) Tab.RequestSelect(path);
-        };
+        }
+        Media.PdfSavedAs += SelectSaved;
+        Media.CropSaved += SelectSaved;
         Media.VideoMessage += a => { if (a.Length > 0) VideoAction(a[0]); };
         // a smaller window or dual pane: the Split pane gives way so the list keeps its room (the remembered width is kept)
         ContentGrid.SizeChanged += (_, _) => { if (_viewerState == ViewerState.Split && !_dragging && _settle == null) SetPaneWidth(ClampSplit(SplitWidth)); };

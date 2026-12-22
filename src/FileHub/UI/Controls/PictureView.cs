@@ -28,20 +28,22 @@ public sealed class PictureView : Grid
     public Func<int, bool>? CanStep;
     /// <summary>The picture fills its pane, so the right-click menu offers Snap left and Snap right.</summary>
     public Func<bool>? CanSnap;
+    /// <summary>The shown picture can be cropped: Crop is in the menu and on the toolbar.</summary>
+    public Func<bool>? CanCrop;
     /// <summary>The pane it's in: a press in the picture that's dragged snaps it (SnapDrag).</summary>
     internal MediaPane? Pane { get; init; }
     private bool _noMenu, _testAlt;   // a right click that cancelled a drag opens no menu; --viewer pointer altdown
     private readonly TextBlock _zoomText = new() { Foreground = Brushes.White };
     private readonly Border _zoomBox, _badgeBox, _infoBox, _errorBox;
     private readonly Viewbox _bar;
-    private readonly Button _fullBtn;
+    private readonly Button _fullBtn, _cropBtn;
     private readonly TextBlock _badgeText = new() { Foreground = Brushes.White };
     private readonly StackPanel _infoPanel = new();
     private readonly TextBlock _errorText = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
     private readonly Button _viewBtn = new() { Content = "View", Padding = new Thickness(18, 6, 18, 6), Margin = new Thickness(0, 0, 0, 24), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _quality, _zoomHide;
 
-    public event Action? NeedFull, OpenWithRequested, ShowInFolderRequested, CopyRequested, ViewRequested, ActionRequested;
+    public event Action? NeedFull, OpenWithRequested, ShowInFolderRequested, CopyRequested, ViewRequested, ActionRequested, CropRequested;
     /// <summary>A toolbar button for the window: prev, next, fullscreen, back.</summary>
     public event Action<string>? ToolRequested;
     private readonly Button _actionBtn = new() { Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4), Visibility = Visibility.Collapsed };
@@ -125,6 +127,7 @@ public sealed class PictureView : Grid
         Gap();
         Tool("\uE7AD", "Rotate left", "viewerrotateleft", () => Rotate(-1), new ScaleTransform(-1, 1));
         Tool("\uE7AD", "Rotate right", "viewerrotate", () => Rotate(1));
+        _cropBtn = Tool("\uE7A8", "Crop", null, () => CropRequested?.Invoke());
         Tool("\uE8AB", "Flip horizontally", "viewerfliph", () => Flip(true));
         Tool("\uE8AB", "Flip vertically", "viewerflipv", () => Flip(false), new RotateTransform(90));
         Gap();
@@ -164,6 +167,7 @@ public sealed class PictureView : Grid
         menu.Items.Add(new Separator());
         Item("Rotate right", () => Rotate(1));
         Item("Rotate left", () => Rotate(-1));
+        var crop = Item("Crop", () => CropRequested?.Invoke());
         var snapLine = new Separator();
         menu.Items.Add(snapLine);
         var snapLeft = Item("Snap left", () => ToolRequested?.Invoke("snapleft"));
@@ -171,6 +175,7 @@ public sealed class PictureView : Grid
         _stage.ContextMenuOpening += (_, e) =>
         {
             if (!HasPicture) e.Handled = true;
+            crop.Visibility = CanCrop?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
             snapLine.Visibility = snapLeft.Visibility = snapRight.Visibility = CanSnap?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
             snapLeft.InputGestureText = Shortcuts.Get("snapleft"); snapRight.InputGestureText = Shortcuts.Get("snapright");
         };
@@ -180,6 +185,11 @@ public sealed class PictureView : Grid
     private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
     private static string KeyText(string k) => k.Replace("OemPlus", "+").Replace("OemMinus", "-").Replace("OemQuotes", "'").Replace("Oem1", ";");
+
+    /// <summary>The viewer's own turn and flips, on top of the upright picture.</summary>
+    internal (int rot, bool flipX, bool flipY) Turn => (_rot, _fx < 0, _fy < 0);
+
+    private void ShowCrop() => _cropBtn.Visibility = CanCrop?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Black behind the picture in fullscreen, the theme otherwise.</summary>
     public void SetFullscreen(bool on)
@@ -205,6 +215,7 @@ public sealed class PictureView : Grid
         SetBadge(badge);
         _img.Width = _w; _img.Height = _h;
         Refit();
+        ShowCrop();
         SlideIn();
     }
 
@@ -237,6 +248,7 @@ public sealed class PictureView : Grid
         SetBadge(d.Frames > 1 ? "Animated" : null);
         RebuildInfo();
         if (_fit) Refit(); else { _scale *= ratio; Constrain(); Apply(); }
+        ShowCrop();
         SlideIn();
     }
 

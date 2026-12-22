@@ -223,7 +223,7 @@ public partial class MediaPane
         if (h != _host || h.User != this || _video?.FullPath != path || _videoStage != "placeholder") return;
         _videoStage = "video"; _firstFrameMs = ms; _firstWarm = warm;
         h.ResetPan();
-        h.Visibility = Visibility.Visible;
+        if (!IsCropping) h.Visibility = Visibility.Visible;
         AfterRender(() => { if (_videoStage == "video" && h.User == this && _view != null) _view.Visibility = Visibility.Collapsed; });   // under it until it's drawn
         SetVideoSpeed(true);
         string name = Path.GetFileName(path);
@@ -344,6 +344,7 @@ public partial class MediaPane
             Item(menu, "Snap right", () => Send("snapright"), keys: Key("snapright"));
         }
         Item(menu, "Screenshot", () => VideoCommand("screenshot"), keys: Key("viewershot"));
+        if (CanCropVideo) Item(menu, "Crop", StartCrop);
         menu.Items.Add(new Separator());
         Item(menu, "Show in folder", () => Send("showinfolder"));
         Item(menu, "Open with…", () => Send("openwith"));
@@ -370,6 +371,7 @@ public partial class MediaPane
     /// <summary>A video command (keys, test hooks); false when no video is shown, so the key keeps its usual meaning.</summary>
     public bool VideoCommand(string cmd, double arg = 0)
     {
+        if (IsCropping) return false;
         if (_audio is { IsShown: true } a) return a.Command(cmd, arg);   // the audio player takes the same keys
         if (_video == null) return false;
         if (cmd is "retry" or "view" || cmd is "toggle" or "play" && _videoStage is "play" or "asleep" or "stopped") { PlayNow(); return true; }

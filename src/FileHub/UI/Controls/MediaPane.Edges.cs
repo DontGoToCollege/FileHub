@@ -24,7 +24,7 @@ public partial class MediaPane
     private ExplorerWindow? _snapWindow;
 
     /// <summary>A picture or video filling the pane (Full window, fullscreen), not the side pane.</summary>
-    internal bool CanSnapDrag => IsFull(_state) && _current is { } i && (IsPicture(i) || IsVideo(i));
+    internal bool CanSnapDrag => !IsCropping && IsFull(_state) && _current is { } i && (IsPicture(i) || IsVideo(i));
     internal bool SnapArmed => _snap.State != SnapDrag.Phase.Idle;
     internal bool SnapTopCounts => _snap.TopCounts;
     internal bool SnapSideCounts => _snap.SideCounts;

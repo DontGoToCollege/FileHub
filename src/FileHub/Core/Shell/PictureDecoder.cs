@@ -41,10 +41,10 @@ public static class PictureDecoder
 
     /// <summary>Decodes to fit <paramref name="maxLongSide"/> px on the long side (never past <see cref="MaxTexture"/>).
     /// Throws OperationCanceledException when cancelled.</summary>
-    public static DecodedPicture Decode(string path, int maxLongSide, CancellationToken ct)
+    public static DecodedPicture Decode(string path, int maxLongSide, CancellationToken ct, bool whole = false)
     {
         string ext = FileTypes.ExtensionOf(path);
-        int max = Math.Clamp(maxLongSide, 16, MaxTexture);
+        int max = whole ? int.MaxValue : Math.Clamp(maxLongSide, 16, MaxTexture);   // whole: every pixel (cropping), never for the screen
         string? wicError = null;
         if (WicExts.Contains(ext))
         {

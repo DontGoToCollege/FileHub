@@ -195,6 +195,9 @@ public sealed class ViewerSettings : SettingsBase
     private PictureZoom _pictureZoom;
     /// <summary>The zoom a picture opens at, and keeps while the window is resized until zoomed by hand.</summary>
     public PictureZoom PictureZoom { get => _pictureZoom; set => Set(ref _pictureZoom, value); }
+    private bool _cropSaveAsCopy = true;
+    /// <summary>Crop's "Save as copy" tick: ticked the first time, then the last choice.</summary>
+    public bool CropSaveAsCopy { get => _cropSaveAsCopy; set => Set(ref _cropSaveAsCopy, value); }
     private bool _loopFiles = true;
     /// <summary>Stepping past the last file goes back to the first, and before the first to the last.</summary>
     public bool LoopFiles { get => _loopFiles; set => Set(ref _loopFiles, value); }

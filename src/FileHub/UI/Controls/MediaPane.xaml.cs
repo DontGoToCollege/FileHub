@@ -97,7 +97,7 @@ public partial class MediaPane : UserControl
         else if (_video != null && !_videoAnimated)
         {
             // click-to-play: Full window plays. A tile going Full ⇄ fullscreen doesn't: a waiting one lost the player to another tile
-            if (IsFull(s) && !(_tile && wasFull) && _videoStage == "play" && !DriveState.IsAsleep(_video.FullPath)) PlayNow();
+            if (IsFull(s) && !(_tile && wasFull) && _videoStage == "play" && !IsCropping && !DriveState.IsAsleep(_video.FullPath)) PlayNow();
             else ApplyMute();
         }
         if (s != ViewerState.Closed) _audio?.FullChanged(IsFull(s));
@@ -123,6 +123,7 @@ public partial class MediaPane : UserControl
         // (a PDF form with unsaved changes, or just saved by the viewer itself, isn't reloaded either)
         if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null || IsPdfShown && _pdf!.KeepsFile(item.ModifiedUtc))) { _current = item; if (_video != null) _video = item; return; }
         SnapCancel();   // the file under a drag changed
+        CancelCrop();
         _current = item;
         int v = ++_version;
         if (item == null || item.IsVirtual)
@@ -238,7 +239,7 @@ public partial class MediaPane : UserControl
             ["trueSize"] = v is { TrueSize: var (tw, th) } ? $"{tw}x{th}" : null, ["zoom"] = v == null ? null : Math.Round(v.ZoomPercent, 1),
             ["rotation"] = v?.Rotation, ["frames"] = v?.Frames, ["error"] = v?.Error, ["infoShown"] = v?.InfoShown,
             ["prefetchCount"] = _cache.Count, ["prefetchMB"] = Math.Round(_cache.Values.Sum(d => d.Bytes) / 1048576.0, 1), ["pendingDecodes"] = _pending.Count,
-            ["placeholderMs"] = _placeholderMs, ["sharpMs"] = _sharpMs, ["edge"] = EdgeInfo(), ["privateMB"] = me.PrivateMemorySize64 >> 20,
+            ["placeholderMs"] = _placeholderMs, ["sharpMs"] = _sharpMs, ["edge"] = EdgeInfo(), ["crop"] = _crop?.Info(), ["cropJobs"] = UI.Tools.CropProgressWindow.Info(), ["privateMB"] = me.PrivateMemorySize64 >> 20,
         };
     }
 }

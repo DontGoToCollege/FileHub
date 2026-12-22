@@ -238,6 +238,32 @@ public static partial class SelfTest
         Eq("edge right zone keeps room", () => E(400, 600, 1, 90).ArrowRightStart, 250.0);
         Eq("edge arrow hit", () => { var e = E(1000, 600); return $"{e.OnArrow(1, 900, 300)} {e.OnArrow(1, 900, 100)} {e.OnArrow(-1, 900, 300)}"; }, "True False False");
         Eq("edge swipe decide", () => string.Join(" ", new[] { (-250.0, 0.0), (250, 0), (-100, 0), (-60, -1500), (-60, 1500), (-10, -3000) }.Select(t => UI.Controls.EdgeSwipe.Decide(t.Item1, 1000, t.Item2, 1))), "1 -1 0 1 0 0");
+        static CropBox B(int x, int y, int w, int h) => new(x, y, w, h);
+        Eq("crop move stays inside", () => $"{CropMath.Move(B(10, 10, 50, 40), -30, 500, 100, 100)}", "0,60,50x40");
+        Eq("crop handles", () => string.Join(" ", new[] { CropEdge.Left, CropEdge.Top, CropEdge.Right, CropEdge.Bottom, CropEdge.Left | CropEdge.Top, CropEdge.Right | CropEdge.Bottom }.Select(e => CropMath.Drag(B(20, 20, 40, 40), e, 5, -5, 100, 100))), "25,20,35x40 20,15,40x45 20,20,45x40 20,20,40x35 25,15,35x45 20,20,45x35");
+        Eq("crop limits and minimum", () => $"{CropMath.Drag(B(20, 20, 40, 40), CropEdge.Left, 500, 0, 100, 100)} {CropMath.Drag(B(20, 20, 40, 40), CropEdge.Right | CropEdge.Bottom, 500, -500, 100, 100)}", "52,20,8x40 20,20,80x8");
+        Eq("crop keeps proportions", () => $"{CropMath.Drag(B(0, 0, 200, 100), CropEdge.Right | CropEdge.Bottom, -100, -10, 200, 100, true)} {CropMath.Drag(B(0, 0, 200, 100), CropEdge.Left | CropEdge.Top, 20, 50, 200, 100, true)}", "0,0,180x90 20,10,180x90");
+        Eq("crop even for video", () => $"{CropMath.Even(B(3, 5, 101, 55), 200, 100)} {CropMath.Even(B(0, 0, 853, 479), 853, 479)} {CropMath.Even(B(852, 0, 1, 100), 853, 100)}", "2,4,100x54 0,0,852x478 850,0,2x100");
+        Eq("crop turned to source", () => string.Join(" ", new[] { 0, 90, 180, 270 }.Select(r => CropMath.ToSource(B(10, 20, 30, 40), 200, 100, r, false, false))), "10,20,30x40 20,60,40x30 160,40,30x40 140,10,40x30");
+        Eq("crop flipped to source", () => $"{CropMath.ToSource(B(10, 20, 30, 40), 200, 100, 0, true, false)} {CropMath.ToSource(B(10, 20, 30, 40), 200, 100, 90, false, true)}", "160,20,30x40 20,10,40x30");
+        Eq("crop handle hit", () => string.Join(" ", new[] { (100.0, 100.0), (200.0, 100.0), (300.0, 300.0), (200.0, 200.0), (50.0, 50.0) }.Select(p => CropMath.Hit(p.Item1, p.Item2, 100, 100, 300, 300, 12)?.ToString() ?? "-")), "Left, Top Top Right, Bottom None -");
+        Eq("crop copy name", () => { var taken = new HashSet<string> { @"C:\p\a (cropped).jpg", @"C:\p\a (cropped 2).jpg" }; return $"{CropMath.CopyName(@"C:\p\b.png", ".png", taken.Contains)} {CropMath.CopyName(@"C:\p\a.jpg", ".jpg", taken.Contains)}"; }, @"C:\p\b (cropped).png C:\p\a (cropped 3).jpg");
+        Eq("crop exif upright", () =>
+        {
+            // little-endian TIFF: orientation 6 and a thumbnail directory
+            var t = new byte[] { (byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 99, 0, 0, 0 };
+            CropMetadata.PatchExif(t, 10, 10);
+            return $"{t[18]} {t[22]}";
+        }, "1 0");
+        Eq("crop png crc", () => CropMetadata.Crc("IEND"u8).ToString("X8"), "AE426082");
+        var vj = VideoCropPlan.Parse("""{"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","width":1920,"height":1080,"pix_fmt":"yuv420p10le","color_transfer":"arib-std-b67","bit_rate":"8000000","side_data_list":[{"rotation":-90}]},{"index":1,"codec_type":"audio","bit_rate":"128000"},{"index":2,"codec_type":"video","disposition":{"attached_pic":1}}],"format":{"duration":"10.5","bit_rate":"8200000"}}""")!;
+        var va = vj with { Turn = 0, Sar = 2, Width = 720, Height = 576, Codec = "h264", PixelFormat = "yuv420p", Transfer = "", BitRate = 1_000_000, Covers = Array.Empty<int>() };
+        Eq("video crop probe", () => $"{vj.Index} {vj.Turn} {vj.Deep} {vj.Stored} {vj.Duration} {vj.BitRate} {string.Join(",", vj.Covers)}", "0 270 True (1080, 1920) 10.5 8000000 2");
+        Eq("video crop stored box", () => $"{VideoCropPlan.StoredBox(B(101, 51, 401, 301), va)} {VideoCropPlan.StoredBox(B(0, 0, 1080, 1920), vj)}", "50,50,200x300 0,0,1080x1920");
+        Eq("video crop encoders", () => $"{string.Join(",", VideoCropPlan.Encoders(vj))} | {VideoCropPlan.Encoders(va)[^1]} {VideoCropPlan.Encoders(va with { Codec = "hevc" }).Length}", "hevc_nvenc,hevc_qsv,hevc_amf | libopenh264 9");
+        Eq("video crop bits", () => $"{VideoCropPlan.Bits(va, B(0, 0, 360, 576), "h264_nvenc")} {VideoCropPlan.Bits(va with { Codec = "hevc" }, B(0, 0, 360, 576), "h264_mf")} {VideoCropPlan.Bits(va, B(0, 0, 2, 2), "libopenh264")}", "575000 920000 150000");
+        Eq("video crop containers", () => $"{VideoCropPlan.OutExt("a.MOV")} {VideoCropPlan.OutExt("a.avi")} {VideoCropPlan.CopyOnly("a.mkv") == null}", ".MOV .mkv True");
+        Eq("video crop args", () => { var a = VideoCropPlan.Args("i.mp4", "o.mp4", va, B(2, 4, 100, 50), "h264_nvenc"); return $"{a[Array.IndexOf(a, "-filter:v:0") + 1]} {a[Array.IndexOf(a, "-c") + 1]} {a.Contains("-color_trc:v:0")} {a[^1]}"; }, "crop=100:50:2:4:exact=1,format=yuv420p copy False o.mp4");
         Eq("edge swipe gesture", () =>
         {
             var e = E(1000, 600); var r = new List<string>();

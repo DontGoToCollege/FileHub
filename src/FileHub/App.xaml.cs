@@ -573,6 +573,8 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         WindowsClosing = true;
+        Core.Shell.VideoCropper.CancelAll();
+        Core.Shell.CropFiles.DropAll();
         foreach (var w in _explorers) w.CommitPdfs();   // a field being typed in goes to its draft
         Core.Pdf.PdfDocs.Drain(3000);
         // Windows ends the process from here without closing the windows or running OnExit
@@ -602,6 +604,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        VideoCropper.CancelAll();
+        CropFiles.DropAll();
         try
         {
             _shellWrites.Wait(5000);   // one still on its way must not put the verb back

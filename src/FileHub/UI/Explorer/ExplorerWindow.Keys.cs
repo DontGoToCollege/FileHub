@@ -36,6 +36,8 @@ public partial class ExplorerWindow
         // any key ends a snap drag; Esc does only that
         if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt) && CancelSnapDrag() && key == Key.Escape)
         { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        if (pane != null && !InTextBox && pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false))
+        { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
         bool inText = InTextBox;
         var mods = Keyboard.Modifiers;
@@ -82,6 +84,7 @@ public partial class ExplorerWindow
     /// True when it was used.</summary>
     public static bool MediaKey(ExplorerPane pane, string gesture, bool viewerFocused, bool listFocused)
     {
+        if (pane.Media.CropKey(gesture, viewerFocused)) return true;
         if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
         {
             if (viewerFocused && pane.Media.PdfSidebarKey(gesture)) return false;
@@ -93,6 +96,9 @@ public partial class ExplorerWindow
         return pane.ViewerState == ViewerState.Split && listFocused && !pane.FileList.TypingAhead && (pane.Media.IsVideoShown || pane.Media.IsAudioShown)
                && gesture == "Space" && Shortcuts.Is("viewerplay", gesture) && pane.Media.VideoCommand("toggle");
     }
+
+    /// <summary>One of the "Media viewer" keys (crop mode swallows them).</summary>
+    internal static bool IsMediaGesture(string gesture) => MediaIds.Any(id => Shortcuts.Is(id, gesture));
 
     /// <summary>A "Media viewer" key; false when it does nothing here (Esc in Split keeps its usual meaning).</summary>
     public static bool RunMediaShortcut(string id, ExplorerPane pane)

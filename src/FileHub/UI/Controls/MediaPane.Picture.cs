@@ -39,6 +39,8 @@ public partial class MediaPane
         _view.NeedFull += LoadFull; _view.CanStep = CanStep;
         _view.CanSnap = () => IsFull(_state) && !IsVideoShown;
         _view.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // the toolbar's window buttons go where the video's do
+        _view.CanCrop = () => CanCropPicture;
+        _view.CropRequested += StartCrop;
         _view.CopyRequested += CopyImage;
         _view.OpenWithRequested += OpenWith;
         _view.ShowInFolderRequested += () => { if (_current != null) ShowInFolderRequested?.Invoke(_current.FullPath); };
@@ -96,6 +98,7 @@ public partial class MediaPane
 
     private void HidePicture()
     {
+        CancelCrop();
         if (StageHost.Visibility != Visibility.Visible) return;
         _fullCts?.Cancel();
         // the prefetch cache stays: stepping clears the selection for a moment, and Release drops it when the viewer closes
@@ -109,6 +112,7 @@ public partial class MediaPane
     private bool _shownSince;   // a picture was shown since the last Release: its memory goes back to Windows soon after
     private void Release()
     {
+        CancelCrop();
         SnapCancel();
         bool had = _shownSince; _shownSince = false;
         HideVideo(); _resume = null; _silenced = false; _stills.Clear();
@@ -256,6 +260,7 @@ public partial class MediaPane
     /// <summary>A picture command (keys, test hooks); false when no picture is shown, so the key keeps its usual meaning.</summary>
     public bool PictureCommand(string cmd, double arg = 0)
     {
+        if (IsCropping) return false;
         if (IsPdfShown) return _pdf!.Command(cmd, arg);   // the same keys: fit, 100%, zoom, turn
         if (_view == null || StageHost.Visibility != Visibility.Visible || !_view.HasPicture) return false;
         switch (cmd)
