@@ -269,7 +269,8 @@ public partial class App : Application
         var sw = System.Diagnostics.Stopwatch.StartNew();
         ExplorerWindow win;
         ExplorerTab? tab = null;
-        var existing = app._explorers.LastOrDefault(w => w.IsLoaded);
+        // a folder from outside never breaks into a window in the snap layout: it gets another one (only bringing a window up doesn't care)
+        var existing = app._explorers.LastOrDefault(w => w.IsLoaded && (path == null || !w.IsTiled));
         if (existing != null && !newWindow)
         {
             win = existing;

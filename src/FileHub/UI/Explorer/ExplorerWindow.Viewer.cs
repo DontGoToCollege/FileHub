@@ -21,6 +21,7 @@ public partial class ExplorerWindow
 
     private void OnViewerState(ExplorerPane pane, ViewerState old, ViewerState s)
     {
+        if (_tiled) { if (pane.IsTile) { ApplyFrameless(); UpdateTileCaption(); } return; }
         bool full = s is ViewerState.Full or ViewerState.Fullscreen;
         if (full && _fullPane == null && SlotOf(pane) >= 0) EnterFull(pane);
         if (pane != _fullPane) return;   // a pane not on screen changes nothing here
@@ -36,7 +37,8 @@ public partial class ExplorerWindow
     private void ApplyFrameless()
     {
         if (_screenSnap != null) return;
-        bool on = AppSettings.Current.Viewer.Frameless && _fullPane?.ViewerState == ViewerState.Full;
+        // tiled: only while a tile is in the viewer, so a window of nothing but folders is never left without its caption
+        bool on = AppSettings.Current.Viewer.Frameless && (_tiled ? _shown.Any(t => Viewing(t.Pane)) : _fullPane?.ViewerState == ViewerState.Full);
         if (on)
         {
             _framedChrome ??= System.Windows.Shell.WindowChrome.GetWindowChrome(this);
@@ -50,6 +52,9 @@ public partial class ExplorerWindow
             CaptionRow.Height = new GridLength(32);
             System.Windows.Shell.WindowChrome.SetWindowChrome(this, c);
         }
+        if (!_tiled) return;
+        foreach (var t in _shown) t.Pane.Media.ApplyChrome();
+        MarkTiles();
     }
 
     /// <summary>Puts a Full window or fullscreen pane back to Split (or Closed, if it was) at once (tab switch, close, tear-off, dual pane, window closing).</summary>
@@ -69,12 +74,13 @@ public partial class ExplorerWindow
         TabRow.Visibility = Visibility.Visible;
         Tiles.Only = null;
         _fullPane = null;
-        CaptionTitle.SetBinding(System.Windows.Documents.Run.TextProperty, new System.Windows.Data.Binding(nameof(Title)) { Source = this, Mode = System.Windows.Data.BindingMode.OneWay });
+        ResetCaption();
     }
 
     /// <summary>In Full window the caption names the shown file; the window's Title (what AutoHotkey reads) stays the folder's name.</summary>
     private void OnMediaItem(ExplorerPane pane)
     {
+        if (_tiled) { if (pane == _active?.Pane) UpdateTileCaption(); return; }
         if (pane == _fullPane) CaptionTitle.Text = pane.MediaItem?.Name ?? Title;
     }
 

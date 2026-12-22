@@ -104,6 +104,8 @@ public partial class App
                         case "key" when i + 1 < args.Length:   // a key as the window routes it: key <gesture> [viewer|list] (which has the keys)
                         {
                             string gesture = args[++i], focus = i + 1 < args.Length && args[i + 1] is "viewer" or "list" ? args[++i] : "";
+                            var win = UI.Explorer.ExplorerWindow.Front!;
+                            if (win.IsTiled && gesture == "Esc") { win.TileEsc(); Log.Info("Test viewer key Esc: the tile"); break; }
                             Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
                             break;
                         }
@@ -226,6 +228,7 @@ public partial class App
             ["panes"] = w.Tabs.Where(t => t.Pane.IsVisible).Select(t => $"{t.Title}{(t.Pane == w.ActivePane ? "*" : "")} {t.Pane.ViewerState} {Box(t.Pane, w)}").OrderBy(x => x, StringComparer.Ordinal).ToList(),
             ["dividers"] = UI.Explorer.ExplorerWindow.WindowDividers(w).Select(d => Box(d, w)).ToList(),
             ["client"] = $"{w.Root.ActualWidth:0}x{w.Root.ActualHeight:0}",
+            ["tiles"] = w.TileInfo(), ["fullscreen"] = w.TilesFullscreen,
         }).ToList();
     }
 

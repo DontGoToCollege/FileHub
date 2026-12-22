@@ -37,6 +37,7 @@ public partial class MediaPane
         _view.SetFullscreen(_state == ViewerState.Fullscreen);
         ApplyPictureHud();
         _view.NeedFull += LoadFull; _view.CanStep = CanStep;
+        _view.CanSnap = () => IsFull(_state) && !IsVideoShown;
         _view.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // the toolbar's window buttons go where the video's do
         _view.CopyRequested += CopyImage;
         _view.OpenWithRequested += OpenWith;
@@ -124,7 +125,9 @@ public partial class MediaPane
     {
         double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         double side = Math.Max(StageHost.ActualWidth, StageHost.ActualHeight);
-        if (Window.GetWindow(this) is { } w) side = Math.Max(side, Math.Max(w.ActualWidth, w.ActualHeight));
+        // a tile decodes for its own size (the stage is still sliding open here); a tile that grows asks for the full one as it zooms
+        if (_tile) { if (Parent is FrameworkElement area) side = Math.Max(side, Math.Max(area.ActualWidth, area.ActualHeight)); }
+        else if (Window.GetWindow(this) is { } w) side = Math.Max(side, Math.Max(w.ActualWidth, w.ActualHeight));
         return (int)Math.Ceiling((side > 0 ? side : 1920) * dpi);
     }
 
@@ -187,7 +190,7 @@ public partial class MediaPane
         foreach (var k in _cache.Keys.ToList()) if (k != _shownKey && k != _nextKey && k != _prevKey) _cache.Remove(k);
         long Held() => _cache.Values.Sum(d => d.Bytes) + (_view?.Kind == "full" && _view.Source is { } b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0);
         foreach (var k in new[] { _prevKey, _nextKey })
-            if (Held() > BudgetBytes && k != null) _cache.Remove(k);
+            if (Held() > BudgetBytes / Sharing && k != null) _cache.Remove(k);
     }
 
     /// <summary>Zoomed past the screen-fit decode: the full resolution (still capped at the GPU's texture size).</summary>

@@ -71,13 +71,14 @@ public partial class ExplorerPane : UserControl
         Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
         Media.BackRequested += () => SetViewerState(_beforeFull);
+        Media.CloseRequested += CloseThisTile;
         Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
         Media.Neighbor = MediaNeighbor;
         Media.ShowInFolderRequested += ShowInFolder;
         Media.VideoMessage += a => { if (a.Length > 0) VideoAction(a[0]); };
         // a smaller window or dual pane: the Split pane gives way so the list keeps its room (the remembered width is kept)
         ContentGrid.SizeChanged += (_, _) => { if (_viewerState == ViewerState.Split && !_dragging && _settle == null) SetPaneWidth(ClampSplit(SplitWidth)); };
-        Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane && _viewerState == ViewerState.Closed) SetViewerState(ViewerState.Split, animate: false); if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
+        Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane && !IsTile && _viewerState == ViewerState.Closed) SetViewerState(ViewerState.Split, animate: false); if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnIndexStatus);
         _sleepTimer.Tick += (_, _) => RefreshDriveSleep();
         Loaded += (_, _) => { RefreshDriveSleep(); _sleepTimer.Start(); };
@@ -190,7 +191,7 @@ public partial class ExplorerPane : UserControl
         }
         Crumbs.ItemsSource = list;
         CrumbScroll.ScrollToRightEnd();
-        Window.GetWindow(this)?.SetValue(Window.TitleProperty, Tab.WindowTitle);
+        if (Window.GetWindow(this) is ExplorerWindow w && w.ActivePane == this) w.Title = Tab.WindowTitle;   // the other pane or tile keeps off it
     }
 
     private void UpdateSelectionStatus()
@@ -206,6 +207,7 @@ public partial class ExplorerPane : UserControl
         MediaItem = sel.Count == 1 ? sel[0] : null;
         Media.Show(MediaItem);
         MediaItemChanged?.Invoke(this);
+        if (IsTile) WatchGone();
     }
 
     /// <summary>What the media pane shows (the window's caption names it in Full window).</summary>
@@ -224,6 +226,7 @@ public partial class ExplorerPane : UserControl
     /// <summary>Below 820 px the command bar drops its button labels (glyph and tooltip stay) and the search box narrows.</summary>
     private void ApplyCompact(double width)
     {
+        if (IsTile) { SearchCol.Width = new GridLength(Math.Clamp(width * 0.3, 60, 170)); return; }
         bool c = width < 820;
         if (c == _compact) return;
         _compact = c;

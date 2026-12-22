@@ -288,6 +288,11 @@ public partial class MediaPane
         if (_state == ViewerState.Split) Item(menu, "Full window", () => Send("full"), keys: Key("viewerfull"));
         else Item(menu, "Back to files", () => Send("back"));
         Item(menu, _state == ViewerState.Fullscreen ? "Leave fullscreen" : "Fullscreen", () => Send("fullscreen"), keys: Key("viewerfullscreen"));
+        if (IsFull(_state))
+        {
+            Item(menu, "Snap left", () => Send("snapleft"), keys: Key("snapleft"));
+            Item(menu, "Snap right", () => Send("snapright"), keys: Key("snapright"));
+        }
         Item(menu, "Screenshot", () => VideoCommand("screenshot"), keys: Key("viewershot"));
         menu.Items.Add(new Separator());
         Item(menu, "Show in folder", () => Send("showinfolder"));

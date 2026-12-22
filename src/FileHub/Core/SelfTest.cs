@@ -199,6 +199,16 @@ public static class SelfTest
             var r = l.Arrange(new(1000, 600), 0, 1);
             return string.Join(" ", new[] { 100.0, 250, 400, 700, 1200 }.Select(x => UI.Controls.TileLayout.DropAt(r, 0, new(x, 300))).Select(d => $"{d.Drop}{d.Target}"));
         }, "Before0 None-1 After0 Swap1 None-1");
+        Eq("tile snap order", () =>
+        {
+            var t = new List<string> { "a" };
+            UI.Controls.TileLayout.Snap(t, "a", "F", left: true);    // a picture snapped left: its folder to the right
+            UI.Controls.TileLayout.Snap(t, "F", "G", left: false);   // then one from F snapped right: G to its left
+            return string.Join(" ", t);
+        }, "a G F");
+        Eq("tile after close", () => string.Join(" ", new[] { (0, 3), (1, 3), (3, 3), (2, 2), (0, 1) }.Select(x => UI.Controls.TileLayout.AfterClose(x.Item1, x.Item2))), "0 1 2 1 0");
+        Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
+            .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
 
         Pdf.PdfSelfTest.Run();
 

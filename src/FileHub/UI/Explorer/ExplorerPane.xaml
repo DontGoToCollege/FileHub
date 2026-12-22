@@ -18,15 +18,19 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition x:Name="SearchCol" Width="280"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
+            <!-- snap layout: the active tile's mark, and its close button -->
+            <Rectangle x:Name="TileLine" Grid.ColumnSpan="4" Height="2" Margin="-8,-6,-8,0" VerticalAlignment="Top" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+            <Button x:Name="TileCloseBtn" Grid.Column="3" Style="{StaticResource IconButton}" Content="&#xE711;" Margin="6,0,0,0" ToolTip="Close tile (Ctrl+W)" AutomationProperties.Name="Close tile" Visibility="Collapsed" Click="TileClose_Click" WindowChrome.IsHitTestVisibleInChrome="True"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,6,0" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="BackBtn" Style="{StaticResource IconButton}" Content="&#xE72B;" ToolTip="Back (Alt+Left)" Click="Back_Click"/>
                 <Button x:Name="FwdBtn" Style="{StaticResource IconButton}" Content="&#xE72A;" ToolTip="Forward (Alt+Right)" Click="Forward_Click"/>
                 <Button x:Name="UpBtn" Style="{StaticResource IconButton}" Content="&#xE74A;" ToolTip="Up (Alt+Up)" Click="Up_Click"/>
-                <Button Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Refresh (F5)" Click="Refresh_Click"/>
+                <Button Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Refresh (F5)" Click="Refresh_Click" x:Name="RefreshBtn"/>
             </StackPanel>
 
-            <Border Grid.Column="1" x:Name="AddressBorder" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="32" Margin="0,0,8,0" MouseLeftButtonDown="Address_MouseDown" PreviewMouseLeftButtonDown="Address_PreviewMouseDown" Cursor="IBeam">
+            <Border Grid.Column="1" x:Name="AddressBorder" WindowChrome.IsHitTestVisibleInChrome="True" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="32" Margin="0,0,8,0" MouseLeftButtonDown="Address_MouseDown" PreviewMouseLeftButtonDown="Address_PreviewMouseDown" Cursor="IBeam">
                 <Grid>
                     <ScrollViewer x:Name="CrumbScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Cursor="Arrow" VerticalAlignment="Center">
                         <ItemsControl x:Name="Crumbs" Margin="4,0">
@@ -46,7 +50,7 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Column="2">
+            <Grid Grid.Column="2" WindowChrome.IsHitTestVisibleInChrome="True">
                 <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown" Padding="30,5,28,5" ToolTipService.Placement="Bottom" ToolTipService.InitialShowDelay="1200">
                     <TextBox.ToolTip><TextBlock MaxWidth="340" TextWrapping="Wrap" Text="Search this folder using the index. Syntax: ext:jpg size:>1mb dm:thisweek content:text regex:… (F1 for help)"/></TextBox.ToolTip>
                 </TextBox>

@@ -18,6 +18,9 @@ public sealed class TilePanel : Panel
     private UIElement? _only;
     private (double[], double[][]) _beforeDrag;
 
+    /// <summary>Rows instead of columns while the panel is taller than wide (the snap layout; the dual pane stays side by side).</summary>
+    public bool AutoRows { get; set; }
+
     /// <summary>The smallest a divider leaves a tile; empty (the dual pane) lets it close one up.</summary>
     public Size MinTile { get; set; }
 
@@ -26,12 +29,13 @@ public sealed class TilePanel : Panel
     /// <summary>One tile over the whole panel, the others and the dividers hidden (Full window); null: all of them.</summary>
     public UIElement? Only { get => _only; set { _only = value; Apply(); } }
 
-    /// <summary>The tiles in their order. The same number keeps the dividers where they are; another number makes the sizes even.</summary>
-    public void Show(IReadOnlyList<UIElement> tiles)
+    /// <summary>The tiles in their order. The same number keeps the dividers where they are (unless
+    /// <paramref name="even"/>); another number makes the sizes even.</summary>
+    public void Show(IReadOnlyList<UIElement> tiles, bool even = false)
     {
         foreach (var gone in _tiles.Except(tiles).ToList()) Release(gone);
         foreach (var t in tiles) if (!Children.Contains(t)) Children.Add(t);
-        bool recount = tiles.Count != _layout.Count;
+        bool recount = even || tiles.Count != _layout.Count;
         _tiles.Clear(); _tiles.AddRange(tiles);
         if (recount) { _layout.Reset(_tiles.Count); MakeBars(); }
         Apply();
@@ -102,11 +106,14 @@ public sealed class TilePanel : Panel
         InvalidateArrange();
     }
 
+    private void Orient(Size size) => _layout.Rows = AutoRows && TileLayout.Upright(size);
+
     private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
     protected override Size MeasureOverride(Size available)
     {
         var size = new Size(double.IsInfinity(available.Width) ? 0 : available.Width, double.IsInfinity(available.Height) ? 0 : available.Height);
+        Orient(size);
         var rects = _layout.Arrange(size, Gap, Scale);
         for (int i = 0; i < _tiles.Count; i++)
             if (Children.Contains(_tiles[i])) _tiles[i].Measure(_tiles[i] == _only ? size : rects[i].Size);
@@ -118,11 +125,16 @@ public sealed class TilePanel : Panel
     protected override Size ArrangeOverride(Size final)
     {
         _size = final;
+        Orient(final);
         var rects = _layout.Arrange(final, Gap, Scale);
         for (int i = 0; i < _tiles.Count; i++)
             if (Children.Contains(_tiles[i])) _tiles[i].Arrange(_tiles[i] == _only ? new Rect(final) : rects[i]);
         _places = _layout.Dividers(final, Gap, Scale);
-        for (int i = 0; i < _bars.Count; i++) _bars[i].Arrange(_places[i].Bounds);
+        for (int i = 0; i < _bars.Count; i++)
+        {
+            _bars[i].ResizeDirection = _places[i].Vertical ? GridResizeDirection.Columns : GridResizeDirection.Rows;   // the cursor turns with the window
+            _bars[i].Arrange(_places[i].Bounds);
+        }
         return final;
     }
 }

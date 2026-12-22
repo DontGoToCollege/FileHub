@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.222
+
+### Added
+- **Snap pictures and videos side by side with their folders.** In Full window or fullscreen, right-click the picture or video and pick Snap left or Snap right, or press `Ctrl+Shift+Left` / `Right`. The folder opens on the other side; open something there and snap again for more tiles. `Esc` goes back to the tile's folder and `Esc` again closes it; ✕ or `Ctrl+W` closes it at once. Drag the lines to resize. Only one video plays at a time for now.
+
 ## 0.3.221
 
 ### Changed

@@ -26,6 +26,8 @@ public sealed class PictureView : Grid
     private readonly Border _leftArrow = EdgeArrow(-1), _rightArrow = EdgeArrow(1);
     /// <summary>There's a file that way (+1 next, -1 previous): its edge arrow shows and a swipe can go there.</summary>
     public Func<int, bool>? CanStep;
+    /// <summary>The picture fills its pane, so the right-click menu offers Snap left and Snap right.</summary>
+    public Func<bool>? CanSnap;
     private readonly TextBlock _zoomText = new() { Foreground = Brushes.White };
     private readonly Border _zoomBox, _badgeBox, _infoBox, _errorBox;
     private readonly Viewbox _bar;
@@ -150,14 +152,23 @@ public sealed class PictureView : Grid
         _stage.LostMouseCapture += (_, _) => { _dragging = false; if (_edge.Pressed != 0) { _edge.Cancel(); SlideTo(0, 150); } };
         _stage.MouseLeave += (_, _) => ShowArrow(0);
         var menu = new ContextMenu();
-        void Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
+        MenuItem Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); return mi; }
         Item("Copy image", () => CopyRequested?.Invoke());
         Item("Open with…", () => OpenWithRequested?.Invoke());
         Item("Show in folder", () => ShowInFolderRequested?.Invoke());
         menu.Items.Add(new Separator());
         Item("Rotate right", () => Rotate(1));
         Item("Rotate left", () => Rotate(-1));
-        _stage.ContextMenuOpening += (_, e) => { if (!HasPicture) e.Handled = true; };
+        var snapLine = new Separator();
+        menu.Items.Add(snapLine);
+        var snapLeft = Item("Snap left", () => ToolRequested?.Invoke("snapleft"));
+        var snapRight = Item("Snap right", () => ToolRequested?.Invoke("snapright"));
+        _stage.ContextMenuOpening += (_, e) =>
+        {
+            if (!HasPicture) e.Handled = true;
+            snapLine.Visibility = snapLeft.Visibility = snapRight.Visibility = CanSnap?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
+            snapLeft.InputGestureText = Shortcuts.Get("snapleft"); snapRight.InputGestureText = Shortcuts.Get("snapright");
+        };
         _stage.ContextMenu = menu;
     }
 

@@ -48,6 +48,15 @@ public partial class ExplorerWindow
         // Ctrl+F finds in the PDF while its viewer has the keys (in Full window and fullscreen it always does)
         if (bound == "search" && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfFind()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
+        // snap layout: Esc acts on the active tile (not the window), F11 works from a folder tile too
+        bool leave = bound == "viewerleave" || bound == null && Shortcuts.Is("viewerleave", g);
+        if (!e.IsRepeat) _escUsed = false;
+        else if (leave && !inText && (_tiled || _escUsed)) { e.Handled = true; base.OnPreviewKeyDown(e); return; }   // a held Esc counts once
+        if (_tiled && pane != null && !inText && Keyboard.FocusedElement is not GridSplitter { IsDragging: true })   // a divider being dragged takes its own Esc
+        {
+            if (leave) { _escUsed = true; TileEsc(); e.Handled = true; base.OnPreviewKeyDown(e); return; }
+            if (!viewerFull && bound == null && Shortcuts.Is("viewerfullscreen", g)) { ToggleTilesFullscreen(); e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        }
         if (pane != null && !inText && (bound == "viewerleave" ? RunMediaShortcut(bound, pane) : bound == null && MediaKey(pane, g, pane.Media.IsKeyboardFocusWithin, pane.FileList.IsKeyboardFocusWithin)))
         { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
@@ -112,6 +121,7 @@ public partial class ExplorerWindow
                 pane.Media.ApplyChrome();
                 return true;
             case "viewerleave": return pane.LeaveViewer();
+            case "snapleft" or "snapright": return (GetWindow(pane) as ExplorerWindow)?.Snap(pane, id == "snapleft") == true;
             case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
             case "viewerprev": pane.StepMedia(-1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
             // pictures only: with none shown the key keeps its usual meaning (Ctrl+C copies the file)
@@ -139,11 +149,18 @@ public partial class ExplorerWindow
         {
             case "tearoff": if (_active != null) TearOff(_active); break;
             case "focusleft" or "focusright": PaneFocused(id == "focusright" ? 1 : 0); break;
-            case var d when d.StartsWith("divider=", StringComparison.Ordinal):   // the pane divider dragged by that many DIPs
-                if (WindowDividers(this).FirstOrDefault() is { } bar)
+            case "snapleft" or "snapright": if (ActivePane is { } sp) Snap(sp, id == "snapleft"); break;
+            case "closetile": if (_tiled && _active != null) CloseTab(_active); break;
+            case var z when z.StartsWith("size=", StringComparison.Ordinal): if (z[5..].Split('x') is [var sw, var sh]) { Width = double.Parse(sw); Height = double.Parse(sh); } break;
+            case var t when t.StartsWith("tile=", StringComparison.Ordinal): if (_tiled && int.TryParse(t[5..], out int n) && n >= 1 && n <= _shown.Count) FocusTile(_shown[n - 1]); break;
+            case var s when s.StartsWith("swap=", StringComparison.Ordinal): if (s[5..].Split(',') is [var a, var b]) SwapTiles(int.Parse(a) - 1, int.Parse(b) - 1); break;
+            case var d when d.StartsWith("divider=", StringComparison.Ordinal):   // a divider dragged: divider=<dx> (the first) or divider=<n>,<dx or dy> (DIPs)
+                var part = d[8..].Split(',');
+                if (WindowDividers(this).ElementAtOrDefault(part.Length > 1 ? int.Parse(part[0]) - 1 : 0) is { } bar)
                 {
+                    double by = double.Parse(part[^1], System.Globalization.CultureInfo.InvariantCulture);
                     bar.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0, 0));
-                    bar.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(double.Parse(d[8..], System.Globalization.CultureInfo.InvariantCulture), 0));
+                    bar.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(by, by));
                     bar.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(0, 0, false));
                 }
                 break;
@@ -167,18 +184,16 @@ public partial class ExplorerWindow
     {
         switch (id)
         {
-            case "reopentab": if (_closed.Count > 0) OpenTab(_closed.Pop()); break;
-            case "newtab": OpenTab(_active?.Tab.Path); break;
+            case "reopentab": if (_closed.Count > 0 && RoomForTile()) OpenTab(_closed.Pop()); break;
+            case "newtab": if (RoomForTile()) OpenTab(_active?.Tab.Path); break;
             case "closetab": if (_active != null) CloseTab(_active); break;
             case "nexttab": case "prevtab":
-                if (Tabs.Count > 1 && _active != null)
-                {
-                    int i = Tabs.IndexOf(_active);
-                    Activate(Tabs[(i + (id == "prevtab" ? Tabs.Count - 1 : 1)) % Tabs.Count]);
-                }
+                var order = _tiled ? _shown : Tabs.ToList();   // tiled: round the tiles
+                if (order.Count > 1 && _active != null)
+                    Activate(order[(order.IndexOf(_active) + (id == "prevtab" ? order.Count - 1 : 1)) % order.Count]);
                 break;
             case "dual": ToggleDual(); break;
-            case ['t', 'a', 'b', var d] when char.IsDigit(d): if (d - '1' < Tabs.Count) Activate(Tabs[d - '1']); break;
+            case ['t', 'a', 'b', var d] when char.IsDigit(d): if (d - '1' < (_tiled ? _shown.Count : Tabs.Count)) Activate(_tiled ? _shown[d - '1'] : Tabs[d - '1']); break;
             case ['v', 'i', 'e', 'w', var v] when char.IsDigit(v): pane?.Execute("view:" + ContextMenuBuilder.ViewModes[v - '1'].Mode); break;
             case "address2": pane?.BeginAddressEdit(); break;
             case "search2": pane?.FocusSearch(); break;

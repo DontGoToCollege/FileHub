@@ -327,7 +327,10 @@ public partial class ExplorerPane
 
     private void PreviewToggle_Click(object sender, RoutedEventArgs e) => TogglePreview(PreviewToggle.IsChecked == true);
     /// <summary>Alt+P and the toolbar toggle: Closed ⇄ Split (from Full window or fullscreen: Closed).</summary>
-    public void TogglePreview(bool? show = null) => SetViewerState((show ?? _viewerState == ViewerState.Closed) ? ViewerState.Split : ViewerState.Closed);
+    public void TogglePreview(bool? show = null)
+    {
+        if (!IsTile) SetViewerState((show ?? _viewerState == ViewerState.Closed) ? ViewerState.Split : ViewerState.Closed);   // a tile has no side pane
+    }
 
     private void Hub_Click(object sender, RoutedEventArgs e) => App.ShowHub(Tab.IsVirtual ? null : $"infolder:\"{Tab.Path}\" ");
 }

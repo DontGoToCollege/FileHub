@@ -53,11 +53,13 @@ public partial class ExplorerPane
     public void SetViewerState(ViewerState s, bool animate = true)
     {
         var old = _viewerState;
+        // a tile has no Split, and takes the window's fullscreen
+        if (IsTile && s != ViewerState.Closed) s = !IsFull(s) ? ViewerState.Closed : (Window.GetWindow(this) as ExplorerWindow)?.TilesFullscreen == true ? ViewerState.Fullscreen : ViewerState.Full;
         PreviewToggle.IsChecked = s != ViewerState.Closed;
         if (s == old) return;
         _viewerState = s;
         if (IsFull(s) && !IsFull(old)) _beforeFull = old;
-        if (!IsFull(s)) AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;   // Full window isn't the user turning the preview pane on
+        if (!IsFull(s) && !IsTile) AppSettings.Current.Explorer.ShowPreviewPane = s != ViewerState.Closed;   // Full window isn't the user turning the preview pane on
         Media.SetState(s);
         var clock = animate ? System.Diagnostics.Stopwatch.StartNew() : null;   // restores at load aren't timed: they wait on the whole window
         void Finished(bool animated)
@@ -73,7 +75,7 @@ public partial class ExplorerPane
 
         if (s != ViewerState.Closed)
         {
-            Media.Visibility = Visibility.Visible; Divider.Visibility = Visibility.Visible;
+            Media.Visibility = Visibility.Visible; Divider.Visibility = IsTile ? Visibility.Collapsed : Visibility.Visible;
             if (old == ViewerState.Closed) UpdateSelectionStatus();
         }
         if (IsFull(s))
@@ -91,7 +93,9 @@ public partial class ExplorerPane
         {
             if (IsFull(old)) LeaveFullLayout();
             // back where the list was, once it has its width again (mid-slide it's still narrow); then only as far as the shown file needs
-            void Back(bool a) { if (IsFull(old)) RevealWhenListShows(); Finished(a); }
+            // revealing takes the keys: a tile that isn't the active one (its file was deleted) leaves them where they are
+            bool reveal = IsFull(old) && (!IsTile || _tileActive);
+            void Back(bool a) { if (reveal) RevealWhenListShows(); Finished(a); }
             if (s == ViewerState.Split) Settle(PaneWidth, ClampSplit(SplitWidth), animate, Back);
             else
             {
@@ -106,13 +110,14 @@ public partial class ExplorerPane
     public bool LeaveViewer()
     {
         if (!IsFull(_viewerState)) return false;
-        SetViewerState(_viewerState == ViewerState.Fullscreen ? ViewerState.Full : _beforeFull);
+        SetViewerState(IsTile ? ViewerState.Closed : _viewerState == ViewerState.Fullscreen ? ViewerState.Full : _beforeFull);
         return true;
     }
 
     /// <summary>F11: Full window ⇄ fullscreen; from Split or Closed, Full window then fullscreen.</summary>
     public void ToggleFullscreen()
     {
+        if (IsTile && IsFull(_viewerState)) { (Window.GetWindow(this) as ExplorerWindow)?.ToggleTilesFullscreen(); return; }
         if (_viewerState == ViewerState.Fullscreen) { SetViewerState(ViewerState.Full); return; }
         if (_viewerState != ViewerState.Full) SetViewerState(ViewerState.Full);
         SetViewerState(ViewerState.Fullscreen);
@@ -139,6 +144,7 @@ public partial class ExplorerPane
             case "fullscreen": ToggleFullscreen(); break;
             case "next" or "prev": StepMedia(cmd == "next" ? 1 : -1, inSplit: true); break;
             case "showinfolder": if (MediaItem is { } s) ShowInFolder(s.FullPath); break;
+            case "snapleft" or "snapright": (Window.GetWindow(this) as ExplorerWindow)?.Snap(this, cmd == "snapleft"); break;
             case "defaultvolume": Media.SaveDefaultVolume(); break;
             case "openwith" or "properties": if (MediaItem is { } i) ExecuteFor(cmd, new[] { i }); break;
             default: Log.Info($"Viewer: unknown FileHub button '{cmd}'"); break;
@@ -194,10 +200,11 @@ public partial class ExplorerPane
     /// put back). The media pane itself never moves in the visual tree.</summary>
     private void ApplyChrome()
     {
-        bool full = IsFull(_viewerState);
-        ToolbarRow.Visibility = CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
-        NavCol.MaxWidth = full ? 0 : double.PositiveInfinity;   // its width (dragged, or 0 with the pane off) stays as it is
-        ContentGrid.Margin = full ? default : new Thickness(8, 0, 8, 0);   // Full window is edge to edge (owner, 2026-12-21)
+        bool full = IsFull(_viewerState), bare = full || IsTile;   // a tile showing its folder keeps the toolbar only
+        ToolbarRow.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
+        CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = bare ? Visibility.Collapsed : Visibility.Visible;
+        NavCol.MaxWidth = bare ? 0 : double.PositiveInfinity;   // its width (dragged, or 0 with the pane off) stays as it is
+        ContentGrid.Margin = bare ? default : new Thickness(8, 0, 8, 0);   // Full window is edge to edge (owner, 2026-12-21)
     }
 
     private void EnterFullLayout()

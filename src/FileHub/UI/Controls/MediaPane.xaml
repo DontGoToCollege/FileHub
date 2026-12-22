@@ -6,12 +6,15 @@
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="StageRow" Height="Auto"/><RowDefinition x:Name="InfoRow" Height="*"/></Grid.RowDefinitions>
         <Grid x:Name="HeaderBar" Margin="4,4,4,0">
+            <!-- snap layout: the active tile's mark -->
+            <Border x:Name="ActiveLine" Height="2" Margin="-4,-4,-4,0" VerticalAlignment="Top" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
             <Button x:Name="BackToFiles" Style="{StaticResource CommandButton}" HorizontalAlignment="Left" Visibility="Collapsed" Click="BackToFiles_Click">
                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72B;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Back to files"/></StackPanel>
             </Button>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="InfoBtn" Style="{StaticResource IconButton}" Content="&#xE946;" ToolTip="Picture info (I)" AutomationProperties.Name="Picture info" Visibility="Collapsed" Click="InfoBtn_Click"/>
                 <Button x:Name="ExpandBtn" Style="{StaticResource IconButton}" Content="&#xE740;" ToolTip="Full window (F)" AutomationProperties.Name="Full window" Visibility="Collapsed" Click="ExpandBtn_Click"/>
+                <Button x:Name="CloseTileBtn" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close tile (Ctrl+W)" AutomationProperties.Name="Close tile" Visibility="Collapsed" Click="CloseTileBtn_Click"/>
             </StackPanel>
         </Grid>
         <!-- the picture viewer (PictureView) goes here; phase 3's video host too -->

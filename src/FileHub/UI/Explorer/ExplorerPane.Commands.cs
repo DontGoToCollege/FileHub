@@ -31,7 +31,7 @@ public partial class ExplorerPane
         {
             if (item.IsDirectory)
             {
-                if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
+                if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
                 else Tab.Navigate(item.FullPath, title: item.Name);
             }
             else OpenDeviceFile(item);
@@ -39,14 +39,14 @@ public partial class ExplorerPane
         }
         if (item.IsDirectory)
         {
-            if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
+            if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
             else Tab.Navigate(item.FullPath);
         }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
         // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
         // PDFs too, by their own switch (only with PDFium: without it there's no viewer)
         else if ((AppSettings.Current.Explorer.OpenPdfInFileHub && MediaPane.IsPdf(item)
-            || AppSettings.Current.Explorer.OpenMediaInFileHub && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1)
+            || (AppSettings.Current.Explorer.OpenMediaInFileHub || IsTile) && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1)
         {
             if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
             else OpenInViewer(item);

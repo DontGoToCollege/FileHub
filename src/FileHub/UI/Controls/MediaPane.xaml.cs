@@ -25,7 +25,24 @@ public partial class MediaPane : UserControl
     private ViewerState _state;
     private bool _fullSpeed;
 
-    public event Action? BackRequested, ExpandRequested;
+    public event Action? BackRequested, ExpandRequested, CloseRequested;
+    private bool _tile;
+    /// <summary>How many tiles share the picture memory budget (1: not tiled).</summary>
+    public int Sharing { get; set; } = 1;
+
+    /// <summary>The pane is (or stops being) a tile of the snap layout.</summary>
+    public void SetTile(bool on)
+    {
+        _tile = on;
+        if (!on) Sharing = 1;
+        CloseTileBtn.Visibility = on && IsFull(_state) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void SetActiveLine(bool on) => ActiveLine.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    private void CloseTileBtn_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+
+    /// <summary>For --viewer-state: a tile's player and decoded picture.</summary>
+    public string TileInfo() => $"video={(_video == null ? "-" : _videoStage)} holds={_host?.User == this} decoded={(StageHost.Visibility == Visibility.Visible && _view?.DecodedSize is (var w, var h) && w > 0 ? $"{w}x{h}" : "-")}";
     /// <summary>Show in folder (the path): the pane leaves the viewer and selects it in its folder.</summary>
     public event Action<string>? ShowInFolderRequested;
     /// <summary>The next (+1) or previous (-1) file in the list's on-screen order, for prefetching.</summary>
@@ -59,7 +76,9 @@ public partial class MediaPane : UserControl
     /// <summary>Shows the header button that fits the state: Back in Full window, Expand in Split.</summary>
     public void SetState(ViewerState s)
     {
+        bool wasFull = IsFull(_state);
         _state = s;
+        CloseTileBtn.Visibility = _tile && IsFull(s) ? Visibility.Visible : Visibility.Collapsed;
         BackToFiles.Visibility = s == ViewerState.Full ? Visibility.Visible : Visibility.Collapsed;
         ExpandBtn.Visibility = s == ViewerState.Split ? Visibility.Visible : Visibility.Collapsed;
         ApplyChrome();
@@ -71,7 +90,8 @@ public partial class MediaPane : UserControl
         if (s == ViewerState.Closed) Release();
         else if (_video != null && !_videoAnimated)
         {
-            if (IsFull(s) && _videoStage == "play" && !DriveState.IsAsleep(_video.FullPath)) PlayNow();   // click-to-play: Full window plays
+            // click-to-play: Full window plays. A tile going Full ⇄ fullscreen doesn't: a waiting one lost the player to another tile
+            if (IsFull(s) && !(_tile && wasFull) && _videoStage == "play" && !DriveState.IsAsleep(_video.FullPath)) PlayNow();
             else ApplyMute();
         }
         if (s != ViewerState.Closed) _audio?.FullChanged(IsFull(s));

@@ -100,6 +100,7 @@ public partial class ExplorerWindow : Window
         Closing += (_, e) =>
         {
             if (e.Cancel) return;
+            if (_tilesFullscreen) LeaveFullscreen();
             EndFull();   // before the bounds are saved
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
             if (Tabs.Count > 0)   // a window whose last tab was dragged into another one leaves the saved tabs alone
@@ -156,6 +157,7 @@ public partial class ExplorerWindow : Window
 
     private void Activate(TabEntry entry)
     {
+        if (_tiled) { ActivateTile(entry); return; }
         if (entry.Pane != _fullPane) EndFull();
         if (_active != null) { _active.IsActive = false; _active.Pane.PersistColumns(); }
         if (!_dual) { _shown.Clear(); _shown.Add(entry); }
@@ -176,6 +178,7 @@ public partial class ExplorerWindow : Window
         _active = entry;
         entry.IsActive = true;
         Title = entry.Tab.WindowTitle;
+        MarkTiles();
         _shellWindow?.Located();
     }
 
@@ -185,7 +188,7 @@ public partial class ExplorerWindow : Window
 
     private void SetDual(bool on)
     {
-        if (_active == null || on == _dual) return;
+        if (_tiled || _active == null || on == _dual) return;
         EndFull();
         _dual = on;
         if (_dual && Tabs.Count < 2) OpenTab(_active.Tab.Path, activate: false);
@@ -205,7 +208,7 @@ public partial class ExplorerWindow : Window
     /// <summary>Clicking or tabbing into a pane makes its tab the active one (tab strip highlight, title, shortcuts).</summary>
     private void PaneFocused(int slot)
     {
-        if (!_dual || slot < 0 || slot >= _shown.Count) return;
+        if (!(_dual || _tiled) || slot < 0 || slot >= _shown.Count) return;
         _slot = slot;
         if (_shown[slot] != _active) SetActive(_shown[slot]);
     }
@@ -213,6 +216,7 @@ public partial class ExplorerWindow : Window
     /// <summary>Closes a tab, or with moving: hands it over to another window (its folder and history go with it).</summary>
     private void CloseTab(TabEntry entry, bool moving = false)
     {
+        if (_tiled) { if (!moving) CloseTile(entry); return; }
         int idx = Tabs.IndexOf(entry);
         if (idx < 0) return;
         if (entry.Pane == _fullPane) EndFull();   // a moved tab never lands elsewhere with half its layout hidden
@@ -262,7 +266,7 @@ public partial class ExplorerWindow : Window
         "viewerplay", "viewerplay2", "viewerseekfwd", "viewerseekback", "viewerjumpfwd", "viewerjumpback", "viewernextfile", "viewerprevfile",
         "viewervolup", "viewervoldown", "viewerframe", "viewerframeback", "viewerfaster", "viewerslower", "viewermute", "viewersubs", "viewernextsub",
         "viewernextaudio", "viewershot",
-        "viewerfull", "viewerfullscreen", "viewerframeless", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewerfitpage", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerprint", "viewerhud",
+        "snapleft", "snapright", "viewerfull", "viewerfullscreen", "viewerframeless", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewerfitpage", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerprint", "viewerhud",
         "viewerzoomin", "viewerzoomin2", "viewerzoomout", "viewerzoomout2", "viewerfliph", "viewerflipv",
     };
 }

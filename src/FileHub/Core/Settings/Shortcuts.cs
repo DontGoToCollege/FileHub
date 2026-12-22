@@ -73,6 +73,8 @@ public static class Shortcuts
         new("viewerframeless", MediaViewer, "Frameless Full window (no title bar or frame)", "T"),
         new("viewerfullscreen", MediaViewer, "True fullscreen", "F11"),
         new("viewerleave", MediaViewer, "Leave fullscreen / Full window", "Esc"),
+        new("snapleft", MediaViewer, "Snap left: picture or video to the left, its folder beside it (Full window)", "Ctrl+Shift+Left"),
+        new("snapright", MediaViewer, "Snap right: picture or video to the right, its folder beside it (Full window)", "Ctrl+Shift+Right"),
         new("viewernext", MediaViewer, "Next file", "Right"),
         new("viewerprev", MediaViewer, "Previous file", "Left"),
         new("viewerfit", MediaViewer, "Fit the picture (PDF: fit width)", "0"),

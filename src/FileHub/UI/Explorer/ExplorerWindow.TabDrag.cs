@@ -117,6 +117,7 @@ public partial class ExplorerWindow
 
     private void TearOff(TabEntry t, Point? grab = null)
     {
+        if (_tiled) return;   // a tile can't be torn off
         var win = this;
         var at = grab ?? new Point(90, 17);
         if (Tabs.Count > 1)

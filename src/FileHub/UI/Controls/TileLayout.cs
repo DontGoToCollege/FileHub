@@ -31,6 +31,12 @@ public sealed class TileLayout
         return Enumerable.Range(0, cols).Select(c => count / cols + (c >= cols - count % cols ? 1 : 0)).ToArray();
     }
 
+    /// <summary>Snapping: the snapped tile keeps its place and its folder goes in beside it, so the tile ends up on the left or the right of it.</summary>
+    public static void Snap<T>(IList<T> tiles, T from, T folder, bool left) => tiles.Insert(tiles.IndexOf(from) + (left ? 1 : 0), folder);
+
+    /// <summary>Which tile gets the keys when the one at <paramref name="closed"/> goes and <paramref name="count"/> stay: the one now in its place, else the last.</summary>
+    public static int AfterClose(int closed, int count) => Math.Clamp(closed, 0, Math.Max(0, count - 1));
+
     /// <summary>A number of tiles at even sizes (any divider moves are forgotten).</summary>
     public void Reset(int count)
     {
