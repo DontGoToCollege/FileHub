@@ -41,9 +41,6 @@ public partial class ExplorerPane
     /// <summary>(pane, old, new): raised as a change starts, so the window can hide or show its own parts.</summary>
     public event Action<ExplorerPane, ViewerState, ViewerState>? ViewerStateChanged;
 
-    // what Full window collapsed, put back exactly on the way out
-    private sealed record FullSnapshot(Visibility Toolbar, Visibility Commands, Visibility Nav, Visibility NavSplitter, Visibility Status, GridLength NavWidth);
-    private FullSnapshot? _full;
     private EventHandler? _settle;
 
     private static bool IsFull(ViewerState s) => s is ViewerState.Full or ViewerState.Fullscreen;
@@ -193,27 +190,28 @@ public partial class ExplorerPane
         if (ListBorder.IsVisible) _reveal(ListBorder, default);
     }
 
-    /// <summary>Full window collapses the pane's other parts; the media pane itself never moves in the visual tree.</summary>
+    /// <summary>What shows around the list and the media pane, worked out from the pane's state (nothing is remembered to
+    /// put back). The media pane itself never moves in the visual tree.</summary>
+    private void ApplyChrome()
+    {
+        bool full = IsFull(_viewerState);
+        ToolbarRow.Visibility = CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
+        NavCol.MaxWidth = full ? 0 : double.PositiveInfinity;   // its width (dragged, or 0 with the pane off) stays as it is
+        ContentGrid.Margin = full ? default : new Thickness(8, 0, 8, 0);   // Full window is edge to edge (owner, 2026-12-21)
+    }
+
     private void EnterFullLayout()
     {
-        if (_full != null) return;
-        _full = new(ToolbarRow.Visibility, CommandBar.Visibility, NavTree.Visibility, NavSplitter.Visibility, StatusBar.Visibility, NavCol.Width);
-        ToolbarRow.Visibility = CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = Visibility.Collapsed;
-        NavCol.Width = new GridLength(0);
-        ContentGrid.Margin = default;   // edge to edge: no 8 px strips beside the picture or video (owner, 2026-12-21)
+        ApplyChrome();
         ContentGrid.UpdateLayout();
     }
 
     private void LeaveFullLayout()
     {
-        if (_full is not { } f) return;
-        _full = null;
         double w = PaneWidth;
         ListCol.Width = new GridLength(1, GridUnitType.Star);
         MediaCol.Width = new GridLength(w);
-        ToolbarRow.Visibility = f.Toolbar; CommandBar.Visibility = f.Commands; NavTree.Visibility = f.Nav; NavSplitter.Visibility = f.NavSplitter; StatusBar.Visibility = f.Status;
-        NavCol.Width = f.NavWidth;
-        ContentGrid.Margin = new Thickness(8, 0, 8, 0);
+        ApplyChrome();
         ContentGrid.UpdateLayout();
         SetPaneWidth(Math.Min(w, Math.Max(0, Avail())));
     }
@@ -300,7 +298,7 @@ public partial class ExplorerPane
             if (Math.Abs(x - _dragStartX) < 1) return;
             _dragMoved = true;
             StopSettle();
-            if (_full != null) ListCol.Width = new GridLength(1, GridUnitType.Star);   // Full window's list column opens up for the drag
+            if (IsFull(_viewerState)) ListCol.Width = new GridLength(1, GridUnitType.Star);   // Full window's list column opens up for the drag
         }
         SetPaneWidth(Math.Clamp(_dragStartWidth + _dragStartX - x, 0, Math.Max(0, Avail())));
         double now = NowMs();

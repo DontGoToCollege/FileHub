@@ -138,8 +138,28 @@ public partial class ExplorerWindow
         switch (id)
         {
             case "tearoff": if (_active != null) TearOff(_active); break;
-            case "focusleft" or "focusright": PaneFocused(id == "focusright"); break;
+            case "focusleft" or "focusright": PaneFocused(id == "focusright" ? 1 : 0); break;
+            case var d when d.StartsWith("divider=", StringComparison.Ordinal):   // the pane divider dragged by that many DIPs
+                if (WindowDividers(this).FirstOrDefault() is { } bar)
+                {
+                    bar.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0, 0));
+                    bar.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(double.Parse(d[8..], System.Globalization.CultureInfo.InvariantCulture), 0));
+                    bar.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(0, 0, false));
+                }
+                break;
             default: RunShortcut(id, ActivePane); break;
+        }
+    }
+
+    /// <summary>The visible dividers between a window's panes (not the ones inside a pane), for tests.</summary>
+    public static IEnumerable<GridSplitter> WindowDividers(DependencyObject root)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is ExplorerPane) continue;
+            if (c is GridSplitter { IsVisible: true } g) yield return g;
+            foreach (var found in WindowDividers(c)) yield return found;
         }
     }
 

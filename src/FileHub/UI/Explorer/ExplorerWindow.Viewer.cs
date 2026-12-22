@@ -12,19 +12,17 @@ namespace FileHub.UI.Explorer;
 public partial class ExplorerWindow
 {
     // ------------------------------------------------------------------ media viewer: Full window and fullscreen
-    // Full window collapses the tab strip and, in dual pane, the other pane and the splitter. The pane never changes
-    // host (a native child window will live in it): its siblings collapse, and a snapshot puts them back exactly.
+    // Full window hides the tab strip and has the tile panel show this pane only. The pane never changes parent
+    // (a native child window lives in it): it is only given the whole area.
 
-    private sealed record FullSnapshot(Visibility TabRow, GridLength Left, GridLength SplitW, GridLength Right, Visibility Splitter, Visibility Host, Visibility Host2, bool InRight);
     private sealed record ScreenSnapshot(WindowState State, Platform.Native.RECT Bounds, System.Windows.Shell.WindowChrome Chrome);
-    private FullSnapshot? _fullSnap;
     private ScreenSnapshot? _screenSnap;
     private ExplorerPane? _fullPane;   // the pane in Full window or fullscreen, if any
 
     private void OnViewerState(ExplorerPane pane, ViewerState old, ViewerState s)
     {
         bool full = s is ViewerState.Full or ViewerState.Fullscreen;
-        if (full && _fullPane == null && (Host.Content == pane || Host2.Content == pane)) EnterFull(pane);
+        if (full && _fullPane == null && SlotOf(pane) >= 0) EnterFull(pane);
         if (pane != _fullPane) return;   // a pane not on screen changes nothing here
         if (s == ViewerState.Fullscreen) EnterFullscreen(); else LeaveFullscreen();
         if (!full) LeaveFull();
@@ -59,25 +57,18 @@ public partial class ExplorerWindow
 
     private void EnterFull(ExplorerPane pane)
     {
-        bool right = Host2.Content == pane;
         _fullPane = pane;
-        _fullSnap = new(TabRow.Visibility, LeftCol.Width, SplitCol.Width, RightCol.Width, Split.Visibility, Host.Visibility, Host2.Visibility, right);
         TabRow.Visibility = Visibility.Collapsed;
-        Split.Visibility = Visibility.Collapsed;
-        (right ? Host : Host2).Visibility = Visibility.Collapsed;
-        LeftCol.Width = right ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        SplitCol.Width = new GridLength(0);
-        RightCol.Width = right ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Tiles.Only = pane;
         OnMediaItem(pane);
     }
 
     private void LeaveFull()
     {
-        if (_fullSnap is not { } f) return;
-        TabRow.Visibility = f.TabRow;
-        LeftCol.Width = f.Left; SplitCol.Width = f.SplitW; RightCol.Width = f.Right;
-        Split.Visibility = f.Splitter; Host.Visibility = f.Host; Host2.Visibility = f.Host2;
-        _fullSnap = null; _fullPane = null;
+        if (_fullPane == null) return;
+        TabRow.Visibility = Visibility.Visible;
+        Tiles.Only = null;
+        _fullPane = null;
         CaptionTitle.SetBinding(System.Windows.Documents.Run.TextProperty, new System.Windows.Data.Binding(nameof(Title)) { Source = this, Mode = System.Windows.Data.BindingMode.OneWay });
     }
 

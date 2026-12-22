@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.221
+
+### Changed
+- Internal groundwork for snapping pictures and videos side by side: both panes are now arranged by one panel. Dual pane and Full window work as before.
+
+### Fixed
+- **The right pane no longer comes back as a 2 px sliver** after you drag the divider and turn dual pane off and on.
+
 ## 0.3.220
 
 ### Added

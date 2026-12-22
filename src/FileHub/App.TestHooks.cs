@@ -202,17 +202,31 @@ public partial class App
             ["state"] = p.ViewerState.ToString(), ["mediaWidth"] = p.Media.ActualWidth, ["listWidth"] = p.ListBorder.ActualWidth, ["navWidth"] = p.NavCol.ActualWidth,
             ["windowMediaWidth"] = w.MediaWidth, ["savedMediaWidth"] = AppSettings.Current.Explorer.MediaPaneWidth,
             ["listVisible"] = p.ListBorder.IsVisible, ["navVisible"] = p.NavTree.IsVisible, ["toolbarVisible"] = p.ToolbarRow.IsVisible, ["commandBarVisible"] = p.CommandBar.IsVisible,
-            ["statusBarVisible"] = p.StatusBar.IsVisible, ["tabRowVisible"] = w.TabRow.IsVisible, ["host2Visible"] = w.Host2.IsVisible && w.Host2.Content != null,
+            ["statusBarVisible"] = p.StatusBar.IsVisible, ["tabRowVisible"] = w.TabRow.IsVisible, ["host2Visible"] = w.Tiles.Shown.Count > 1 && w.Tiles.Shown[1].IsVisible,
             ["captionRowHeight"] = w.CaptionRow.ActualHeight, ["captionText"] = w.CaptionTitle.Text, ["windowTitle"] = w.Title,
             ["shown"] = p.MediaItem?.FullPath, ["selected"] = sel?.FullPath, ["selectedInView"] = inView,
             ["mediaFocused"] = p.Media.IsKeyboardFocusWithin, ["listFocused"] = list.IsKeyboardFocusWithin,
         };
+        AddLayout(state);
         foreach (var kv in p.Media.ViewerInfo()) state[kv.Key] = kv.Value;
         // the window's player whichever pane holds it (ghost-audio checks after a tab switch)
         if (w.Video?.Player is { } wp)
             state["windowMpv"] = new Dictionary<string, object?> { ["pid"] = wp.Pid, ["alive"] = wp.Alive, ["pause"] = wp.Prop("pause"), ["time-pos"] = wp.Prop("time-pos"),
                                                                    ["idle"] = wp.Prop("time-pos") == null, ["showing"] = wp.Showing, ["heldBy"] = w.Video.User == p.Media ? "this pane" : w.Video.User == null ? "none" : "another pane" };
         File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    /// <summary>--viewer-state: every Explorer window's tabs, the panes it shows and the dividers between them, window coordinates.</summary>
+    private static void AddLayout(Dictionary<string, object?> state)
+    {
+        string Box(FrameworkElement e, Window w) { var o = e.TranslatePoint(default, w); return $"{o.X:0.##},{o.Y:0.##} {e.ActualWidth:0.##}x{e.ActualHeight:0.##}"; }
+        state["windows"] = Current.Windows.OfType<UI.Explorer.ExplorerWindow>().Where(w => w.IsLoaded).Select(w => new Dictionary<string, object?>
+        {
+            ["tabs"] = string.Join(" | ", w.Tabs.Select(t => (t.IsActive ? "*" : "") + t.Title)),
+            ["panes"] = w.Tabs.Where(t => t.Pane.IsVisible).Select(t => $"{t.Title}{(t.Pane == w.ActivePane ? "*" : "")} {t.Pane.ViewerState} {Box(t.Pane, w)}").OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            ["dividers"] = UI.Explorer.ExplorerWindow.WindowDividers(w).Select(d => Box(d, w)).ToList(),
+            ["client"] = $"{w.Root.ActualWidth:0}x{w.Root.ActualHeight:0}",
+        }).ToList();
     }
 
     private static void ClickTestButton(string name)

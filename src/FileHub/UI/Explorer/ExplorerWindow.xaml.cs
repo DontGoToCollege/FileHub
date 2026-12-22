@@ -50,8 +50,16 @@ public partial class ExplorerWindow : Window
         // every tab's pane, however it arrives (opened, adopted, dropped in from another window) or leaves
         Tabs.CollectionChanged += (_, e) =>
         {
-            foreach (TabEntry t in e.OldItems ?? Array.Empty<TabEntry>()) { t.Pane.ViewerStateChanged -= OnViewerState; t.Pane.MediaItemChanged -= OnMediaItem; }
-            foreach (TabEntry t in e.NewItems ?? Array.Empty<TabEntry>()) { t.Pane.ViewerStateChanged += OnViewerState; t.Pane.MediaItemChanged += OnMediaItem; }
+            foreach (TabEntry t in e.OldItems ?? Array.Empty<TabEntry>())
+            {
+                t.Pane.ViewerStateChanged -= OnViewerState; t.Pane.MediaItemChanged -= OnMediaItem;
+                t.Pane.PreviewMouseDown -= Pane_PreviewMouseDown; t.Pane.GotKeyboardFocus -= Pane_GotKeyboardFocus;
+            }
+            foreach (TabEntry t in e.NewItems ?? Array.Empty<TabEntry>())
+            {
+                t.Pane.ViewerStateChanged += OnViewerState; t.Pane.MediaItemChanged += OnMediaItem;
+                t.Pane.PreviewMouseDown += Pane_PreviewMouseDown; t.Pane.GotKeyboardFocus += Pane_GotKeyboardFocus;
+            }
         };
         ThemeManager.ApplyToWindow(this);
         CaptionPrefix.Text = App.TitlePrefix;
@@ -141,17 +149,22 @@ public partial class ExplorerWindow : Window
         if (!App.TestMode) { Activate(); Focus(); }
     }
 
-    // dual pane: _left/_right are the tabs shown in each pane; _active is the one that has focus
-    private bool _dual, _rightFocused;
-    private TabEntry? _left, _right;
+    // _shown: the tabs on screen, left to right (one, or two in dual pane); _slot: the place a picked tab goes; _active has focus
+    private bool _dual;
+    private readonly List<TabEntry> _shown = new();
+    private int _slot;
 
     private void Activate(TabEntry entry)
     {
         if (entry.Pane != _fullPane) EndFull();
         if (_active != null) { _active.IsActive = false; _active.Pane.PersistColumns(); }
-        if (!_dual) _left = entry;
-        else if (_rightFocused) { if (entry == _left) _left = _right; _right = entry; }   // a tab shown in the other pane swaps over
-        else { if (entry == _right) _right = _left; _left = entry; }
+        if (!_dual) { _shown.Clear(); _shown.Add(entry); }
+        else
+        {
+            int at = _shown.IndexOf(entry);
+            if (at >= 0) _shown[at] = _shown[_slot];   // a tab shown in the other pane swaps over
+            _shown[_slot] = entry;
+        }
         ShowPanes();
         SetActive(entry);
         Dispatcher.BeginInvoke(() => entry.Pane.FocusList(), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -166,33 +179,18 @@ public partial class ExplorerWindow : Window
         _shellWindow?.Located();
     }
 
-    private void ShowPanes()
-    {
-        var right = _dual ? _right?.Pane : null;
-        // a pane can only have one parent: detach whatever moves before attaching it on the other side
-        if (Host.Content != _left?.Pane) Host.Content = null;
-        if (Host2.Content != right) Host2.Content = null;
-        Host.Content = _left?.Pane;
-        Host2.Content = right;
-    }
+    private void ShowPanes() => Tiles.Show(_shown.Select(t => t.Pane).ToList());
 
     private void ToggleDual() => SetDual(!_dual);
 
     private void SetDual(bool on)
     {
         if (_active == null || on == _dual) return;
-        EndFull();   // the window snapshot holds the dual-pane columns
+        EndFull();
         _dual = on;
-        if (_dual)
-        {
-            if (Tabs.Count < 2) OpenTab(_active.Tab.Path, activate: false);
-            int i = Tabs.IndexOf(_active);
-            _left = _active; _right = Tabs[(i + 1) % Tabs.Count]; _rightFocused = false;
-        }
-        else { _left = _active; _right = null; _rightFocused = false; }
-        SplitCol.Width = _dual ? GridLength.Auto : new GridLength(0);
-        RightCol.Width = _dual ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        Split.Visibility = _dual ? Visibility.Visible : Visibility.Collapsed;
+        if (_dual && Tabs.Count < 2) OpenTab(_active.Tab.Path, activate: false);
+        _shown.Clear(); _shown.Add(Tabs.Contains(_active) ? _active : Tabs[0]); _slot = 0;   // a tab being closed never goes back on screen
+        if (_dual) _shown.Add(Tabs[(Tabs.IndexOf(_active) + 1) % Tabs.Count]);
         DualToggle.IsChecked = _dual;
         ShowPanes();
     }
@@ -200,15 +198,16 @@ public partial class ExplorerWindow : Window
     // Checked/Unchecked, not Click: the button can also be switched by keyboard or accessibility tools
     private void DualToggle_Changed(object sender, RoutedEventArgs e) => SetDual(DualToggle.IsChecked == true);
 
-    private void Host_PreviewMouseDown(object sender, MouseButtonEventArgs e) => PaneFocused(sender == Host2);
-    private void Host_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => PaneFocused(sender == Host2);
+    private void Pane_PreviewMouseDown(object sender, MouseButtonEventArgs e) => PaneFocused(SlotOf(sender));
+    private void Pane_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => PaneFocused(SlotOf(sender));
+    private int SlotOf(object pane) => _shown.FindIndex(t => t.Pane == pane);
 
     /// <summary>Clicking or tabbing into a pane makes its tab the active one (tab strip highlight, title, shortcuts).</summary>
-    private void PaneFocused(bool right)
+    private void PaneFocused(int slot)
     {
-        if (!_dual) return;
-        _rightFocused = right;
-        if ((right ? _right : _left) is { } t && t != _active) SetActive(t);
+        if (!_dual || slot < 0 || slot >= _shown.Count) return;
+        _slot = slot;
+        if (_shown[slot] != _active) SetActive(_shown[slot]);
     }
 
     /// <summary>Closes a tab, or with moving: hands it over to another window (its folder and history go with it).</summary>
@@ -223,17 +222,16 @@ public partial class ExplorerWindow : Window
         if (moving)   // a pane can only have one parent
         {
             entry.IsActive = false;
-            if (Host.Content == entry.Pane) Host.Content = null;
-            if (Host2.Content == entry.Pane) Host2.Content = null;
+            Tiles.Release(entry.Pane);
         }
         if (Tabs.Count == 0) { Close(); return; }
         if (_dual && Tabs.Count < 2) SetDual(false);
-        if (_dual && (entry == _left || entry == _right))
+        if (_dual && _shown.IndexOf(entry) is var at and >= 0)
         {
-            var other = entry == _left ? _right : _left;
+            var other = _shown[1 - at];
             var next = Tabs.Where(t => t != other).ElementAtOrDefault(Math.Min(idx, Tabs.Count - 2)) ?? Tabs.First(t => t != other);
             if (entry == _active) { Activate(next); return; }   // goes into the focused pane, the one that lost its tab
-            if (entry == _left) _left = next; else _right = next;
+            _shown[at] = next;
             ShowPanes();
             return;
         }

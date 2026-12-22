@@ -189,6 +189,17 @@ public static class SelfTest
             return string.Join(", ", r);
         }, "False, True, 1 False, 0, True 0 False, 0 True");
 
+        // tiles: the columns, every count from 1 to 12 in both orientations, the smallest size, where a drag lands
+        Eq("tile columns", () => string.Join(" ", Enumerable.Range(1, 10).Select(n => string.Concat(UI.Controls.TileLayout.Columns(n)))), "1 11 12 22 122 222 223 233 333 2233");
+        Eq("tile places", () => TileProblems(), "");
+        Eq("tiles fit", () => { bool F(int n, double w, double h, bool rows = false) => UI.Controls.TileLayout.Fits(n, new(w, h), 0, rows); return $"{F(4, 480, 320)} {F(4, 479, 320)} {F(4, 480, 319)} {F(3, 480, 320, true)} {F(3, 479, 320, true)}"; }, "True False False True False");
+        Eq("tile drop", () =>
+        {
+            var l = new UI.Controls.TileLayout(); l.Reset(2);
+            var r = l.Arrange(new(1000, 600), 0, 1);
+            return string.Join(" ", new[] { 100.0, 250, 400, 700, 1200 }.Select(x => UI.Controls.TileLayout.DropAt(r, 0, new(x, 300))).Select(d => $"{d.Drop}{d.Target}"));
+        }, "Before0 None-1 After0 Swap1 None-1");
+
         Pdf.PdfSelfTest.Run();
 
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
@@ -207,6 +218,39 @@ public static class SelfTest
     }
 
     private static string Show<T>(T v) => v is string s ? "\"" + s + "\"" : v?.ToString() ?? "null";
+
+    // whole pixels, everything inside, nothing overlapping and no pixel left over; dividers pushed to both ends keep the smallest tile
+    private static string TileProblems()
+    {
+        var size = new System.Windows.Size(1537.6, 1537.6 * 9 / 16);
+        var min = UI.Controls.TileLayout.MinTile;
+        foreach (bool rows in new[] { false, true })
+            foreach (double scale in new[] { 1, 1.25, 1.5 })
+                foreach (double gap in new[] { 0.0, 5 })
+                    for (int n = 1; n <= 12; n++)
+                    {
+                        var s = rows ? new System.Windows.Size(size.Height, size.Width) : size;
+                        var l = new UI.Controls.TileLayout { Rows = rows };
+                        l.Reset(n);
+                        for (int pass = 0; pass < 3; pass++)
+                        {
+                            if (pass > 0)
+                                for (int i = 0; i < l.Dividers(s, gap, scale).Count; i++)
+                                    l.Move(l.Dividers(s, gap, scale)[i], pass == 1 ? -1e6 : 1e6, s, gap, scale, min);
+                            var tiles = l.Arrange(s, gap, scale);
+                            var all = tiles.Concat(l.Dividers(s, gap, scale).Select(d => d.Bounds)).Select(r =>
+                                new[] { r.Left, r.Top, r.Right, r.Bottom }.Select(v => Math.Abs(v * scale - Math.Round(v * scale)) < 1e-6 ? (long)Math.Round(v * scale) : -1).ToArray()).ToList();
+                            long w = (long)Math.Round(s.Width * scale), h = (long)Math.Round(s.Height * scale);
+                            string at = $"{n} tiles rows={rows} scale={scale} gap={gap} pass={pass}: ";
+                            if (tiles.Length != n) return at + "count";
+                            if (all.Any(r => r[0] < 0 || r[1] < 0 || r[2] > w || r[3] > h)) return at + "not whole pixels inside";
+                            if (all.Where((r, i) => all.Skip(i + 1).Any(q => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3])).Any()) return at + "overlap";
+                            if (all.Sum(r => (r[2] - r[0]) * (r[3] - r[1])) != w * h) return at + "gap";
+                            if (tiles.Any(r => r.Width < min.Width - 1e-6 || r.Height < min.Height - 1e-6)) return at + "too small";
+                        }
+                    }
+        return "";
+    }
 
     private static double C(string t) => Calc.TryEval(t, out var v) ? v : double.NaN;
     private static string S(string t) => SizeRange.TryParse(t, out var a, out var b) ? $"{a}..{(b == long.MaxValue ? "max" : b)}" : "false";
