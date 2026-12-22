@@ -185,7 +185,7 @@ public static class ContextMenuBuilder
                 if (s.ShowOpenTerminal) Add("Open in Terminal", "openterminal");
                 if (s.ShowOpenInHub) Add("Search this folder in Hub", "openhub");
                 if (s.ShowCopyPath) Add("Copy folder path", "copypath");
-                menu.Items.Add(CopySendMenu(owner, paths, realFolder));
+                menu.Items.Add(CopySendMenu(owner, paths, FavouriteTargets(items, realFolder)));
                 AddTools(menu, owner, realFolder, null);
             }
         }
@@ -227,7 +227,7 @@ public static class ContextMenuBuilder
                     Add(single ? "Rename" : "Rename all…", "rename", "F2");
                     Add("Delete", "delete", "Del");
                 }
-                menu.Items.Add(CopySendMenu(owner, paths, realFolder));
+                menu.Items.Add(CopySendMenu(owner, paths, FavouriteTargets(items, realFolder)));
                 if (s.ShowCopyPath) Add("Copy as path", "copypath", "Ctrl+Shift+C");
                 Add("Show in Windows Explorer", "showinexplorer");
                 if (single)
@@ -360,9 +360,10 @@ public static class ContextMenuBuilder
     }
 
     /// <summary>"Copy/Send": Copy puts the items in a favourite or chosen folder; Send moves them to one (same favourites), or
-    /// starts a favourite program with them, as dropping them on the program does (the program decides what to do with them). The folder the menu was opened in
-    /// can be added to the favourite folders; with nothing selected only the Add entries are there.</summary>
-    private static MenuItem CopySendMenu(FrameworkElement owner, List<string> paths, string? folder)
+    /// starts a favourite program with them, as dropping them on the program does (the program decides what to do with them).
+    /// <paramref name="toAdd"/> are the folders "Add to favourites" would add (<see cref="FavouriteTargets"/>); with nothing
+    /// selected only the Add entries are there.</summary>
+    private static MenuItem CopySendMenu(FrameworkElement owner, List<string> paths, List<string> toAdd)
     {
         var s = AppSettings.Current.ContextMenu;
         var root = new MenuItem { Header = "Copy/Send" };
@@ -377,7 +378,9 @@ public static class ContextMenuBuilder
         });
         void CopyTo(string dest) => Put(dest, false);
         void MoveTo(string dest) => Put(dest, true);
-        string FolderName(string f) => Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } n ? n : f;
+        // full paths (two folders called "1" look alike by name), long ones shortened in the middle
+        var shown = Favourites.Labels(s.FavoriteFolders.Concat(toAdd));
+        string FolderName(string f) => Favourites.Header(shown.TryGetValue(f, out var l) ? l : f);
 
         // Choose folder… and Add this folder to favourites, for Copy and Send alike
         void FolderPicks(MenuItem m, Action<string> use, string title)
@@ -388,9 +391,13 @@ public static class ContextMenuBuilder
                 pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFolderDialog { Title = title }; if (d.ShowDialog(Window.GetWindow(owner)) == true) use(d.FolderName); };
                 m.Items.Add(pick);
             }
-            bool known = folder != null && s.FavoriteFolders.Contains(folder, StringComparer.OrdinalIgnoreCase);
-            var add = new MenuItem { Header = known ? "This folder is a favourite" : "Add this folder to favourites", IsEnabled = folder != null && !known };
-            add.Click += (_, _) => { s.FavoriteFolders.Add(folder!); Save(); };
+            var fresh = toAdd.Where(f => !s.FavoriteFolders.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
+            var add = new MenuItem
+            {
+                Header = Favourites.AddText(toAdd, fresh, FolderName), IsEnabled = fresh.Count > 0,
+                ToolTip = toAdd.Count > 0 ? string.Join("\n", toAdd) : null,
+            };
+            add.Click += (_, _) => { s.FavoriteFolders.AddRange(fresh); Save(); };
             m.Items.Add(add);
         }
 
@@ -410,7 +417,7 @@ public static class ContextMenuBuilder
         }
 
         // the favourites, then the Add entries, then Remove
-        MenuItem Section(string header, List<string> favs, Func<string, string> label, Action<string> use, Action<MenuItem> adds)
+        MenuItem Section(string header, List<string> favs, Func<string, string> label, Action<string> use, Action<MenuItem> adds)   // label: a menu header ("_" already doubled)
         {
             var m = new MenuItem { Header = header };
             if (paths.Count > 0)
@@ -430,7 +437,7 @@ public static class ContextMenuBuilder
 
         root.Items.Add(Section("Copy", s.FavoriteFolders, FolderName, CopyTo, m => FolderPicks(m, CopyTo, "Copy to…")));
 
-        root.Items.Add(Section("Send", s.FavoritePrograms, ProgramName, SendTo, m =>
+        root.Items.Add(Section("Send", s.FavoritePrograms, p => Favourites.Header(ProgramName(p)), SendTo, m =>
         {
             // Send moves to a folder: the favourite folders (moved out of where they are), then Choose folder…
             if (paths.Count > 0)
@@ -442,7 +449,7 @@ public static class ContextMenuBuilder
             if (paths.Count == 1 && paths[0].EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !s.FavoritePrograms.Contains(paths[0], StringComparer.OrdinalIgnoreCase))
             {
                 var exe = paths[0];
-                var self = new MenuItem { Header = $"Add {ProgramName(exe)} to favourites" };
+                var self = new MenuItem { Header = $"Add {Favourites.Header(ProgramName(exe))} to favourites" };
                 self.Click += (_, _) => { s.FavoritePrograms.Add(exe); Save(); };
                 m.Items.Add(self);
             }
@@ -462,6 +469,14 @@ public static class ContextMenuBuilder
             m.Items.Add(add);
         }));
         return root;
+    }
+
+    /// <summary>The right-clicked folders (or the folder the menu was opened in, for a file or empty space), real ones only:
+    /// nothing inside a zip or on a phone.</summary>
+    private static List<string> FavouriteTargets(IReadOnlyList<FileItem> items, string? folder)
+    {
+        if (folder != null && !Platform.DriveState.IsAsleep(folder) && ZipFolder.IsInside(folder)) folder = null;
+        return Favourites.Targets(items.Select(i => (i.FullPath, i.IsDirectory, !i.IsVirtual && !i.IsDevice && !i.InArchive)).ToList(), folder);
     }
 
     /// <summary>A program's own name ("Adobe Photoshop 2025"), else its file name.</summary>

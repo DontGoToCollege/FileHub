@@ -199,7 +199,7 @@ public partial class ExplorerPane
     {
         var ex = AppSettings.Current.Explorer;
         ex.SortAllFolders = allFolders;
-        if (allFolders) { ex.DefaultSortBy = Tab.SortBy; ex.DefaultSortDescending = Tab.SortDescending; }   // the sort you're looking at becomes everyone's
+        if (allFolders && !SortFields.IsThisPcKey(Tab.SortBy)) { ex.DefaultSortBy = Tab.SortBy; ex.DefaultSortDescending = Tab.SortDescending; }   // the sort you're looking at becomes everyone's
         AppSettings.Current.Save();
     }
 
@@ -285,7 +285,7 @@ public partial class ExplorerPane
         var cols = new MenuItem { Header = "Columns" };
         foreach (var c in Controls.FileListControl.AllColumns)
         {
-            if (c.Key == "Location") continue;
+            if (c.Key == "Location" || c.Key == "Space" && Tab.Path != ExplorerTab.ThisPcPath) continue;
             var mi = new MenuItem { Header = c.Header, IsCheckable = true, IsChecked = Tab.Columns.Any(x => x.Key == c.Key), IsEnabled = c.Key != "Name" };
             var key = c.Key; var width = c.Width;
             mi.Click += (_, _) =>

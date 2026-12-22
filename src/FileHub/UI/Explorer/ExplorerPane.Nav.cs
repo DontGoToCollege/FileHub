@@ -36,7 +36,6 @@ public partial class ExplorerPane
     private void BuildNavTree()
     {
         _navRoots.Clear();
-        _navRoots.Add(new NavNode { Name = "Home", Path = ExplorerTab.HomePath, Glyph = "", HasChildrenOnDisk = false });
         foreach (var (name, path) in KnownFolders.UserFolders())
         {
             var n = new NavNode { Name = name, Path = path }; n.AddPlaceholder(); _navRoots.Add(n);

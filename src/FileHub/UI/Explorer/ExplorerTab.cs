@@ -11,7 +11,7 @@ using FileHub.UI.Common;
 namespace FileHub.UI.Explorer;
 
 /// <summary>State of one Explorer tab: location, listing, history, view/sort, and in-folder search.</summary>
-public sealed class ExplorerTab : ObservableObject
+public sealed partial class ExplorerTab : ObservableObject
 {
     public const string HomePath = "::Home";
     public const string ThisPcPath = "::ThisPC";
@@ -157,7 +157,7 @@ public sealed class ExplorerTab : ObservableObject
             var d = new DriveInfo(root);
             string label = d.IsReady && !string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.VolumeLabel : d.DriveType == DriveType.Fixed ? "Local Disk" : d.DriveType.ToString();
             string text = $"{label} ({root.TrimEnd('\\')})";
-            lock (DriveCache) DriveCache[root] = (text, DriveCache.TryGetValue(root, out var c) ? c.Space : "");
+            lock (DriveCache) DriveCache[root] = (text, DriveCache.TryGetValue(root, out var c) ? c.Space : null);
             return text;
         }
         catch { return root; }
@@ -299,7 +299,7 @@ public sealed class ExplorerTab : ObservableObject
         foreach (var y in b)
         {
             if (!map.TryGetValue(y.FullPath, out var x)) return false;
-            if (x.Size != y.Size || x.ModifiedUtc != y.ModifiedUtc || x.Attributes != y.Attributes || !string.Equals(x.Name, y.Name, StringComparison.Ordinal)) return false;
+            if (x.Size != y.Size || x.ModifiedUtc != y.ModifiedUtc || x.Attributes != y.Attributes || x.Subtitle != y.Subtitle || !string.Equals(x.Name, y.Name, StringComparison.Ordinal)) return false;
         }
         return true;
     }
@@ -322,10 +322,7 @@ public sealed class ExplorerTab : ObservableObject
             }
             foreach (var (name, p) in KnownFolders.UserFolders()) AddFolder(p);
             foreach (var p in AppSettings.Current.Explorer.QuickAccess) AddFolder(p);
-            foreach (var d in DriveInfo.GetDrives())
-            {
-                try { if (DriveReady(d)) list.Add(DriveItem(d)); } catch { }
-            }
+            AddDrives(list, kinds: false);
             AddPortableDevices(list);
             return list;
         }
@@ -344,7 +341,7 @@ public sealed class ExplorerTab : ObservableObject
         if (NetworkPlaces.IsServer(path)) return NetworkPlaces.Shares(path).Select(f => FileItem.FromInfo(new DirectoryInfo(f))).ToList();
         if (path == ThisPcPath)
         {
-            foreach (var d in DriveInfo.GetDrives()) { try { if (DriveReady(d)) list.Add(DriveItem(d)); } catch { } }
+            AddDrives(list, kinds: true);
             AddPortableDevices(list);
             return list;
         }
@@ -365,11 +362,6 @@ public sealed class ExplorerTab : ObservableObject
         return list;
     }
 
-    /// <summary>A drive to list: present (a sleeping disk counts, asked without waking it) or ready.</summary>
-    public static bool DriveReady(DriveInfo d) => DriveState.IsAsleep(d.Name) || d.IsReady;
-
-    private static readonly Dictionary<string, (string Label, string Space)> DriveCache = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>Virtual-path prefix for a portable device (MTP/WPD, e.g. an iPhone): "::WPD:&lt;pnp id&gt;".</summary>
     public const string WpdPrefix = WpdService.Prefix;
 
@@ -378,19 +370,6 @@ public sealed class ExplorerTab : ObservableObject
         try { foreach (var (id, name) in Core.Shell.PortableDevices.Phones()) list.Add(FileItem.Virtual(name, WpdPrefix + id, "Portable device", glyph: "")); }
         catch (Exception e) { Log.Warn("Portable devices: " + e.Message); }
         foreach (var it in list) if (it.FullPath.StartsWith(WpdPrefix, StringComparison.Ordinal)) Core.Shell.WpdService.CacheDeviceName(it.FullPath[WpdPrefix.Length..], it.Name);
-    }
-
-    private static FileItem DriveItem(DriveInfo d)
-    {
-        string root = d.RootDirectory.FullName;
-        string sub;
-        if (DriveState.IsAsleep(root)) { lock (DriveCache) sub = "Asleep" + (DriveCache.TryGetValue(root, out var c) && c.Space.Length > 0 ? " · " + c.Space : ""); }
-        else
-        {
-            try { sub = $"{SizeRange.Format(d.AvailableFreeSpace)} free of {SizeRange.Format(d.TotalSize)}"; } catch { sub = d.DriveType.ToString(); }
-            lock (DriveCache) DriveCache[root] = (DriveCache.TryGetValue(root, out var c) ? c.Label : "", sub);
-        }
-        return FileItem.DriveVirtual(DriveLabel(root), root, sub);
     }
 
     /// <summary>A folder exists: from the index while its drive sleeps (no wake-up), else from the disk.</summary>
@@ -424,6 +403,12 @@ public sealed class ExplorerTab : ObservableObject
         };
         items.Sort((a, b) =>
         {
+            // This PC's sorts keep what they can't place (a phone, an unknown size) last in either order
+            if (sortBy is "Drive" or "Space")
+            {
+                int c = sortBy == "Drive" ? DriveSpace.CompareLetters(a.FullPath, b.FullPath, sortDesc) : DriveSpace.CompareFree(a.Space, b.Space, sortDesc);
+                return c != 0 ? c : SearchEngine.CompareNames(a.Name, b.Name);
+            }
             if (foldersFirst && a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
             int r = cmp(a, b);
             if (r == 0) r = SearchEngine.CompareNames(a.Name, b.Name);
@@ -433,11 +418,12 @@ public sealed class ExplorerTab : ObservableObject
 
     public void SetSort(string key, bool? descending = null)
     {
+        if (descending == null && _path == ThisPcPath && key == "Name") key = "Drive";   // This PC's Name header goes by letter
         if (descending == null) _sortDesc = string.Equals(key, _sortBy, StringComparison.OrdinalIgnoreCase) ? !_sortDesc : SortFields.StartDescending(key);   // a column header
         else _sortDesc = descending.Value;
         _sortBy = key;
         var ex = AppSettings.Current.Explorer;
-        if (ex.SortAllFolders) { ex.DefaultSortBy = key; ex.DefaultSortDescending = _sortDesc; AppSettings.Current.Save(); }
+        if (ex.SortAllFolders && _path != ThisPcPath && !SortFields.IsThisPcKey(key)) { ex.DefaultSortBy = key; ex.DefaultSortDescending = _sortDesc; AppSettings.Current.Save(); }
         OnPropertyChanged(nameof(SortBy)); OnPropertyChanged(nameof(SortDescending));
         // sorted off the window's thread (81,000 items: 0.3 s the window used to freeze for); a newer sort or a reload wins
         var source = _items; var items = source.ToList();
@@ -457,11 +443,18 @@ public sealed class ExplorerTab : ObservableObject
 
     /// <summary>The sorts Sort by shows here: the folder's own list, or the default list when there is none or one sort applies to all folders.</summary>
     public IReadOnlyCollection<string> SortChoices
-        => AppSettings.Current.Explorer.SortAllFolders || _sortChoices == null ? AppSettings.Current.Explorer.SortChoices : _sortChoices;
+    {
+        get
+        {
+            var list = AppSettings.Current.Explorer.SortAllFolders || _sortChoices == null ? AppSettings.Current.Explorer.SortChoices : _sortChoices;
+            return _path != ThisPcPath ? list : list.Where(k => !SortFields.IsThisPcKey(k)).Prepend("Drive").Append("Space").ToList();
+        }
+    }
 
     /// <summary>Sets which sorts Sort by shows, in order, for this folder or, with one sort for all folders, everywhere.</summary>
     public void SetSortChoices(List<string> list)
     {
+        list.RemoveAll(SortFields.IsThisPcKey);
         if (list.Count == 0) return;
         var ex = AppSettings.Current.Explorer;
         if (ex.SortAllFolders) { ex.SortChoices = list; AppSettings.Current.Save(); }
@@ -473,7 +466,7 @@ public sealed class ExplorerTab : ObservableObject
     {
         var ex = AppSettings.Current.Explorer;
         _sortChoices = null;
-        SetSort(ex.DefaultSortBy, ex.DefaultSortDescending);
+        if (_path == ThisPcPath) SetSort("Drive", false); else SetSort(ex.DefaultSortBy, ex.DefaultSortDescending);
     }
 
     public void SaveColumns(List<ColumnSpec> cols)
@@ -484,7 +477,7 @@ public sealed class ExplorerTab : ObservableObject
     }
 
     /// <summary>Where a folder's view is saved: its path, a phone folder's stable key, or null (other virtual places).</summary>
-    public static string? ViewKey(string path) => !path.StartsWith("::") ? path : WpdService.IsWpd(path) ? WpdService.ViewKey(path) : null;
+    public static string? ViewKey(string path) => path == ThisPcPath || !path.StartsWith("::") ? path : WpdService.IsWpd(path) ? WpdService.ViewKey(path) : null;
 
     private static FolderView? ReadFolderView(string path)
     {
@@ -494,7 +487,7 @@ public sealed class ExplorerTab : ObservableObject
             var json = App.Db.GetFolderView(key);
             var fv = json != null ? JsonSerializer.Deserialize<FolderView>(json) : null;
             var ex = AppSettings.Current.Explorer;
-            if (fv != null && ex.SortAllFolders) { fv.SortBy = ex.DefaultSortBy; fv.SortDescending = ex.DefaultSortDescending; }   // one sort for every folder
+            if (fv != null && ex.SortAllFolders && path != ThisPcPath) { fv.SortBy = ex.DefaultSortBy; fv.SortDescending = ex.DefaultSortDescending; }   // one sort for every folder
             return fv;
         }
         catch (Exception e) { Log.Warn("Folder view load failed: " + e.Message); return null; }
@@ -505,11 +498,14 @@ public sealed class ExplorerTab : ObservableObject
         var ex = AppSettings.Current.Explorer;
         _hasCustomView = fv != null;
         View = fv?.View ?? ex.DefaultView;
-        _sortBy = fv?.SortBy ?? ex.DefaultSortBy;
-        _sortDesc = fv?.SortDescending ?? ex.DefaultSortDescending;
+        bool pc = _path == ThisPcPath;   // its own defaults: by drive letter, with the Space column
+        _sortBy = fv?.SortBy ?? (pc ? "Drive" : ex.DefaultSortBy);
+        _sortDesc = fv?.SortDescending ?? (!pc && ex.DefaultSortDescending);
         _sortChoices = fv?.SortChoices;
         GroupBy = fv?.GroupBy ?? "";
-        var cols = fv != null && fv.Columns.Count > 0 ? fv.Columns : ex.DefaultColumns.Select(c => new ColumnSpec { Key = c.Key, Width = c.Width }).ToList();
+        var cols = fv != null && fv.Columns.Count > 0 ? fv.Columns
+            : pc ? new List<ColumnSpec> { new() { Key = "Name", Width = 260 }, new() { Key = "Space", Width = 300 }, new() { Key = "Type", Width = 150 } }
+            : ex.DefaultColumns.Select(c => new ColumnSpec { Key = c.Key, Width = c.Width }).ToList();
         // only raise Columns when they actually differ: rebuilding the grid columns re-templates every row
         if (_columns.Count != cols.Count || _columns.Zip(cols).Any(p => p.First.Key != p.Second.Key || Math.Abs(p.First.Width - p.Second.Width) > 0.5)) Columns = cols;
         OnPropertyChanged(nameof(SortBy)); OnPropertyChanged(nameof(SortDescending));

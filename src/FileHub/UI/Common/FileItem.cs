@@ -23,7 +23,14 @@ public sealed class FileItem : ObservableObject
     /// <summary>A file or folder on a portable (MTP/WPD) device, e.g. an iPhone. Its FullPath is a "::WPD:…" path, not on
     /// disk: it's listed and thumbnailed through WpdService and opened/dragged by copying from the device.</summary>
     public bool IsDevice { get; private init; }
-    public string? Subtitle { get; init; }
+    public string? Subtitle { get; set; }
+    /// <summary>A drive root in This PC or Home, and what it has free (null: not known).</summary>
+    public bool IsDrive { get; private init; }
+    public DriveSpace? Space { get; private set; }
+    public bool HasSpace => Space is { Total: > 0 };
+    public double UsedPercent => Space?.UsedPercent ?? 0;
+    public bool SpaceLow => Space?.IsLow == true;
+    public string SpaceText => IsDrive ? Subtitle ?? "" : "";
     /// <summary>An icon-font glyph shown instead of a shell icon (Start menu calculator and web rows).</summary>
     public string? Glyph { get; init; }
     /// <summary>Second line in the Start menu: the subtitle, else the folder.</summary>
@@ -42,11 +49,19 @@ public sealed class FileItem : ObservableObject
     /// <summary>A phone search result's folder as a readable path ("Apple iPhone\Internal Storage\202611_a").</summary>
     public string? DeviceLocation { get; init; }
     public string DisplayName => !IsDirectory && !IsVirtual && !AppSettings.Current.Explorer.ShowExtensions && Extension.Length > 0 ? Name[..^(Extension.Length + 1)] : Name;
-    public string TypeName => _typeName ??= Subtitle ?? (IsVirtual ? "" : ShellImaging.GetTypeName(Name, IsDirectory));
+    public string TypeName => _typeName ?? Subtitle ?? (IsVirtual ? "" : _typeName = ShellImaging.GetTypeName(Name, IsDirectory));   // a subtitle isn't cached: it can arrive late
 
     /// <summary>A drive root shown with its volume label and free-space subtitle (real path, so it can be opened/dropped on).</summary>
-    public static FileItem DriveVirtual(string label, string root, string subtitle)
-        => new() { Name = label, FullPath = root, IsDirectory = true, Attributes = FileAttributes.Directory, Subtitle = subtitle };
+    /// <param name="kind">Shown as its Type ("Local Disk"); null: the subtitle is.</param>
+    public static FileItem DriveVirtual(string label, string root, string? kind)
+        => new() { Name = label, FullPath = root, IsDirectory = true, Attributes = FileAttributes.Directory, IsDrive = true, _typeName = kind };
+
+    /// <summary>What was read about a drive; may arrive on a background thread, after the row is on screen.</summary>
+    public void SetDrive(string label, DriveSpace? space, string subtitle)
+    {
+        Name = label; Space = space; Subtitle = subtitle;
+        foreach (var p in new[] { nameof(Name), nameof(DisplayName), nameof(TypeName), nameof(SpaceText), nameof(HasSpace), nameof(UsedPercent), nameof(SpaceLow) }) OnPropertyChanged(p);
+    }
     public string SizeText => IsVirtual || IsDirectory && Size <= 0 ? "" : SizeRange.Format(Size);   // folders: total from the index
     public string ModifiedText => IsVirtual || ModifiedUtc == default ? "" : ModifiedUtc.ToLocalTime().ToString("g");
     public string CreatedText => IsVirtual || CreatedUtc == default ? "" : CreatedUtc.ToLocalTime().ToString("g");

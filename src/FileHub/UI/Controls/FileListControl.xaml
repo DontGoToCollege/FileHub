@@ -19,6 +19,34 @@
                 <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </DataTemplate>
+        <!-- This PC's Space column: how full the drive is, red under 20% free -->
+        <DataTemplate x:Key="SpaceCell" DataType="{x:Type common:FileItem}">
+            <StackPanel Orientation="Horizontal">
+                <ProgressBar Value="{Binding UsedPercent, Mode=OneWay}" Width="110" Height="12" Margin="0,0,8,0" VerticalAlignment="Center"
+                             AutomationProperties.Name="{Binding SpaceText}">
+                    <ProgressBar.Style>
+                        <Style TargetType="ProgressBar">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ProgressBar">
+                                        <Grid>
+                                            <Border x:Name="PART_Track" Background="{DynamicResource DividerBrush}"/>
+                                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left"/>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SpaceLow}" Value="True"><Setter Property="Foreground" Value="#E5484D"/></DataTrigger>
+                                <DataTrigger Binding="{Binding HasSpace}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ProgressBar.Style>
+                </ProgressBar>
+                <TextBlock Text="{Binding SpaceText}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
         <!-- a group's header row (Group by): click to open or close it; never focused or selected -->
         <Style x:Key="GroupHeaderStyle" TargetType="ListViewItem">
             <Setter Property="Focusable" Value="False"/>

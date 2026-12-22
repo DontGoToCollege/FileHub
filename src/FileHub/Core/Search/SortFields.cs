@@ -20,7 +20,10 @@ public static class SortFields
         PropertyReader.Keys.Select(k => k.Name).Where(n => n is not ("Width" or "Height" or "FrameWidth" or "FrameHeight"))
             .Select(n => ("prop:" + n, Friendly(n)))).ToArray();
 
-    public static string Label(string key) => All.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Label ?? key;
+    /// <summary>This PC's own sorts, offered nowhere else.</summary>
+    public static bool IsThisPcKey(string key) => key is "Drive" or "Space";
+
+    public static string Label(string key) => key == "Drive" ? "Drive letter" : key == "Space" ? "Free space" : All.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Label ?? key;
     /// <summary>Date, Date modified, Date created and date details such as Date taken.</summary>
     public static bool IsDate(string key) => key is "Date" or "Modified" or "Created" || (key.StartsWith("prop:") && key.Contains("Date", StringComparison.OrdinalIgnoreCase));
 
@@ -28,7 +31,7 @@ public static class SortFields
     /// "Set sort for this folder and subfolders"): dates newest first, everything else A→Z / smallest first.</summary>
     public static bool StartDescending(string key) => IsDate(key);
 
-    public static bool IsKnown(string key) => All.Any(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
+    public static bool IsKnown(string key) => IsThisPcKey(key) || All.Any(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
 
     public static List<string> DefaultChoices() => new() { "Name", "Date", "Modified", "Type", "Size", "Created" };
 

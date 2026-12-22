@@ -160,6 +160,12 @@ public static partial class SelfTest
         Eq("sort number mid-name", () => Math.Sign(SearchEngine.CompareNames("x2y", "x10y")), -1);
         Eq("sort empty first", () => Math.Sign(SearchEngine.CompareNames("", "a")), -1);
         Eq("sort name keys agree", () => NameKeysAgree(), "");
+        // This PC: by drive letter (a phone last), by free share (an unknown size last), red under 20% free
+        static string Pc(params string[] p) => string.Join(" ", p);
+        static string Letters(bool desc) { var l = new List<string> { "::WPD:x", @"E:\", @"C:\" }; l.Sort((a, b) => UI.Common.DriveSpace.CompareLetters(a, b, desc)); return Pc(l.ToArray()); }
+        Eq("sort drive letters", () => Letters(false) + " | " + Letters(true), @"C:\ E:\ ::WPD:x | E:\ C:\ ::WPD:x");
+        Eq("sort drive free share", () => Math.Sign(UI.Common.DriveSpace.CompareFree(new(1, 10), new(5, 10), false)) + " " + Math.Sign(UI.Common.DriveSpace.CompareFree(null, new(5, 10), true)), "-1 1");
+        Eq("drive low under 20% free", () => $"{new UI.Common.DriveSpace(19, 100).IsLow} {new UI.Common.DriveSpace(20, 100).IsLow} {new UI.Common.DriveSpace(0, 0).IsLow}", "True False False");
         Eq("sort by name", () => Sorted(SortKey.Name, false), "file9.txt,file10.txt,Holiday 2024.JPG,notes.txt,Photos,Report final.docx,Résumé.pdf,한국.txt");
         Eq("sort by size desc", () => Sorted(SortKey.Size, true).Split(',')[0], "Holiday 2024.JPG");
         Eq("sort by type: folders first", () => Sorted(SortKey.Type, false).Split(',')[0], "Photos");
@@ -187,6 +193,16 @@ public static partial class SelfTest
         Eq("phone path parse", () => WpdService.Parse("::WPD:dev1>o12") + " " + WpdService.Parse("::WPD:dev1").Obj, "(dev1, o12) DEVICE");
         Eq("phone path make", () => WpdService.Make("dev1", "DEVICE") + " " + WpdService.Make("dev1", "o12"), "::WPD:dev1 ::WPD:dev1>o12");
         Eq("phone path test", () => $"{WpdService.IsWpd("::WPD:x")} {WpdService.IsWpd(null)} {WpdService.IsWpd("::{x}")}", "True False False");
+
+        // Copy/Send's favourite folders: which folder is added, and long paths shortened without looking alike
+        static string Fav(string? folder, params (string, bool, bool)[] items) => string.Join(",", UI.Common.Favourites.Targets(items, folder));
+        Eq("favourite: the right-clicked folder", () => Fav(@"C:\a", (@"C:\a\b", true, true)), @"C:\a\b");
+        Eq("favourite: each of several folders", () => Fav(@"C:\a", (@"C:\a\b", true, true), (@"C:\a\c", true, true)), @"C:\a\b,C:\a\c");
+        Eq("favourite: a file or empty space", () => Fav(@"C:\a", (@"C:\a\f.txt", false, true)) + ";" + Fav(@"C:\a"), @"C:\a;C:\a");
+        Eq("favourite: never a virtual place or zip inside", () => Fav("::ThisPC") + Fav(@"C:\a", (@"C:\a\x.zip\d", true, false)), "");
+        Eq("favourite path shortened", () => UI.Common.Favourites.Shorten(@"C:\Users\someone\Pictures\2024\Trips\1", 24), @"C:\…\2024\Trips\1");
+        Eq("favourite paths never alike", () => UI.Common.Favourites.Labels(new[] { @"C:\aaaaaaaaaa\x\1", @"C:\bbbbbbbbbb\x\1" }, 12).Values.Distinct().Count(), 2);
+        Eq("favourite underscores", () => UI.Common.Favourites.Header(@"C:\my_files"), @"C:\my__files");
 
         // the media viewer's edge zones and swipes
         static UI.Controls.EdgeSwipe E(double w, double h, double s = 1, double rr = 0, double rb = 0) => new UI.Controls.EdgeSwipe().Layout(w, h, s, rr, rb);

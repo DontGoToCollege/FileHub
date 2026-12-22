@@ -110,13 +110,14 @@ public partial class FileListControl
         foreach (var spec in list)
         {
             var def = AllColumns.FirstOrDefault(c => c.Key == spec.Key);
-            if (def.Key == null) continue;
+            if (def.Key == null || spec.Key == "Space" && (_showLocation || _binView)) continue;   // no drive space in search results
             var header = new GridViewColumnHeader { Content = HeaderFor(spec.Key), Tag = spec.Key };
             header.Click += Header_Click;
             var col = new GridViewColumn { Header = header, Width = spec.Width > 20 ? spec.Width : def.Width };
             switch (spec.Key)
             {
                 case "Name": col.CellTemplate = (DataTemplate)FindResource("NameCell"); break;
+                case "Space": col.CellTemplate = (DataTemplate)FindResource("SpaceCell"); break;
                 case "Modified": col.DisplayMemberBinding = new System.Windows.Data.Binding("ModifiedText"); break;
                 case "Created": col.DisplayMemberBinding = new System.Windows.Data.Binding("CreatedText"); break;
                 case "Type": col.DisplayMemberBinding = new System.Windows.Data.Binding("TypeName"); break;
@@ -139,12 +140,17 @@ public partial class FileListControl
             if (col.Header is not GridViewColumnHeader h) continue;
             string key = (string)h.Tag;
             string text = HeaderFor(key);
-            h.Content = key.Equals(_sortBy, StringComparison.OrdinalIgnoreCase) ? text + (_sortDesc ? "  ˅" : "  ˄") : text;
+            h.Content = key.Equals(_sortBy, StringComparison.OrdinalIgnoreCase) || key == "Name" && _sortBy == "Drive" ? text + (_sortDesc ? "  ˅" : "  ˄") : text;
         }
     }
 
     public List<ColumnSpec> SnapshotColumns()
-        => Grid.Columns.Where(c => c.Header is GridViewColumnHeader).Select(c => new ColumnSpec { Key = (string)((GridViewColumnHeader)c.Header).Tag, Width = c.ActualWidth }).Where(c => c.Key != "Location" || _showLocation).ToList();
+    {
+        var list = Grid.Columns.Where(c => c.Header is GridViewColumnHeader).Select(c => new ColumnSpec { Key = (string)((GridViewColumnHeader)c.Header).Tag, Width = c.ActualWidth }).Where(c => c.Key != "Location" || _showLocation).ToList();
+        // Space is hidden while searching This PC: still one of its columns
+        if ((_showLocation || _binView) && _columns.FirstOrDefault(c => c.Key == "Space") is { } space) list.Add(space);
+        return list;
+    }
 
     private void Header_Click(object sender, RoutedEventArgs e)
     {

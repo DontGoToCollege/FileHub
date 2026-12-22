@@ -237,6 +237,7 @@ public partial class FileListControl : UserControl
     {
         ("Name", "Name", 340), ("Modified", "Date modified", 150), ("Type", "Type", 150), ("Size", "Size", 90),
         ("Created", "Date created", 150), ("Extension", "Extension", 80), ("Location", "Location", 320), ("Attributes", "Attributes", 80),
+        ("Space", "Space", 300),   // This PC only
     };
 
     // ---------------------------------------------------------------- mouse
