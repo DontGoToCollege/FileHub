@@ -267,6 +267,8 @@ public static class SelfTest
             return string.Join(" ", r);
         }, "- --a ---- -----a --a ---");
 
+        Eq("drive file table records", MftRecords, "");
+
         Pdf.PdfSelfTest.Run();
 
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
@@ -289,6 +291,59 @@ public static class SelfTest
         ix.Remove(b); got.Add(Now());
         var s = string.Join(" ", got);
         return s == "12,12,7 52,52,47 145,145,140 140,140,140 0,0,0" ? "" : s;
+    }
+
+    /// <summary>The file-table parser on hand-made records: a name and its DOS twin, a second hard link and the size in an
+    /// overflow record, the fixups, a half-written record.</summary>
+    private static string MftRecords()
+    {
+        static byte[] Resident(int type, byte[] value)
+        {
+            var a = new byte[24 + (value.Length + 7) / 8 * 8];
+            BitConverter.TryWriteBytes(a.AsSpan(0), type); BitConverter.TryWriteBytes(a.AsSpan(4), a.Length);
+            BitConverter.TryWriteBytes(a.AsSpan(16), value.Length); a[20] = 24;
+            value.CopyTo(a, 24);
+            return a;
+        }
+        static byte[] Name(string name, byte space)   // in the root folder (record 5, sequence 5)
+        {
+            var v = new byte[66 + name.Length * 2];
+            BitConverter.TryWriteBytes(v.AsSpan(0), 5L | 5L << 48); v[64] = (byte)name.Length; v[65] = space;
+            Encoding.Unicode.GetBytes(name, v.AsSpan(66));
+            return Resident(0x30, v);
+        }
+        static byte[] Record(int number, int sequence, int flags, int baseRecord, params byte[][] attributes)
+        {
+            var r = new byte[1024];
+            "FILE"u8.CopyTo(r); r[4] = 48; r[6] = 3; r[16] = (byte)sequence; r[20] = 56; r[22] = (byte)flags; r[32] = (byte)baseRecord;
+            BitConverter.TryWriteBytes(r.AsSpan(44), number);
+            int at = 56;
+            foreach (var a in attributes) { a.CopyTo(r, at); at += a.Length; }
+            BitConverter.TryWriteBytes(r.AsSpan(at), -1);
+            r[48] = 9;   // the update sequence: each stride's last two bytes are kept aside and replaced by it
+            for (int i = 1; i <= 2; i++) { r.AsSpan(i * 512 - 2, 2).CopyTo(r.AsSpan(48 + i * 2)); r[i * 512 - 2] = 9; r[i * 512 - 1] = 0; }
+            return r;
+        }
+        long when = new DateTime(2024, 5, 13, 12, 0, 0, DateTimeKind.Utc).Ticks;
+        var info = new byte[48];
+        BitConverter.TryWriteBytes(info.AsSpan(0), new DateTime(when, DateTimeKind.Utc).ToFileTimeUtc()); info.AsSpan(0, 8).CopyTo(info.AsSpan(8));
+        info[32] = 0x20;   // archive
+        var data = new byte[64];
+        data[0] = 0x80; data[4] = 64; data[8] = 1; data[32] = 64;
+        BitConverter.TryWriteBytes(data.AsSpan(48), 123456L);
+
+        var table = new MftReader.Table(32);
+        var bad = new List<string>();
+        var torn = Record(20, 1, 1, 0, Resident(0x10, info));
+        torn[1022] = 1;
+        if (table.Add(20, torn)) bad.Add("a torn record passed");
+        if (!table.Add(5, Record(5, 5, 3, 0, Resident(0x10, info)))
+            || !table.Add(16, Record(16, 1, 1, 0, Resident(0x10, info), Name("Long name.txt", 1), Name("LONGNA~1.TXT", 2)))
+            || !table.Add(17, Record(17, 1, 1, 16, Name("a link.txt", 0), data))) bad.Add("a good record refused");
+        var ix = table.ToIndex("X:\\", Array.Empty<string>(), default, null);
+        var got = string.Join(",", Enumerable.Range(1, ix.Count - 1).Select(i => $"{ix.PathOf(i)} {ix[i].Size} {ix[i].Attributes} {ix[i].Modified == when && ix[i].Created == when}"));
+        if (got != "X:\\a link.txt 123456 Archive True,X:\\Long name.txt 123456 Archive True") bad.Add(got);
+        return string.Join("; ", bad);
     }
 
     /// <summary>The pool search must pass every entry a plain comparison matches: ends of names, renames, 2-byte names, chunk ends.</summary>

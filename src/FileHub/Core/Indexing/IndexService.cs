@@ -397,6 +397,10 @@ public sealed class IndexService : IDisposable
             IndexChanged?.Invoke();
             Log.Info($"Index built: {built.LiveCount:N0} entries in {sw.Elapsed.TotalSeconds:F1}s");
             if (RealTime) Watch(roots);
+            // the file table on disk can be a few seconds behind Windows' memory: replay what the journals saw since the
+            // last save (before SaveAsync moves those positions on)
+            // off this thread: a rebuild from the Hub or tray runs here on the window's thread, and the replay reads the disk
+            if (_settings.Index.UseChangeJournal) await Task.Run(CatchUpFromJournal);
             await SaveAsync();
         }
         finally { _building = false; _buildGate.Release(); }

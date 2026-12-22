@@ -7,9 +7,9 @@ namespace FileHub.Core.Indexing;
 public sealed record IndexProgress(string Root, long Entries, bool Done);
 
 /// <summary>
-/// Crawls volumes with the Win32 FindFirstFileEx-backed FileSystemEnumerator (large fetch, no extra
-/// stat calls). Volumes are crawled in parallel, each in breadth-first order so results naturally
-/// group by folder; per-volume indexes are then merged into one.
+/// Lists a whole NTFS drive from its file table (<see cref="MftReader"/>); anything else is crawled with the Win32
+/// FindFirstFileEx-backed FileSystemEnumerator (large fetch, no extra stat calls). Volumes are read in parallel, each in
+/// breadth-first order so results naturally group by folder; per-volume indexes are then merged into one.
 /// </summary>
 public static class IndexBuilder
 {
@@ -35,8 +35,13 @@ public static class IndexBuilder
 
     public static FileIndex CrawlVolume(string root, IReadOnlyList<string> excludes, IProgress<IndexProgress>? progress, CancellationToken ct, ManualResetEventSlim? runGate = null)
     {
-        var index = new FileIndex(1 << 18);
         string rootNorm = FileIndex.NormalizeDir(root);
+        if (MftReader.TryRead(rootNorm, excludes, progress, ct, runGate) is { } read)
+        {
+            progress?.Report(new IndexProgress(root, read.Count, true));
+            return read;
+        }
+        var index = new FileIndex(1 << 18);
         int rootId = index.AddRoot(rootNorm);
         try
         {

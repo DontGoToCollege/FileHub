@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.231
+
+### Faster
+- **A full index rebuild takes about 9 seconds instead of 7-10 minutes** (2.8 million files on six drives). FileHub now reads each NTFS drive's file table directly; a drive it can't read that way is listed folder by folder, as before.
+
+**Worth trying by hand:** Hub → Index & database → Rebuild, keep using the window while it runs, then search for a file you just made.
+
 ## 0.3.230
 
 ### Faster
