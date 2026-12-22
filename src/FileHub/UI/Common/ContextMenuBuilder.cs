@@ -504,6 +504,8 @@ public static class ContextMenuBuilder
             Add("Find duplicates…", () => new UI.Tools.DuplicatesWindow(folder));
             Add("Space map", () => new UI.Tools.SpaceMapWindow(folder));
         }
+        if (files is { Count: > 1 and <= 100 } && Core.Shell.Library.Pdfium.Installed && files.All(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
+            Add("Merge PDFs…", () => UI.Tools.PdfPagesWindow.ForMerge(files));
         if (files is { Count: > 0 and <= 20 }) Add(files.Count == 2 ? "Checksums and compare…" : "Checksums…", () => new UI.Tools.ChecksumWindow(files));
     }
 

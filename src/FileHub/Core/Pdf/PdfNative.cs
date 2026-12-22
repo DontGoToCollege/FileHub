@@ -88,6 +88,7 @@ internal static unsafe partial class PdfNative
         LoadText(lib);
         LoadForms(lib);
         LoadMarks(lib);
+        LoadPages(lib);
         InitLibrary();
     }
 }

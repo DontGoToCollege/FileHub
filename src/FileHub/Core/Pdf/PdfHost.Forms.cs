@@ -391,7 +391,8 @@ internal static unsafe partial class PdfHost
         output.Write(new ReadOnlySpan<byte>(_data, (int)_length));
     }
 
-    /// <summary>The open document replaced by these bytes (undo, redo, a draft): same password.</summary>
+    /// <summary>The open document replaced by these bytes (undo, redo, a draft, changed pages): same password. The answer
+    /// is the pages' sizes, which a change to the pages moves.</summary>
     private static void Reload(BinaryReader input, BinaryWriter output)
     {
         int length = input.ReadInt32();
@@ -402,16 +403,26 @@ internal static unsafe partial class PdfHost
             if (got <= 0) throw new EndOfStreamException();
             at += got;
         }
+        if (!Use(data, length)) { output.Write(Failed); return; }
+        output.Write(Ok);
+        WriteSizes(output, PdfNative.GetPageCount(_doc));
+    }
+
+    /// <summary>These bytes (in native memory, taken over) become the open document; false leaves the one there.</summary>
+    private static bool Use(byte* data, int length)
+    {
         IntPtr doc;
         fixed (byte* p = _key) doc = PdfNative.LoadMemDocument(data, length, _key.Length <= 1 ? null : p);
-        if (doc == IntPtr.Zero) { NativeMemory.Free(data); output.Write(Failed); return; }
+        if (doc == IntPtr.Zero) { NativeMemory.Free(data); return false; }
         ClosePages();
         if (_form != IntPtr.Zero) PdfNative.ExitForms(_form);
-        PdfNative.CloseDocument(_doc);
+        if (_doc != IntPtr.Zero) PdfNative.CloseDocument(_doc);
         NativeMemory.Free(_data);
         _doc = doc; _data = data; _length = length;
+        _fieldPages = null;   // pages may have moved
         InitForms();
-        output.Write(Ok);
+        _formType = PdfNative.GetFormType(_doc);
+        return true;
     }
 
     /// <summary>A copy with the fields made part of the pages, written whole. The open document isn't touched.</summary>
@@ -419,37 +430,44 @@ internal static unsafe partial class PdfHost
     {
         byte[]? now = Save(_doc, PdfNative.Incremental), flat = null;
         if (now != null)
-            fixed (byte* data = now)
             fixed (byte* p = _key)
-            {
-                IntPtr doc = PdfNative.LoadMemDocument(data, now.Length, _key.Length <= 1 ? null : p);
-                if (doc != IntPtr.Zero)
-                {
-                    var info = NativeMemory.AllocZeroed(1024);
-                    *(int*)info = 1;
-                    IntPtr form = PdfNative.InitForms(doc, info);
-                    bool ok = true;
-                    int pages = PdfNative.GetPageCount(doc);
-                    for (int i = 0; i < pages && ok; i++)
-                    {
-                        IntPtr page = PdfNative.LoadPage(doc, i);
-                        if (page == IntPtr.Zero) { ok = false; break; }
-                        // loading it in the form module gives fields that have no stored appearance one
-                        PdfNative.FormAfterLoadPage(page, form); PdfNative.FormBeforeClosePage(page, form);
-                        ok = PdfNative.FlattenPage(page, 0 /* FLAT_NORMALDISPLAY */) != 0;
-                        PdfNative.ClosePage(page);
-                    }
-                    if (ok) flat = Save(doc, PdfNative.FullSave);
-                    PdfNative.ExitForms(form);
-                    PdfNative.CloseDocument(doc);
-                    NativeMemory.Free(info);
-                }
-            }
+                flat = FlatCopy(now, _key.Length <= 1 ? null : p);
         if (flat == null) { output.Write(Failed); return; }
         PdfForms.DropXfa(flat, 0, true);
         output.Write(Ok);
         output.Write(flat.Length);
         output.Write(flat);
+    }
+
+    private static byte[]? FlatCopy(byte[] now, byte* password)
+    {
+        byte[]? flat = null;
+        try { now = PushedDown(now, password); }
+        catch (Exception e) when (e is InvalidDataException or FormatException or OverflowException) { return null; }
+        fixed (byte* data = now)
+        {
+            IntPtr doc = PdfNative.LoadMemDocument(data, now.Length, password);
+            if (doc == IntPtr.Zero) return null;
+            var info = NativeMemory.AllocZeroed(1024);
+            *(int*)info = 1;
+            IntPtr form = PdfNative.InitForms(doc, info);
+            bool ok = true;
+            int pages = PdfNative.GetPageCount(doc);
+            for (int i = 0; i < pages && ok; i++)
+            {
+                IntPtr page = PdfNative.LoadPage(doc, i);
+                if (page == IntPtr.Zero) { ok = false; break; }
+                // loading it in the form module gives fields that have no stored appearance one
+                PdfNative.FormAfterLoadPage(page, form); PdfNative.FormBeforeClosePage(page, form);
+                ok = PdfNative.FlattenPage(page, 0 /* FLAT_NORMALDISPLAY */) != 0;
+                PdfNative.ClosePage(page);
+            }
+            if (ok) flat = Save(doc, PdfNative.FullSave);
+            PdfNative.ExitForms(form);
+            PdfNative.CloseDocument(doc);
+            NativeMemory.Free(info);
+        }
+        return flat;
     }
 
     /// <summary>What a written file holds, for comparing with what it should: form kind, pages and fields.</summary>

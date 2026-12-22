@@ -123,6 +123,7 @@ public sealed partial class PdfView
         Tool("PdfRotate", "\uE7AD", "Rotate right (R)", "Rotate right", () => Command("rotate"), true);
         Tool("PdfFind", "\uE721", "Find (Ctrl+F)", "Find", OpenFind, true);
         Tool("PdfMarkup", "\uE70F", "Markup: highlight, draw, add text, sign (E)", "Markup", () => { KeysBack?.Invoke(); ToggleMarkup(); }, true);
+        Tool("PdfPages", "\uE8A9", "Pages: reorder, rotate, delete, add, extract, split", "Manage pages", () => { KeysBack?.Invoke(); ShowPagesWindow(); }, true);
         Tool("PdfPrint", "\uE749", "Print (Ctrl+P)", "Print", () => ShowPrint(), true);
         Tool("PdfProperties", "\uE946", "Document properties (I)", "Document properties", ToggleProperties, true);
         AddFormTools();

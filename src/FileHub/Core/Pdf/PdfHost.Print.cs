@@ -25,6 +25,15 @@ internal static unsafe partial class PdfHost
         string message = "";
         try
         {
+            // flattening reads only what a page has of its own (PushedDown); over 512 MB it's left as it is
+            if (_data != null && Flattened.Count == 0)
+                try
+                {
+                    byte[] down;
+                    fixed (byte* p = _key) down = PushedDown(new ReadOnlySpan<byte>(_data, (int)_length).ToArray(), _key.Length <= 1 ? null : p);
+                    Use(Native(down), down.Length);
+                }
+                catch (Exception e) when (e is InvalidDataException or FormatException or OverflowException) { }
             var settings = new PrinterSettings { PrinterName = printer };
             if (!settings.IsValid) throw new InvalidOperationException("The printer isn't available.");
             settings.Copies = 1;

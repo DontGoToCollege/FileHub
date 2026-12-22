@@ -20,7 +20,7 @@ internal static unsafe partial class PdfHost
     public const byte Ready = 0x52, OpenCommand = 1, RenderCommand = 2, TextCommand = 3, FindCommand = 4, OutlineCommand = 5, InfoCommand = 6;
     public const byte PrintCommand = 7, ThumbCommand = 8, DocumentTextCommand = 9, PrintProgress = 20;
     public const byte FieldsCommand = 10, EditCommand = 11, OriginalCommand = 12, ReloadCommand = 13, FlatCommand = 14, CheckCommand = 15;
-    public const byte MarkCommand = 16, MarksCommand = 17;
+    public const byte MarkCommand = 16, MarksCommand = 17, BuildCommand = 18;
     public const int PrintRequest = 1;          // the cancel slot's value that stops a print
     public const byte Ok = 0, Cancelled = 1, Failed = 2, NeedsPassword = 3, Unreadable = 4;
     private const int PagesKept = 6;           // parsed pages kept open: tiles of one page don't reparse it
@@ -68,6 +68,7 @@ internal static unsafe partial class PdfHost
                     case CheckCommand: Check(input, output); break;
                     case MarkCommand: Mark(input, output); break;
                     case MarksCommand: MarkList(input.ReadInt32(), output); break;
+                    case BuildCommand: Build(input, output); break;
                     case RenderCommand:
                         int id = input.ReadInt32(), page = input.ReadInt32(), fullW = input.ReadInt32(), fullH = input.ReadInt32(),
                             x = input.ReadInt32(), y = input.ReadInt32(), w = input.ReadInt32(), h = input.ReadInt32(), rotate = input.ReadInt32();
@@ -125,13 +126,7 @@ internal static unsafe partial class PdfHost
         int count = PdfNative.GetPageCount(_doc);
         if (count <= 0) { output.Write(Failed); output.Write("it has no pages"); return; }
         output.Write(Ok);
-        output.Write(count);
-        for (int i = 0; i < count; i++)
-        {
-            PdfNative.SizeF s;
-            if (PdfNative.GetPageSizeByIndex(_doc, i, &s) == 0 || !(s.Width >= 1 && s.Height >= 1)) s = new() { Width = 612, Height = 792 };
-            output.Write(Math.Min(s.Width, 14400)); output.Write(Math.Min(s.Height, 14400));   // PDF's own page limit
-        }
+        WriteSizes(output, count);
         // a form's file is fingerprinted, so a save can tell that someone else changed it since
         _formType = PdfNative.GetFormType(_doc);
         _signatures = Math.Max(0, PdfNative.GetSignatureCount(_doc));
@@ -141,6 +136,17 @@ internal static unsafe partial class PdfHost
         bool hashed = _formType != 0 && _data != null;
         output.Write(hashed);
         if (hashed) output.Write(System.Security.Cryptography.SHA256.HashData(new ReadOnlySpan<byte>(_data, (int)_length)));
+    }
+
+    private static void WriteSizes(BinaryWriter output, int count)
+    {
+        output.Write(count);
+        for (int i = 0; i < count; i++)
+        {
+            PdfNative.SizeF s;
+            if (PdfNative.GetPageSizeByIndex(_doc, i, &s) == 0 || !(s.Width >= 1 && s.Height >= 1)) s = new() { Width = 612, Height = 792 };
+            output.Write(Math.Min(s.Width, 14400)); output.Write(Math.Min(s.Height, 14400));   // PDF's own page limit
+        }
     }
 
     // the form module draws form fields; FPDF_FORMFILLINFO is version 1 and every callback null (PDFium checks each)

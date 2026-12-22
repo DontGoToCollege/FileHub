@@ -119,7 +119,7 @@ public sealed partial class PdfView
             var about = new List<string>();
             if (_form.FormType == PdfForms.XfaDynamic) about.Add("This is an Adobe XFA form, which only Adobe's programs can fill.");
             else if (_form.FormType == PdfForms.XfaHybrid && Dirty) about.Add("Saving drops the form's extra Adobe (XFA) layer, so that other programs show what you filled in.");
-            if (_form.Signatures > 0) about.Add("This file is signed. Saving keeps the signed version inside it, but programs will report a change after signing.");
+            if (_form.Signatures > 0) about.Add(Doc is { Dirty: true, Current.Whole: true } ? "This file is signed and its pages changed, which breaks the signature: use Save as." : "This file is signed. Saving keeps the signed version inside it, but programs will report a change after signing.");
             if (_form.Info.OtherScripts) about.Add("Some of this form's automatic features (checks, dates, hidden parts) don't work here.");
             if (_form.Elsewhere) about.Add("It's being filled in another FileHub view; this one only reads.");
             if (about.Count > 0 && !_barClosed) Line(string.Join(" ", about), ("PdfBarClose", "OK", () => { _barClosed = true; ShowFormBar(); }));
@@ -138,6 +138,13 @@ public sealed partial class PdfView
         {
             case "save":
                 Commit();
+                // a full rewrite over a signed file would break it: a new file is offered instead
+                if (_form.Signatures > 0 && Doc is { Dirty: true, Current.Whole: true })
+                {
+                    Note("Changing pages breaks the signature: save as a new file", 5);
+                    if (Ask(" (pages changed)", "Save as") is { } copy) SaveTo(copy, false);
+                    return true;
+                }
                 if (_form.Conflict) { Note("This file changed on disk: use Save as", 4); return true; }
                 if (!HasChanges) { Note("No changes to save"); return true; }
                 SaveTo(_path!, false);
@@ -288,6 +295,18 @@ public sealed partial class PdfView
             case "save" or "undo" or "redo" or "discard" or "replace" or "reload": return Command(command);
             case "saveas": if (arg.Length == 0) return false; SaveTo(arg, false); return true;
             case "markup": ToggleMarkup(); return true;
+            case "pages":   // "open", then one of the window's own commands
+            {
+                var two = arg.Split(' ', 2);
+                if (two[0] == "merge")   // what "Merge PDFs…" in the right-click menu opens: "a.pdf|b.pdf"
+                {
+                    var merge = _pagesWindow = UI.Tools.PdfPagesWindow.ForMerge(two[1].Split('|'));
+                    merge.Closed += (_, _) => _pagesWindow = null;
+                    App.Present(merge);
+                    return true;
+                }
+                return two[0] == "open" ? ShowPagesWindow() : _pagesWindow?.Test(two[0], two.Length > 1 ? two[1] : "") == true;
+            }
             case "tool": if (!Enum.TryParse<PdfMarkKind>(arg, true, out var tool)) return false; PickTool(tool); return true;
             case "color": PickColour(0xFF000000 | Convert.ToUInt32(arg, 16)); return true;
             case "picture": ArmPicture(PdfMarkKind.Picture, arg); return _toPlace != null;

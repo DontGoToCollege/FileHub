@@ -154,6 +154,10 @@ public sealed unsafe partial class PdfClient
     {
         h.Out.Write(PdfHost.ReloadCommand); h.Out.Write(bytes.Length); h.Out.Write(bytes); h.Out.Flush();
         if (h.In.ReadByte() != PdfHost.Ok) return false;
+        var sizes = new (float, float)[h.In.ReadInt32()];
+        for (int i = 0; i < sizes.Length; i++) sizes[i] = (h.In.ReadSingle(), h.In.ReadSingle());
+        _loadedSizes = sizes;
+        lock (_gate) _pages = sizes.Length;
         _loaded = bytes;
         return true;
     }
@@ -164,6 +168,7 @@ public sealed unsafe partial class PdfClient
         bool restored, elsewhere;
         lock (Opening) Adopt(h, out restored, out elsewhere);
         ReadFields(h);
+        if (_doc is { Current.Whole: true } && !_conflict && _loadedSizes.Length > 0) Paged?.Invoke(_loadedSizes);   // its pages aren't the file's
         Tell(refused: refused, redraw: restored, restored: restored, elsewhere: elsewhere);
         if (_doc != null) PdfDocs.NotifyChanged();
     }
@@ -238,19 +243,7 @@ public sealed unsafe partial class PdfClient
     {
         if (!_editable) return;
         if (_conflict) { Tell(refused: "Save your earlier version somewhere else, or discard it, first"); return; }
-        if (_doc == null)
-        {
-            var other = PdfDocs.Find(_path);
-            if (other is { Owner: not null }) { Tell(refused: "This file is being changed in another FileHub view", elsewhere: true); return; }
-            // another view left it unsaved since this one opened it: that's shown first, never started over
-            if (other is { Dirty: true }) { OpenForm(h, "Your unsaved changes from before are shown now: make that change again"); return; }
-            var original = OriginalBytes(h);
-            _hash ??= SHA256.HashData(original);
-            var doc = new PdfDoc(_path, original, _hash, Checked(h, Array.Empty<int>())) { Owner = this, Password = _keep, Signatures = _signatures };
-            PdfDocs.Add(doc);
-            _doc = doc;
-            _loaded = original;
-        }
+        if (!History(h)) return;
         var o = h.Out;
         o.Write(command);
         write(o, PdfAnnots.Marked(_doc.Current.Expected));
@@ -283,17 +276,39 @@ public sealed unsafe partial class PdfClient
         if (changed) PdfDocs.NotifyChanged();
     }
 
+    /// <summary>Starts the file's history if it has none; false when this view may not change it (and says why).</summary>
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(_doc))]
+    private bool History(PdfHelper h)
+    {
+        if (_doc != null) return true;
+        var other = PdfDocs.Find(_path);
+        if (other is { Owner: not null }) { Tell(refused: "This file is being changed in another FileHub view", elsewhere: true); return false; }
+        // another view left it unsaved since this one opened it: that's shown first, never started over
+        if (other is { Dirty: true }) { OpenForm(h, "Your unsaved changes from before are shown now: make that change again"); return false; }
+        var original = OriginalBytes(h);
+        _hash ??= SHA256.HashData(original);
+        var doc = new PdfDoc(_path, original, _hash, Checked(h, Array.Empty<int>())) { Owner = this, Password = _keep, Signatures = _signatures };
+        PdfDocs.Add(doc);
+        _doc = doc;
+        _loaded = original;
+        return true;
+    }
+
     private void Move(PdfHelper h, Func<PdfDoc, bool> step)
     {
         if (_doc == null || _conflict) return;
+        bool pages;
         lock (_doc)
         {
+            pages = _doc.Current.Whole;
             if (!step(_doc)) return;
+            pages |= _doc.Current.Whole;
             if (!Load(h, _doc.Bytes())) { Tell(refused: "That version couldn't be loaded"); return; }
             try { PdfDrafts.Save(_doc); }
             catch (Exception e) { Log.Warn("PDF draft: " + e.Message); }
         }
         ReadFields(h);
+        if (pages) Paged?.Invoke(_loadedSizes);
         Tell(redraw: true);
         PdfDocs.NotifyChanged();
     }

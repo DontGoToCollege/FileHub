@@ -76,6 +76,7 @@ public sealed partial class PdfView : Grid
         client.Found = (id, page, matches, searched, end) => Post(() => HitsFound(id, page, matches, searched, end));
         client.Copied = (text, cut) => Post(() => TextCopied(text, cut));
         client.FormChanged = state => Post(() => FormArrived(state));
+        client.Paged = sizes => Post(() => Repaged(sizes));
         client.Listed = (generation, _, marks, end) => Post(() => CommentsArrived(generation, marks, end));
         client.Start();
     }
@@ -364,6 +365,7 @@ public sealed partial class PdfView : Grid
             case "sidebar": ToggleSidebar(); break;
             case "print": return ShowPrint();
             case "markup": ToggleMarkup(); break;
+            case "pages": return ShowPagesWindow();
             default: return FormCommand(cmd);
         }
         return true;
@@ -420,6 +422,7 @@ public sealed partial class PdfView : Grid
         };
         AddTextInfo(info);
         info["print"] = _printWindow?.Info();
+        info["pagesWindow"] = _pagesWindow?.Info();
         if (_layout == null) return info;
         int page = _layout.Current(_y, ViewH);
         var size = Pixels(_layout[page]);

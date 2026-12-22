@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.228
+
+### Added
+- **Page manager.** The Pages button on the PDF toolbar opens a grid: drag to reorder, rotate, delete, insert a PDF, picture or blank page, extract, or split. Apply puts the result in the open file (Undo and safe saving work as before); Save as writes a new file.
+- **Merge PDFs.** Select several PDFs and right-click.
+
+### Fixed
+- Printing and "Flattened copy" could turn pages that inherit their size from the file into Letter size.
+
+### Limits
+- Password-protected and XFA files can't be inserted; added files that have forms become plain pages, and the window says so. A signed file's page changes can only be saved as a new file.
+
 ## 0.3.227
 
 ### Added
