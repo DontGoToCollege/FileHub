@@ -157,11 +157,25 @@ public sealed class TileLayout
         return new Rect(all.X + all.Width / 3, all.Y, all.Width / 3, all.Height * 0.15);
     }
 
-    /// <summary>Where a drag of tile <paramref name="from"/> lands. One tile (not tiled yet): its left third puts it before the
-    /// folder that opens beside it, the right third after it, the middle nowhere. Tiled: over another tile the two swap, on
-    /// itself nothing happens, and the window's top middle (<see cref="OnlyZone"/>) wins over both: that tile alone stays.</summary>
-    /// <paramref name="topCounts"/> false: as if there were no top zone (SnapDrag.TopCounts).
-    public static (TileDrop Drop, int Target) DropAt(IReadOnlyList<Rect> tiles, int from, Point at, bool topCounts = true)
+    /// <summary>A tiled window's own-tile side areas: each this share of the tile's width. The same as the swipe zones, so a
+    /// press on a picture or video never starts inside one.</summary>
+    public const double Side = 0.25;
+
+    /// <summary>The side area of a tile that has the point (none: Empty).</summary>
+    public static Rect SideAt(Rect tile, Point p)
+    {
+        var left = new Rect(tile.X, tile.Y, tile.Width * Side, tile.Height);
+        var right = new Rect(tile.Right - left.Width, tile.Y, left.Width, tile.Height);
+        return Inside(left, p) ? left : Inside(right, p) ? right : Rect.Empty;
+    }
+
+    /// <summary>Where a drag of tile <paramref name="from"/> lands: the left side of its own tile puts it before the folder
+    /// that opens beside it, the right side after it, the middle nowhere; the sides are thirds with one tile (not tiled yet),
+    /// else <see cref="Side"/>. Tiled: over another tile the two swap, and the window's top middle (<see cref="OnlyZone"/>)
+    /// wins over all: that tile alone stays.</summary>
+    /// <paramref name="topCounts"/> false: as if there were no top zone (SnapDrag.TopCounts); <paramref name="sideCounts"/>
+    /// false: the pointer is still in the side area it was pressed in (SnapDrag.SideCounts).
+    public static (TileDrop Drop, int Target) DropAt(IReadOnlyList<Rect> tiles, int from, Point at, bool topCounts = true, bool sideCounts = true)
     {
         if (topCounts && tiles.Count > 1 && Inside(OnlyZone(tiles), at)) return (TileDrop.Only, from);
         for (int i = 0; i < tiles.Count; i++)
@@ -169,9 +183,9 @@ public sealed class TileLayout
             var r = tiles[i];
             if (at.X < r.Left || at.X >= r.Right || at.Y < r.Top || at.Y >= r.Bottom) continue;
             if (i != from) return (TileDrop.Swap, i);
-            if (tiles.Count > 1) break;
-            double x = at.X - r.Left;
-            return x < r.Width / 3 ? (TileDrop.Before, i) : x >= r.Width * 2 / 3 ? (TileDrop.After, i) : (TileDrop.None, -1);
+            if (!sideCounts) break;
+            double x = at.X - r.Left, side = tiles.Count > 1 ? r.Width * Side : r.Width / 3;
+            return x < side ? (TileDrop.Before, i) : x >= r.Width - side ? (TileDrop.After, i) : (TileDrop.None, -1);
         }
         return (TileDrop.None, -1);
     }

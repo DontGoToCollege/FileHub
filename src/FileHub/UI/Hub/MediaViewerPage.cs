@@ -32,6 +32,8 @@ public sealed class MediaViewerPage : UserControl, IRefreshablePage
         root.Children.Add(Check("HardwareDecoding", "Hardware decoding (the graphics card decodes videos; applies from the next video)", v.HardwareDecoding, b => v.HardwareDecoding = b));
         root.Children.Add(Check("OpenMedia", "Open pictures and videos in FileHub (Enter and double-click; off: in their default app)", AppSettings.Current.Explorer.OpenMediaInFileHub, b => AppSettings.Current.Explorer.OpenMediaInFileHub = b));
 
+        root.Children.Add(Check("LoopFiles", "Go back to the first file after the last", v.LoopFiles, b => v.LoopFiles = b));
+
         root.Children.Add(Label("A picture opens at"));
         var zoom = new ComboBox { Name = "PictureZoom", Width = 360, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12),
             ItemsSource = new[] { "Fit to screen, never past 100% (default)", "Fit to screen (small pictures enlarged)", "100%", "Fit to width", "Fit to height" }, SelectedIndex = (int)v.PictureZoom };

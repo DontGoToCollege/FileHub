@@ -248,6 +248,21 @@ public static partial class SelfTest
             return string.Join(", ", r);
         }, "False, True, 1 False, 0, True 0 False, 0 True");
 
+        Eq("double-click close section", () =>
+        {
+            static string A(double w, double h, double s, double x, double y) => UI.Controls.EdgeSwipe.InCloseSection(x, y, w, h, s) ? "y" : "n";
+            // big: 25% x 20%; small: at least 96 DIP; tiny: never over a third; 150% scaling counts in DIP
+            return A(2000, 1000, 1, 499, 199) + A(2000, 1000, 1, 500, 10) + A(2000, 1000, 1, 10, 200) + A(2000, 1000, 1, -1, 10)
+                 + A(320, 400, 1, 95, 95) + A(320, 400, 1, 96, 10) + A(240, 160, 1, 79, 52) + A(240, 160, 1, 80, 10) + A(240, 160, 1, 10, 54)
+                 + A(500, 600, 1.5, 143, 143) + A(500, 600, 1.5, 167, 10);
+        }, "ynnnynynnyn");
+        Eq("next file in the viewer", () =>
+        {
+            // five places, the third a folder or other non-media: from the ends, over the gap, and alone
+            string N(int i, int dir, bool loop, Func<int, bool>? ok = null) => UI.Explorer.ExplorerPane.NextFile(5, i, dir, loop, ok ?? (j => j != 2)).ToString();
+            return string.Join(" ", N(4, 1, true), N(0, -1, true), N(4, 1, false), N(0, -1, false), N(1, 1, false), N(3, -1, true),
+                N(2, 1, true, j => j == 2), N(-1, 1, true), N(-1, -1, true), UI.Explorer.ExplorerPane.NextFile(1, 0, 1, true, _ => true).ToString());
+        }, "0 4 -1 -1 3 1 -1 0 -1 -1");
         // tiles: the columns, every count from 1 to 12 in both orientations, the smallest size, where a drag lands
         Eq("tile columns", () => string.Join(" ", Enumerable.Range(1, 10).Select(n => string.Concat(UI.Controls.TileLayout.Columns(n)))), "1 11 12 22 122 222 223 233 333 2233");
         Eq("tile places", () => TileProblems(), "");
@@ -260,8 +275,8 @@ public static partial class SelfTest
                 var r = l.Arrange(new(1000, 600), 0, 1);
                 return string.Join(" ", xs.Select(x => UI.Controls.TileLayout.DropAt(r, 0, new(x, 300))).Select(d => $"{d.Drop}{d.Target}"));
             }
-            return At(1, 100, 500, 900, 1200) + " | " + At(2, 100, 250, 400, 700);   // tiled: on itself nothing
-        }, "Before0 None-1 After0 None-1 | None-1 None-1 None-1 Swap1");
+            return At(1, 100, 500, 900, 1200) + " | " + At(2, 124, 125, 374, 375, 700);   // tiled: the sides are quarters
+        }, "Before0 None-1 After0 None-1 | Before0 None-1 None-1 After0 Swap1");
         Eq("drag onto its own folder", () =>
         {
             static bool A(string target, params string[] f) => Core.Shell.FileOperations.AlreadyThere(f, target);
@@ -275,7 +290,7 @@ public static partial class SelfTest
             var one = new[] { new System.Windows.Rect(0, 0, 900, 600) };
             // over another tile and over the dragged tile itself; just outside (below, left, right); not tiled: no such zone
             return $"{At(r, 0, 450, 10)} {At(r, 1, 500, 89)} {At(r, 1, 500, 90)} {At(r, 0, 299, 10)} {At(r, 1, 600, 10)} {At(one, 0, 450, 10)}";
-        }, "Only0 Only1 None-1 None-1 None-1 None-1");
+        }, "Only0 Only1 Before1 None-1 None-1 None-1");
         Eq("tile snap order", () =>
         {
             var t = new List<string> { "a" };
@@ -329,16 +344,31 @@ public static partial class SelfTest
             var zone = UI.Controls.TileLayout.OnlyZone(r);
             string Run(System.Windows.Point press, params System.Windows.Point[] moves)
             {
-                var d = new UI.Controls.SnapDrag(); d.Arm(press, zone);
+                var d = new UI.Controls.SnapDrag(); d.Arm(press, zone, r[0]);
                 foreach (var p in moves) d.Move(p, 1, false);
                 d.Up();   // the answer must outlive the release: the drop asks then
-                var t = UI.Controls.SnapDrag.Target(r, 0, moves[^1], true, d.TopCounts);
+                var t = UI.Controls.SnapDrag.Target(r, 0, moves[^1], true, d.TopCounts, d.SideCounts);
                 return $"{t.Drop}{t.Target}";
             }
             static System.Windows.Point P(double x, double y) => new(x, y);
             // started inside and never left (own tile, then the other tile's part: a swap); left and came back; started outside
             return $"{Run(P(350, 20), P(390, 20))} {Run(P(440, 20), P(500, 20))} {Run(P(350, 20), P(350, 300), P(390, 20))} {Run(P(200, 300), P(390, 20))}";
         }, "None-1 Swap1 Only0 Only0");
+        Eq("snap drag side area", () =>
+        {
+            var l = new UI.Controls.TileLayout(); l.Reset(2);
+            var r = l.Arrange(new(900, 600), 0, 1);
+            string Run(double press, params double[] moves)
+            {
+                var d = new UI.Controls.SnapDrag(); d.Arm(new(press, 300), null, r[0]);
+                foreach (var x in moves) d.Move(new(x, 300), 1, false);
+                d.Up();
+                var t = UI.Controls.SnapDrag.Target(r, 0, new(moves[^1], 300), true, d.TopCounts, d.SideCounts);
+                return $"{t.Drop}{t.Target}";
+            }
+            // from the middle to each side; pressed in a side and still there; out and back; pressed in one side, dropped in the other
+            return $"{Run(225, 80)} {Run(225, 370)} {Run(80, 30)} {Run(80, 225, 40)} {Run(80, 400)} {Run(225, 200)}";
+        }, "Before0 After0 None-1 Before0 After0 None-1");
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
         Eq("settings are kept", SettingsKept, "");

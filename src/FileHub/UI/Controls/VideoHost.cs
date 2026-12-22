@@ -163,11 +163,11 @@ public sealed class VideoHost : HwndHost
                     if (Math.Abs(x - _downAt.x) < 5 && Math.Abs(y - _downAt.y) < 5) CenterClick(x, y);
                 }
                 break;
-            case 0x0203:   // WM_LBUTTONDBLCLK: Full window, not mpv's fullscreen
+            case 0x0203:   // WM_LBUTTONDBLCLK: FileHub's (close, expand or fullscreen), never mpv's
                 Down(); _swallowUp = true; handled = true;
                 // its first click paused or played: put that back, so a double-click only changes the view
                 if (Environment.TickCount64 - _pausedByClickAt < 1000) { _pausedByClickAt = 0; User?.OnVideoCenterClick(); }
-                User?.OnVideoDoubleClick();
+                if (User?.CloseAt(new Point(x, y), _w, _h, GetDpiForWindow(_hwnd) / 96.0) != true) User?.OnVideoDoubleClick();
                 break;
             case 0x0207 or 0x0209: Down(); Key("keydown", "MBTN_MID"); break;
             case 0x0208: Up(); Key("keyup", "MBTN_MID"); break;

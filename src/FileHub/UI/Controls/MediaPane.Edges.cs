@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FileHub.Platform;
 using FileHub.UI.Explorer;
 
 namespace FileHub.UI.Controls;
@@ -26,12 +27,17 @@ public partial class MediaPane
     internal bool CanSnapDrag => IsFull(_state) && _current is { } i && (IsPicture(i) || IsVideo(i));
     internal bool SnapArmed => _snap.State != SnapDrag.Phase.Idle;
     internal bool SnapTopCounts => _snap.TopCounts;
+    internal bool SnapSideCounts => _snap.SideCounts;
     internal bool SnapDragging => _snap.State is SnapDrag.Phase.Dragging or SnapDrag.Phase.Cancelled;
 
     internal void SnapDown(Point screen)
     {
         SnapLost();
-        if (CanSnapDrag && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null) _snap.Arm(screen, _snapWindow.OnlyZoneOnScreen());
+        if (CanSnapDrag && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null)
+        {
+            var (top, tile) = _snapWindow.SnapZonesOnScreen(this);
+            _snap.Arm(screen, top, tile);
+        }
     }
 
     /// <summary>True when the move belongs to the drag: the press's own handling leaves it alone.</summary>
@@ -82,6 +88,8 @@ public partial class MediaPane
         HeaderBar.PreviewMouseRightButtonUp += (_, e) => { if (noMenu) e.Handled = true; noMenu = false; };
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
     /// <summary>For --viewer-state: the shown stage's arrows and swipe.</summary>
     private object? EdgeInfo() => IsVideoShown && _host is { IsVisible: true } h ? h.EdgeInfo() : _view is { IsVisible: true } v ? v.EdgeInfo() : null;
 
@@ -94,7 +102,15 @@ public partial class MediaPane
         double F(int i) => double.Parse(a[i], CultureInfo.InvariantCulture);
         void At(string act, double fx, double fy)
         {
-            if (IsPdfShown) _pdf!.TestPointer(act, fx, fy);
+            if (act == "ncdbl")   // a double-click on the frameless window's caption strip: posted only where it's the viewer's
+            {
+                var s = StageHost.PointToScreen(new Point(fx * StageHost.ActualWidth, fy * StageHost.ActualHeight));
+                bool ours = CloseAtScreen(s, act: false);
+                Log.Info($"Test caption double-click {fx},{fy}: {(ours ? "the viewer's" : "Windows'")}");
+                if (ours && Window.GetWindow(this) is { } w) PostMessageW(new System.Windows.Interop.WindowInteropHelper(w).Handle, 0x00A3 /* WM_NCLBUTTONDBLCLK */, 2 /* HTCAPTION */, (IntPtr)(((int)s.Y << 16) | ((int)s.X & 0xFFFF)));
+            }
+            else if (IsAudioShown) { if (act == "dbl") CloseAt(new Point(fx * _audio!.ActualWidth, fy * _audio.ActualHeight), _audio.ActualWidth, _audio.ActualHeight); }
+            else if (IsPdfShown) _pdf!.TestPointer(act, fx, fy);
             else if (IsVideoShown && _host is { IsVisible: true } h) h.TestPointer(act, fx, fy);
             else _view?.TestPointer(act, fx, fy);
         }

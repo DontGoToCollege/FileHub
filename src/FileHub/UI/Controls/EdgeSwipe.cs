@@ -38,6 +38,11 @@ public sealed class EdgeSwipe
         return this;
     }
 
+    /// <summary>The stage's top-left section, where a double-click closes the viewer: its left 25% and top 20%, each at
+    /// least 96 DIP and at most a third. <paramref name="s"/>: the units per DIP.</summary>
+    public static bool InCloseSection(double x, double y, double w, double h, double s = 1) =>
+        x >= 0 && y >= 0 && x < Math.Min(Math.Max(w * 0.25, 96 * s), w / 3) && y < Math.Min(Math.Max(h * 0.2, 96 * s), h / 3);
+
     /// <summary>-1 left zone, +1 right zone, 0 neither.</summary>
     public int Zone(double x, double y) => y < 0 || y >= Bottom || x < 0 ? 0 : x < LeftEnd ? -1 : x >= RightStart && x < RightEnd ? 1 : 0;
 

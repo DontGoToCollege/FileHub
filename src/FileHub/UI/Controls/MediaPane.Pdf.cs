@@ -32,6 +32,7 @@ public partial class MediaPane
         if (_pdf == null)
         {
             _pdf = new PdfView();
+            _pdf.CloseAt = (p, w, h) => CloseAt(p, w, h);
             _pdf.OpenWithRequested += OpenWith;
             _pdf.KeysBack += () => { if (!App.TestMode) Focus(); };   // tests drive a window that must not take focus
             _pdf.SetFullscreen(_state == ViewerState.Fullscreen);

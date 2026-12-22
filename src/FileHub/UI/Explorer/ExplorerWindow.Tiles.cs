@@ -197,12 +197,14 @@ public partial class ExplorerWindow
     private (IReadOnlyList<Rect> Tiles, int From) DragTiles(MediaPane m) =>
         _tiled ? (Tiles.Rects(), _shown.FindIndex(t => t.Pane.Media == m)) : (new[] { new Rect(Tiles.RenderSize) }, 0);
 
-    /// <summary>The top-middle zone in screen pixels (null: not tiled), for a press to know it started there.</summary>
-    public Rect? OnlyZoneOnScreen()
+    /// <summary>The top-middle zone and the pane's own tile in screen pixels (null: not tiled), for a press to know where
+    /// it started.</summary>
+    public (Rect? Top, Rect? Tile) SnapZonesOnScreen(MediaPane m)
     {
-        if (!_tiled) return null;
-        var z = TileLayout.OnlyZone(Tiles.Rects());
-        return new Rect(Tiles.PointToScreen(z.TopLeft), Tiles.PointToScreen(z.BottomRight));
+        var (tiles, from) = DragTiles(m);
+        if (!_tiled || from < 0) return (null, null);
+        Rect OnScreen(Rect r) => new(Tiles.PointToScreen(r.TopLeft), Tiles.PointToScreen(r.BottomRight));
+        return (OnScreen(TileLayout.OnlyZone(tiles)), OnScreen(tiles[from]));
     }
 
     public bool SnapOverOther(MediaPane m, Point screen)
@@ -231,11 +233,11 @@ public partial class ExplorerWindow
         if (from < 0) return;
         bool fits = TilesFit(tiles.Count + 1);
         var at = Tiles.PointFromScreen(screen);
-        _drop = SnapDrag.Target(tiles, from, at, fits, m.SnapTopCounts);
+        _drop = SnapDrag.Target(tiles, from, at, fits, m.SnapTopCounts, m.SnapSideCounts);
         if (_drop.Drop == TileDrop.None)
         {
             _preview!.Away();
-            if (!fits && !_saidFull && TileLayout.DropAt(tiles, from, at, m.SnapTopCounts).Drop != TileDrop.None) { _saidFull = true; Note(WindowFull); }
+            if (!fits && !_saidFull && TileLayout.DropAt(tiles, from, at, m.SnapTopCounts, m.SnapSideCounts).Drop != TileDrop.None) { _saidFull = true; Note(WindowFull); }
             return;
         }
         Rect faint;

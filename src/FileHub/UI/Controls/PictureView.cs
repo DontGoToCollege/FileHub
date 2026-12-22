@@ -480,6 +480,7 @@ public sealed class PictureView : Grid
             Capture();
             return false;
         }
+        if (clicks == 2 && Pane?.PictureDoubleClick(p, _stage.ActualWidth, _stage.ActualHeight) == true) return true;
         if (!HasPicture || Kind == "asleep") return false;
         if (clicks == 2)
         {

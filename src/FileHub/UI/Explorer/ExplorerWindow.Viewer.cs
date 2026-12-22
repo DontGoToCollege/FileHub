@@ -67,6 +67,24 @@ public partial class ExplorerWindow
         Videos.Clear();
     }
 
+    // A double-click in a viewer's top-left section closes it also where Windows has the mouse: the frameless window's
+    // caption strip (still a caption everywhere else: drag to move, double-click to maximize).
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(CaptionHook);
+    }
+
+    private IntPtr CaptionHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != 0x00A3 /* WM_NCLBUTTONDBLCLK */ || wParam.ToInt64() != 2 /* HTCAPTION */) return IntPtr.Zero;
+        long l = lParam.ToInt64();
+        var at = new Point((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF));
+        var panes = _tiled ? _shown.Select(t => t.Pane) : _fullPane is { } f ? new[] { f } : Enumerable.Empty<ExplorerPane>();
+        handled = panes.Any(p => p.Media.CloseAtScreen(at));
+        return IntPtr.Zero;
+    }
+
     private sealed record ScreenSnapshot(WindowState State, Platform.Native.RECT Bounds, System.Windows.Shell.WindowChrome Chrome);
     private ScreenSnapshot? _screenSnap;
     private ExplorerPane? _fullPane;   // the pane in Full window or fullscreen, if any

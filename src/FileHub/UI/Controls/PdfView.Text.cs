@@ -82,6 +82,16 @@ public sealed partial class PdfView
         return _text.TryGetValue(page, out var t) ? t.Links.FirstOrDefault(l => l.Area.Contains(at)) : null;
     }
 
+    /// <summary>Set by the media pane: closes the viewer for a double-click at that point of the view, if it's in the close section.</summary>
+    public Func<Point, double, double, bool>? CloseAt;
+
+    private bool OnText(Point view)
+    {
+        if (_layout == null) return false;
+        var (page, at) = PageUnder(view);
+        return _text.TryGetValue(page, out var t) && t.Boxes.Any(b => b.Width > 0 && b.Contains(at));
+    }
+
     private Spot? SpotAt(Point view)
     {
         if (_layout == null) return null;
@@ -97,6 +107,8 @@ public sealed partial class PdfView
         if (_tool == NoTool && FieldAt(p) is { } field) { _anchor = _caret = default; _downLink = null; Deselect(); _boxesLast = false; Activate(field, true); _surface.InvalidateVisual(); return; }
         if (_editor != null) { Commit(); CloseEditor(); }
         if (_tool == NoTool && MarkDown(p, clicks)) { _downLink = null; _surface.InvalidateVisual(); return; }
+        // a double-click on a word selects it (below); on empty space in the top-left section it closes
+        if (clicks == 2 && _tool == NoTool && !shift && !OnText(p) && CloseAt?.Invoke(p, ViewW, ViewH) == true) return;
         _pressed = true; _dragged = false; _downAt = _dragAt = p;
         _downLink = clicks == 1 && !shift && _tool == NoTool ? LinkAt(p) : null;
         if (SpotAt(p) is not { } spot) { if (!shift) _anchor = _caret = default; }

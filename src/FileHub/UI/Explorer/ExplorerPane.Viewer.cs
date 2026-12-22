@@ -125,7 +125,7 @@ public partial class ExplorerPane
 
     /// <summary>Next (+1) / previous (-1) in Full window or fullscreen: selects the next file in the hidden list, in
     /// on-screen order (folders, group headers and closed groups' files skipped); the media pane follows the selection.
-    /// False at the ends or outside Full window (<paramref name="inSplit"/>: in Split too, scrolled into view: a video's buttons and keys).</summary>
+    /// False with nowhere to go (the ends with Loop off, one file) or outside Full window (<paramref name="inSplit"/>: in Split too, scrolled into view: a video's buttons and keys).</summary>
     public bool StepMedia(int dir, bool inSplit = false)
     {
         bool split = inSplit && _viewerState == ViewerState.Split;
@@ -157,9 +157,24 @@ public partial class ExplorerPane
         int i = FileList.SelectedItem is { } cur ? shown.IndexOf(cur) : -1;
         // from a picture or video, the next picture or video: the .srt beside a video isn't something to view
         bool media = FileList.SelectedItem is FileItem c && MediaPane.IsMedia(c);
-        for (int j = i + dir; j >= 0 && j < shown.Count; j += dir)
-            if (shown[j] is FileItem { IsDirectory: false } f && (!media || MediaPane.IsMedia(f))) return f;
-        return null;
+        int next = NextFile(shown.Count, i, dir, AppSettings.Current.Viewer.LoopFiles,
+            j => shown[j] is FileItem { IsDirectory: false } f && (!media || MediaPane.IsMedia(f)));
+        return next < 0 ? null : (FileItem)shown[next];
+    }
+
+    /// <summary>The first of <paramref name="count"/> places after <paramref name="i"/> going <paramref name="dir"/> that
+    /// <paramref name="ok"/> takes; with <paramref name="loop"/> past an end it goes on from the other one. Never
+    /// <paramref name="i"/> itself; -1: none. (i -1: nothing selected, so there's nothing to go round from.)</summary>
+    public static int NextFile(int count, int i, int dir, bool loop, Func<int, bool> ok)
+    {
+        for (int step = 1; step <= (i < 0 ? count : count - 1); step++)
+        {
+            int j = i + dir * step;
+            if (loop && i >= 0) j = (j % count + count) % count;
+            if (j < 0 || j >= count) break;
+            if (ok(j)) return j;
+        }
+        return -1;
     }
 
     /// <summary>The viewer's Show in folder: back to the list, in the picture's folder (from search results too), with it selected.</summary>

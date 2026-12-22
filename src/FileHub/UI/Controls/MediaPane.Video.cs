@@ -256,7 +256,42 @@ public partial class MediaPane
     internal void OnVideoCenterClick() { if (_videoStage == "video" && !_videoAnimated) Player?.Command("cycle", "pause"); }
     internal void OnLoopChanged(bool on) { if (_videoAnimated || AppSettings.Current.Viewer.Loop == on) return; AppSettings.Current.Viewer.Loop = on; AppSettings.Current.Save(); }
     internal void OnVideoClick() { if (!IsKeyboardFocusWithin) Focus(); }
-    internal void OnVideoDoubleClick() { if (_state == ViewerState.Full) BackRequested?.Invoke(); else if (_state == ViewerState.Split) ExpandRequested?.Invoke(); }
+    /// <summary>A double-click on a video clear of the close section: the side pane expands; else fullscreen and back,
+    /// or with the frameless setting nothing.</summary>
+    internal void OnVideoDoubleClick()
+    {
+        if (_state == ViewerState.Split) ExpandRequested?.Invoke();
+        else if (IsFull(_state) && !AppSettings.Current.Viewer.Frameless) VideoMessage?.Invoke(new[] { "fullscreen" });
+    }
+
+    /// <summary>A double-click at <paramref name="p"/> of a stage (Full window, fullscreen, a tile; not the side pane): in
+    /// its top-left section the viewer closes, back to the files.</summary>
+    internal bool CloseAt(Point p, double w, double h, double scale = 1)
+    {
+        if (!IsFull(_state) || !EdgeSwipe.InCloseSection(p.X, p.Y, w, h, scale)) return false;
+        BackRequested?.Invoke();
+        return true;
+    }
+
+    /// <summary>The same for a point of the screen over this pane's stage: the frameless window's caption strip, where
+    /// Windows gets the double-click. <paramref name="act"/> false: only says whether it would.</summary>
+    internal bool CloseAtScreen(Point screen, bool act = true)
+    {
+        if (!IsFull(_state) || !StageHost.IsVisible) return false;
+        var p = StageHost.PointFromScreen(screen);
+        if (p.X >= StageHost.ActualWidth || p.Y >= StageHost.ActualHeight) return false;
+        return act ? CloseAt(p, StageHost.ActualWidth, StageHost.ActualHeight) : EdgeSwipe.InCloseSection(p.X, p.Y, StageHost.ActualWidth, StageHost.ActualHeight);
+    }
+
+    /// <summary>A double-click in the picture view: true when the viewer took it (closed it, or it's a video's waiting
+    /// picture, which acts as the video does); else it zooms.</summary>
+    internal bool PictureDoubleClick(Point p, double w, double h)
+    {
+        if (CloseAt(p, w, h)) return true;
+        if (!IsFull(_state) || _video == null || _videoAnimated) return false;
+        OnVideoDoubleClick();
+        return true;
+    }
     internal void OnVideoWheel(int delta, bool overVolume)
     {
         if (AppSettings.Current.Viewer.WheelSeeks && !overVolume) Player?.Command("seek", delta > 0 ? 5 : -5, "relative+exact");
