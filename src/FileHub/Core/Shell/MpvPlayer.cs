@@ -46,6 +46,9 @@ public sealed class MpvPlayer : IDisposable
     private volatile bool _loopOn;
 
     private Process? _proc;
+    // a player that's done for (its window or tile closed, FileHub exits) never starts an mpv again: loads still queued would leave one behind
+    private readonly object _life = new();
+    private volatile bool _dead;
     private NamedPipeClientStream? _pipe, _inputPipe;
     private readonly object _writeLock = new();
     private readonly BlockingCollection<Action> _control = new();
@@ -153,11 +156,27 @@ public sealed class MpvPlayer : IDisposable
         if (!p.WaitForExit(500)) Kill(p);
     }
 
+    /// <summary>This player is done for: its mpv quits (also one that's still starting), off the calling thread. Only when the
+    /// task has ended may the host window be destroyed.</summary>
+    public Task Quit()
+    {
+        _dead = true;
+        if (Monitor.TryEnter(_life))   // not starting one right now
+            try { if (!Alive) return Task.CompletedTask; }
+            finally { Monitor.Exit(_life); }
+        return Task.Run(() => { lock (_life) { } Shutdown(); });
+    }
+
     /// <summary>FileHub exits: every mpv goes at once (by handle, no window messages).</summary>
     public static void KillAll()
     {
         List<MpvPlayer> all; lock (Players) all = Players.ToList();
-        foreach (var m in all) if (m._proc is { HasExited: false } p) { m._expectedExit = true; Kill(p, 500); }
+        Parallel.ForEach(all, m =>
+        {
+            m._dead = true;
+            lock (m._life) { }   // one still starting has its process now
+            if (m._proc is { HasExited: false } p) { m._expectedExit = true; Kill(p, 500); }
+        });
     }
 
     /// <summary>Test hook: suspends (true) or resumes mpv, for the watchdog test.</summary>
@@ -170,6 +189,7 @@ public sealed class MpvPlayer : IDisposable
 
     public void Dispose()
     {
+        _ = Quit();
         _control.CompleteAdding();
         lock (Players) Players.Remove(this);
         if (Host != IntPtr.Zero) Sizes.TryRemove(Host, out _);
@@ -179,7 +199,7 @@ public sealed class MpvPlayer : IDisposable
 
     private void EnsureStarted()
     {
-        if (Alive) return;
+        if (Alive || _dead) return;
         CloseConnections();
         string exe = Library.Mpv.MainPath ?? throw new FileNotFoundException("mpv isn't installed");
         if (!_audioOnly)
@@ -197,10 +217,16 @@ public sealed class MpvPlayer : IDisposable
             : $@"--wid={Host.ToInt64()} --input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=yes --keep-open=yes --focus-on=never " +
                       "--input-vo-keyboard=no --input-default-bindings=no --media-controls=no --osc=no --osd-bar=no --terminal=no " +
                       $"--config-dir=\"{Mpv.ConfigDir}\" --hwdec={Hwdec} --screenshot-dir=\"{Mpv.ScreenshotDir}\" \"--screenshot-template=%F %wH.%wM.%wS\"";
-        var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! })!;
+        Process p;
+        lock (_life)
+        {
+            if (_dead) return;
+            p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! })!;
+            _proc = p; _expectedExit = false;
+        }
         AssignProcessToJobObject(Job.Value, p.Handle);
         Native.AllowEfficiencyMode(p.Handle, false);
-        _proc = p; _expectedExit = false; _killReason = null; _readyAt = long.MaxValue; _shownOne = false; _props.Clear();
+        _killReason = null; _readyAt = long.MaxValue; _shownOne = false; _props.Clear();
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) => OnExited(p);
 

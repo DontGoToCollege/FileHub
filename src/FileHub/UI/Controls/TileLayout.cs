@@ -34,6 +34,20 @@ public sealed class TileLayout
     /// <summary>Snapping: the snapped tile keeps its place and its folder goes in beside it, so the tile ends up on the left or the right of it.</summary>
     public static void Snap<T>(IList<T> tiles, T from, T folder, bool left) => tiles.Insert(tiles.IndexOf(from) + (left ? 1 : 0), folder);
 
+    /// <summary>Which of a window's video players a pane takes (-1: a new one): its own, else one that shows nothing, else a
+    /// new one up to <paramref name="limit"/>, else the one whose pane was used longest ago.</summary>
+    public static int PickPlayer(IReadOnlyList<(bool Mine, bool Busy, long Used)> players, int limit)
+    {
+        int free = -1, oldest = -1;
+        for (int i = 0; i < players.Count; i++)
+        {
+            if (players[i].Mine) return i;
+            if (!players[i].Busy && free < 0) free = i;
+            if (oldest < 0 || players[i].Used < players[oldest].Used) oldest = i;
+        }
+        return free >= 0 ? free : players.Count < limit ? -1 : oldest;
+    }
+
     /// <summary>Which tile gets the keys when the one at <paramref name="closed"/> goes and <paramref name="count"/> stay: the one now in its place, else the last.</summary>
     public static int AfterClose(int closed, int count) => Math.Clamp(closed, 0, Math.Max(0, count - 1));
 

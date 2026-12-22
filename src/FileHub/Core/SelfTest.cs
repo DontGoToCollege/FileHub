@@ -206,6 +206,12 @@ public static class SelfTest
             UI.Controls.TileLayout.Snap(t, "F", "G", left: false);   // then one from F snapped right: G to its left
             return string.Join(" ", t);
         }, "a G F");
+        Eq("tile player", () =>
+        {
+            (bool, bool, long) Mine = (true, true, 9), Free = (false, false, 8), Old = (false, true, 1), New = (false, true, 5);
+            int P(int limit, params (bool, bool, long)[] p) => UI.Controls.TileLayout.PickPlayer(p, limit);
+            return $"{P(9, Free, Mine)} {P(9, New, Free)} {P(9, New, Old)} {P(2, New, Old)} {P(1)} {P(1, New)} {P(1, Mine)}";
+        }, "1 1 -1 1 -1 0 0");
         Eq("tile after close", () => string.Join(" ", new[] { (0, 3), (1, 3), (3, 3), (2, 2), (0, 1) }.Select(x => UI.Controls.TileLayout.AfterClose(x.Item1, x.Item2))), "0 1 2 1 0");
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");

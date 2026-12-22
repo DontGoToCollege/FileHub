@@ -73,6 +73,9 @@ public partial class ExplorerWindow
         var keep = _shown[0];
         bool viewing = Viewing(keep.Pane);
         _tiled = false;
+        // one player stays: the remaining tile's, else one that shows nothing
+        var spare = Videos.FirstOrDefault(h => h.User == keep.Pane.Media) ?? Videos.FirstOrDefault(h => h.User?.Needs(h) != true) ?? Videos.LastOrDefault();
+        foreach (var h in Videos.Where(h => h != spare).ToList()) RetirePlayer(h);
         Tiles.MinTile = default; Tiles.AutoRows = false;
         keep.Pane.SetTile(false);
         if (viewing) { _fullPane = keep.Pane; Tiles.Only = keep.Pane; }
@@ -127,6 +130,7 @@ public partial class ExplorerWindow
         _closed.Push(entry.Tab.Path);
         entry.Pane.Retire();
         Tabs.Remove(entry);
+        foreach (var h in Videos.Where(h => h.User == entry.Pane.Media).ToList()) RetirePlayer(h);   // the tile's mpv goes with it
         if (at < 0) return;
         _shown.RemoveAt(at);
         if (entry == _active) _active = null;

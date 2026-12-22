@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.223
+
+### Added
+- **Videos play in every tile at once**, each on its own, up to nine. A tenth takes the player from the tile used longest ago, which shows a thumbnail and Play and resumes where it was. If your videos start with sound, you hear all the playing tiles together for now; "one tile at a time" comes later.
+
 ## 0.3.222
 
 ### Added

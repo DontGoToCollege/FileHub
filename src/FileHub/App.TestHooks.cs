@@ -212,9 +212,10 @@ public partial class App
         AddLayout(state);
         foreach (var kv in p.Media.ViewerInfo()) state[kv.Key] = kv.Value;
         // the window's player whichever pane holds it (ghost-audio checks after a tab switch)
-        if (w.Video?.Player is { } wp)
+        var vh = w.Videos.FirstOrDefault(v => v.User == p.Media) ?? w.Videos.FirstOrDefault();   // the active pane's player
+        if (vh?.Player is { } wp)
             state["windowMpv"] = new Dictionary<string, object?> { ["pid"] = wp.Pid, ["alive"] = wp.Alive, ["pause"] = wp.Prop("pause"), ["time-pos"] = wp.Prop("time-pos"),
-                                                                   ["idle"] = wp.Prop("time-pos") == null, ["showing"] = wp.Showing, ["heldBy"] = w.Video.User == p.Media ? "this pane" : w.Video.User == null ? "none" : "another pane" };
+                                                                   ["idle"] = wp.Prop("time-pos") == null, ["showing"] = wp.Showing, ["heldBy"] = vh.User == p.Media ? "this pane" : vh.User == null ? "none" : "another pane" };
         File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(state, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -228,7 +229,7 @@ public partial class App
             ["panes"] = w.Tabs.Where(t => t.Pane.IsVisible).Select(t => $"{t.Title}{(t.Pane == w.ActivePane ? "*" : "")} {t.Pane.ViewerState} {Box(t.Pane, w)}").OrderBy(x => x, StringComparer.Ordinal).ToList(),
             ["dividers"] = UI.Explorer.ExplorerWindow.WindowDividers(w).Select(d => Box(d, w)).ToList(),
             ["client"] = $"{w.Root.ActualWidth:0}x{w.Root.ActualHeight:0}",
-            ["tiles"] = w.TileInfo(), ["fullscreen"] = w.TilesFullscreen,
+            ["tiles"] = w.TileInfo(), ["fullscreen"] = w.TilesFullscreen, ["players"] = w.Videos.Count,
         }).ToList();
     }
 

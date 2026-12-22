@@ -65,7 +65,7 @@ public partial class MediaPane
     {
         _rest.Stop();
         if (_video is not { } item || ClaimHost() is not { } h) return;
-        var r = _resume is { } x && x.path == item.FullPath ? x : default; _resume = null;
+        var r = _loading = _resume is { } x && x.path == item.FullPath ? x : default; _resume = null;
         _videoStage = "placeholder"; _videoError = null; _firstFrameMs = -1; _firstWarm = null;
         if (!_videoAnimated && _view != null) { _view.Visibility = Visibility.Visible; _view.ShowPlaceholder(IsFull(_state) ? null : _videoThumb, null, false); }
         h.Visibility = Visibility.Hidden;   // until mpv's first frame
@@ -111,15 +111,22 @@ public partial class MediaPane
         else if (_videoStage == "stopped") PlayNow();
     }
 
-    /// <summary>The window's video host (and its one mpv), moved into this pane; the pane that had it keeps its thumbnail and a Play button.</summary>
+    /// <summary>When this pane was last used (tile made active, player taken): the lowest gives up its player first.</summary>
+    public long UsedAt { get; private set; }
+    private static long _uses;
+    public void Used() => UsedAt = ++_uses;
+    /// <summary>The player is loading or showing this pane's video.</summary>
+    public bool Needs(VideoHost h) => _host == h && _video != null && _videoStage is "placeholder" or "video";
+
+    /// <summary>A video host of the window's (and its mpv), moved into this pane; a pane that had it keeps its thumbnail and a Play button.</summary>
     private VideoHost? ClaimHost()
     {
         if (Window.GetWindow(this) is not UI.Explorer.ExplorerWindow w) return null;
         // a tab torn off into a window with no player brings the one it was using along
-        if (w.Video == null && _host is { Closing: false } mine && mine.User == this && mine.OwnerWindow is UI.Explorer.ExplorerWindow from && from != w && from.Video == mine)
-        { from.Video = null; mine.OwnerWindow = w; w.Video = mine; }
-        var h = w.Video ??= new VideoHost(w);
-        if (h.Closing) return null;
+        if (w.Videos.Count == 0 && _host is { Closing: false } mine && mine.User == this && mine.OwnerWindow is UI.Explorer.ExplorerWindow from && from != w && from.Videos.Remove(mine))
+        { mine.OwnerWindow = w; w.Videos.Add(mine); }
+        if (w.PlayerFor(this) is not { Closing: false } h) return null;
+        Used();
         if (h.User != this) { h.User?.LostVideo(h); h.User = this; }
         _host = h;
         if (h.Parent != StageHost)
@@ -134,12 +141,13 @@ public partial class MediaPane
     /// <summary>The tab is leaving the window (switch, close, tear-off): the host is parked by WPF, its window and mpv's kept.</summary>
     private void DetachHost() { if (_host != null && _host.Parent == StageHost) StageHost.Children.Remove(_host); }
 
-    /// <summary>The window's other pane started a video: this one shows its thumbnail and Play, and plays on from the same place.</summary>
+    /// <summary>Another pane took this one's player: this one shows its thumbnail and Play, and plays on from the same place.</summary>
     internal void LostVideo(VideoHost h)
     {
         if (_video is not { } item || _videoStage is "error" or "stopped" or "asleep") return;   // those stay as they are
         _rest.Stop();
         if (_videoStage == "video") _resume = (item.FullPath, h.Player.Number("time-pos") ?? 0, h.Player.Flag("pause") ?? false);
+        else if (_videoStage == "placeholder" && _loading.path == item.FullPath) _resume = _loading;   // taken before it got there
         SetVideoSpeed(false);
         if (_view != null) _view.Visibility = Visibility.Visible;
         if (_videoAnimated) { _video = null; _videoAnimated = false; _videoStage = "none"; return; }   // its first frame stays

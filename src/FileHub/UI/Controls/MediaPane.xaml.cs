@@ -38,11 +38,14 @@ public partial class MediaPane : UserControl
         CloseTileBtn.Visibility = on && IsFull(_state) ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The tile is closing: whatever it shows goes now, not when WPF gets round to unloading it.</summary>
+    public void DropMedia() => Release();
+
     public void SetActiveLine(bool on) => ActiveLine.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     private void CloseTileBtn_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
 
     /// <summary>For --viewer-state: a tile's player and decoded picture.</summary>
-    public string TileInfo() => $"video={(_video == null ? "-" : _videoStage)} holds={_host?.User == this} decoded={(StageHost.Visibility == Visibility.Visible && _view?.DecodedSize is (var w, var h) && w > 0 ? $"{w}x{h}" : "-")}";
+    public string TileInfo() => $"video={(_video == null ? "-" : _videoStage)} holds={_host?.User == this} {(Player is { } p ? $"pid={p.Pid} t={p.Number("time-pos"):0.00} paused={p.Flag("pause")} " : "")}decoded={(StageHost.Visibility == Visibility.Visible && _view?.DecodedSize is (var w, var h) && w > 0 ? $"{w}x{h}" : "-")}";
     /// <summary>Show in folder (the path): the pane leaves the viewer and selects it in its folder.</summary>
     public event Action<string>? ShowInFolderRequested;
     /// <summary>The next (+1) or previous (-1) file in the list's on-screen order, for prefetching.</summary>
@@ -215,6 +218,7 @@ public partial class MediaPane : UserControl
     private bool? _firstWarm;
     private readonly DispatcherTimer _rest;   // a video loads once the selection has rested 200 ms (fast browsing starts no loads)
     private (string path, double pos, bool paused)? _resume;
+    private (string path, double pos, bool paused) _loading;   // the place the load under way resumes at (path null: none)
     private bool? _userMuted;               // the user's own mute choice in this pane, once they made one
     private bool _mutedByUs, _videoSpeed;
     /// <summary>For --viewer-state.</summary>

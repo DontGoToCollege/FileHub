@@ -39,11 +39,12 @@ public partial class ExplorerPane
     }
 
     /// <summary>The tile is closing: nothing of it may still run.</summary>
-    public void Retire() { StopSettle(); _goneTimer?.Stop(); }
+    public void Retire() { StopSettle(); _goneTimer?.Stop(); Media.DropMedia(); }
 
     public void SetTileActive(bool active, bool line)
     {
         _tileActive = active;
+        if (active) Media.Used();
         TileLine.Visibility = active && line ? Visibility.Visible : Visibility.Collapsed;
         Media.SetActiveLine(active && line);
     }

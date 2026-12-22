@@ -8,12 +8,64 @@ using FileHub.UI.Controls;
 
 namespace FileHub.UI.Explorer;
 
-/// <summary>The Explorer window's side of the media viewer: Full window, frameless and fullscreen.</summary>
+/// <summary>The Explorer window's side of the media viewer: its video players, Full window, frameless and fullscreen.</summary>
 public partial class ExplorerWindow
 {
     // ------------------------------------------------------------------ media viewer: Full window and fullscreen
     // Full window hides the tab strip and has the tile panel show this pane only. The pane never changes parent
     // (a native child window lives in it): it is only given the whole area.
+
+    // ------------------------------------------------------------------ video players
+    // One VideoHost (and mpv) per window; while tiled up to MaxPlayers, one for each tile that plays. MediaPane moves them.
+
+    private const int MaxPlayers = 9;
+    public List<VideoHost> Videos { get; } = new();
+    private readonly List<Task> _quitting = new();   // players on their way out: the window may not close before they're gone
+    private bool _playersClosing, _closeWaiting;
+
+    /// <summary>The player a pane takes: its own, a free one, a new one, else the one whose pane was used longest ago.
+    /// Null while the window is closing.</summary>
+    public VideoHost? PlayerFor(MediaPane pane)
+    {
+        if (_playersClosing) return null;
+        int i = TileLayout.PickPlayer(Videos.Select(h => (h.User == pane, h.User?.Needs(h) == true, h.User?.UsedAt ?? 0)).ToList(), _tiled ? MaxPlayers : 1);
+        if (i >= 0) return Videos[i];
+        var made = new VideoHost(this);
+        Videos.Add(made);
+        return made;
+    }
+
+    /// <summary>A player goes for good: mpv quits first, off this thread (destroying the host while mpv hangs would hang
+    /// this window as long as mpv does), and only then its window.</summary>
+    private void RetirePlayer(VideoHost h)
+    {
+        h.User?.LostVideo(h);
+        h.User = null; h.Closing = true;
+        h.Visibility = Visibility.Hidden;
+        Videos.Remove(h);
+        var quit = h.Player.Quit();
+        _quitting.RemoveAll(t => t.IsCompleted);
+        _quitting.Add(quit);
+        quit.ContinueWith(_ => Dispatcher.BeginInvoke(() => { (h.Parent as Panel)?.Children.Remove(h); h.Dispose(); }), TaskScheduler.Default);
+    }
+
+    private void QuitPlayersBeforeClose(System.ComponentModel.CancelEventArgs e)
+    {
+        _playersClosing = true;
+        foreach (var h in Videos) { h.Closing = true; _quitting.Add(h.Player.Quit()); }
+        _quitting.RemoveAll(t => t.IsCompleted);
+        if (_quitting.Count == 0) return;
+        e.Cancel = true;
+        if (_closeWaiting) return;
+        _closeWaiting = true;
+        Task.WhenAll(_quitting).ContinueWith(_ => Dispatcher.BeginInvoke(() => { _closeWaiting = false; Close(); }), TaskScheduler.Default);
+    }
+
+    private void DisposePlayers()
+    {
+        foreach (var h in Videos) h.Dispose();
+        Videos.Clear();
+    }
 
     private sealed record ScreenSnapshot(WindowState State, Platform.Native.RECT Bounds, System.Windows.Shell.WindowChrome Chrome);
     private ScreenSnapshot? _screenSnap;

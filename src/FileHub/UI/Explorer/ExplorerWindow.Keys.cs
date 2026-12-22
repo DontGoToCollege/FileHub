@@ -151,6 +151,7 @@ public partial class ExplorerWindow
             case "focusleft" or "focusright": PaneFocused(id == "focusright" ? 1 : 0); break;
             case "snapleft" or "snapright": if (ActivePane is { } sp) Snap(sp, id == "snapleft"); break;
             case "closetile": if (_tiled && _active != null) CloseTab(_active); break;
+            case "closewindow": Close(); break;
             case var z when z.StartsWith("size=", StringComparison.Ordinal): if (z[5..].Split('x') is [var sw, var sh]) { Width = double.Parse(sw); Height = double.Parse(sh); } break;
             case var t when t.StartsWith("tile=", StringComparison.Ordinal): if (_tiled && int.TryParse(t[5..], out int n) && n >= 1 && n <= _shown.Count) FocusTile(_shown[n - 1]); break;
             case var s when s.StartsWith("swap=", StringComparison.Ordinal): if (s[5..].Split(',') is [var a, var b]) SwapTiles(int.Parse(a) - 1, int.Parse(b) - 1); break;
