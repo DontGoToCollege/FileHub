@@ -18,15 +18,20 @@ public static class Pdfium
     /// <summary>A helper still busy after this is ended. Thumbnails: under the thumbnail pass's own 15 s. The self-test shortens them.</summary>
     internal static int ThumbDeadline = 10_000, TextDeadline = 120_000;
 
-    private static readonly Worker Thumbs = new(), Texts = new();
+    private static readonly Worker Thumbs = new(), Texts = new(), Scans = new();
 
     /// <summary>For the self-test: the helpers' process ids (0: none running).</summary>
     internal static (int Thumbs, int Texts) HelperIds => (Thumbs.Id, Texts.Id);
 
     /// <summary>Null without PDFium, or for a file it can't draw.</summary>
-    public static BitmapSource? FirstPage(string path, int size) => Thumbs.Ask(path, ThumbDeadline, helper =>
+    public static BitmapSource? FirstPage(string path, int size) => Draw(Thumbs, ThumbDeadline, path, 0, size);
+
+    /// <summary>A page drawn for text recognition, on a helper of its own; null past the last page or when it can't be drawn.</summary>
+    public static BitmapSource? Page(string path, int page, int size) => Draw(Scans, 30_000, path, page, size);
+
+    private static BitmapSource? Draw(Worker worker, int deadline, string path, int page, int size) => worker.Ask(path, deadline, helper =>
     {
-        helper.Out.Write(PdfHost.ThumbCommand); helper.Out.Write(path); helper.Out.Write(size); helper.Out.Flush();
+        helper.Out.Write(PdfHost.ThumbCommand); helper.Out.Write(path); helper.Out.Write(size); helper.Out.Write(page); helper.Out.Flush();
         if (helper.In.ReadByte() != PdfHost.Ok) return null;
         int w = helper.In.ReadInt32(), h = helper.In.ReadInt32();
         unsafe

@@ -33,6 +33,7 @@ public sealed partial class ContentIndexer : IDisposable
     public long Candidates { get; private set; }
     public bool IsRunning { get; private set; }
     public event Action? StatusChanged;
+    public event Action? PassFinished;
     private (char drive, int total, int start, int end)[] _driveRanges = [];
 
     /// <summary>Per drive, from the latest pass: files to read (done or not) and files still left. Empty before the first pass.</summary>
@@ -331,6 +332,7 @@ public sealed partial class ContentIndexer : IDisposable
         }
         finally { if (todo.Count > 0) { Native.FullSpeed(false); try { _db.BulkMode(false); } catch (Exception ex) { Log.Warn("Content index: merging back on failed: " + ex.Message); } } }
         IsRunning = false;
+        PassFinished?.Invoke();
         if (_paused) { Status($"Content indexing paused at {Processed:N0} / {Candidates:N0}"); return; }
         if (_fullPassRequested) return;   // cut short for a new pass, which sets its own status: not up to date yet
         var stats = _db.Stats();

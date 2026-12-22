@@ -89,7 +89,7 @@ Design: one helper per open PDF (so no document ids, and ending the process is t
 | Rewrite paragraphs in place | Not realistic | A PDF stores placed letters, not paragraphs |
 | Certificate (cryptographic) signing | Later | PDFium only reads signatures; we'd write that part of the file ourselves. A drawn signature is a picture, not proof |
 | Check whether a signature is valid | Later | Phase 4 only shows "this file is signed" |
-| OCR of scans | Later, if wanted | Windows' OCR is [supported only for packaged apps](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr?view=winrt-28000), which FileHub isn't; it needs its own OCR download |
+| OCR of scans | Later, if wanted | Done in the content index (Core\Indexing\OcrIndexer): Windows.Media.Ocr does work from FileHub's unpackaged exe, with no download, whatever Microsoft's page says about packaged apps. The viewer doesn't select or find OCR text |
 | Create new form fields, set a password, compare files | Later or never | No PDFium export to set a password; the others are rare |
 | XFA forms (some government and bank forms) | Not realistic | FileHub's PDFium is [built without JavaScript and XFA](https://github.com/bblanchon/pdfium-binaries/blob/master/steps/05-configure.sh). Adobe's desktop programs [still fill them](https://experienceleague.adobe.com/en/docs/experience-cloud-kcs/kbarticles/ka-44944) |
 

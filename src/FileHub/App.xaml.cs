@@ -29,6 +29,8 @@ public partial class App : Application
     public static ContentIndexer Content { get; private set; } = null!;
     public static ThumbDb Thumbs { get; private set; } = null!;
     public static ThumbIndexer ThumbPass { get; private set; } = null!;
+    public static OcrDb OcrText { get; private set; } = null!;
+    public static OcrIndexer OcrPass { get; private set; } = null!;
     public static bool HubHotkeyRegistered { get; private set; }
 
     private static App Instance => (App)Current;
@@ -106,12 +108,14 @@ public partial class App : Application
 
         Db = new MetaDb(Paths.MetaDbFile);
         Thumbs = new ThumbDb(Paths.ThumbDbFile);
+        OcrText = new OcrDb(Paths.OcrDbFile);
+        Db.KeptText = OcrText.Text;
         Imaging = new ShellImaging(Thumbs) { DiskCacheEnabled = Settings.Index.ThumbnailCaching };
         Imaging.SetMemoryLimit(Settings.Index.MemCacheBySize, Settings.Index.MemCacheCount, Settings.Index.MemCacheMB);
         Images = new ImageLoader(Imaging);
         Index = new IndexService(Settings);
-        Index.MoveRows = (from, to, progress) => { long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); };
-        Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); };
+        Index.MoveRows = (from, to, progress) => { long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); OcrText.MovePrefix(from, to); };
+        Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); OcrText.Remove(prefix); };
         Search = new SearchEngine(Index, Db);
         Content = new ContentIndexer(Index, Db, Settings);
         // the journal catch-up, a rebuild and the content and thumbnail passes wait until the UI is up (searching the
@@ -120,6 +124,7 @@ public partial class App : Application
         Index.HeavyWorkAfter = uiUp.Task;
         Index.Start();
         ThumbPass = new ThumbIndexer(Index, Thumbs, Settings, Content);
+        OcrPass = new OcrIndexer(Index, Db, OcrText, Settings, Content, ThumbPass);
         // a folder of videos shown before the pass reaches it: the length comes from the index, not an extra read of each
         ShellImaging.LengthOf = p => Content.Durations(new[] { p }).TryGetValue(p, out var s) ? ShellImaging.ParseLength(s) : null;
         // at sign-in the passes wait 20 s more, so the disk and CPU go to the desktop
@@ -127,7 +132,7 @@ public partial class App : Application
         {
             await Task.WhenAny(uiUp.Task, Task.Delay(60_000));
             if (logon) await Task.Delay(20_000);
-            Content.Start(); ThumbPass.Start(); WpdService.StartWatching();   // a phone plugged in is indexed for search
+            Content.Start(); ThumbPass.Start(); OcrPass.Start(); WpdService.StartWatching();   // a phone plugged in is indexed for search
         });
         if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
             _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });
@@ -623,10 +628,12 @@ public partial class App : Application
             _tray?.Dispose();
             Content?.Dispose();
             ThumbPass?.Dispose();
+            OcrPass?.Dispose();
             Images?.Dispose();
             Index?.Dispose();
             Db?.Dispose();
             Thumbs?.Dispose();
+            OcrText?.Dispose();
             _single?.Dispose();
         }
         catch (Exception ex) { Log.Error("Shutdown error", ex); }

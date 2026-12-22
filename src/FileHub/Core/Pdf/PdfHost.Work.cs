@@ -40,22 +40,22 @@ internal static unsafe partial class PdfHost
         }
     }
 
-    /// <summary>Ok, width, height, then the first page as BGRx in the shared pixels, form fields drawn; or Failed.</summary>
-    private static void Thumb(byte* shared, string path, int size, BinaryWriter output)
+    /// <summary>Ok, width, height, then page <paramref name="number"/> as BGRx in the shared pixels, form fields drawn; or Failed.</summary>
+    private static void Thumb(byte* shared, string path, int size, int number, BinaryWriter output)
     {
         int w = 0, h = 0;
         WithDocument(path, doc =>
         {
             PdfNative.SizeF s;
-            if (PdfNative.GetPageCount(doc) < 1 || PdfNative.GetPageSizeByIndex(doc, 0, &s) == 0 || !(s.Width > 0 && s.Height > 0)) return;
-            double k = Math.Clamp(size, 16, 2048) / (double)Math.Max(s.Width, s.Height);
+            if (PdfNative.GetPageCount(doc) <= number || PdfNative.GetPageSizeByIndex(doc, number, &s) == 0 || !(s.Width > 0 && s.Height > 0)) return;
+            double k = Math.Clamp(size, 16, 4096) / (double)Math.Max(s.Width, s.Height);
             int width = Math.Max(1, (int)(s.Width * k)), height = Math.Max(1, (int)(s.Height * k));
             var info = NativeMemory.AllocZeroed(1024);
             *(int*)info = 1;   // FPDF_FORMFILLINFO version 1, no callbacks (as in Open)
             IntPtr form = PdfNative.InitForms(doc, info), page = IntPtr.Zero, bitmap = IntPtr.Zero;
             try
             {
-                page = PdfNative.LoadPage(doc, 0);
+                page = PdfNative.LoadPage(doc, number);
                 if (page == IntPtr.Zero) return;
                 if (form != IntPtr.Zero) PdfNative.FormAfterLoadPage(page, form);
                 bitmap = PdfNative.CreateBitmap(width, height, PdfNative.Bgra, shared + PixelsAt, width * 4);

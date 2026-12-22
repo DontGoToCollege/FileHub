@@ -70,6 +70,9 @@ public sealed class IndexSettings : SettingsBase
     public int RebuildIntervalHours { get => _rebuildIntervalHours; set => Set(ref _rebuildIntervalHours, value); }
     public bool ContentIndexing { get => _contentIndexing; set => Set(ref _contentIndexing, value); }
     public int ContentMaxMB { get => _contentMaxMB; set => Set(ref _contentMaxMB, value); }
+    private bool _pictureText = true;
+    /// <summary>Find text in pictures and scanned PDFs (Core\Indexing\OcrIndexer).</summary>
+    public bool PictureText { get => _pictureText; set => Set(ref _pictureText, value); }
     private string _contentPrefix = "3 4";
     /// <summary>Word starts the content index keeps ready-made lists for ("3 4" = 3- and 4-letter starts; "" none). Used
     /// when the content index is next made; Hub → Index &amp; database applies a change by re-reading every document.

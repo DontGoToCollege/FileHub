@@ -389,7 +389,9 @@ public sealed partial class MetaDb : IDisposable
                 mp.Value = path; mm.Value = modified; ms.Value = size; mi.Value = now;
                 long rowid = Convert.ToInt64(meta.ExecuteScalar());
                 dr.Value = rowid; del.ExecuteNonQuery();
-                if (body.Length > 0) { ir.Value = rowid; ib.Value = body; ins.ExecuteNonQuery(); }
+                // a scanned PDF has no text of its own: what was recognised in it goes in instead
+                var words = string.IsNullOrWhiteSpace(body) && path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? KeptText?.Invoke(path, modified) ?? body : body;
+                if (words.Length > 0) { ir.Value = rowid; ib.Value = words; ins.ExecuteNonQuery(); }
             }
             tx.Commit();
         }

@@ -423,6 +423,7 @@ public static partial class SelfTest
 
         ContentChecks();
         Pdf.PdfSelfTest.Run();
+        Ocr();
 
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
         if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));

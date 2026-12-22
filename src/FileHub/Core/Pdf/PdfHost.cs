@@ -59,7 +59,7 @@ internal static unsafe partial class PdfHost
                     case OutlineCommand: Outline(output); break;
                     case InfoCommand: Info(output); break;
                     case PrintCommand: Print(input, output, shared); break;
-                    case ThumbCommand: Thumb(shared, input.ReadString(), input.ReadInt32(), output); break;
+                    case ThumbCommand: Thumb(shared, input.ReadString(), input.ReadInt32(), input.ReadInt32(), output); break;
                     case DocumentTextCommand: DocumentText(input.ReadString(), input.ReadInt64(), output); break;
                     case FieldsCommand: Fields(output); break;
                     case EditCommand: Edit(input, output, shared); break;

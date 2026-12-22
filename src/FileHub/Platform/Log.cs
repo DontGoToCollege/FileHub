@@ -65,6 +65,7 @@ public static class Paths
     public static string IndexFile => Path.Combine(DataDir, "index.fhdb");
     public static string MetaDbFile => Path.Combine(DataDir, "meta.db");
     public static string ThumbDbFile => Path.Combine(DataDir, "thumbs.db");
+    public static string OcrDbFile => Path.Combine(DataDir, "ocr.db");
 
     static Paths()
     {

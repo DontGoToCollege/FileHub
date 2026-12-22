@@ -17,6 +17,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         RootsBox.Text = string.Join(Environment.NewLine, s.Roots);
         ExcludesBox.Text = string.Join(Environment.NewLine, s.Excludes);
         RebuildStartup.IsChecked = s.RebuildOnStartup; UseJournal.IsChecked = s.UseChangeJournal; IntervalBox.Text = s.RebuildIntervalHours.ToString();
+        PictureTextOn.IsChecked = s.PictureText;
         ContentOn.IsChecked = s.ContentIndexing; MaxMbBox.Text = s.ContentMaxMB.ToString();
         ContentExtBox.Text = string.Join(" ", s.ContentExtensions);
         MetaOn.IsChecked = s.MetadataIndexing; MetaExtBox.Text = string.Join(" ", s.MetadataExtensions);
@@ -369,7 +370,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
             if (r.Online) await App.Index.ResyncDrivesAsync();   // sets its file list aside first, as for an unplugged drive
             await App.Index.ForgetDriveAsync(key, keepRecord: r.Online);
             if (!r.Online) { off.Remove(key); AppSettings.Current.Save(); }
-            App.Db.RemovePrefix(r.Prefix); App.Thumbs.Remove(r.Prefix); App.Imaging.ClearMemory();
+            App.Db.RemovePrefix(r.Prefix); App.Thumbs.Remove(r.Prefix); App.OcrText.Remove(r.Prefix); App.Imaging.ClearMemory();
         }).ContinueWith(_ => Dispatcher.BeginInvoke(() => { RefreshSizes(); RefreshPage(); }));
     }
 
@@ -440,6 +441,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         s.UseChangeJournal = UseJournal.IsChecked == true;
         if (int.TryParse(IntervalBox.Text, out int h)) s.RebuildIntervalHours = Math.Max(1, h);
         s.ContentIndexing = ContentOn.IsChecked == true;
+        s.PictureText = PictureTextOn.IsChecked == true;
         if (int.TryParse(MaxMbBox.Text, out int mb)) s.ContentMaxMB = Math.Max(1, mb);
         s.ContentExtensions = Words(ContentExtBox.Text); s.MetadataIndexing = MetaOn.IsChecked == true; s.MetadataExtensions = Words(MetaExtBox.Text);
         s.ThumbnailCaching = ThumbsOn.IsChecked == true;
@@ -516,7 +518,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
     private void ClearThumbs_Click(object sender, RoutedEventArgs e) { AppSettings.Current.Index.WebpDrives.Clear(); Task.Run(() => { App.Thumbs.Clear(); App.Imaging.ClearMemory(); }).ContinueWith(_ => Dispatcher.BeginInvoke(RefreshPage)); }
     private void ClearContent_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Delete all indexed file contents and metadata? They will be re-indexed in the background.", "FileHub", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!App.TestMode && MessageBox.Show("Delete all indexed file contents and metadata? They will be re-indexed in the background.", "FileHub", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;   // --click drives this in --test
         Task.Run(() => App.Content.ClearAndRebuild()).ContinueWith(_ => Dispatcher.BeginInvoke(RefreshPage));
     }
 }
