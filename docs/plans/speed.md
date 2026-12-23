@@ -32,19 +32,35 @@ Goal (owner): copying, moving, deleting, opening folders and opening files as fa
 - **Opening a file:** 4 slow launches in six days (0.4 to 1.3 s), all inside Windows' launch call. Nothing to win in general.
 - Not measured: the hard drives E: and F: (one was in use by indexing or asleep), USB sticks, network shares.
 
+## Safety net (owner, 2026-12-23: decided before anything is built)
+**Nothing is removed until its replacement is proven good, and even then it goes to the Recycle Bin.**
+- **Move to another drive:** copy, flush to the disk, read the copy back from the disk (not the cache) and compare every byte, then send the original to the Recycle Bin (owner's choice, knowing its space isn't freed until the bin is emptied). An original the bin can't take (no bin, too big, no room) is removed only after the same byte check, and FileHub says so.
+- **Replacing a file:** the new one is copied under a temporary name and checked, the old one goes to the bin, then the new one takes its name. Where there is no bin, FileHub asks first. Cancelled or failed: the old file is still there.
+- **Deleting:** always the bin. If the bin can't take it, ask. Only Shift+Delete is permanent, and it asks too.
+- **Any error or doubt:** that original stays, and a list says what wasn't moved.
+- **Crash or power cut:** the job is written to a small record before it starts, and each finished file as it is done. The next start says what finished and what didn't. Leftover temporary files are shown, not silently deleted. Nothing carries on by itself.
+- **Way back:** a setting turns the new engine off and uses Windows' own.
+- Plain copies never touch the original, so they get a size and date check only.
+- Can't cover: a failing drive, an emptied bin, Shift+Delete. Not a backup.
+
+**Must pass on the test PC, with throwaway files, before phase 1b ships:** FileHub killed mid-move, power cut mid-move (the virtual PC switched off), a full drive, a file in use, a read-only file, cancel at every stage, a replace that fails, and a few thousand files of mixed sizes compared by hash before and after. Every original must be at its new place, its old place or in the bin.
+
 ## Phases, in order. Each is its own release.
 
 ### 1. Copy and move engine (the biggest gain)
+**1a: copying only**, which can't harm an original. A copy that would replace a file, and every move, stay on Windows' engine.
+**1b: moves and replacing**, once the safety tests above pass.
+
 New `Core\Shell\FastCopy.cs` behind the existing `FileOperations.Copy/Move/RenameMany`, so every caller (paste, drop, Copy/Send, undo) gets it.
 - Plan first (folders, files, clashes), then `CopyFile2` on several threads: dates, attributes and alternate streams come along. Big files start first; small ones are spread over folders, because threads writing into one folder wait on its lock.
 - **Files at once, by the slower drive:** hard drive or USB stick 1, network or unknown 2, SSD up to 8. Two at once makes a hard drive's head jump and is slower than Explorer.
-- Same drive: a rename, on **one** thread (RustyFiles measured 42.7 s on 4 threads against 0.59 s on 1). Other drive: copy, check size and date, only then delete the source.
-- **No data loss:** never write over a file directly. A replacement is copied to a temporary name and swapped in; a cancelled or failed copy leaves the old file. Check free space first.
+- Same drive: a rename, on **one** thread (RustyFiles measured 42.7 s on 4 threads against 0.59 s on 1). Other drive: as the safety net says.
+- Never write over a file directly (safety net). Check free space first.
 - One window of our own: progress, speed, pause, cancel, and one list of clashes (replace, skip, keep both). Shown only if the job lasts over about half a second.
 - **Windows' engine stays for the odd cases:** links and junctions, copying into the same folder ("- Copy"), phones and other non-disk places, cloud-only files, and anything refused (in use, needs administrator).
 - Undo gets the exact list of what was made (today it compares folder names before and after, and misses files merged into an existing folder).
 - Tags follow moves as now. The sleeping-drive rules hold: a paste is a real action, so it may wake the drive.
-- Left out until wanted: resuming after a crash, speed limit, byte-by-byte verify.
+- Left out until wanted: carrying a job on after a crash (it is only reported), speed limit, a byte check on plain copies.
 
 ### 2. Deleting
 - Permanent: delete files 8 at once (1 on a hard drive until timed), then folders deepest first. Links are removed as links, never entered. FileHub asks first, as Windows does now.
@@ -69,4 +85,5 @@ New `Core\Shell\FastCopy.cs` behind the existing `FileOperations.Copy/Move/Renam
 - Tried on throwaway folders: read-only, in use, long paths, links, a full drive, cancel halfway, replace then cancel. Source and copy are compared byte for byte.
 
 ## Target
+Moves to another drive read everything twice, so big files may take up to about twice as long as a plain copy (not timed yet).
 1,000 small files copied in under 0.25 s on the SSDs, any folder to the bin in under 50 ms, any folder open under 100 ms, a new window under 100 ms.
