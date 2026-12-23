@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.242
+
+### Added
+- **Redo (Ctrl+Y)** does the last undone file action again: copy, move, rename, delete, new folder or file, unzip, paste as a file, and everything done with zips. It's in the History menu too, and any new action empties the list.
+- **"Compress to" in the right-click menu** makes a .zip, or a .7z with 7-Zip in FileHub's library. It uses the whole processor: 2,000 small files take 0.3 s (Windows: 2.1 s) and one 1 GB file that packs to half its size takes 2 to 3 s (Windows: 62 s, 7-Zip: 68 s).
+- **A .zip can be changed from inside:** drop or paste files into it, rename, delete, make a folder. FileHub writes a whole new zip beside the old one and checks all of it, and only then does the old one go to the Recycle Bin. Undo brings it back.
+- **Pasting text or a picture makes a file of it** when a folder is open: "Pasted text.txt" or "Pasted picture.png", with its name ready to type over.
+- **Programs start from the address bar** in the open folder: `cmd`, `powershell`, `wt`, `code .`. A folder or file of that name comes first.
+- **Compare the two panes' folders (Shift+F2):** marks what the other side doesn't have, has newer or older, or has in another size, can select all of it, and compares the contents too when asked.
+- Hub, Folder views: "Check every byte of copies too", off by default. It reads each copy back from the disk, as a move to another drive always does. Slower.
+
 ## 0.3.241
 
 ### Added

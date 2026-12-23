@@ -13,7 +13,7 @@ function New-Data($asleep) {
   $j=@{ Index=@{ IndexAllFixedDrives=$false; Roots=@($T); ContentIndexing=$false }; General=@{ HubHotkey='' }; StartMenu=@{ ReplaceWinKey=$false; ReplaceWinE=$false } } | ConvertTo-Json -Depth 5
   [IO.File]::WriteAllText("$D\settings.json",$j)
 }
-function Start-Copy([string[]]$more) { $script:p=Start-Process $exe -ArgumentList (@('--test','--tray')+$more) -PassThru -WindowStyle Hidden; Start-Sleep 4 }
+function Start-Copy([string[]]$more) { $script:p=Start-Process $exe -ArgumentList (@('--test','--tray')+@($more | Where-Object { $_ })) -PassThru -WindowStyle Hidden; Start-Sleep 4 }
 function Send-Copy([string[]]$a,$ms=900) { Start-Process $exe -ArgumentList (@('--test')+$a) -Wait -WindowStyle Hidden; Start-Sleep -Milliseconds $ms; if ([FG]::Pid() -eq $script:p.Id) { "!! took the foreground: $a" } }
 function Stop-Copy { Start-Process $exe -ArgumentList '--test','--exit' -Wait -WindowStyle Hidden; if (-not $script:p.WaitForExit(15000)) { "still running, killing own pid $($script:p.Id)"; Stop-Process -Id $script:p.Id -Force } }
 function Show-Log($pat) { Get-ChildItem "$D\logs" -Filter *.log | Sort-Object LastWriteTime | ForEach-Object { Get-Content $_.FullName } | Select-String $pat | Select-Object -Last 40 | ForEach-Object { $_.Line } }

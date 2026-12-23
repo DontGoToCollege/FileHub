@@ -6,7 +6,7 @@ foreach($d in $data,$box){ if(Test-Path $d){Remove-Item -Recurse -Force $d}; New
 $env:FILEHUB_INSTANCE='laneredoapp'; $env:FILEHUB_DATA=$data; $env:FILEHUB_LIBRARY="$PSScriptRoot\..\..\FileHub-Library"
 @{ Index=@{IndexAllFixedDrives=$false;Roots=@($box)}; ContentIndexing=@{Enabled=$false}; General=@{HubHotkey=''}; StartMenu=@{ReplaceWinKey=$false;ReplaceWinE=$false}; Explorer=@{HistoryLength=50} } | ConvertTo-Json -Depth 5 | Out-File "$data\settings.json" -Encoding ascii
 function Log { $f=Get-ChildItem "$data\logs" -Filter *.log -ea 0 | sort LastWriteTime | select -Last 1; if(!$f){return @()}; $s=[IO.File]::Open($f.FullName,'Open','Read','ReadWrite'); $r=New-Object IO.StreamReader $s; $t=$r.ReadToEnd(); $r.Dispose(); $t -split "`r?`n" }
-function Drive([string]$a,[string]$wait){ $n=@(Log|sls $wait -SimpleMatch).Count; Start-Process $exe "--test $a" -Wait -WindowStyle Hidden; if(!$wait){return}
+function Drive([string]$a,[string]$wait){ if(!$wait){ Start-Process $exe "--test $a" -Wait -WindowStyle Hidden; return }; $n=@(Log|sls $wait -SimpleMatch).Count; Start-Process $exe "--test $a" -Wait -WindowStyle Hidden
   for($i=0;$i -lt 100;$i++){ $m=@(Log|sls $wait -SimpleMatch); if($m.Count -gt $n){ return ($m[-1].Line -replace '^.*?(?=Test )','') }; Start-Sleep -m 100 }; "TIMEOUT $a" }
 function Snap { $out=@(); foreach($d in 'from','to'){ foreach($i in Get-ChildItem "$box\$d" -Recurse -Force|sort FullName){ $out += $i.FullName.Substring($box.Length)+' '+$(if($i.PSIsContainer){'/'}else{(Get-FileHash $i.FullName).Hash+' '+$i.LastWriteTimeUtc.Ticks}) } }; $out -join "`n" }
 function Fresh { foreach($d in 'from','to'){ if(Test-Path "$box\$d"){Remove-Item -Recurse -Force "$box\$d"}; New-Item -ItemType Directory "$box\$d"|Out-Null }
