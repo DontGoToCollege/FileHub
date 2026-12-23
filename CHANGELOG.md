@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.239
+
+### Fixed
+- **Sleeping drives are no longer woken at every start by PDFs that can't be opened.** A damaged or password-protected PDF was never marked as looked at, so reading text in scanned PDFs tried it again each time FileHub started. It is now tried once, and again only if the file changes.
+
 ## 0.3.238
 
 ### Changed

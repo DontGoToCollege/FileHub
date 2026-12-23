@@ -291,6 +291,7 @@ public sealed class OcrIndexer : IDisposable
     private string? ReadPdf(string path)
     {
         if (!Library.Pdfium.Installed) return null;
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { }   // held by another program: later
         var text = new System.Text.StringBuilder();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         // shortcut: the helper loads the file again for each page; fine under the 20-page cap, keep it open if that grows
@@ -299,8 +300,9 @@ public sealed class OcrIndexer : IDisposable
             if (Stopped) return null;
             if (Pdfium.Page(path, page, PdfSide) is not { } picture)
             {
-                // past the last page; or the helper failed (it's gone then), which must not be kept as "no text"
-                if (page == 0 || !Pdfium.ScanHelperRuns) return null;
+                // past the last page, or a damaged or password-protected file: kept as "no text", or every start would wake
+                // its drive to try it again. The helper failed (it's gone then): not kept
+                if (!Pdfium.ScanHelperRuns) return null;
                 break;
             }
             text.Append(_ocr!.Read(picture)).Append('\n');

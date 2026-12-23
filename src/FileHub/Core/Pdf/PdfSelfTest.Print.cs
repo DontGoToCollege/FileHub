@@ -68,6 +68,8 @@ internal static partial class PdfSelfTest
         SelfTest.Eq("pdf text for the index", () => Pdfium.Text(forms, 1000)?.Trim(), "Printed words");
         SelfTest.Eq("pdf text is capped", () => Pdfium.Text(forms, 7), "Printed");
         SelfTest.Eq("pdf damaged or missing file is skipped", () => $"{Pdfium.FirstPage(bad, 256) == null} {Pdfium.FirstPage(bad + "x", 256) == null} [{Pdfium.Text(bad, 100)}] [{Pdfium.Text(bad + "x", 100)}]", "True True [] []");
+        // text in pictures keeps such a file as "no text" only while its helper lives; else every start would try it again
+        SelfTest.Eq("pdf damaged file leaves the scan helper running", () => $"{Pdfium.Page(bad, 0, 256) == null} {Pdfium.ScanHelperRuns}", "True True");
         SelfTest.Eq("pdf background helper that died is replaced", () =>
         {
             using (var p = Process.GetProcessById(Pdfium.HelperIds.Thumbs)) { p.Kill(); p.WaitForExit(3000); }
