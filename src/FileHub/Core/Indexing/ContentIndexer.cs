@@ -438,7 +438,6 @@ public sealed partial class ContentIndexer : IDisposable
                     path = index.PathOf(t.id);
                 }
                 if (CropFiles.IsTemp(path)) return;   // a crop being written: holding it open could fail the crop
-                if (DriveState.IsAsleep(path)) return;   // never woken for this: not stored, so a later pass reads it
                 // a PDF (7z, rar) read before PDFium (7-Zip) is there isn't stored, so the next pass reads it again
                 if (t.content && ExtractText(path, t.ext, maxBytes) is { } body) content.Add((path, t.modified, t.size, body));
                 if (t.meta)

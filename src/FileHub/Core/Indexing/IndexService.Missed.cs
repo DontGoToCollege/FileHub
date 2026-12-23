@@ -116,7 +116,7 @@ public sealed partial class IndexService
         lock (_relistDue) foreach (var root in _relistDue) marks.Remove(root);
     }
 
-    /// <summary>Missed changes that no journal can make up for (an overflow, or a drive asleep at start): that drive is
+    /// <summary>Missed changes that no journal can make up for (an overflow): that drive is
     /// listed again. Overflows meanwhile join the waiting one; nothing schedules this periodically.</summary>
     private void OverflowRelist(string root)
     {
@@ -133,7 +133,6 @@ public sealed partial class IndexService
             {
                 await _caughtUp.Task.WaitAsync(_lifetime.Token);   // listing again saves new journal positions: not before the old ones are read
                 await Task.Delay(wait, _lifetime.Token);
-                while (DriveState.IsAsleep(root)) await Task.Delay(60_000, _lifetime.Token);   // never wake a drive for this
                 lock (_relistDue) { _relistDue.Remove(root); _relisted[root] = DateTime.UtcNow; }
                 await RelistAsync(new[] { root });
             }

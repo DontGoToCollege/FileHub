@@ -11,8 +11,8 @@ namespace FileHub.Core.Indexing;
 /// <summary>
 /// Text in pictures and scanned PDFs: recognises it in the background (Windows' OCR) and puts it in the content index, one
 /// file at a time at lowest priority, only while the content and thumbnail passes are idle. One full pass per start and on
-/// IndexChanged; live changes as they come. Screenshots first, then pictures, then scanned PDFs. Sleeping drives are left
-/// asleep and cloud files that aren't on the PC are never fetched.
+/// IndexChanged; live changes as they come. Screenshots first, then pictures, then scanned PDFs. A sleeping
+/// drive wakes when its turn comes; cloud files that aren't on the PC are never fetched.
 /// </summary>
 public sealed class OcrIndexer : IDisposable
 {
@@ -231,11 +231,10 @@ public sealed class OcrIndexer : IDisposable
         }
         var ready = _deferred.Where(kv => kv.Value.due <= now).Take(20).ToList();
         // files that are there before files that are gone: a renamed one still finds its old text
-        foreach (var (path, (_, tries)) in ready.OrderBy(kv => DriveState.IsAsleep(kv.Key) || File.Exists(kv.Key) ? 0 : 1))
+        foreach (var (path, (_, tries)) in ready.OrderBy(kv => File.Exists(kv.Key) ? 0 : 1))
         {
             if (Stopped) break;
             _deferred.Remove(path);
-            if (DriveState.IsAsleep(path)) continue;
             if (!File.Exists(path)) { if (!Directory.Exists(path)) { _db.Remove(path); _meta.RemovePath(path); } continue; }
             // not readable yet (still being written, or the content pass hasn't seen the PDF): once more, later
             if (Process(path, ct) == null && tries < 1) _deferred[path] = (now.AddMinutes(5), tries + 1);
@@ -251,7 +250,6 @@ public sealed class OcrIndexer : IDisposable
     {
         try
         {
-            if (DriveState.IsAsleep(path)) return false;
             var fi = new FileInfo(path);
             if (!fi.Exists || (fi.Attributes & Cloud) != 0) return false;
             long modified = fi.LastWriteTimeUtc.Ticks, size = fi.Length;

@@ -126,10 +126,8 @@ public sealed partial class IndexService : IDisposable
             if (stale) await RebuildAsync();
             else
             {
-                var asleep = missed?.Where(DriveState.IsAsleep).ToList() ?? new();
-                foreach (var root in asleep) OverflowRelist(root);   // listed once it wakes; before Ready lets anything save
                 SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
-                if (missed != null) await RelistAsync(missed.Except(asleep).ToList());
+                if (missed != null) await RelistAsync(missed);
             }
         });
     }

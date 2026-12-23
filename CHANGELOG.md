@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.238
+
+### Changed
+- **Sleeping drives are indexed too.** When a drive's turn comes and it's asleep, FileHub now wakes it and reads it. Since 0.3.236 it skipped the drive, so newly covered files there (archives, unlisted text files, words in pictures) weren't found by content search. A drive with nothing left to read stays asleep, and browsing still never wakes one.
+
 ## 0.3.237
 
 ### Added

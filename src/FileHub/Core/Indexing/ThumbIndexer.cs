@@ -132,7 +132,7 @@ public sealed class ThumbIndexer : IDisposable
         _db.EnsureSizeIndex();
         var have = _db.LoadStamps();
         var exists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // every picture/video/PDF still there, for pruning
-        var todo = new List<(int id, long modified, int drive, bool redo)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass
+        var todo = new List<(int id, long modified, int drive)>();   // ids, not paths: hundreds of thousands of paths cost ~100 MB for the whole pass
         var totals = new Dictionary<char, int>();   // per drive: files to cover, done or not
         var mix = new Dictionary<char, (int pictures, int videos)>();
         var entries = index.Entries; int count = index.Count;
@@ -151,9 +151,7 @@ public sealed class ThumbIndexer : IDisposable
             var (pics, vids) = mix.GetValueOrDefault(letter);
             mix[letter] = (pics + (FileTypes.IsIn("picture", ext) ? 1 : 0), vids + (FileTypes.IsIn("video", ext) ? 1 : 0));
             if (have.Contains(path + "|" + e.Modified)) continue;
-            bool redo = have.Contains(path + "|" + -e.Modified);   // a PDF to draw again (RedoPdfsOnce): never worth waking a drive
-            if (redo && DriveState.IsAsleep(path)) continue;
-            todo.Add((i, e.Modified, ContentIndexer.DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31), redo));
+            todo.Add((i, e.Modified, ContentIndexer.DriveOf(path).rank * 32 + (path.Length > 1 && path[1] == ':' ? char.ToUpperInvariant(path[0]) - 'A' : 31)));
         }
         // folders keep their thumbnail while they exist; files only while they're in the index (or on a drive not listed now)
         int pruned = _db.Prune(p => exists.Contains(p) || index.FindDirectory(p) >= 0 || !roots.Any(r => p.StartsWith(r, StringComparison.OrdinalIgnoreCase)));
@@ -185,7 +183,7 @@ public sealed class ThumbIndexer : IDisposable
             // back and forth and slow both, so its thumbnails wait for the content pass. A pause or a new pass stops this
             // one (done thumbnails are kept)
             var files = todo.GetRange(from, Math.Min(chunk, todo.Count - from)).Where(t => !index[t.id].IsDeleted)
-                .Select(t => (path: index.PathOf(t.id), t.modified, t.redo)).Where(t => !(t.redo && DriveState.IsAsleep(t.path))).Select(t => (t.path, t.modified)).ToList();
+                .Select(t => (path: index.PathOf(t.id), t.modified)).ToList();
             if (files.Count == 0) { Processed = Math.Min(todo.Count, from + chunk); continue; }
             while (_content.IsRunning && files.Any(f => ContentIndexer.DriveOf(f.path).oneAtATime) && !_paused && !_fullPassRequested && !ct.IsCancellationRequested)
             { WaitingForContent = true; Status($"Thumbnails {Processed:N0} / {Candidates:N0}: hard drives {hardDrives} wait for content indexing ({_content.Processed:N0} / {_content.Candidates:N0})"); Thread.Sleep(2000); }

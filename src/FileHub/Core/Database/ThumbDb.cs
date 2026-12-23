@@ -161,7 +161,7 @@ public sealed class ThumbDb : IDisposable
     /// <summary>
     /// Once (application_id 1): PDF thumbnails made before form fields were drawn may show blank forms, so each is made
     /// again. Marked by a negated stamp: the old picture still serves a sleeping drive (GetAnyVersion) until the pass, or
-    /// a view of the folder, reaches it on an awake one. Its own marker: user_version belongs to the video redos.
+    /// a view of the folder on an awake one, reaches it. Its own marker: user_version belongs to the video redos.
     /// </summary>
     public void RedoPdfsOnce() => Guard(() =>
     {
