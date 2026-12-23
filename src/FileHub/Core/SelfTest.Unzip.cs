@@ -104,21 +104,21 @@ public static partial class SelfTest
             // cancelled halfway: what was made goes, what wasn't stays (also a file the owner changed meanwhile)
             var many = Zip("many.zip", Enumerable.Range(0, 2000).Select(i => ($"m{i % 9}/{i}.bin", big[..3000])).ToArray());
             Directory.CreateDirectory(Dir(@"stop\m1")); File.WriteAllText(Dir(@"stop\m1\mine.txt"), "mine");
-            int done = -1; bool stopped = false;
+            int done = -1; bool stopped = false; string changed = "";
             var hand = new Thread(() =>
             {
                 for (var sw = Stopwatch.StartNew(); sw.ElapsedMilliseconds < 8000; Thread.Yield())
                     if (FileJob.Active.FirstOrDefault(j => j.Title == "Extracting many.zip") is { DoneItems: > 50 } job)
                     {
                         job.Pause(true); Thread.Sleep(60);   // files being written stop at their next step
-                        if (File.Exists(Dir(@"stop\m0\0.bin"))) File.WriteAllText(Dir(@"stop\m0\0.bin"), "changed");
+                        if (Directory.EnumerateFiles(Dir(@"stop\m0"), "*.bin").FirstOrDefault() is { } one) { File.WriteAllText(one, "changed"); changed = Path.GetFileName(one); }   // whichever is finished
                         done = job.DoneItems; job.Cancel(); return;
                     }
             });
             hand.Start();
             try { To(many, Dir("stop")); } catch (OperationCanceledException) { stopped = true; }
             hand.Join();
-            Must($"cancel ({done} done, stopped {stopped}): {string.Join("|", Tree(Dir("stop")).Take(5))}", stopped && done is > 50 and < 2000 && string.Join("|", Tree(Dir("stop"))) == @"m0|m0\0.bin|m1|m1\mine.txt" && Text(Dir(@"stop\m1\mine.txt")) == "mine");
+            Must($"cancel ({done} done, stopped {stopped}): {string.Join("|", Tree(Dir("stop")).Take(5))}", stopped && done is > 50 and < 2000 && string.Join("|", Tree(Dir("stop"))) == $@"m0|m0\{changed}|m1|m1\mine.txt" && Text(Dir(@"stop\m1\mine.txt")) == "mine");
             Must("no half files", !Directory.EnumerateFiles(root, "*" + Unzip.PartExt, SearchOption.AllDirectories).Any());
             string aside = StepsAside(root);
             Must("indexing steps aside: " + aside, aside == "1 0 | held, waiting for file work to finish | paused 0 | old 0 | let go | exit");
