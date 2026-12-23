@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.240
+
+### Added
+- **A small file says how far indexing has got.** While FileHub reads files, `FileHub-Data\logs\progress.txt` is rewritten every minute: how many files are left, on which drives, and about how long that takes. It never grows, and nothing is added to the log.
+
 ## 0.3.239
 
 ### Fixed

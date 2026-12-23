@@ -132,7 +132,7 @@ public partial class App : Application
         {
             await Task.WhenAny(uiUp.Task, Task.Delay(60_000));
             if (logon) await Task.Delay(20_000);
-            Content.Start(); ThumbPass.Start(); OcrPass.Start(); WpdService.StartWatching();   // a phone plugged in is indexed for search
+            Content.Start(); ThumbPass.Start(); OcrPass.Start(); FileHub.UI.Common.IndexingStatus.StartProgressFile(); WpdService.StartWatching();   // a phone plugged in is indexed for search
         });
         if (Settings.Index.GetLibrary && Library.All.Any(p => !p.Installed))
             _ = Task.Run(async () => { foreach (var p in Library.All.Where(p => !p.Installed)) if (await Library.GetAsync(p)) LibraryAdded(); });

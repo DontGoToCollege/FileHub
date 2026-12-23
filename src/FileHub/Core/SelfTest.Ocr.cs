@@ -21,6 +21,9 @@ public static partial class SelfTest
         Eq("ocr order", () => string.Join(" ", OcrIndexer.Rank(@"D:\Screenshots\a.jpg", 0, 0), OcrIndexer.Rank(@"D:\p\Screenshot 1.jpg", 0, 0), OcrIndexer.Rank(@"D:\p\a.png", 1920, 1080),
             OcrIndexer.Rank(@"D:\p\a.png", 1170, 2532), OcrIndexer.Rank(@"D:\p\a.png", 800, 800), OcrIndexer.Rank(@"D:\p\a.jpg", 1920, 1080), OcrIndexer.Rank(@"D:\p\a.pdf", 0, 0)), "0 0 0 0 1 1 2");
 
+        Eq("indexing progress line", () => UI.Common.IndexingStatus.ProgressLine("contents", 1000, 7000, [('E', 0), ('F', 6000)], 50) + "|" + UI.Common.IndexingStatus.ProgressLine("contents", 5, 5, [], 0),
+            $"contents: {6000:N0} of {7000:N0} files left (F: {6000:N0}); 50 files/s in the last minute, about 2 min at that pace|contents: 0 of 5 files left");
+
         string dir = Path.Combine(Path.GetTempPath(), "FileHub-ocrtest-" + Environment.ProcessId);
         try
         {
