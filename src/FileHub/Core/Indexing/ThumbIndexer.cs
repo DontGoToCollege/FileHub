@@ -30,7 +30,9 @@ public sealed class ThumbIndexer : IDisposable
     public bool IsRunning { get; private set; }
     public int Candidates { get; private set; }
     public int Processed { get; private set; }
-    public string StatusText { get; private set; } = "Thumbnails idle";
+    private string _status = "Thumbnails idle";
+    public string StatusText => _status + _aside.Note;
+    private readonly StepAside _aside = new();
     public event Action? StatusChanged;
     /// <summary>True while the next batch is on a hard drive that waits for content indexing.</summary>
     public bool WaitingForContent { get; private set; }
@@ -47,6 +49,7 @@ public sealed class ThumbIndexer : IDisposable
     public ThumbIndexer(IndexService index, ThumbDb db, AppSettings settings, ContentIndexer content)
     {
         _index = index; _db = db; _settings = settings; _content = content;
+        _aside.Changed += () => StatusChanged?.Invoke();
         _index.IndexChanged += () => _fullPassRequested = true;
         _index.FileChanged += (path, isDir) => { if (!isDir && !CropFiles.IsTemp(path)) _changed.Writer.TryWrite(path); };
     }
@@ -63,7 +66,7 @@ public sealed class ThumbIndexer : IDisposable
         _thread.Start();
     }
 
-    internal void Status(string s) { if (s == StatusText) return; StatusText = s; StatusChanged?.Invoke(); }
+    internal void Status(string s) { if (s == _status) return; _status = s; StatusChanged?.Invoke(); }
 
     /// <summary>A thumbnail is made ahead of time for this file: a picture, video or PDF outside Windows and program folders.</summary>
     private static bool Wanted(string path) => FileTypes.HasThumbnail(FileTypes.ExtensionOf(path)) && SearchEngine.PlaceTier(path) < 2;
@@ -281,7 +284,7 @@ public sealed class ThumbIndexer : IDisposable
     /// the other took twice as long, 2026-12-11), then videos and the rest on four lanes with FFmpeg (two through Windows' thumbnailer). Both give way to a
     /// folder being viewed on that drive. A file with no thumbnail is stored as Failed (tried once more later, then kept empty).
     /// </summary>
-    private static List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct, ManualResetEventSlim? started = null, bool lossless = false)
+    private List<(string path, long modified, byte[] img)> Make(List<(string path, long modified)> files, CancellationToken ct, ManualResetEventSlim? started = null, bool lossless = false)
     {
         var done = new ConcurrentBag<(string, long, byte[])>();
         int notStarted = files.Count;   // <paramref name="started"/> is set once every file is under way, so the next batch can begin
@@ -321,11 +324,11 @@ public sealed class ThumbIndexer : IDisposable
                     }
             }
         }
-        void GiveWay(string path) { while (ShellImaging.RecentlyViewed(path) && !ct.IsCancellationRequested) Thread.Sleep(100); }
+        void GiveWay(string path) { _aside.For(path, ct); while (ShellImaging.RecentlyViewed(path) && !ct.IsCancellationRequested) Thread.Sleep(100); }
 
         var threads = new List<Thread>();
         var fast = new ConcurrentQueue<(string, long)>(files.Where(f => !ContentIndexer.DriveOf(f.path).oneAtATime));
-        void FastLane() { while (!ct.IsCancellationRequested && fast.TryDequeue(out var f)) One(f); }
+        void FastLane() { while (!ct.IsCancellationRequested && fast.TryDequeue(out var f)) { _aside.For(f.Item1, ct); One(f); } }
         var fastLanes = Lanes(Math.Min(fast.Count, Math.Clamp(Environment.ProcessorCount / 2, 2, 8)), FastLane);
         foreach (var drive in files.Where(f => ContentIndexer.DriveOf(f.path).oneAtATime).GroupBy(f => char.ToUpperInvariant(f.path[0])))
         {

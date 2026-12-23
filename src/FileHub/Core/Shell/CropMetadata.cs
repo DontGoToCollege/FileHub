@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO;
 using System.Text;
 
@@ -133,15 +134,33 @@ public static class CropMetadata
         }
     }
 
-    public static uint Crc(ReadOnlySpan<byte> d)
+    /// <summary>CRC-32 as PNG and zip use it; <paramref name="soFar"/> carries on from the data before.</summary>
+    public static uint Crc(ReadOnlySpan<byte> d, uint soFar = 0)
     {
-        uint c = 0xFFFFFFFF;
-        foreach (byte b in d)
+        var t = CrcTable;
+        uint c = ~soFar;
+        for (; d.Length >= 8; d = d[8..])   // eight bytes a step: whole zips go through here
         {
-            c ^= b;
-            for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320 & (uint)-(int)(c & 1));
+            uint a = BinaryPrimitives.ReadUInt32LittleEndian(d) ^ c, b = BinaryPrimitives.ReadUInt32LittleEndian(d[4..]);
+            c = t[7, (byte)a] ^ t[6, (byte)(a >> 8)] ^ t[5, (byte)(a >> 16)] ^ t[4, a >> 24]
+              ^ t[3, (byte)b] ^ t[2, (byte)(b >> 8)] ^ t[1, (byte)(b >> 16)] ^ t[0, b >> 24];
         }
+        foreach (byte b in d) c = c >> 8 ^ t[0, (byte)(c ^ b)];
         return ~c;
+    }
+
+    private static readonly uint[,] CrcTable = MakeCrcTable();
+    private static uint[,] MakeCrcTable()
+    {
+        var t = new uint[8, 256];
+        for (int i = 0; i < 256; i++)
+        {
+            uint c = (uint)i;
+            for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320 & (uint)-(int)(c & 1));
+            t[0, i] = c;
+        }
+        for (int k = 1; k < 8; k++) for (int i = 0; i < 256; i++) t[k, i] = t[k - 1, i] >> 8 ^ t[0, (byte)t[k - 1, i]];
+        return t;
     }
 
     /// <summary>The source WebP's colour profile and EXIF chunks in the new one (FFmpeg writes neither).</summary>

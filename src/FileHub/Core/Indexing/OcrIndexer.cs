@@ -35,13 +35,16 @@ public sealed class OcrIndexer : IDisposable
     private volatile bool _fullPassRequested;
     private WinOcr? _ocr;
 
-    public string StatusText { get; private set; } = "Text in pictures idle";
+    private string _status = "Text in pictures idle";
+    public string StatusText => _status + _aside.Note;
+    private readonly StepAside _aside = new();
     public bool IsRunning { get; private set; }
     public event Action? StatusChanged;
 
     public OcrIndexer(IndexService index, MetaDb meta, OcrDb db, AppSettings settings, ContentIndexer content, ThumbIndexer thumbs)
     {
         _index = index; _meta = meta; _db = db; _settings = settings; _content = content; _thumbs = thumbs;
+        _aside.Changed += () => StatusChanged?.Invoke();
         _index.IndexChanged += () => _fullPassRequested = true;
         content.PassFinished += () => _fullPassRequested = true;   // after a rebuild or recovery: put the kept text back
         _index.FileChanged += (path, isDir) => { if (isDir || (Wanted(path) || IsPdf(path)) && !CropFiles.IsTemp(path)) _changed.Writer.TryWrite(path); };
@@ -55,7 +58,7 @@ public sealed class OcrIndexer : IDisposable
         _thread.Start();
     }
 
-    private void Status(string s) { if (s == StatusText) return; StatusText = s; StatusChanged?.Invoke(); }
+    private void Status(string s) { if (s == _status) return; _status = s; StatusChanged?.Invoke(); }
 
     // ------------------------------------------------------------------ which files
 
@@ -191,6 +194,7 @@ public sealed class OcrIndexer : IDisposable
             DrainChanged(ct);
             var t = todo[k];
             Status($"Text in pictures {done:N0} / {todo.Count:N0}");
+            _aside.For(t.path, ct);
             if (Process(t.path, ct) == true) read++;
             done++;
         }
@@ -233,6 +237,7 @@ public sealed class OcrIndexer : IDisposable
         // files that are there before files that are gone: a renamed one still finds its old text
         foreach (var (path, (_, tries)) in ready.OrderBy(kv => File.Exists(kv.Key) ? 0 : 1))
         {
+            _aside.For(path, ct);
             if (Stopped) break;
             _deferred.Remove(path);
             if (!File.Exists(path)) { if (!Directory.Exists(path)) { _db.Remove(path); _meta.RemovePath(path); } continue; }

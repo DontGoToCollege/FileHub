@@ -239,6 +239,41 @@ public partial class ExplorerPane
     /// <summary>The folder "Extract to" makes beside the zip: the zip's name without .zip.</summary>
     private string ZipExtractFolderName() => ZipFolder.TrySplit(Tab.Path, out var zip, out _) ? Path.GetFileNameWithoutExtension(zip) : "";
 
+    private static string ZipExtractFolder(string zip) => Path.Combine(Path.GetDirectoryName(zip)!, Path.GetFileNameWithoutExtension(zip));
+
+    /// <summary>"Extract to" for a .zip: straight into the folder beside it, which then opens in a tab. Nothing there is replaced.</summary>
+    private void ExtractZip(string zip, string inner, IReadOnlyList<FileItem> sel)
+    {
+        string dest = ZipExtractFolder(zip), name = Path.GetFileName(dest);
+        Unzip.Result r;
+        try
+        {
+            r = Unzip.Run(zip, inner, sel.Count > 0 ? sel.Select(i => Path.GetFileName(i.FullPath)).ToHashSet(StringComparer.OrdinalIgnoreCase) : null, dest, there =>
+            {
+                string ask = $"{(there == 1 ? "1 file is" : $"{there:N0} files are")} already in \"{name}\". Nothing there is replaced.\n\nKeep both? (Yes: the new ones get a number. No: those are left out.)";
+                if (App.TestMode) { Log.Info("Test unzip question (answered Yes): " + ask); return Unzip.Clash.KeepBoth; }
+                return MessageBox.Show(ask, "Extract", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+                {
+                    MessageBoxResult.Yes => Unzip.Clash.KeepBoth, MessageBoxResult.No => Unzip.Clash.Skip, _ => Unzip.Clash.Cancel,
+                };
+            });
+        }
+        catch (OperationCanceledException) { StatusText.Text = "Extracting was cancelled."; return; }
+        catch (Exception e) { StatusText.Text = "Couldn't extract: " + e.Message; return; }
+        if (r.Made.Count > 0)
+            ActionHistory.Add($"Extracted {(r.Files == 1 ? "a file" : $"{r.Files:N0} files")} from {Path.GetFileName(zip)} to {name}",
+                h => { var left = r.Made.Where(Path.Exists).ToList(); return left.Count > 0 && FileOperations.Delete(h, left); });
+        if (r.Problems.Count > 0)
+        {
+            foreach (var p in r.Problems.Take(500)) Log.Warn($"Unzip {zip}: {p}");
+            string say = $"{(r.Files == 1 ? "1 file was" : $"{r.Files:N0} files were")} extracted. {(r.Problems.Count == 1 ? "This one wasn't" : $"These {r.Problems.Count:N0} weren't")}:\n\n" +
+                         string.Join("\n", r.Problems.Take(12)) + (r.Problems.Count > 12 ? $"\n… and {r.Problems.Count - 12:N0} more (see the log)" : "");
+            if (App.TestMode) Log.Info("Test unzip message: " + say);
+            else MessageBox.Show(say, "Extract", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        if (Directory.Exists(dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
+    }
+
     private string[]? ExtractOrSay(IReadOnlyList<FileItem> items)
     {
         try { return ZipFolder.Extract(items.Select(i => i.FullPath).ToList()); }
@@ -280,9 +315,14 @@ public partial class ExplorerPane
             {
                 case "copy": if (sel.Count > 0 && ExtractOrSay(sel) is { Length: > 0 } copied) FileOperations.CopyToClipboard(copied, false); return;
                 case "zipextract":
+                    if (AppSettings.Current.Explorer.FastFileWork && ZipFolder.TrySplit(Tab.Path, out var source, out var inner) && source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ExtractZip(source, inner, sel);
+                        return;
+                    }
                     if (ZipFolder.TrySplit(Tab.Path, out var zip, out _) && ExtractOrSay(sel.Count > 0 ? sel : Tab.Items) is { Length: > 0 } all)
                     {
-                        string dest = Path.Combine(Path.GetDirectoryName(zip)!, Path.GetFileNameWithoutExtension(zip));
+                        string dest = ZipExtractFolder(zip);
                         Directory.CreateDirectory(dest);
                         if (FileOperations.Copy(Hwnd, all, dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
                     }

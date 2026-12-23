@@ -31,6 +31,10 @@ public sealed class FileJob
     public string? Current { get; set; }
     public CancellationToken Token => _cancel.Token;
     public bool Paused => !_go.IsSet;
+    internal long Started = Environment.TickCount64;
+    /// <summary>Background reading waits for it: not while it's paused, and for five minutes at most, so a forgotten question or
+    /// a day-long copy can't stop indexing.</summary>
+    private bool ComesFirst => !Paused && Environment.TickCount64 - Started < 5 * 60_000;
     /// <summary>The work is over (its caller may still be waiting for a newer job that started on the same thread).</summary>
     public bool Finished { get; private set; }
     /// <summary>A question is open: no progress window over it.</summary>
@@ -70,17 +74,22 @@ public sealed class FileJob
         try
         {
             if (job._window == null) return work(job);
-            T result = default!; ExceptionDispatchInfo? failed = null;
+            T result = default!; ExceptionDispatchInfo? failed = null; bool ended = false;
             var frame = new DispatcherFrame();
             var t = new Thread(() =>
             {
                 try { result = work(job); }
                 catch (Exception ex) { failed = ExceptionDispatchInfo.Capture(ex); }
-                finally { job.Finished = true; frame.Continue = false; }
+                finally { job.Finished = true; Volatile.Write(ref ended, true); frame.Continue = false; }
             }) { IsBackground = true, Name = title };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
             Dispatcher.PushFrame(frame);
+            if (!Volatile.Read(ref ended))   // FileHub is closing, which ends every frame: the job tidies up as if cancelled
+            {
+                job.Cancel();
+                if (!t.Join(10_000)) throw new OperationCanceledException();
+            }
             failed?.Throw();
             return result;
         }
@@ -104,7 +113,12 @@ public sealed class FileJob
     public static List<FileJob> Active { get { lock (Running) return Running.ToList(); } }
 
     /// <summary>Whether a job is using the drive (or share) this path is on, so background reading can wait for it.</summary>
-    public static bool BusyOn(string path) { var root = Root(path); lock (Running) return Running.Any(j => j._roots.Contains(root)); }
+    public static bool BusyOn(string path)
+    {
+        if (Running.Count == 0) return false;   // asked for every file an indexing pass reads
+        var root = Root(path);
+        lock (Running) return Running.Any(j => j.ComesFirst && j._roots.Contains(root));
+    }
 
     /// <summary>How many files at once these paths' drives take, by the slowest of them. Two at once on a spinning disk makes its
     /// head jump between them; writes to a USB stick or card get in each other's way; past 8 an SSD gained nothing (timed 2026-12-23).</summary>

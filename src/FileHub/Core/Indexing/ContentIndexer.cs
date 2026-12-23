@@ -28,7 +28,9 @@ public sealed partial class ContentIndexer : IDisposable
     private Thread? _thread;
     private volatile bool _paused;
 
-    public string StatusText { get; private set; } = "Content indexing idle";
+    private string _status = "Content indexing idle";
+    public string StatusText => _status + _aside.Note;
+    private readonly StepAside _aside = new();
     public long Processed { get; private set; }
     public long Candidates { get; private set; }
     public bool IsRunning { get; private set; }
@@ -65,9 +67,10 @@ public sealed partial class ContentIndexer : IDisposable
     public ContentIndexer(IndexService index, MetaDb db, AppSettings settings)
     {
         _index = index; _db = db; _settings = settings;
+        _aside.Changed += () => StatusChanged?.Invoke();
         _index.IndexChanged += () => RequestFullPass();
         // folders too: a folder created, moved or renamed brings files whose contents aren't indexed under that path yet
-        _index.FileChanged += (path, isDir) => { if (!CropFiles.IsTemp(path)) _changed.Writer.TryWrite(path); };   // reading a half-written crop could stop it from replacing the original
+        _index.FileChanged += (path, isDir) => { if (!CropFiles.IsTemp(path) && !path.EndsWith(Unzip.PartExt, StringComparison.OrdinalIgnoreCase)) _changed.Writer.TryWrite(path); };   // reading a half-written crop could stop it from replacing the original; an unzip's half files are gone at once, each costing a database clean-up
     }
 
     public bool Paused
@@ -105,7 +108,7 @@ public sealed partial class ContentIndexer : IDisposable
         RequestFullPass();
     }
 
-    internal void Status(string s) { if (s == StatusText) return; StatusText = s; StatusChanged?.Invoke(); }
+    internal void Status(string s) { if (s == _status) return; _status = s; StatusChanged?.Invoke(); }
 
     private void Loop()
     {
@@ -149,6 +152,7 @@ public sealed partial class ContentIndexer : IDisposable
                     {
                         _db.Maintain(ct, () =>
                         {
+                            _aside.For(Paths.DataDir, ct);
                             // it can take a while after a big pass: files saved meanwhile are read, and a full pass doesn't wait for it
                             try { if (!_paused && (_settings.Index.ContentIndexing || _settings.Index.MetadataIndexing) && DrainChanged(ct).Count > 0) wroteSinceUpkeep = true; }
                             catch (Exception ex) when (ex is not OperationCanceledException && !MetaDb.IsCorrupt(ex)) { Log.Warn("Reading changed files during upkeep failed: " + ex.Message); }
@@ -175,9 +179,10 @@ public sealed partial class ContentIndexer : IDisposable
         while (changedBatch.Count < 200 && _changed.Reader.TryRead(out var p))
         {
             if (_lastRead.TryGetValue(p, out var at) && now - at < Cooldown) _deferred.TryAdd(p, at + Cooldown);
+            else if (FileJob.BusyOn(p)) _deferred.TryAdd(p, now);   // a copy is using its drive: once that's done, and other drives' files meanwhile
             else changedBatch.Add(p);
         }
-        foreach (var (p, _) in _deferred.Where(kv => kv.Value <= now).Take(200 - changedBatch.Count).ToList()) { _deferred.Remove(p); changedBatch.Add(p); }
+        foreach (var (p, _) in _deferred.Where(kv => kv.Value <= now && !FileJob.BusyOn(kv.Key)).Take(200 - changedBatch.Count).ToList()) { _deferred.Remove(p); changedBatch.Add(p); }
         if (changedBatch.Count == 0) return new HashSet<string>();
         var seen = ProcessPaths(changedBatch.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ct);
         if (_lastRead.Count > 5000) foreach (var old in _lastRead.Where(kv => now - kv.Value >= Cooldown).Select(kv => kv.Key).ToList()) _lastRead.Remove(old);
@@ -328,6 +333,7 @@ public sealed partial class ContentIndexer : IDisposable
             if (drained.Count > 0) { content.RemoveAll(r => drained.Contains(r.path)); props.RemoveAll(r => drained.Contains(r.path)); drained.Clear(); }
             bool more = i + 2 < starts.Count && !_paused && !_fullPassRequested && !ct.IsCancellationRequested;
             next = more ? Read(i + 1) : null;
+            _aside.For(Paths.DataDir, ct);
             if (content.Count > 0) _db.UpsertContentBatch(content);
             if (props.Count > 0) _db.UpsertPropsBatch(props);
             Processed = starts[i + 1];
@@ -395,6 +401,7 @@ public sealed partial class ContentIndexer : IDisposable
         for (int from = 0; from < files.Count; from += 500)
         {
             var (content, props) = ReadFiles(files, from, Math.Min(500, files.Count - from), maxBytes, ct);
+            _aside.For(Paths.DataDir, ct);
             if (content.Count > 0) _db.UpsertContentBatch(content);
             if (props.Count > 0) _db.UpsertPropsBatch(props);
         }
@@ -415,7 +422,7 @@ public sealed partial class ContentIndexer : IDisposable
     private static char LetterOf(in ToRead t) => t.path != null ? DriveLetter(t.path) : t.drive % 32 == 31 ? '\\' : (char)('A' + t.drive % 32);
     private static (int rank, bool oneAtATime) DriveOfLetter(char c) => DriveOf(c == '\\' ? "\\\\" : c + ":");
 
-    private static (List<ContentRow> content, List<PropsRow> props) ReadFiles(List<ToRead> todo, int from, int count, long maxBytes, CancellationToken ct, FileIndex? index = null)
+    private (List<ContentRow> content, List<PropsRow> props) ReadFiles(List<ToRead> todo, int from, int count, long maxBytes, CancellationToken ct, FileIndex? index = null)
     {
         var content = new System.Collections.Concurrent.ConcurrentBag<ContentRow>();
         var props = new System.Collections.Concurrent.ConcurrentBag<PropsRow>();
@@ -437,6 +444,7 @@ public sealed partial class ContentIndexer : IDisposable
                     if (index == null || index[t.id].IsDeleted) return;   // deleted since the scan
                     path = index.PathOf(t.id);
                 }
+                _aside.For(path, ct);
                 if (CropFiles.IsTemp(path)) return;   // a crop being written: holding it open could fail the crop
                 // a PDF (7z, rar) read before PDFium (7-Zip) is there isn't stored, so the next pass reads it again
                 if (t.content && ExtractText(path, t.ext, maxBytes) is { } body) content.Add((path, t.modified, t.size, body));
