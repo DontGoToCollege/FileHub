@@ -1,5 +1,5 @@
 ﻿param([string]$Theme='Dark',[string]$Asleep='')
-. "$PSScriptRoot\lib.ps1"
+. "$PSScriptRoot\compare-lib.ps1"
 New-Data
 $j=Get-Content "$D\settings.json" -Raw | ConvertFrom-Json; $j.General | Add-Member Theme $Theme -Force; [IO.File]::WriteAllText("$D\settings.json",($j | ConvertTo-Json -Depth 5))
 Remove-Item $T -Recurse -Force; $l="$T\L"; $q="$T\R"

@@ -1,4 +1,4 @@
-﻿. "$PSScriptRoot\lib.ps1"
+﻿. "$PSScriptRoot\compare-lib.ps1"
 New-Data
 Remove-Item $T -Recurse -Force; New-Item -ItemType Directory "$T\in\sub","$T\bin" -Force | Out-Null
 Copy-Item "$env:SystemRoot\System32\where.exe" "$T\in\cmd.exe"; [IO.File]::WriteAllText("$T\in\probe.cmd","@echo planted > `"$T\planted.txt`"")

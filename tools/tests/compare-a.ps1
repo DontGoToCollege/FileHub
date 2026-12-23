@@ -1,4 +1,4 @@
-﻿. "$PSScriptRoot\lib.ps1"
+﻿. "$PSScriptRoot\compare-lib.ps1"
 New-Data
 Remove-Item $T -Recurse -Force; New-Item -ItemType Directory "$T\in","$T\in\sub" -Force | Out-Null
 [IO.File]::WriteAllText("$S\clip.txt","hello é")

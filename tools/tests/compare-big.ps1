@@ -1,5 +1,5 @@
 ﻿param([string]$Asleep='')
-. "$PSScriptRoot\lib.ps1"
+. "$PSScriptRoot\compare-lib.ps1"
 New-Data; Remove-Item $T -Recurse -Force; $l="$T\L"; $q="$T\R"
 $t0=[datetime]'2026-05-01 10:00:00'
 foreach($side in $l,$q){ [IO.Directory]::CreateDirectory($side)|Out-Null

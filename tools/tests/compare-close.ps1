@@ -1,4 +1,4 @@
-﻿. "$PSScriptRoot\lib.ps1"
+﻿. "$PSScriptRoot\compare-lib.ps1"
 New-Data; $l="$T\L"; $q="$T\R"; foreach($side in $l,$q){ [IO.Directory]::CreateDirectory($side)|Out-Null; [IO.File]::WriteAllText("$side\a.txt",'x') }
 Start-Copy
 Send-Copy $l 2000; Send-Copy '--window-command','newtab' 800; Send-Copy '--address',$q 1200; Send-Copy '--window-command','prevtab' 600; Send-Copy '--window-command','dual' 1200

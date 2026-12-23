@@ -1,4 +1,4 @@
-﻿. "$PSScriptRoot\lib.ps1"
+﻿. "$PSScriptRoot\compare-lib.ps1"
 New-Data; Remove-Item $T -Recurse -Force; $l="$T\L"; $q="$T\R"
 foreach($side in $l,$q){ [IO.Directory]::CreateDirectory($side)|Out-Null; $p="$side\big.bin"; [IO.File]::WriteAllText($p,''); fsutil sparse setflag $p | Out-Null; $f=[IO.File]::OpenWrite($p); $f.SetLength(20GB); $f.Close(); [IO.File]::SetLastWriteTime($p,[datetime]'2026-05-01 10:00') }
 Start-Copy
