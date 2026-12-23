@@ -117,7 +117,7 @@ public sealed class FileJob
     {
         if (Running.Count == 0) return false;   // asked for every file an indexing pass reads
         var root = Root(path);
-        lock (Running) return Running.Any(j => j.ComesFirst && j._roots.Contains(root));
+        lock (Running) return Running.Any(j => !j.Finished && j.ComesFirst && j._roots.Contains(root));
     }
 
     /// <summary>How many files at once these paths' drives take, by the slowest of them. Two at once on a spinning disk makes its

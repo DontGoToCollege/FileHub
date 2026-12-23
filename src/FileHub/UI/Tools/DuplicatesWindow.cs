@@ -340,11 +340,13 @@ public sealed class DuplicatesWindow : Window
             return;
         }
         var paths = ticked.Select(r => r.Path).ToList();
-        if (!FileOperations.Delete(new WindowInteropHelper(this).Handle, paths)) return;
+        FileOperations.Delete(new WindowInteropHelper(this).Handle, paths);
         _ = Explorer.ExplorerTab.FilesTouched(paths);
-        foreach (var r in ticked.Where(r => !File.Exists(r.Path))) _rows.Remove(r);
+        var gone = ticked.Where(r => !File.Exists(r.Path)).ToList();   // maybe only some of them
+        if (gone.Count == 0) return;
+        foreach (var r in gone) _rows.Remove(r);
         foreach (var lone in _rows.GroupBy(r => r.GroupId).Where(g => g.Count() < 2).SelectMany(g => g).ToList()) _rows.Remove(lone);
         UpdateTicked();
-        _status.Text = $"Moved {ticked.Count:N0} files to the Recycle Bin (Undo in FileHub Explorer's history).";
+        _status.Text = $"Deleted {gone.Count:N0} files (Undo in FileHub Explorer's history).";
     }
 }

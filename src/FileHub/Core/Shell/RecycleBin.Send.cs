@@ -21,18 +21,11 @@ public static partial class RecycleBin
     internal sealed record DriveBin(string Drive, bool Has, bool On, long Max, bool Own) { public long Held; }
 
     /// <summary>
-    /// Sends items to the Recycle Bin without asking anything. Done: each item with its $R path. Left: what the bin couldn't
-    /// take (off, too small, full, in use, cancelled); it is untouched, never deleted for good.
+    /// Sends items to the Recycle Bin without asking anything. Done: each item with its $R path. Left: what didn't go; it is
+    /// untouched, never deleted for good. Why says why the bin can't take it (off, too small, full); null: it could, but the item
+    /// wouldn't go (in use, no rights, cancelled), and that is never a reason to delete it for good.
     /// </summary>
-    public static (List<(string From, string BinPath)> Done, List<string> Left) Send(IReadOnlyList<string> paths, FileJob? job = null)
-    {
-        var (done, left) = SendWhy(paths, job);
-        return (done, left.Select(l => l.Path).ToList());
-    }
-
-    /// <summary><see cref="Send"/> with why the bin can't take each item left; null: it could, but the item wouldn't go (in use, no
-    /// rights, cancelled).</summary>
-    internal static (List<(string From, string BinPath)> Done, List<(string Path, string? Why)> Left) SendWhy(IReadOnlyList<string> paths, FileJob? job, bool count = false)
+    internal static (List<(string From, string BinPath)> Done, List<(string Path, string? Why)> Left) Send(IReadOnlyList<string> paths, FileJob? job = null, bool count = false)
     {
         var done = new List<(string, string)>(); var left = new List<(string, string?)>(); var forWindows = new List<string>();
         var bins = new Dictionary<string, DriveBin>(StringComparer.OrdinalIgnoreCase);
@@ -85,12 +78,14 @@ public static partial class RecycleBin
         return (done, left);
     }
 
+    internal const string OnlineOnly = "it's online only, not on this PC";
+
     /// <summary>What to do with an item: rename it into the bin, leave it to Windows' engine (neither), or not at all, and why.
     /// Windows' engine deletes what it finds too big for the bin, and may count a little differently: it gets a tenth less room.</summary>
     internal static (bool Fast, string? Why) Judge(DriveBin bin, long size, bool online)
         => !bin.Has ? (false, "its drive has no Recycle Bin")
          : !bin.On ? (false, $"the Recycle Bin of drive {bin.Drive} is turned off")
-         : online ? (false, "it's online only, not on this PC")
+         : online ? (false, OnlineOnly)
          : size > bin.Max - (bin.Own ? 0 : bin.Max / 10) ? (false, $"it's bigger than the Recycle Bin of drive {bin.Drive} may hold")
          : size > bin.Max - (bin.Own ? 0 : bin.Max / 10) - bin.Held ? (false, $"the Recycle Bin of drive {bin.Drive} has no room left for it")   // Windows would drop the oldest items for good
          : (bin.Own, null);
@@ -132,6 +127,9 @@ public static partial class RecycleBin
         return null;
     }
 
+    /// <summary>Records read before: they never change, and a full bin has thousands to open.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> Sizes = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>What a bin folder holds, by its records. Explorer's Restore leaves the record behind: one without its item doesn't count.</summary>
     internal static long Held(string folder)
     {
@@ -139,8 +137,13 @@ public static partial class RecycleBin
         var head = new byte[16];
         var names = Directory.EnumerateFileSystemEntries(folder).Select(p => System.IO.Path.GetFileName(p)!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var i in names.Where(n => n.StartsWith("$I", StringComparison.OrdinalIgnoreCase) && names.Contains("$R" + n[2..])))
-            try { using var f = File.OpenRead(System.IO.Path.Combine(folder, i)); if (f.ReadAtLeast(head, 16, false) == 16) sum += Math.Max(0, BitConverter.ToInt64(head, 8)); }
+        {
+            string record = System.IO.Path.Combine(folder, i);
+            if (Sizes.TryGetValue(record, out long known)) { sum += known; continue; }
+            try { using var f = File.OpenRead(record); if (f.ReadAtLeast(head, 16, false) == 16) sum += Sizes[record] = Math.Max(0, BitConverter.ToInt64(head, 8)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // restored or emptied meanwhile
+        }
+        foreach (var old in Sizes.Keys) if (System.IO.Path.GetDirectoryName(old) == folder && !names.Contains(System.IO.Path.GetFileName(old))) Sizes.TryRemove(old, out _);
         return sum;
     }
 
@@ -174,7 +177,7 @@ public static partial class RecycleBin
     /// <summary>What comes after $R and $I: six of A-Z and 0-9, and the item's extension (a folder's too, as Windows does).</summary>
     internal static string BinName(string path)
     {
-        string ext = System.IO.Path.GetExtension(path);
+        string ext = System.IO.Path.GetExtension(path).TrimEnd(' ', '.');   // Windows drops those at the end of a name: the record would get another one
         return RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 6) + (ext.Length > 200 ? "" : ext);   // a name takes 255 at most
     }
 
@@ -188,17 +191,18 @@ public static partial class RecycleBin
         var records = new string?[items.Count];
         try
         {
-            string? last = null;
             for (int i = 0; i < items.Count; i++)
             {
                 job?.Step();
-                try { records[i] = last = WriteRecord(bin, items[i].Path, items[i].Size); }
+                try { records[i] = WriteRecord(bin, items[i].Path, items[i].Size); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"Not sent to the Recycle Bin: {items[i].Path}: {e.Message}"); }
             }
             // all written, then all put out together: the first one's flush carries most of the others' (1,000: 2,500 ms one by one)
-            int bad = 0;
-            Parallel.ForEach(records.OfType<string>(), new ParallelOptions { MaxDegreeOfParallelism = 8 }, r => { if (DiskFlush.Out(r, full: false) is var e and not 0) Volatile.Write(ref bad, e); });
-            if (bad == 0 && last != null) bad = DiskFlush.Out(last, full: true);
+            var unwritten = new int[items.Count];
+            Parallel.For(0, items.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => { if (records[i] is { } r) unwritten[i] = DiskFlush.Out(r, full: false); });
+            for (int i = 0; i < items.Count; i++)
+                if (unwritten[i] != 0) { Log.Warn($"Not sent to the Recycle Bin: {items[i].Path}: its record couldn't be written out (error {unwritten[i]})"); File.Delete(records[i]!); records[i] = null; }
+            int bad = records.LastOrDefault(r => r != null) is { } last ? DiskFlush.Out(last, full: true) : 0;
             if (bad != 0) { Log.Warn($"Recycle Bin records not written out (error {bad}): nothing sent"); for (int i = 0; i < items.Count; i++) tell(i, null); return; }
             for (int i = 0; i < items.Count; i++)
             {

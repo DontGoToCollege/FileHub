@@ -26,27 +26,43 @@ public sealed partial class FastCopy
         Stage("before source binned", go[0].From);
         _job.Step();
 
-        if (SendToBin(go.Select(n => n.From).ToList()) is not var (done, left))
-        {
-            foreach (var n in go) n.Top.Error = "It was copied, but sending the original to the Recycle Bin failed.";
-            return;
-        }
-        var byPath = go.ToDictionary(n => n.From, StringComparer.Ordinal);
-        foreach (var (from, bin) in done)
-            if (byPath.Remove(from, out var n)) { Went(n, bin); _record?.Binned(from, bin); }
-        Stage("source binned", go[0].From);
-
-        // no bin there, or no room in it: every byte of these was proven, so they go for good, and the result says so
-        foreach (var from in left)
+        // a folder that wouldn't go (something in it is open somewhere) is taken apart: its pieces go to the bin one by one, level by level
+        var apart = new List<Node>();
+        for (var now = go; now.Count > 0;)
         {
             _job.Step();
-            if (byPath.Remove(from, out var n))
-                if (DeleteProven(n) is { } why) n.Top.Error = "It was copied, but the original couldn't be removed: " + why;
-                else { Went(n, null); _record?.Binned(from, null); _r.ForGood.Add(from); }
+            if (SendToBin(now.Select(n => n.From).ToList()) is not var (done, left))
+            {
+                foreach (var n in now) n.Top.Error = "It was copied, but sending the original to the Recycle Bin failed.";
+                return;
+            }
+            var byPath = now.ToDictionary(n => n.From, StringComparer.Ordinal);
+            foreach (var (from, bin) in done) if (byPath.Remove(from, out var n)) Went(n, bin);
+            Stage("source binned", go[0].From);
+            now = new();
+            foreach (var (from, cannot) in left)
+            {
+                _job.Step();
+                if (!byPath.Remove(from, out var n)) continue;
+                if (cannot == null)   // the bin could take it, so it's never deleted for good
+                {
+                    if (n.IsDir) { apart.Add(n); now.AddRange(n.Children.Where(c => !c.Gone)); }
+                    else n.Top.Error ??= $"It was copied, but {Path.GetFileName(from)} is in use or protected, so it stayed.";
+                    continue;
+                }
+                // no bin there, or no room in it: every byte of these was proven, so they go for good, and the result says so
+                var gone = new List<Node>();
+                if (DeleteProven(n, gone) is not { } why) { Went(n, null); _r.ForGood.Add(from); continue; }
+                n.Top.Error = "It was copied, but not all of the original could be removed: " + why;
+                foreach (var g in gone) { Went(g, null); _r.ForGood.Add(g.From); }
+            }
+            foreach (var n in byPath.Values) n.Top.Error = "It was copied, but the original couldn't be removed.";
         }
-        foreach (var n in byPath.Values) n.Top.Error = "It was copied, but the original couldn't be removed.";
+        foreach (var n in apart.AsEnumerable().Reverse())
+            if (n.Children.All(c => c.Gone) && RemoveFolder(n.From)) Went(n, null);
+            else n.Top.Error ??= $"It was copied, but its folder {Path.GetFileName(n.From)} is in use or has something new in it, so the folder stayed.";
 
-        void Went(Node n, string? bin) { _r.Moved.Add((n.From, n.To, bin)); Mark(n); }
+        void Went(Node n, string? bin) { _r.Moved.Add((n.From, n.To, bin)); _record?.Binned(n.From, bin); Mark(n); }
         static void Mark(Node n) { n.Gone = true; n.Children.ForEach(Mark); }
     }
 
@@ -81,11 +97,11 @@ public sealed partial class FastCopy
     }
 
     /// <summary>Deletes a proven original for good, file by file: each is checked once more in the same breath, and a folder goes only when empty.</summary>
-    private static string? DeleteProven(Node n)
+    private static string? DeleteProven(Node n, List<Node> gone)
     {
         if (n.Gone) return null;
-        if (!n.IsDir) return DeleteFile(n.From, n.Is);   // (its copy, name and all, is on the disk itself: Settle)
-        foreach (var c in n.Children) if (DeleteProven(c) is { } why) return why;
+        if (!n.IsDir) { var why = DeleteFile(n.From, n.Is); if (why == null) gone.Add(n); return why; }   // (its copy, name and all, is on the disk itself: Settle)
+        foreach (var c in n.Children) if (DeleteProven(c, gone) is { } stopped) return stopped;
         return RemoveFolder(n.From) ? null : "something is still in " + n.From;
     }
 }

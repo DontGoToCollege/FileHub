@@ -207,13 +207,14 @@ public sealed partial class FastCopy
                 string held = n.To + "." + _id + ".fhold";
                 if (Patiently(() => Rename(n.To, held)) is var e and not 0) n.Error = "Not replaced. The old file: " + Say(e); else aside[n] = held;
             }
-        else if (SendToBin(go.Select(n => n.To).ToList()) is not var (done, _)) go.ForEach(n => n.Error = "Not replaced: sending the old file to the Recycle Bin failed." + (SafeStat(n.To) == null ? " Look for it there." : ""));
+        else if (SendToBin(go.Select(n => n.To).ToList()) is not var (done, left)) go.ForEach(n => n.Error = "Not replaced: sending the old file to the Recycle Bin failed." + (SafeStat(n.To) == null ? " Look for it there." : ""));
         else
         {
             var went = done.ToDictionary(d => d.From, d => d.BinPath, StringComparer.Ordinal);
+            var cannot = left.Where(l => l.Why != null).Select(l => l.Path).ToHashSet(StringComparer.Ordinal);
             foreach (var n in go)
                 if (went.TryGetValue(n.To, out var bin)) aside[n] = bin;
-                else if (SafeStat(n.To) != null) _binRefused.Add(n);
+                else if (SafeStat(n.To) != null) { if (cannot.Contains(n.To)) _binRefused.Add(n); else n.Error = "Not replaced: the old file is in use or protected."; }
                 else n.Error = "The old file is gone, and FileHub can't tell where to.";
         }
         foreach (var (n, where) in aside) _record?.OldAside(n.Index, where);
@@ -241,7 +242,7 @@ public sealed partial class FastCopy
     }
 
     /// <summary>Null when it broke off, and nobody can say what it did: then nothing is deleted on its word.</summary>
-    private (List<(string From, string BinPath)> Done, List<string> Left)? SendToBin(IReadOnlyList<string> paths)
+    private (List<(string From, string BinPath)> Done, List<(string Path, string? Why)> Left)? SendToBin(IReadOnlyList<string> paths)
     {
         try { return _o.Bin(paths); }
         catch (Exception ex) { Log.Error("Recycle Bin", ex); return null; }
@@ -265,7 +266,10 @@ public sealed partial class FastCopy
     /// </summary>
     private void HandToWindows()
     {
-        var whole = _tops.Where(t => t.Windows).ToList();
+        // Windows writes over what's there without the bin, so what would replace something isn't given to it
+        foreach (var t in _tops.Where(t => t.Windows && Clashes(t.From, t.To)))
+            t.Error = "It has links or cloud-only files in it, which only Windows' engine copies, and that would replace files there without the Recycle Bin. Rename one of them first.";
+        var whole = _tops.Where(t => t.Windows && t.Error == null).ToList();
         foreach (var byDir in whole.GroupBy(t => (t.Dir.ToUpperInvariant(), Same: string.Equals(t.Name, Path.GetFileName(t.From), StringComparison.OrdinalIgnoreCase))))
         {
             _job.Step();
@@ -296,6 +300,19 @@ public sealed partial class FastCopy
             n.Done = true; n.Error = null; n.Gone = _move;
             if (_move && !n.Rename) _r.Renamed.Add((n.From, n.To));
         }
+    }
+
+    /// <summary>Whether putting an item there would meet a file of the same name (folders just merge). In doubt: yes.</summary>
+    private static bool Clashes(string from, string to)
+    {
+        try
+        {
+            if (Stat(to) is not { } there || SameFile(from, to)) return false;
+            if (Stat(from) is not { } it) return false;
+            if (!it.IsDir || !there.IsDir || ((it.Attributes | there.Attributes) & FileAttributes.ReparsePoint) != 0) return true;
+            return List(from).Any(c => Clashes(from + "\\" + c.Name, to + "\\" + c.Name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 
     private static Found? SafeStat(string path) { try { return Stat(path); } catch (IOException) { return null; } }

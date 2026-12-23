@@ -21,7 +21,7 @@ public sealed partial class FastCopy
     internal static bool IsPlain(string p) => Regex.IsMatch(p, @"^([A-Za-z]:\\[^\\]|\\\\[^\\?.][^\\]*\\[^\\]+\\[^\\])[^/:*?""<>|]*$") && !Regex.IsMatch(p[2..], @"\\\.{0,2}(\\|$)");
 
     /// <summary>The \\?\ form: no length limit, and names taken as they are.</summary>
-    internal static string Long(string p) => p.StartsWith(@"\\?\") ? p : p.StartsWith(@"\\") ? @"\\?\UNC\" + p[2..] : @"\\?\" + p;
+    internal static string Long(string p) => p.EndsWith(':') ? Long(p + "\\") /* "E:" alone is no folder there */ : p.StartsWith(@"\\?\") ? p : p.StartsWith(@"\\") ? @"\\?\UNC\" + p[2..] : @"\\?\" + p;
 
     internal static bool Inside(string path, string folder) => (path.TrimEnd('\\') + "\\").StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
 
@@ -87,7 +87,10 @@ public sealed partial class FastCopy
             using var h = CreateFileW(Long(p), 0x80, 7, IntPtr.Zero, 3, 0x02200000 /* folders too, a link itself */, IntPtr.Zero);
             return !h.IsInvalid && GetFileInformationByHandle(h, out var i) && (i.IndexHigh | i.IndexLow) != 0 ? (i.Volume, i.IndexHigh, i.IndexLow) : null;
         }
-        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase) || Id(a) is { } x && Id(b) == x;
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        if (Id(a) is { } x && Id(b) is { } y) return x == y;
+        // a drive that numbers no files (some network boxes): everything alike counts as the same one, so it's never replaced by itself
+        return Stat(a) is { } s && Stat(b) is { } t && s.IsDir == t.IsDir && s.Size == t.Size && s.Written == t.Written && s.Created == t.Created;
     }
 
     // ------------------------------------------------------------------ CopyFile2

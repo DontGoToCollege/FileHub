@@ -52,7 +52,7 @@ public sealed partial class FastCopy
         if (parts.Count > 0)
         {
             var sent = o.Bin(parts);
-            left = sent.Left;
+            left = sent.Left.Select(l => l.Path).ToList();
             any |= sent.Done.Count > 0;
         }
         if (move) foreach (var f in r.MadeFolders.AsEnumerable().Reverse()) if (SafeStat(f.To) != null) RemoveFolder(f.To);   // only the empty ones go

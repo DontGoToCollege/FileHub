@@ -579,7 +579,8 @@ public partial class App : Application
     /// <summary>Schedules the data folder move, then restarts: the move itself runs at startup, before anything opens the data.</summary>
     public static void MoveDataTo(string folder, bool interactive)
     {
-        string? error = Paths.ScheduleMove(folder);
+        // the new copy waits a minute for this one, and a copy or move can take longer
+        string? error = Core.Shell.FileJob.Active.Count > 0 ? "Files are still being copied, moved or deleted. Try again when that's done." : Paths.ScheduleMove(folder);
         if (error != null)
         {
             Log.Warn("Move data folder: " + error);

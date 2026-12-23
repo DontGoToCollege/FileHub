@@ -54,7 +54,7 @@ public static partial class FileOperations
         var op = new Native.SHFILEOPSTRUCT
         {
             hwnd = hwnd, wFunc = Native.FO_DELETE, pFrom = Join(paths),
-            fFlags = (ushort)(permanent ? 0 : Native.FOF_ALLOWUNDO),
+            fFlags = (ushort)(permanent ? 0 : Native.FOF_ALLOWUNDO | Native.FOF_WANTNUKEWARNING),   // says so when the bin can't take it
         };
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;

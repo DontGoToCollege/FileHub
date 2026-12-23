@@ -21,14 +21,17 @@ public static partial class FileOperations
             var (refused, stuck) = FileJob.Run("Deleting", list, job =>
             {
                 job.TotalItems = list.Count;
-                var (done, left) = RecycleBin.SendWhy(list, job, count: true);
+                var (done, left) = RecycleBin.Send(list, job, count: true);
                 binned = done;
-                return (left.Where(l => l.Why != null).ToList(),
-                        job.Token.IsCancellationRequested ? new() : left.Where(l => l.Why == null && FastDelete.Exists(l.Path)).Select(l => l.Path).ToList());
+                // what's online only is Windows' to delete: it goes to the cloud's own bin
+                return (left.Where(l => l.Why is not (null or RecycleBin.OnlineOnly)).ToList(),
+                        job.Token.IsCancellationRequested ? new() : left.Where(l => l.Why is null or RecycleBin.OnlineOnly && FastDelete.Exists(l.Path)).Select(l => l.Path).ToList());
             });
             // what wouldn't go (in use, no rights) goes to Windows as before: it says why, tries again, asks for an administrator,
             // and asks before it deletes anything for good
-            stuck.RemoveAll(p => !FastDelete.Plain(p));   // to Windows "x." is "x"
+            var odd = stuck.Where(p => !FastDelete.Plain(p)).ToList();   // to Windows "x." is "x"
+            stuck = stuck.Except(odd).ToList();
+            if (odd.Count > 0) UI.Tools.FileReportWindow.Show("Deleting", odd.Select(p => p + ": not deleted, it's in use or protected.").ToList());
             if (stuck.Count > 0 && !App.TestMode) DeleteByWindows(hwnd, stuck, false);
             if (refused.Count > 0 && Ask(hwnd, "Delete permanently", string.Join("\n\n", refused.GroupBy(r => r.Why).Select(g =>
                     $"The Recycle Bin can't take {(g.Count() == 1 ? "this" : $"these {g.Count()} items")}: {g.Key}.\n{Listed(g.Select(r => r.Path).ToList())}"))

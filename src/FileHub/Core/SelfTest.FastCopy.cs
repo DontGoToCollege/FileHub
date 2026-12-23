@@ -31,7 +31,7 @@ public static partial class SelfTest
         {
             foreach (var (name, check) in new (string, Action<CopyBox>)[]
             {
-                ("plan", PlanChecks), ("copy", CopyKeeps), ("move", MoveProves), ("doubt", MoveDoubts), ("no bin", WithoutBin), ("replace", ReplaceChecks),
+                ("plan", PlanChecks), ("copy", CopyKeeps), ("move", MoveProves), ("doubt", MoveDoubts), ("no bin", WithoutBin), ("in use", HeldOriginals), ("replace", ReplaceChecks),
                 ("cancel", CancelChecks), ("merge", MergeChecks), ("undo", UndoChecks), ("record", RecordChecks),
             })
             {
@@ -50,6 +50,7 @@ public static partial class SelfTest
         public readonly List<string> Bad = new();
         public readonly string Root, From, To, Bin, Records;
         public bool BinWorks = true;
+        public Func<string, bool> Held = _ => false;   // wouldn't go, though the bin could take it
         public Func<List<FileClash>, bool>? Clashes;
         public FileJob? Job;
         private int _binned;
@@ -63,13 +64,14 @@ public static partial class SelfTest
         public void Must(bool ok, string what) { if (!ok) Bad.Add(what); }
         public string Put(string path, string text = "x") { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); return path; }
 
-        private (List<(string, string)>, List<string>) Send(IReadOnlyList<string> paths)
+        private (List<(string, string)>, List<(string, string?)>) Send(IReadOnlyList<string> paths)
         {
-            var done = new List<(string, string)>(); var left = new List<string>();
+            var done = new List<(string, string)>(); var left = new List<(string, string?)>();
             foreach (var p in paths)
             {
                 string r = $"{Bin}\\$R{Interlocked.Increment(ref _binned):000000}{Path.GetExtension(p)}";
-                if (!BinWorks) left.Add(p);
+                if (!BinWorks) left.Add((p, "it's off"));
+                else if (Held(p)) left.Add((p, null));
                 else { if (Directory.Exists(p)) Directory.Move(p, r); else File.Move(p, r); done.Add((p, r)); }
             }
             return (done, left);
@@ -230,6 +232,26 @@ public static partial class SelfTest
         var l = b.Run(true, new[] { b.From + "\\linked" });
         b.Must(!l.Ok && File.Exists(b.From + "\\linked\\a.txt") && !Directory.Exists(b.To + "\\linked"), "a junction inside");
         Directory.Delete(b.From + "\\linked\\j");
+    }
+
+    /// <summary>What the bin could take but is in use is never deleted for good (0.3.241's review found that it was).</summary>
+    private static void HeldOriginals(CopyBox b)
+    {
+        string d = b.From + "\\held"; b.Put(d + "\\sub\\a.txt", "aaa"); b.Put(d + "\\sub\\b.txt", "bbb"); string all = CopyBox.All(d);
+        b.Held = p => p == d || p == d + "\\sub";
+        var r = b.Run(true, new[] { d });
+        b.Must(r.Ok && !Directory.Exists(d) && r.ForGood.Count == 0 && r.Moved.Count(m => m.Bin != null) == 2 && CopyBox.All(b.To + "\\held") == all, "a folder in use goes to the bin piece by piece");
+        FileJob.Run("check", new[] { b.From }, job => FastCopy.Undo(job, r, true, b.Options()));
+        b.Must(Directory.Exists(d) && CopyBox.All(d) == all, "and comes back");
+        d = b.From + "\\held2"; b.Put(d + "\\a.txt", "aaa"); b.Put(d + "\\b.txt", "bbb");
+        b.Held = p => p == d || p.EndsWith("a.txt");
+        r = b.Run(true, new[] { d });
+        b.Must(!r.Ok && CopyBox.All(d) == "a.txt=aaa" && r.ForGood.Count == 0 && r.Moved.Count == 1, "a file in use stays");
+        string f = b.Put(b.From + "\\r.txt", "new"), old = b.Put(b.To + "\\r.txt", "old");
+        b.Held = p => p == old; b.Clashes = Answer(ClashAnswer.Replace);
+        r = b.Run(false, new[] { f }, forGood: true);
+        b.Must(!r.Ok && File.ReadAllText(old) == "old" && r.ForGood.Count == 0, "an old file in use isn't replaced for good");
+        b.Must(FastCopy.Long("E:") == @"\\?\E:\" && FastCopy.Long(@"E:\x") == @"\\?\E:\x", "a drive's own folder");
     }
 
     private static void WithoutBin(CopyBox b)

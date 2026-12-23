@@ -104,7 +104,7 @@ public static class FastDelete
     // ------------------------------------------------------------------ paths
 
     /// <summary>The path as Windows' file calls take it at any length and to the letter ("x." isn't "x").</summary>
-    internal static string Long(string p) => p.StartsWith(@"\\?\") ? p : p.StartsWith(@"\\") ? @"\\?\UNC\" + p[2..] : @"\\?\" + p;
+    internal static string Long(string p) => p.EndsWith(':') ? Long(p + "\\") : p.StartsWith(@"\\?\") ? p : p.StartsWith(@"\\") ? @"\\?\UNC\" + p[2..] : @"\\?\" + p;
 
     /// <summary>Without a \\?\ in front, a slash at the end, or detours.</summary>
     internal static string Normal(string p)
@@ -169,7 +169,7 @@ public static class FastDelete
         if (how == "permanent") lines.Add("all gone: " + FileJob.Run("Deleting", paths, job => Run(IntPtr.Zero, paths, job, silent: true)));
         else
         {
-            var (done, left) = FileJob.Run("Deleting", paths, job => RecycleBin.SendWhy(paths, job));
+            var (done, left) = FileJob.Run("Deleting", paths, job => RecycleBin.Send(paths, job));
             lines.AddRange(done.Select(d => $"binned\t{d.From}\t{d.BinPath}"));
             lines.AddRange(left.Select(l => $"left\t{l.Path}\t{l.Why ?? "it wouldn't go"}"));
         }

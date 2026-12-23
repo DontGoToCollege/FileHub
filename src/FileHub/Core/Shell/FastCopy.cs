@@ -58,7 +58,8 @@ public sealed class FastCopyOptions
     public Func<List<string>, bool>? ReplaceForGood { get; init; }
     /// <summary>Windows' engine for what this one leaves alone (move, whole items or single files, from and to); null: it's listed as not done.</summary>
     public Func<bool, bool, List<(string From, string To)>, bool>? Windows { get; init; }
-    public Func<IReadOnlyList<string>, (List<(string From, string BinPath)> Done, List<string> Left)> Bin { get; init; } = p => RecycleBin.Send(p);
+    /// <summary>Left's Why is null for what the bin could take but wouldn't go: that is never deleted for good.</summary>
+    public Func<IReadOnlyList<string>, (List<(string From, string BinPath)> Done, List<(string Path, string? Why)> Left)> Bin { get; init; } = p => RecycleBin.Send(p);
     public Func<string, long?> FreeSpace { get; init; } = FastCopy.FreeSpaceAt;
     public string RecordDir { get; init; } = FileRecord.Dir;
     /// <summary>Called at each named stage with the file it's at: --filework's stop and the self-checks.</summary>

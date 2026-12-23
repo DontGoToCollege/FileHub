@@ -274,8 +274,8 @@ public partial class SearchPage : UserControl
             case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;
             case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
             case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory) FileOperations.Paste(Hwnd, sel[0].FullPath); break;
-            case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) { _ = Explorer.ExplorerTab.FilesTouched(paths); RunSearch(); } break;
-            case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) { _ = Explorer.ExplorerTab.FilesTouched(paths); RunSearch(); } break;
+            case "delete": if (paths.Count > 0 && (FileOperations.Delete(Hwnd, paths) || paths.Any(p => !Path.Exists(p)))) { _ = Explorer.ExplorerTab.FilesTouched(paths); RunSearch(); } break;
+            case "permanentdelete": if (paths.Count > 0 && (FileOperations.Delete(Hwnd, paths, true) || paths.Any(p => !Path.Exists(p)))) { _ = Explorer.ExplorerTab.FilesTouched(paths); RunSearch(); } break;
             case "rename": Results.BeginRename(sel.Count == 1 ? sel[0] : null); break;
             case "properties": if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd); break;
             case "selectall": Results.SelectAll(); break;

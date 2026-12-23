@@ -41,10 +41,14 @@ internal static class FastFileWork
         if (r.Changed && history != null)
             ActionHistory.Add(r.Ok ? history : history + " (not all of it)", h =>
             {
-                var u = FileJob.Run("Undoing", items.SelectMany(i => new[] { i.From, i.To }), job => FastCopy.Undo(job, r, move, Options(h, job)));
-                Tags.Moved(u.Back);
-                Report("Undo", u.NotDone.Select(n => $"{n.Path}: {n.Why}").ToList());
-                return (u.Left.Count > 0 && FileOperations.Delete(h, u.Left)) | u.Any;
+                try
+                {
+                    var u = FileJob.Run("Undoing", items.SelectMany(i => new[] { i.From, i.To }), job => FastCopy.Undo(job, r, move, Options(h, job)));
+                    Tags.Moved(u.Back);
+                    Report("Undo", u.NotDone.Select(n => $"{n.Path}: {n.Why}").ToList());
+                    return (u.Left.Count > 0 && FileOperations.Delete(h, u.Left)) | u.Any;
+                }
+                catch (Exception ex) { Log.Error("Undo", ex); FileReportWindow.Show("Undo", new[] { "Undo stopped: " + ex.Message, "Look in the Recycle Bin for what isn't back." }); return false; }
             });
         Report(title, Lines(r, move));
         return r.Ok;
@@ -55,7 +59,7 @@ internal static class FastFileWork
         var lines = new List<string>();
         void Add(string head, IEnumerable<string> more) { var list = more.ToList(); if (list.Count == 0) return; if (lines.Count > 0) lines.Add(""); lines.Add(head); lines.AddRange(list); }
         if (r.Stopped != null) lines.Add(r.Stopped);
-        Add(move ? "Not moved (still where it was):" : "Not copied:", r.NotDone.Select(n => $"{n.Path}: {n.Why}"));
+        Add(move ? "Not moved, or not all of it (what stayed is where it was):" : "Not copied:", r.NotDone.Select(n => $"{n.Path}: {n.Why}"));
         Add("The Recycle Bin couldn't take these, so they were deleted for good after every byte of the new copy was checked:", r.ForGood);
         Add("Good to know:", r.Notes);
         if (r.Cancelled && r.Stopped == null && lines.Count > 0) lines.Insert(0, "Cancelled.");
@@ -81,6 +85,7 @@ internal static class FastFileWork
     public static bool Windows(IntPtr hwnd, bool move, bool sameNames, List<(string From, string To)> items, bool quiet)
     {
         int asked = items.Count;
+        items = items.Where(i => FastDelete.Plain(i.From) && FastDelete.Plain(i.To)).ToList();   // to Windows' engine "x." is "x", another file
         if (quiet) items = items.Where(i => !System.IO.Path.Exists(i.To)).ToList();
         if (items.Count == 0) return false;
         var op = new Native.SHFILEOPSTRUCT

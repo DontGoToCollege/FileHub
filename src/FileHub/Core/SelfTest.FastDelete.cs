@@ -17,6 +17,7 @@ public static partial class SelfTest
         Must(Convert.ToHexString(RecycleBin.Record(1234, when, @"C:\a\ğ.txt")) ==
              "0200000000000000" + "D204000000000000" + "010000000000DB01" + "0B000000" + "43003A005C0061005C001F012E0074007800740000" + "00", "$I bytes");
         Must(System.Text.RegularExpressions.Regex.IsMatch(RecycleBin.BinName(@"C:\x\a.tar.gz"), @"^[A-Z0-9]{6}\.gz$"), "bin name of a file");
+        Must(System.Text.RegularExpressions.Regex.IsMatch(RecycleBin.BinName(@"C:\x\a.txt "), @"^[A-Z0-9]{6}\.txt$") && RecycleBin.BinName(@"C:\x\a.").Length == 6, "bin name of one ending in a space or dot");
         Must(System.Text.RegularExpressions.Regex.IsMatch(RecycleBin.BinName(@"C:\x.y\folder"), "^[A-Z0-9]{6}$"), "bin name of a folder");
         Must(RecycleBin.BinName(@"C:\x\a." + new string('e', 240)).Length == 6, "bin name with an endless extension");
 

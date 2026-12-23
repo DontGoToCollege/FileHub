@@ -152,6 +152,8 @@ public sealed class FileRecord : IDisposable
             if (f.Part != null) { if (There(f.Part) != false) yield return "    Temporary file left: " + f.Part; }
             else if (!move && There(f.To) != false) yield return "    May be only half copied: " + f.To;
             if (f.Aside != null) yield return $"    The old file it was replacing is {(Path.GetFileName(f.Aside).StartsWith("$R", StringComparison.OrdinalIgnoreCase) ? "in the Recycle Bin (it was " + f.To + ")" : "now called " + f.Aside)}.";
+            else if (f.Replacing && There(f.To) == false && Directory.GetFiles(Path.GetDirectoryName(f.To)!, "*.fhold").FirstOrDefault(h => h.StartsWith(f.To + ".", StringComparison.OrdinalIgnoreCase)) is { } held)
+                yield return "    The old file it was replacing is now called " + held;
             else if (f.Replacing && There(f.To) == false) yield return $"    The old file it was replacing may be in the Recycle Bin (it was {f.To}).";
         }
     }
