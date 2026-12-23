@@ -1,4 +1,6 @@
-# Faster file work: the plan (researched 2026-12-23, not built yet)
+# Faster file work: the plan (researched 2026-12-23, all five phases built in 0.3.241)
+
+How it was built and what was learned: `docs\notes\copying.md` and `deleting.md`. The figures below are from before.
 
 Goal (owner): copying, moving, deleting, opening folders and opening files as fast as [RustyFiles](https://github.com/gelenmedya/rustyfiles).
 
