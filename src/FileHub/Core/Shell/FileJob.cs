@@ -31,6 +31,10 @@ public sealed class FileJob
     public string? Current { get; set; }
     public CancellationToken Token => _cancel.Token;
     public bool Paused => !_go.IsSet;
+    /// <summary>The work is over (its caller may still be waiting for a newer job that started on the same thread).</summary>
+    public bool Finished { get; private set; }
+    /// <summary>A question is open: no progress window over it.</summary>
+    public bool Asking { get; private set; }
 
     public void Add(long bytes, int items = 0) { Interlocked.Add(ref _doneBytes, bytes); Interlocked.Add(ref _doneItems, items); }
     public void Pause(bool on) { if (on && !Token.IsCancellationRequested) _go.Reset(); else _go.Set(); }
@@ -40,7 +44,12 @@ public sealed class FileJob
     public void Step() { _go.Wait(Token); Token.ThrowIfCancellationRequested(); }
 
     /// <summary>Asks something on the window's thread and waits for the answer.</summary>
-    public T Ask<T>(Func<T> question) => _window is { } w ? w.Invoke(question) : question();
+    public T Ask<T>(Func<T> question)
+    {
+        Asking = true;
+        try { return _window is { } w ? w.Invoke(question) : question(); }
+        finally { Asking = false; }
+    }
 
     /// <summary>
     /// Runs <paramref name="work"/> on a thread of its own while the calling window keeps pumping messages, and gives back its
@@ -50,6 +59,14 @@ public sealed class FileJob
     {
         var job = new FileJob(title, paths) { _window = Dispatcher.FromThread(Thread.CurrentThread) };
         lock (Running) Running.Add(job);
+        // the progress window only comes for a job that takes a while
+        DispatcherTimer? show = null;
+        if (job._window != null && System.Windows.Application.Current?.Dispatcher == job._window)
+        {
+            show = new DispatcherTimer(DispatcherPriority.Normal, job._window) { Interval = TimeSpan.FromMilliseconds(500) };
+            show.Tick += (_, _) => { if (job.Asking) return; show.Stop(); if (!job.Finished) FileHub.UI.Tools.FileJobWindow.Add(job); };
+            show.Start();
+        }
         try
         {
             if (job._window == null) return work(job);
@@ -59,7 +76,7 @@ public sealed class FileJob
             {
                 try { result = work(job); }
                 catch (Exception ex) { failed = ExceptionDispatchInfo.Capture(ex); }
-                finally { frame.Continue = false; }
+                finally { job.Finished = true; frame.Continue = false; }
             }) { IsBackground = true, Name = title };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
@@ -67,7 +84,20 @@ public sealed class FileJob
             failed?.Throw();
             return result;
         }
-        finally { lock (Running) Running.Remove(job); }
+        finally
+        {
+            job.Finished = true;
+            lock (Running) Running.Remove(job);
+            if (show != null) { show.Stop(); FileHub.UI.Tools.FileJobWindow.Remove(job); }
+        }
+    }
+
+    /// <summary>Windows is ending the session: stops every job at a safe point (originals and old files stay) and waits for them a moment.</summary>
+    public static void CancelAll(int waitMs)
+    {
+        var jobs = Active;
+        jobs.ForEach(j => j.Cancel());
+        for (int i = 0; i < waitMs / 20 && jobs.Any(j => !j.Finished); i++) Thread.Sleep(20);
     }
 
     /// <summary>The jobs at work now.</summary>

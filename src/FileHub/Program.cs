@@ -30,6 +30,8 @@ public static class Program
         int test = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
         if (test >= 0)
             return Core.SelfTest.Run(test + 1 < args.Length ? args[test + 1] : Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "selftest.txt"));
+        // --test --filework ... / --filework-left: the copy and move engine without windows
+        if (Core.Shell.FastCopyCommand.TryRun(args) is { } worked) return worked;
         // --pdf-check <file.pdf> <folder>: fills, saves and reads back a copy of a real form, headless (PdfSelfTest.Check)
         if (args is ["--pdf-check", var form, var into]) return Core.Pdf.PdfSelfTest.Check(form, into);
         // --test --filedelete <bin|permanent> <path>...: deletes without asking, in the temp folder only, and reports (testing by hand)

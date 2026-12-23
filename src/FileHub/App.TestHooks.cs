@@ -159,6 +159,14 @@ public partial class App
             case "--set-text" when TestMode && i + 2 < args.Length:
                 // UI Automation's SetValue focuses the box (and so the window); this fills it without any focus change
                 SetTestText(args[i + 1], args[i + 2]); i += 2; any = true; break;
+            case "--file-op" when TestMode && i + 3 < args.Length:
+            {
+                // <copy|move> <target> <source>...: as a paste does it, windows and all (the clipboard stays the owner's); logs the result
+                bool moving = args[i + 1] == "move"; string into = args[i + 2]; var what = args[(i + 3)..]; i = args.Length; any = true;
+                Dispatcher.BeginInvoke(() => Log.Info($"Test file work: {(moving ? Core.Shell.FileOperations.Move(IntPtr.Zero, what, into) : Core.Shell.FileOperations.Copy(IntPtr.Zero, what, into))}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
+                break;
+            }
+            case "--undo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info("Test undo: " + Core.Shell.ActionHistory.UndoLatest(IntPtr.Zero))); any = true; break;
             case "--menu-sources" when TestMode && i + 1 < args.Length:
                 // logs which program each right-click entry of this file comes from (the menu editor's From column)
                 var sources = Core.Shell.ShellMenuSources.Resolve(new[] { args[++i] }, null);

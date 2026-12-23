@@ -75,6 +75,14 @@ public static partial class FileOperations
         if (sources.Count == 0) return false;
         var list = sources.ToList();
         string what = ActionHistory.Count(list), names = ActionHistory.Names(list);
+        if (FastFileWork.Takes(sources, destinationFolder))
+        {
+            // a copy of something beside itself ("- Copy") is Windows' engine's; the rest of a mixed selection isn't
+            var here = sources.Where(s => AlreadyThere(new[] { s.TrimEnd('\\') }, destinationFolder)).ToList();
+            if (here.Count == 0)
+                return FastFileWork.Run(hwnd, false, FastFileWork.Into(sources, destinationFolder), $"Copying {what} to {ActionHistory.Where(destinationFolder)}", $"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}");
+            if (here.Count < sources.Count) return Copy(hwnd, sources.Except(here).ToList(), destinationFolder) & Copy(hwnd, here, destinationFolder);
+        }
         var before = NamesIn(destinationFolder);   // what's new afterwards is what the copy made, whatever names it got
         var op = new Native.SHFILEOPSTRUCT
         {
@@ -102,6 +110,8 @@ public static partial class FileOperations
         sources = sources.Where(s => !string.Equals(Path.GetDirectoryName(s.TrimEnd('\\')), destinationFolder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)).ToList();
         if (sources.Count == 0) return true;
         string what = ActionHistory.Count(sources), names = ActionHistory.Names(sources), from = In(sources);
+        if (FastFileWork.Takes(sources, destinationFolder))
+            return FastFileWork.Run(hwnd, true, FastFileWork.Into(sources, destinationFolder), $"Moving {what} to {ActionHistory.Where(destinationFolder)}", $"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}");
         var moved = sources.Select(s => (From: s.TrimEnd('\\'), To: Path.Combine(destinationFolder, Path.GetFileName(s.TrimEnd('\\'))))).ToList();
         var op = new Native.SHFILEOPSTRUCT
         {
@@ -142,6 +152,9 @@ public static partial class FileOperations
     public static bool RenameMany(IntPtr hwnd, IReadOnlyList<(string From, string To)> renames, bool remember = true)
     {
         if (renames.Count == 0) return true;
+        if (FastFileWork.TakesRenames(renames))
+            return FastFileWork.Run(hwnd, true, renames, $"Renaming {renames.Count} items",
+                remember ? $"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}" : null);
         var op = new Native.SHFILEOPSTRUCT
         {
             hwnd = hwnd, wFunc = Native.FO_MOVE, pFrom = Join(renames.Select(r => r.From)), pTo = Join(renames.Select(r => r.To)),

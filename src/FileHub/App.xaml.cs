@@ -159,6 +159,9 @@ public partial class App : Application
                 PrewarmStartMenu();
                 StartupLog.Lap("Start menu prewarm");
                 StartupLog.Report("idle UI");
+                // a copy or move that was cut off (crash, power cut): said once, nothing carries on by itself
+                if (!TestMode || args.Contains("--filework-report", StringComparer.OrdinalIgnoreCase))
+                    _ = Task.Run(() => { if (FileRecord.Leftovers(FileRecord.Dir) is { Count: > 0 } left) { Log.Warn("Cut-off file work: " + string.Join(" | ", left.Take(50))); UI.Tools.FileReportWindow.Show("Copying or moving was cut off", left); } });
                 uiUp.TrySetResult();
             });
         });
@@ -199,6 +202,7 @@ public partial class App : Application
                 }
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
+                case "--filework-report": any = true; break;   // read at start
                 case "--test-asleep" when i + 1 < args.Length: i++; break;   // read at start (DriveState.TestAsleep)
                 default:
                     if (a.StartsWith("--")) { HandleTestHook(args, ref i, ref any); break; }
@@ -579,6 +583,7 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         WindowsClosing = true;
+        FileJob.CancelAll(3000);   // stops between two safe steps; its record tells the next start
         Core.Shell.VideoCropper.CancelAll();
         Core.Shell.Cropper.WaitForSaves();
         Core.Shell.CropFiles.DropAll();
@@ -595,6 +600,7 @@ public partial class App : Application
     {
         var app = Instance;
         if (app._exiting) return;
+        if (WaitForFileWork()) return;
         app._exiting = true;
         // Exit always ends the process: if something holds it up (a long database write), stop anyway after 15 s.
         // Safe: meta.db and thumbs.db use a write-ahead log, so an unfinished write is simply rolled back
@@ -607,6 +613,29 @@ public partial class App : Application
         try { app._hub?.Close(); } catch { }
         try { Core.Pdf.PdfDocs.Drain(5000); } catch { }   // a form change still being applied gets its draft
         app.Shutdown();
+    }
+
+    private static DispatcherTimer? _exitWhenDone;
+
+    /// <summary>File work is going on: Exit waits for it, so nothing is cut off halfway (its window has Cancel). True when Exit has to wait.</summary>
+    private static bool WaitForFileWork()
+    {
+        if (FileJob.Active.Count == 0) return false;
+        if (_exitWhenDone != null) return true;
+        Log.Info("Exit waits for file work: " + string.Join(", ", FileJob.Active.Select(j => j.Title)));
+        _exitWhenDone = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) =>
+        {
+            if (FileJob.Active.Count > 0) return;
+            _exitWhenDone?.Stop(); _exitWhenDone = null;
+            ExitApp();
+        }, Instance.Dispatcher);
+        if (!TestMode)
+            Instance.Dispatcher.BeginInvoke(() =>
+            {
+                if (MessageBox.Show("FileHub is still working on files:\n\n" + string.Join("\n", FileJob.Active.Select(j => j.Title)) + "\n\nIt closes by itself when that's done.", "FileHub", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.Cancel)
+                { _exitWhenDone?.Stop(); _exitWhenDone = null; }
+            });
+        return true;
     }
 
     protected override void OnExit(ExitEventArgs e)
