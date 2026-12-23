@@ -84,7 +84,7 @@
                 <StackPanel>
                     <TextBlock Text="File contents (full-text search with content:)" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="ContentOn" Content="Index text inside files (txt, code, Office documents…)"/>
-                    <CheckBox x:Name="PictureTextOn" Content="Find text in pictures and scanned PDFs"/>
+                    <CheckBox x:Name="PictureTextOn" Click="PictureText_Click" Content="Find text in pictures and scanned PDFs"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Read the text of each file up to" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox x:Name="MaxMbBox" Width="50" MinHeight="26" Padding="4,2"/>

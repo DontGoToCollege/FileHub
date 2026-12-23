@@ -103,7 +103,11 @@ public sealed class OcrIndexer : IDisposable
                 if (!_settings.Index.PictureText) { Status("Text in pictures off"); _fullPassRequested = true; Thread.Sleep(2000); continue; }
                 if (_content.Paused) { Status("Text in pictures paused"); Thread.Sleep(1000); continue; }
                 bool due = _fullPassRequested || !passedOnce && DateTime.UtcNow >= firstPassAt;
-                if (_index.State != IndexState.Ready || _content.IsRunning) { Thread.Sleep(1000); continue; }
+                if (_index.State != IndexState.Ready || _content.IsRunning)
+                {
+                    if (StatusText.EndsWith("off") || StatusText.EndsWith("paused")) Status("Text in pictures waits for content indexing");
+                    Thread.Sleep(1000); continue;
+                }
                 if (_ocr == null && (_ocr = WinOcr.Create()) == null)
                 {
                     Status("Text in pictures idle: Windows has no OCR language installed");

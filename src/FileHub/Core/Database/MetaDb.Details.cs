@@ -243,12 +243,17 @@ public sealed partial class MetaDb
                 cmd.CommandText = $"SELECT nh, ph FROM details WHERE {term.Column} BETWEEN $a AND $b AND ph IS NOT NULL";
                 cmd.Parameters.AddWithValue("$a", term.Min); cmd.Parameters.AddWithValue("$b", term.Max);
             }
+            // read first, then both sets at their full size, side by side: growing them while reading was half the time of a
+            // filter with 400k files
+            var names = new List<long>(); var paths = new List<long>();
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
                 if (near is { } p && !double.IsInfinity(p.Meters) && DetailTerm.Distance(p.Lat, p.Lon, r.GetDouble(2), r.GetDouble(3)) > p.Meters) continue;
-                set.Names.Add(r.GetInt64(0)); set.Paths.Add(r.GetInt64(1));
+                names.Add(r.GetInt64(0)); paths.Add(r.GetInt64(1));
             }
+            static void Fill(HashSet<long> into, List<long> from) { into.EnsureCapacity(from.Count); foreach (long h in from) into.Add(h); }
+            Parallel.Invoke(() => Fill(set.Names, names), () => Fill(set.Paths, paths));
         }
         catch (SqliteException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (SqliteException ex) { Log.Warn("Details search failed: " + ex.Message); if (IsCorrupt(ex)) RecoverRequested = true; }

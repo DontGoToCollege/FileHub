@@ -31,6 +31,10 @@ public static class SearchBench
         ("o", SortKey.Name, 100_000, false, false),
         ("ext:dll", SortKey.Type, 100_000, false, false),
         ("x", SortKey.Extension, 100_000, false, false),
+        ("width:>0", SortKey.None, 5000, false, false),   // detail filters, broad ones
+        ("has:location", SortKey.None, 5000, false, false),
+        ("type:picture width:>3000 taken:2024", SortKey.None, 5000, false, false),
+        ("width:>0", SortKey.Modified, 5000, false, false),
     };
 
     /// <summary>Names of every kind survive the pool: 1-byte, 2-byte, surrogate pairs, empty, the longest, renames both ways.</summary>

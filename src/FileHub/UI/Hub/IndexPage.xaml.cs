@@ -27,7 +27,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         MemMbBox.Text = s.MemCacheMB.ToString(); MemCountBox.Text = s.MemCacheCount.ToString();
         (s.MemCacheBySize ? MemBySize : MemByCount).IsChecked = true;
         Quality_Changed(null, null); Mem_Changed(null, null); Webp_Changed(null, null);
-        IndexingStatus.Subscribe(OnStatus);
+        Loaded += (_, _) => { IndexingStatus.Unsubscribe(OnStatus); IndexingStatus.Subscribe(OnStatus); OnStatus(); };   // the page is kept and shown again
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnStatus);
         RefreshPage();
         RefreshSizes();
@@ -91,7 +91,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
                     _contentBytes < 0 || now ? "" : $"{F(Math.Abs(est - _contentBytes))} {(est < _contentBytes ? "smaller" : "bigger")}",
                     Speed(2, c.prefix), Speed(3, c.prefix), Speed(4, c.prefix), w);
             }).ToList();
-            PrefixGrid.ItemsSource = rows;
+            if (PrefixGrid.ItemsSource is not List<PrefixRow> shown || !shown.SequenceEqual(rows)) PrefixGrid.ItemsSource = rows;
             PrefixGrid.SelectedItem = rows.FirstOrDefault(r => r.Prefix == keep);
         }
         string chosen = ChosenPrefix ?? inUse;
@@ -214,7 +214,13 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         RefreshPage();
     }
 
-    private void OnStatus() => Dispatcher.BeginInvoke(RefreshPage);
+    private int _refreshDue;
+    // at most twice a second: a pass changes its status many times a second, and clicks got lost while the grids were remade
+    private void OnStatus()
+    {
+        if (Interlocked.Exchange(ref _refreshDue, 1) == 0)
+            Task.Delay(500).ContinueWith(_ => Dispatcher.BeginInvoke(() => { _refreshDue = 0; RefreshPage(); }));
+    }
 
     public void RefreshPage()
     {
@@ -301,6 +307,7 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
     private void ShowRows(List<DriveRow> rows)
     {
         ShowWebp(rows);
+        if (DrivesGrid.ItemsSource is List<DriveRow> shown && shown.SequenceEqual(rows)) return;
         string? keep = _selectedKey;
         DrivesGrid.ItemsSource = rows;
         DrivesGrid.SelectedItem = rows.FirstOrDefault(r => r.Key != null && r.Key == keep);   // the grid refreshes with every status change
@@ -335,6 +342,13 @@ public partial class IndexPage : UserControl, ISavablePage, IRefreshablePage
         AppSettings.Current.Save();
         Log.Info($"Index & database: drive {key} {(cb.IsChecked == true ? "included" : "excluded")}");
         _ = App.Index.ResyncDrivesAsync().ContinueWith(_ => Dispatcher.BeginInvoke(RefreshPage));
+    }
+
+    /// <summary>At once, not when the page is left like the rest: it stops or starts a pass that can take hours.</summary>
+    private void PictureText_Click(object sender, RoutedEventArgs e)
+    {
+        AppSettings.Current.Index.PictureText = PictureTextOn.IsChecked == true;
+        AppSettings.Current.Save();
     }
 
     private void PausePass_Click(object sender, RoutedEventArgs e) =>

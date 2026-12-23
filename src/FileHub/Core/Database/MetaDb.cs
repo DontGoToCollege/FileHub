@@ -207,36 +207,47 @@ public sealed partial class MetaDb : IDisposable
     /// each pass (every 30 min). A database from before 0.3.17 is switched once to incremental auto-vacuum (one VACUUM,
     /// seconds here; searches keep reading meanwhile). Each run then merges the FTS segments into one when more than
     /// 10 have built up (fewer segments = faster searches) and hands free pages back to the disk, every step a short
-    /// write so thumbnails and folder views never wait long.
+    /// write so thumbnails and folder views never wait long. <paramref name="between"/> runs after each step, outside the
+    /// lock; false ends the merging and freeing early (the next run carries on from there).
     /// </summary>
-    public void Maintain(CancellationToken ct)
+    public void Maintain(CancellationToken ct, Func<bool> between)
     {
+        using var c = Open();
+        // after each step the other writers get as long as it took: retaking the lock at once kept them out, and a
+        // 20-minute merge brought reading text in pictures to a stop (0.3.236)
+        bool Step(string sql, out long changed)
+        {
+            var step = System.Diagnostics.Stopwatch.StartNew();
+            lock (_writeLock)
+            {
+                long before = Scalar(c, "SELECT total_changes()");
+                Exec(c, sql);
+                changed = Scalar(c, "SELECT total_changes()") - before;
+            }
+            ct.WaitHandle.WaitOne((int)Math.Clamp(step.ElapsedMilliseconds, 15, 2000));
+            return between() && !ct.IsCancellationRequested;
+        }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         long sizeBefore = new FileInfo(_file).Length;
-        using var c = Open();
         if (Scalar(c, "PRAGMA auto_vacuum") != 2)
         {
             Log.Info($"Compacting meta.db ({sizeBefore / 1e9:F2} GB, one time)");
             // temp_store=FILE: VACUUM builds its copy in the temp store, which must not be RAM for a multi-GB file
             lock (_writeLock) Exec(c, "PRAGMA auto_vacuum=INCREMENTAL; PRAGMA temp_store=FILE; VACUUM; PRAGMA temp_store=MEMORY;");
         }
+        bool go = true;
         foreach (var t in new[] { "content_fts", "props_fts", "details_fts" })
         {
-            if (Scalar(c, $"SELECT count(DISTINCT segid) FROM {t}_idx") <= 10) continue;
+            if (!go || Scalar(c, $"SELECT count(DISTINCT segid) FROM {t}_idx") <= 10) continue;
             // a positive merge only joins segments of the same size (4 or more at a level): the negative one used before
             // worked towards a single segment, rewriting the whole multi-GB index every pass (100-480 s of heavy disk
             // reads every 30 min, 2026-12-11)
-            for (long changed = 2; changed >= 2 && !ct.IsCancellationRequested;)
-                lock (_writeLock)
-                {
-                    long before = Scalar(c, "SELECT total_changes()");
-                    Exec(c, $"INSERT INTO {t}({t}, rank) VALUES('merge', 2000)");
-                    changed = Scalar(c, "SELECT total_changes()") - before;
-                }
+            for (long changed = 2; go && changed >= 2;)
+                go = Step($"INSERT INTO {t}({t}, rank) VALUES('merge', 500)", out changed);
         }
         // keep up to 16 MB of free pages for upcoming writes; give the rest back 8 MB per step
-        while (!ct.IsCancellationRequested && Scalar(c, "PRAGMA freelist_count") > 4096)
-            lock (_writeLock) Exec(c, "PRAGMA incremental_vacuum(2048)");
+        while (go && Scalar(c, "PRAGMA freelist_count") > 4096)
+            go = Step("PRAGMA incremental_vacuum(2048)", out _);
         lock (_writeLock) Exec(c, "PRAGMA wal_checkpoint(TRUNCATE)");   // a VACUUM or big merge leaves a WAL as large as what it wrote
         long sizeAfter = new FileInfo(_file).Length;
         if (sizeBefore - sizeAfter > 16 << 20 || sw.ElapsedMilliseconds > 2000)

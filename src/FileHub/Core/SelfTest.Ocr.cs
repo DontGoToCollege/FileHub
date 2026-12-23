@@ -49,6 +49,16 @@ public static partial class SelfTest
             Eq("ocr folder removed", () => kept.Stamps().Count, 0);
             meta.RemovePath(png);
             Eq("ocr gone when deleted", () => Found("zebra"), "");
+
+            // upkeep lets other writers in between its steps, stops when asked, and loses nothing
+            meta.BulkMode(true);
+            for (int i = 0; i < 12; i++) meta.UpsertContentBatch([($@"C:\nowhere\m{i:D2}.txt", 1, 1, "marmot")]);
+            Eq("upkeep steps aside", () =>
+            {
+                int steps = 0; bool wrote = false;
+                meta.Maintain(CancellationToken.None, () => { steps++; wrote = Task.Run(() => meta.SetValue("k", "v")).Wait(5000); return false; });
+                return $"{steps} {wrote} {meta.SearchContent("marmot", 100, false).Count}";
+            }, "1 True 12");
         }
         finally
         {

@@ -145,8 +145,18 @@ public sealed partial class ContentIndexer : IDisposable
                 if (wroteSinceUpkeep && (DateTime.UtcNow - lastUpkeep).TotalMinutes > 30)
                 {
                     wroteSinceUpkeep = false;
+                    try
+                    {
+                        _db.Maintain(ct, () =>
+                        {
+                            // it can take a while after a big pass: files saved meanwhile are read, and a full pass doesn't wait for it
+                            try { if (!_paused && (_settings.Index.ContentIndexing || _settings.Index.MetadataIndexing) && DrainChanged(ct).Count > 0) wroteSinceUpkeep = true; }
+                            catch (Exception ex) when (ex is not OperationCanceledException && !MetaDb.IsCorrupt(ex)) { Log.Warn("Reading changed files during upkeep failed: " + ex.Message); }
+                            return !_fullPassRequested && !_db.RecoverRequested;
+                        });
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { Log.Warn("meta.db upkeep failed: " + ex.Message); if (MetaDb.IsCorrupt(ex)) _db.RecoverRequested = true; }
                     lastUpkeep = DateTime.UtcNow;
-                    try { _db.Maintain(ct); } catch (Exception ex) { Log.Warn("meta.db upkeep failed: " + ex.Message); if (MetaDb.IsCorrupt(ex)) _db.RecoverRequested = true; }
                     continue;
                 }
                 Thread.Sleep(1000);
@@ -427,6 +437,7 @@ public sealed partial class ContentIndexer : IDisposable
                     if (index == null || index[t.id].IsDeleted) return;   // deleted since the scan
                     path = index.PathOf(t.id);
                 }
+                if (CropFiles.IsTemp(path)) return;   // a crop being written: holding it open could fail the crop
                 if (DriveState.IsAsleep(path)) return;   // never woken for this: not stored, so a later pass reads it
                 // a PDF (7z, rar) read before PDFium (7-Zip) is there isn't stored, so the next pass reads it again
                 if (t.content && ExtractText(path, t.ext, maxBytes) is { } body) content.Add((path, t.modified, t.size, body));
