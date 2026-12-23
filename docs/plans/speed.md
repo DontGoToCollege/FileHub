@@ -12,6 +12,7 @@ How it was built and what was learned: `docs\notes\copying.md` and `deleting.md`
 | Permanent delete | 169 ms | 40 ms |
 | One 1 GB file, C: to G: | 243 ms | 285 ms |
 | 1,000 loose files to the bin (test PC, 2 runs) | 3,188 ms | 852 ms |
+| Unzip 2,000 small files (test PC, 1 run) | 5,000 ms | 2,000 ms |
 | Folder window, first / later (0.3.240 against 0.3.241) | 296 / up to 133 ms | 105 / 33 to 58 ms |
 
 On the test PC's virtual disk a move is no faster than Windows' (2.9 s against 2.7 s): there each flush costs more. Hard drives were not timed.
