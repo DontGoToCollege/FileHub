@@ -404,6 +404,8 @@ public static partial class SelfTest
         Eq("fast delete and Recycle Bin", FastDeleteChecks, "");
         FolderChecks();
         Eq("unzipping", UnzipChecks, "");
+        Eq("making archives", ZipMakeChecks, "");
+        Eq("changing a zip from inside", ZipEditChecks, "");
         AddressChecks();
         CompareChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");

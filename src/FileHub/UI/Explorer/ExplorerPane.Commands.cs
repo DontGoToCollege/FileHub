@@ -85,6 +85,7 @@ public partial class ExplorerPane
             var zm = new ContextMenu();
             void Add(string header, string cmd) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => ExecuteFor(cmd, sel); zm.Items.Add(mi); }
             if (sel.Count > 0) { Add("Open", "open"); Add("Copy", "copy"); }
+            AddZipEntries(sel, Add);
             Add($"Extract {(sel.Count > 0 ? "selected" : "all")} to \"{ZipExtractFolderName()}\"", "zipextract");
             zm.Items.Add(new Separator());
             Add("Refresh", "refresh");
@@ -107,7 +108,7 @@ public partial class ExplorerPane
 
     private void OnRename(FileItem item, string newName, bool woken)
     {
-        if (item.InArchive) return;
+        if (item.InArchive) { RenameInZip(item, newName); return; }
         // once only: a drive still reported asleep after the wake just gets the rename (Windows spins it up itself)
         if (!woken && DriveState.IsAsleep(item.FullPath)) { WakeThen(new[] { item.FullPath }, "rename", () => OnRename(item, newName, woken: true)); return; }
         if (FileOperations.Rename(Hwnd, item.FullPath, newName))
@@ -122,6 +123,7 @@ public partial class ExplorerPane
 
     private void PasteInto(string folder)
     {
+        if (PasteIntoZip(folder)) return;
         string[] files;   // read first: a cut's paste empties the clipboard
         try { files = PasteAsFile.TestClipboard == null && Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList().Cast<string>().ToArray() : []; } catch { files = []; }
         if (files.Length == 0) { if (!Tab.IsSearch && PasteAsFile.Read() is { } content) PasteContent(folder, content); return; }
@@ -140,7 +142,7 @@ public partial class ExplorerPane
 
     private void OnFilesDropped(string[] files, string target, bool move)
     {
-        if (ZipFolder.IsInside(target)) { StatusText.Text = "Adding files to a zip isn't supported."; return; }
+        if (DropIntoZip(files, target, move)) return;
         // after the drop returns, not inside it: the program the files came from (and its drag picture) stayed stuck in
         // its drag until a big copy or move finished
         Dispatcher.BeginInvoke(() =>
@@ -235,7 +237,7 @@ public partial class ExplorerPane
     private string? TreeRoot(IReadOnlyList<FileItem> sel, string? folder)
         => sel.Count == 1 && sel[0].IsDirectory && !sel[0].IsVirtual ? sel[0].FullPath : folder ?? (Core.Shell.WpdService.IsWpd(Tab.Path) ? Tab.Path : null);
 
-    private bool InZip => !Tab.IsVirtual && !Tab.IsSearch && (Tab.Items.Count > 0 ? Tab.Items[0].InArchive : ZipFolder.IsInside(Tab.Path));
+    private bool InZip => !Tab.IsVirtual && !Tab.IsSearch && (Tab.Items.Count > 0 ? Tab.Items[0].InArchive : ZipFolder.IsAt(Tab.Path, out _, out _));
 
     /// <summary>The folder "Extract to" makes beside the zip: the zip's name without .zip.</summary>
     private string ZipExtractFolderName() => ZipFolder.TrySplit(Tab.Path, out var zip, out _) ? Path.GetFileNameWithoutExtension(zip) : "";
@@ -320,6 +322,7 @@ public partial class ExplorerPane
         }
         if (InZip)
         {
+            if (ZipCommand(cmd, sel)) return;
             switch (cmd)
             {
                 case "copy": if (sel.Count > 0 && ExtractOrSay(sel) is { Length: > 0 } copied) FileOperations.CopyToClipboard(copied, false); return;
@@ -336,8 +339,7 @@ public partial class ExplorerPane
                         if (FileOperations.Copy(Hwnd, all, dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
                     }
                     return;
-                case "cut" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "rename" or "newfolder" or "newfile" or "properties"
-                    or "openterminal" or "showinexplorer" or "openwith" or "copypath" or "undo" or "redo":
+                case "cut" or "newfile" or "properties" or "openterminal" or "showinexplorer" or "openwith" or "copypath":
                     return;
             }
         }

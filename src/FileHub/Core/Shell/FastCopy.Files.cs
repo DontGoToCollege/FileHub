@@ -15,7 +15,7 @@ public sealed partial class FastCopy
     private const long SyncEvery = 4L << 30;
     private long _unsynced;
 
-    private static string Say(int error) => error switch
+    internal static string Say(int error) => error switch
     {
         2 or 3 => "It isn't there any more.",
         Denied => "Windows refused access.",
@@ -318,7 +318,7 @@ public sealed partial class FastCopy
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
     }
 
-    private static Found? SafeStat(string path) { try { return Stat(path); } catch (IOException) { return null; } }
+    internal static Found? SafeStat(string path) { try { return Stat(path); } catch (IOException) { return null; } }
 
     /// <summary>Folders get their dates and attributes last: every file put in one changes them.</summary>
     private void FinishFolders()

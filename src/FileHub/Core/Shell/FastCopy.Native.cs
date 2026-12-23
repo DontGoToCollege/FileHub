@@ -37,11 +37,11 @@ public sealed partial class FastCopy
     /// <summary>FAT may have no date at all (0), or one Windows itself can't show.</summary>
     private static DateTime Time(long t) { try { return DateTime.FromFileTimeUtc(t); } catch (ArgumentOutOfRangeException) { return DateTime.FromFileTimeUtc(0); } }
 
-    private static List<(string Name, Found Is)> List(string dir)
+    internal static List<(string Name, Found Is)> List(string dir)
         => new DirectoryInfo(Long(dir) + "\\").EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, MatchType = MatchType.Win32 })
             .Select(i => (i.Name, new Found(i.Attributes, i is FileInfo f ? f.Length : 0, i.LastWriteTimeUtc, i.CreationTimeUtc))).ToList();
 
-    private static int Rename(string from, string to) => MoveFileExW(Long(from), Long(to), 0) ? 0 : Marshal.GetLastWin32Error();   // 0: never replaces, never copies to another drive
+    internal static int Rename(string from, string to) => MoveFileExW(Long(from), Long(to), 0) ? 0 : Marshal.GetLastWin32Error();   // 0: never replaces, never copies to another drive
     private static int MakeFolder(string path) => CreateDirectoryW(Long(path), IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error();
 
     private static bool RemoveFolder(string path)
@@ -55,7 +55,7 @@ public sealed partial class FastCopy
     }
 
     /// <summary>Virus scanners open a file the moment it's written: a refusal on this run's own files gets a few more tries.</summary>
-    private static int Patiently(Func<int> call)
+    internal static int Patiently(Func<int> call)
     {
         int e = call();
         for (int wait = 25; e is Denied or InUse && wait <= 400; wait *= 2) { Thread.Sleep(wait); e = call(); }
@@ -194,7 +194,7 @@ public sealed partial class FastCopy
     }
 
     /// <summary>A file's or folder's extra data streams (":name:$DATA"), without its contents. None on drives that have no streams.</summary>
-    private static List<(string Name, long Size)> Streams(string path)
+    internal static List<(string Name, long Size)> Streams(string path)
     {
         var list = new List<(string, long)>();
         IntPtr h = FindFirstStreamW(Long(path), 0, out var d, 0);

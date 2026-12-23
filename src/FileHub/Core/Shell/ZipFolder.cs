@@ -37,12 +37,27 @@ public static class ZipFolder
     public static bool IsInside(string path) => MentionsArchive(path)   // no disk access for every other path (a sleeping drive stays asleep)
         && !path.StartsWith("::") && !Directory.Exists(path) && !File.Exists(path) && TrySplit(path, out _, out _);
 
+    /// <summary>For the top of an archive too, unlike <see cref="IsInside"/>: which one a path is in, and where in it.</summary>
+    public static bool IsAt(string path, out string archive, out string inner)
+    {
+        archive = inner = "";
+        return MentionsArchive(path) && !path.StartsWith("::") && !Directory.Exists(path) && TrySplit(path, out archive, out inner);
+    }
+
+    // what each zip was when a folder in it was listed, by the path listed: an edit goes by what the user sees
+    // shortcut: two tabs on the same folder of a zip share one, so if another program changed it only names are checked in the older tab
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Found> Seen = new(StringComparer.OrdinalIgnoreCase);
+    internal static Found? SeenAt(string path) => Seen.TryGetValue(path.TrimEnd('\\'), out var f) ? f : null;
+    /// <summary>FileHub changed it itself: its open listings are about to be read again.</summary>
+    internal static void Changed(string zip, Found now) { foreach (var p in Seen.Keys) if (FastCopy.Inside(p, zip)) Seen[p] = now; }
+
     public readonly record struct Item(string Name, string FullPath, bool IsDirectory, long Size, DateTime ModifiedUtc);
 
     /// <summary>The folders and files directly inside <paramref name="inner"/>; folders that exist only as part of entry names count too.</summary>
     public static List<Item> List(string zip, string inner)
     {
         string prefix = inner.Length > 0 ? inner.TrimEnd('/') + "/" : "";
+        if (FastCopy.SafeStat(zip) is { } now) Seen[(zip + "\\" + inner.Replace('/', '\\')).TrimEnd('\\')] = now;   // before it's read: a change right after counts as one
         var dirs = new Dictionary<string, (long Size, DateTime Modified)>(StringComparer.OrdinalIgnoreCase);
         var files = new List<Item>();
         bool any = prefix.Length == 0;
@@ -68,13 +83,13 @@ public static class ZipFolder
         return dirs.Select(d => new Item(d.Key, Path.Combine(zip, (prefix + d.Key).Replace('/', '\\')), true, d.Value.Size, d.Value.Modified)).Concat(files).ToList();
     }
 
-    private readonly record struct Entry(string Name, long Size, DateTime Modified, bool IsFolder);
+    internal readonly record struct Entry(string Name, long Size, DateTime Modified, bool IsFolder);
 
     private static readonly Dictionary<string, (DateTime Stamp, List<Entry> Entries)> Listings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every entry of the archive, names with '/'; 7-Zip's listing is kept until the archive changes, so moving
     /// between its folders doesn't run 7z.exe again.</summary>
-    private static List<Entry> Entries(string archive)
+    internal static List<Entry> Entries(string archive)
     {
         if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
@@ -101,7 +116,7 @@ public static class ZipFolder
     }
 
     /// <summary>Runs 7z.exe from the library and returns what it printed; throws with its message when it fails.</summary>
-    private static string SevenZip(string args, int timeoutMs)
+    internal static string SevenZip(string args, int timeoutMs)
     {
         var exe = Library.SevenZip.MainPath ?? throw new InvalidOperationException("7-Zip isn't in FileHub's library (Hub → Dependencies)");
         var psi = new System.Diagnostics.ProcessStartInfo(exe, args)

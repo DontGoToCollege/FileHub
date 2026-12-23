@@ -32,6 +32,8 @@ public static class Program
             return Core.SelfTest.Run(test + 1 < args.Length ? args[test + 1] : Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "selftest.txt"));
         // --test --filework ... / --filework-left: the copy and move engine without windows
         if (Core.Shell.FastCopyCommand.TryRun(args) is { } worked) return worked;
+        // --test --zip ...: making and editing zips without windows
+        if (Core.Shell.ZipCommand.TryRun(args) is { } zipped) return zipped;
         // --pdf-check <file.pdf> <folder>: fills, saves and reads back a copy of a real form, headless (PdfSelfTest.Check)
         if (args is ["--pdf-check", var form, var into]) return Core.Pdf.PdfSelfTest.Check(form, into);
         // --test --filedelete <bin|permanent> <path>...: deletes without asking, in the temp folder only, and reports (testing by hand)

@@ -159,5 +159,5 @@ public sealed class FileRecord : IDisposable
     }
 
     /// <summary>Null: its drive is asleep, and telling about an old job is no reason to wake it.</summary>
-    private static bool? There(string path) => DriveState.IsAsleep(path) ? null : File.Exists(FastCopy.Long(path));
+    private static bool? There(string path) => DriveState.IsAsleep(path) ? null : Path.Exists(FastCopy.Long(path));   // (a folder being zipped too)
 }

@@ -174,6 +174,12 @@ public partial class App
                 }}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
                 break;
             }
+            case "--pane-files" when TestMode && i + 2 < args.Length:   // copy|move|rename|delete|compress <path> [file or new name]...: ExplorerPane.TestFiles, in the front window
+            {
+                string how = args[i + 1], onto = args[i + 2]; var with = args[(i + 3)..]; i = args.Length; any = true;
+                Dispatcher.BeginInvoke(() => UI.Explorer.ExplorerWindow.Front?.ActivePane?.TestFiles(how, onto, with));
+                break;
+            }
             case "--undo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info("Test undo: " + Core.Shell.ActionHistory.UndoLatest(IntPtr.Zero))); any = true; break;
             case "--test-clipboard" when TestMode && i + 1 < args.Length:   // a .txt or picture file pasted instead of the owner's clipboard
                 Core.Shell.PasteAsFile.TestClipboard = Path.GetFullPath(args[++i]); any = true; break;
