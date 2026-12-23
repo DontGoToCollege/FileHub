@@ -123,7 +123,7 @@ public partial class MediaPane
 
     /// <summary>Ctrl+Z while the viewer has the keys: a form's own undo. A fillable form keeps the key even with nothing left
     /// to undo, so it never undoes a file operation by surprise.</summary>
-    public bool PdfUndo() => IsPdfShown && _pdf!.UndoKey();
+    public bool PdfUndo(bool redo = false) => IsPdfShown && _pdf!.UndoKey(redo);
 
     /// <summary>Ctrl+F while the viewer has the keys: the PDF's own find.</summary>
     public bool PdfFind() => IsPdfShown && _pdf!.CanFind && _pdf.Command("find");

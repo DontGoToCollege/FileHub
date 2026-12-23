@@ -163,12 +163,20 @@ public partial class App
                 SetTestText(args[i + 1], args[i + 2]); i += 2; any = true; break;
             case "--file-op" when TestMode && i + 3 < args.Length:
             {
-                // <copy|move|delete> <target, or - for a delete> <source>...: as a paste (or the Delete key) does it, windows and all (the clipboard stays the owner's); logs the result
-                bool moving = args[i + 1] == "move"; bool delete = args[i + 1] == "delete"; string into = args[i + 2]; var what = args[(i + 3)..]; i = args.Length; any = true;
-                Dispatcher.BeginInvoke(() => Log.Info($"Test file work: {(delete ? Core.Shell.FileOperations.Delete(IntPtr.Zero, what) : moving ? Core.Shell.FileOperations.Move(IntPtr.Zero, what, into) : Core.Shell.FileOperations.Copy(IntPtr.Zero, what, into))}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
+                // <copy|move|delete|rename> <target, - for a delete, the new name for a rename (several: numbered)> <source>...: as a paste (or the Delete key) does it, windows and all (the clipboard stays the owner's); logs the result
+                string op = args[i + 1], into = args[i + 2]; var what = args[(i + 3)..]; i = args.Length; any = true;
+                Dispatcher.BeginInvoke(() => Log.Info($"Test file work: {op switch
+                {
+                    "delete" => Core.Shell.FileOperations.Delete(IntPtr.Zero, what), "move" => Core.Shell.FileOperations.Move(IntPtr.Zero, what, into), "copy" => Core.Shell.FileOperations.Copy(IntPtr.Zero, what, into),
+                    "rename" when what.Length == 1 => Core.Shell.FileOperations.Rename(IntPtr.Zero, what[0], into),
+                    "rename" => Core.Shell.FileOperations.RenameMany(IntPtr.Zero, what.Select((w, n) => (w, System.IO.Path.Combine(System.IO.Path.GetDirectoryName(w)!, $"{into} {n + 1}{System.IO.Path.GetExtension(w)}"))).ToList()),
+                    _ => false,
+                }}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
                 break;
             }
             case "--undo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info("Test undo: " + Core.Shell.ActionHistory.UndoLatest(IntPtr.Zero))); any = true; break;
+            case "--redo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info($"Test redo: {Core.Shell.ActionHistory.RedoLatest(IntPtr.Zero)}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}; redo: {Core.Shell.ActionHistory.NextRedo?.Text}")); any = true; break;
+            case "--other-drive" when TestMode: Core.Shell.FastFileWork.TestOtherDrive = true; any = true; break;   // moves from now on, as if to another drive
             case "--menu-sources" when TestMode && i + 1 < args.Length:
                 // logs which program each right-click entry of this file comes from (the menu editor's From column)
                 var sources = Core.Shell.ShellMenuSources.Resolve(new[] { args[++i] }, null);

@@ -26,8 +26,20 @@ internal static class FastFileWork
     public static List<(string From, string To)> Into(IEnumerable<string> sources, string folder)
         => sources.Select(s => s.TrimEnd('\\')).Select(s => (s, folder.TrimEnd('\\') + s[s.LastIndexOf('\\')..])).ToList();
 
-    /// <summary>Runs the job, says what didn't go as asked, and remembers how to take it back (<paramref name="history"/> null: it is itself an undo).</summary>
-    public static bool Run(IntPtr hwnd, bool move, IReadOnlyList<(string From, string To)> items, string title, string? history)
+    /// <summary>A free name beside an item for its copy, the one Windows gives: "a - Copy.txt", "a - Copy (2).txt".</summary>
+    public static string Beside(string path)
+    {
+        bool folder = System.IO.Directory.Exists(FastCopy.Long(path));
+        string name = System.IO.Path.GetFileName(path), ext = folder ? "" : System.IO.Path.GetExtension(name), dir = path[..^name.Length], copy = name[..^ext.Length] + " - Copy" + ext;
+        bool Taken(string n) => FastDelete.Exists(dir + n);
+        return dir + (Taken(copy) ? FastCopy.FreeName(copy, folder, Taken) : copy);
+    }
+
+    /// <summary>--other-drive (test mode): moves go as if to another drive.</summary>
+    internal static bool TestOtherDrive;
+
+    /// <summary>Runs the job, says what didn't go as asked, and remembers how to take it back (<paramref name="history"/> null: it is itself an undo) and do it again.</summary>
+    public static bool Run(IntPtr hwnd, bool move, IReadOnlyList<(string From, string To)> items, string title, string? history, Action<IntPtr>? redo = null)
     {
         FastResult r;
         try { r = FileJob.Run(title, items.SelectMany(i => new[] { i.From, i.To }), job => FastCopy.Run(job, move, items, Options(hwnd, job))); }
@@ -49,7 +61,7 @@ internal static class FastFileWork
                     return (u.Left.Count > 0 && FileOperations.Delete(h, u.Left)) | u.Any;
                 }
                 catch (Exception ex) { Log.Error("Undo", ex); FileReportWindow.Show("Undo", new[] { "Undo stopped: " + ex.Message, "Look in the Recycle Bin for what isn't back." }); return false; }
-            });
+            }, redo);
         Report(title, Lines(r, move));
         return r.Ok;
     }
@@ -66,7 +78,7 @@ internal static class FastFileWork
         return lines;
     }
 
-    private static void Report(string title, List<string> lines)
+    internal static void Report(string title, List<string> lines)
     {
         if (lines.Count == 0) return;
         Log.Warn($"{title}: {string.Join(" | ", lines.Take(50))}");
@@ -79,6 +91,8 @@ internal static class FastFileWork
         ReplaceForGood = old => job.Ask(() => FileReportWindow.Confirm(hwnd, "The Recycle Bin can't take the old " + (old.Count == 1 ? "file" : $"{old.Count} files"),
             "Replacing would delete for good:", old, "Replace for good", "Keep the old")),
         Windows = (move, sameNames, items) => Windows(hwnd, move, sameNames, items, quiet: false),
+        CheckCopies = AppSettings.Current.Explorer.CheckCopies,
+        AsOtherDrive = TestOtherDrive,
     };
 
     /// <summary>Windows' own engine, with its own windows and questions. Quiet: no windows at all, and nothing that's there is touched.</summary>
@@ -93,7 +107,7 @@ internal static class FastFileWork
             hwnd = hwnd, wFunc = move ? Native.FO_MOVE : Native.FO_COPY, pFrom = string.Join("\0", items.Select(i => i.From)) + "\0\0",
             pTo = (sameNames ? items[0].To[..(items[0].To.LastIndexOf('\\') + (items[0].To.LastIndexOf('\\') == 2 ? 1 : 0))] : string.Join("\0", items.Select(i => i.To))) + "\0\0",
             fFlags = (ushort)(Native.FOF_ALLOWUNDO | Native.FOF_NOCONFIRMMKDIR | (sameNames ? 0 : Native.FOF_MULTIDESTFILES)
-                              | (quiet ? Native.FOF_SILENT | Native.FOF_NOERRORUI | Native.FOF_NOCONFIRMATION : 0)),
+                              | (quiet ? Native.FOF_SILENT | Native.FOF_NOERRORUI | Native.FOF_NOCONFIRMATION : App.TestMode ? FileOperations.NoWindows : 0)),
         };
         return Native.SHFileOperationW(ref op) == 0 && !op.fAnyOperationsAborted && items.Count == asked;
     }

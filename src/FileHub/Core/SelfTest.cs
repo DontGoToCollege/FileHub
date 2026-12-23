@@ -400,6 +400,7 @@ public static partial class SelfTest
         Eq("settings are kept", SettingsKept, "");
         Eq("files at once per kind of drive", FilesAtOnce, "");
         Eq("fast copy and move", FastCopyChecks, "");
+        Eq("undo and redo order", HistoryChecks, "");
         Eq("fast delete and Recycle Bin", FastDeleteChecks, "");
         FolderChecks();
         Eq("unzipping", UnzipChecks, "");

@@ -211,6 +211,10 @@ public partial class ExplorerPane
         var undo = new MenuItem { Header = Trimmed(next == null ? "Nothing to undo" : "Undo: " + next.Text), InputGestureText = "Alt+Z", IsEnabled = next != null };
         undo.Click += (_, _) => Execute("undo");
         menu.Items.Add(undo);
+        var last = ActionHistory.NextRedo;
+        var redo = new MenuItem { Header = Trimmed(last == null ? "Nothing to redo" : "Redo: " + last.Text), InputGestureText = Shortcuts.Get("redo"), IsEnabled = last != null };
+        redo.Click += (_, _) => Execute("redo");
+        menu.Items.Add(redo);
         if (ActionHistory.Entries.Count > 0) menu.Items.Add(new Separator());
         foreach (var h in ActionHistory.Entries)
         {

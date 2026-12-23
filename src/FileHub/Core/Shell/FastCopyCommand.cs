@@ -9,7 +9,7 @@ namespace FileHub.Core.Shell;
 /// The copy and move engine without any window, for tests (each needs --test):
 /// --filework copy|move &lt;target&gt; replace|skip|both &lt;source&gt;... does it and prints what happened (also in FileHub-Data\filework-report.txt);
 /// before it, --stop-at &lt;stage&gt;[:n] ends FileHub on the spot the nth time that stage comes, --cancel-at the same as a press on Cancel,
-/// --other-drive treats the move as one to another drive, --replace-for-good says yes where the bin can't take a replaced file.
+/// --other-drive treats the move as one to another drive, --check-copies checks every byte of a copy too (the setting), --replace-for-good says yes where the bin can't take a replaced file.
 /// --filework-left prints what a job that was cut off left behind (once).
 /// Stages: planned, recorded, folders, copied, flushed, verified, placed, synced, before old binned, old binned, replaced, before source binned, source binned.
 /// </summary>
@@ -59,6 +59,7 @@ internal static class FastCopyCommand
             ReplaceForGood = _ => options.Contains("--replace-for-good"),
             Windows = (m, same, items) => FastFileWork.Windows(IntPtr.Zero, m, same, items, quiet: true),
             AsOtherDrive = options.Contains("--other-drive"),
+            CheckCopies = options.Contains("--check-copies"),
             Stage = (stage, _) =>
             {
                 last[stage] = watch.ElapsedMilliseconds;

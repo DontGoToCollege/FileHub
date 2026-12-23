@@ -36,11 +36,12 @@ public sealed partial class PdfView
     /// <summary>Unsaved, or about to be.</summary>
     public bool HasChanges => _path != null && (Dirty || _client?.Busy == true && _form != null);
 
-    public bool UndoKey()
+    public bool UndoKey(bool redo)
     {
-        if (_boxesLast && _boxUndo.Count > 0) { Command("undo"); return true; }
+        string command = redo ? "redo" : "undo";
+        if (_boxesLast && (redo ? _boxRedo : _boxUndo).Count > 0) { Command(command); return true; }
         if (_form == null || !_form.Info.Widgets.Any(w => w.Fillable) && Doc == null && !_markOpen) return false;
-        Command("undo");
+        Command(command);
         return true;
     }
 

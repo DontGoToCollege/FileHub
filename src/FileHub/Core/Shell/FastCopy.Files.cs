@@ -11,6 +11,7 @@ public sealed partial class FastCopy
     private readonly List<Node> _binRefused = new();
     private readonly List<Node> _folders = new();   // made by this run, parents first
     private volatile string? _full;
+    private const string NotChecked = "Windows' own engine copied this one, so its bytes weren't checked.";
     private const long SyncEvery = 4L << 30;
     private long _unsynced;
 
@@ -284,6 +285,7 @@ public sealed partial class FastCopy
                     if (_move) _r.MergedByWindows.Add((t.From, t.To));
                     if (before.Contains(t)) _r.Notes.Add($"{t.To}: Windows merged this one, so FileHub's Undo leaves it.");
                     else (_move ? _r.Renamed : _r.Made).Add((t.From, t.To));
+                    if (!_move && _o.CheckCopies) _r.Notes.Add($"{t.To}: {NotChecked}");
                 }
                 else t.Error = _o.Windows == null ? "It has links or cloud-only files in it, which are left to Windows." : "Windows didn't finish it.";
             }
@@ -298,6 +300,7 @@ public sealed partial class FastCopy
             var left = SafeStat(n.From);
             if (there == null || (_move ? left != null : left is not { } s || !n.IsDir && s.Size != there.Value.Size)) continue;
             n.Done = true; n.Error = null; n.Gone = _move;
+            if (!_move && _o.CheckCopies) n.Note = NotChecked;
             if (_move && !n.Rename) _r.Renamed.Add((n.From, n.To));
         }
     }

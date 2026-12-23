@@ -241,14 +241,21 @@ public partial class ExplorerPane
 
     private static string ZipExtractFolder(string zip) => Path.Combine(Path.GetDirectoryName(zip)!, Path.GetFileNameWithoutExtension(zip));
 
-    /// <summary>"Extract to" for a .zip: straight into the folder beside it, which then opens in a tab. Nothing there is replaced.</summary>
     private void ExtractZip(string zip, string inner, IReadOnlyList<FileItem> sel)
+    {
+        var names = sel.Count > 0 ? sel.Select(i => Path.GetFileName(i.FullPath)).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+        if (ExtractZip(zip, inner, names, s => StatusText.Text = s) && Directory.Exists(ZipExtractFolder(zip)) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(ZipExtractFolder(zip));
+    }
+
+    /// <summary>"Extract to" for a .zip: straight into the folder beside it (which then opens in a tab, but not for a redo). Nothing there is replaced.
+    /// Static, so the history doesn't hold on to a closed tab. False when it was cancelled or failed as a whole.</summary>
+    private static bool ExtractZip(string zip, string inner, HashSet<string>? names, Action<string> tell)
     {
         string dest = ZipExtractFolder(zip), name = Path.GetFileName(dest);
         Unzip.Result r;
         try
         {
-            r = Unzip.Run(zip, inner, sel.Count > 0 ? sel.Select(i => Path.GetFileName(i.FullPath)).ToHashSet(StringComparer.OrdinalIgnoreCase) : null, dest, there =>
+            r = Unzip.Run(zip, inner, names, dest, there =>
             {
                 string ask = $"{(there == 1 ? "1 file is" : $"{there:N0} files are")} already in \"{name}\". Nothing there is replaced.\n\nKeep both? (Yes: the new ones get a number. No: those are left out.)";
                 if (App.TestMode) { Log.Info("Test unzip question (answered Yes): " + ask); return Unzip.Clash.KeepBoth; }
@@ -258,11 +265,12 @@ public partial class ExplorerPane
                 };
             });
         }
-        catch (OperationCanceledException) { StatusText.Text = "Extracting was cancelled."; return; }
-        catch (Exception e) { StatusText.Text = "Couldn't extract: " + e.Message; return; }
+        catch (OperationCanceledException) { tell("Extracting was cancelled."); return false; }
+        catch (Exception e) { tell("Couldn't extract: " + e.Message); return false; }
         if (r.Made.Count > 0)
             ActionHistory.Add($"Extracted {(r.Files == 1 ? "a file" : $"{r.Files:N0} files")} from {Path.GetFileName(zip)} to {name}",
-                h => { var left = r.Made.Where(Path.Exists).ToList(); return left.Count > 0 && FileOperations.Delete(h, left); });
+                h => { var left = r.Made.Where(Path.Exists).ToList(); return left.Count > 0 && FileOperations.Delete(h, left); },
+                _ => ExtractZip(zip, inner, names, s => FastFileWork.Report("Redo", [Path.GetFileName(zip) + ": " + s])));
         if (r.Problems.Count > 0)
         {
             foreach (var p in r.Problems.Take(500)) Log.Warn($"Unzip {zip}: {p}");
@@ -271,7 +279,7 @@ public partial class ExplorerPane
             if (App.TestMode) Log.Info("Test unzip message: " + say);
             else MessageBox.Show(say, "Extract", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        if (Directory.Exists(dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
+        return true;
     }
 
     private string[]? ExtractOrSay(IReadOnlyList<FileItem> items)
@@ -295,7 +303,7 @@ public partial class ExplorerPane
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
         // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
-        if (!woken && cmd is "open" or "openwith" or "crop" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
+        if (!woken && cmd is "open" or "openwith" or "crop" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo" or "redo"
             && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
             && !(cmd == "open" && sel.All(i => i.IsDirectory)))
         {
@@ -328,7 +336,7 @@ public partial class ExplorerPane
                     }
                     return;
                 case "cut" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "rename" or "newfolder" or "newfile" or "properties"
-                    or "openterminal" or "showinexplorer" or "openwith" or "copypath" or "undo":
+                    or "openterminal" or "showinexplorer" or "openwith" or "copypath" or "undo" or "redo":
                     return;
             }
         }
@@ -366,6 +374,7 @@ public partial class ExplorerPane
                 else FileList.BeginRename(sel.Count == 1 ? sel[0] : null);
                 break;
             case "undo": if (ActionHistory.UndoLatest(Hwnd)) Touched(ExplorerTab.RecentlyGone); FocusList(); break;
+            case "redo": if (ActionHistory.RedoLatest(Hwnd)) Touched(ExplorerTab.RecentlyGone); FocusList(); break;
             case "properties":
                 if (paths.Count > 1 && Platform.ShellDrag.ShowProperties(paths)) break;   // several: Windows' one window with their totals
                 if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);

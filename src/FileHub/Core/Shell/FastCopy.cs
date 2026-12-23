@@ -66,6 +66,8 @@ public sealed class FastCopyOptions
     public Action<string, string>? Stage { get; init; }
     /// <summary>Treats a move as one to another drive, for checks on a PC with one drive.</summary>
     public bool AsOtherDrive { get; init; }
+    /// <summary>A plain copy is read back from the disk and compared too, as a move to another drive always is.</summary>
+    public bool CheckCopies { get; init; }
 }
 
 /// <summary>
@@ -134,7 +136,7 @@ public sealed partial class FastCopy
         for (int i = 0; i < work.Count; i++)
         {
             work[i].Index = i;
-            if (!work[i].Rename && (_move || work[i].Replace)) work[i].Part = PartName(work[i]);
+            if (!work[i].Rename && (_move || work[i].Replace || _o.CheckCopies)) work[i].Part = PartName(work[i]);
         }
         var renames = Nodes.Count(n => n.Rename && !n.Skipped);
         _job.TotalItems = Nodes.Count(n => !n.IsDir && !n.Rename && !n.Skipped) + renames;

@@ -81,7 +81,8 @@ public static partial class RecycleBin
     }
 
     /// <summary>Moves items back where they came from (a free name like "x (2)" if that spot is taken now); returns how many.</summary>
-    public static int Restore(IEnumerable<BinItem> items)
+    /// <param name="exact">gets the paths of those that are exactly where they were</param>
+    public static int Restore(IEnumerable<BinItem> items, HashSet<string>? exact = null)
     {
         var back = new List<string>();
         foreach (var it in items)
@@ -97,6 +98,7 @@ public static partial class RecycleBin
                 if (isDir) Directory.Move(it.DataPath, target); else File.Move(it.DataPath, target);
                 try { File.Delete(it.InfoPath); } catch { }
                 back.Add(target);
+                if (target == it.OriginalPath) exact?.Add(target);
             }
             catch (Exception ex) { Log.Warn("Restore failed for " + it.OriginalPath + ": " + ex.Message); }
         }
@@ -105,13 +107,13 @@ public static partial class RecycleBin
     }
 
     /// <summary>Puts back what a delete recycled: for each path, the newest item from it deleted at or after <paramref name="sinceUtc"/>.</summary>
-    public static int RestoreDeleted(IReadOnlyList<string> paths, DateTime sinceUtc)
+    public static int RestoreDeleted(IReadOnlyList<string> paths, DateTime sinceUtc, HashSet<string>? exact = null)
     {
         var roots = paths.Select(p => System.IO.Path.GetPathRoot(p) ?? "").Where(r => r.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
         var since = sinceUtc.AddSeconds(-2);   // $I times are the shell's clock, a moment apart from ours
         var byPath = Items(roots).Where(i => i.DeletedUtc >= since).GroupBy(i => i.OriginalPath, StringComparer.OrdinalIgnoreCase)
                                  .ToDictionary(g => g.Key, g => g.OrderByDescending(i => i.DeletedUtc).First(), StringComparer.OrdinalIgnoreCase);
-        return Restore(paths.Select(p => byPath.GetValueOrDefault(p.TrimEnd('\\'))).OfType<BinItem>());
+        return Restore(paths.Select(p => byPath.GetValueOrDefault(p.TrimEnd('\\'))).OfType<BinItem>(), exact);
     }
 
     /// <summary>Deletes items for good, after asking; their records go with them.</summary>

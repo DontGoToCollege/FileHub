@@ -31,7 +31,7 @@ public static partial class SelfTest
         {
             foreach (var (name, check) in new (string, Action<CopyBox>)[]
             {
-                ("plan", PlanChecks), ("copy", CopyKeeps), ("move", MoveProves), ("doubt", MoveDoubts), ("no bin", WithoutBin), ("in use", HeldOriginals), ("replace", ReplaceChecks),
+                ("plan", PlanChecks), ("copy", CopyKeeps), ("checked copy", CopyChecked), ("move", MoveProves), ("doubt", MoveDoubts), ("no bin", WithoutBin), ("in use", HeldOriginals), ("replace", ReplaceChecks),
                 ("cancel", CancelChecks), ("merge", MergeChecks), ("undo", UndoChecks), ("record", RecordChecks),
             })
             {
@@ -49,7 +49,7 @@ public static partial class SelfTest
     {
         public readonly List<string> Bad = new();
         public readonly string Root, From, To, Bin, Records;
-        public bool BinWorks = true;
+        public bool BinWorks = true, CheckCopies;
         public Func<string, bool> Held = _ => false;   // wouldn't go, though the bin could take it
         public Func<List<FileClash>, bool>? Clashes;
         public FileJob? Job;
@@ -80,7 +80,7 @@ public static partial class SelfTest
         public FastCopyOptions Options(Action<string, string>? stage = null, bool other = true, long? free = null, bool forGood = false) => new()
         {
             Clashes = Clashes, AsOtherDrive = other, RecordDir = Records, Bin = Send, Stage = stage, ReplaceForGood = _ => forGood,
-            FreeSpace = free == null ? FastCopy.FreeSpaceAt : _ => free,
+            CheckCopies = CheckCopies, FreeSpace = free == null ? FastCopy.FreeSpaceAt : _ => free,
         };
 
         public FastResult Run(bool move, IEnumerable<string> sources, Action<string, string>? stage = null, bool other = true, long? free = null, bool forGood = false)
@@ -167,6 +167,80 @@ public static partial class SelfTest
         b.Must((File.GetAttributes(t + "\\ro.txt") & (FileAttributes.ReadOnly | FileAttributes.Hidden)) == (FileAttributes.ReadOnly | FileAttributes.Hidden), "attributes");
         var rnd = new byte[3_000_001]; new Random(5).NextBytes(rnd);
         b.Must(File.ReadAllBytes(t + "\\data.bin").AsSpan().SequenceEqual(rnd), "bytes");
+    }
+
+    /// <summary>"Check every byte of copies too": it keeps what a plain copy keeps, and a copy that went wrong is taken away and listed.</summary>
+    private static void CopyChecked(CopyBox b)
+    {
+        b.CheckCopies = true;
+        string t = Rich(b), all = CopyBox.All(t);
+        int verified = 0;
+        var r = b.Run(false, new[] { t }, (s, _) => { if (s == "verified") Interlocked.Increment(ref verified); });
+        b.Must(r.Ok && r.Notes.Count == 0 && verified == r.Made.Count && verified > 5 && CopyBox.All(t) == all, $"every file checked ({verified} of {r.Made.Count}) " + string.Join("|", FastFileWork.Lines(r, false)));
+        SameTree(b, all, false);
+        foreach (var stream in new[] { "", ":extra" })
+        {
+            CopyBox.Clear(b.To); Directory.CreateDirectory(b.To);
+            string f = b.Put(b.From + "\\bad\\a.txt", "right"), g = b.Put(b.From + "\\bad\\b.txt", "fine");
+            File.WriteAllText(f + ":extra", "right");
+            // the copy goes bad on the disk, its size and date still right
+            r = b.Run(false, new[] { b.From + "\\bad" }, (s, p) =>
+            {
+                if (s != "flushed" || p != f) return;
+                string part = Directory.GetFiles(b.To + "\\bad", "a.txt.*.fhpart").Single(); var when = File.GetLastWriteTimeUtc(part);
+                File.WriteAllText(part + stream, "wrong"); File.SetLastWriteTimeUtc(part, when);
+            });
+            b.Must(!r.Ok && r.NotDone.Count == 1 && r.NotDone[0].Path == f && r.NotDone[0].Why.Contains("didn't match") && FastFileWork.Lines(r, false).Contains("Not copied:")
+                   && CopyBox.All(b.To) == "bad=/ bad\\b.txt=fine" && File.ReadAllText(f) == "right" && File.ReadAllText(f + ":extra") == "right", $"a bad copy is caught ({stream}): {CopyBox.All(b.To)}");
+        }
+        // off: written straight to its name and not read back
+        b.CheckCopies = false; verified = 0;
+        r = b.Run(false, new[] { b.Put(b.From + "\\plain.txt", "p") }, (s, p) => { if (s is "flushed" or "verified") verified++; if (s == "copied") b.Must(File.Exists(b.To + "\\plain.txt"), "straight to its name"); });
+        b.Must(r.Ok && verified == 0, "off: not read back");
+        string c = b.Put(b.From + "\\c.txt");
+        b.Must(FastFileWork.Beside(c) == b.From + "\\c - Copy.txt" && FastFileWork.Beside(b.Put(FastFileWork.Beside(c))) == b.From + "\\c - Copy - Copy.txt" && FastFileWork.Beside(c) == b.From + "\\c - Copy (2).txt" && FastFileWork.Beside(b.From) == b.Root + "\\from - Copy", "names beside");
+    }
+
+    /// <summary>The order undo and redo take, with actions that only write their letter down: "+a" done, "-a" undone.</summary>
+    private static string HistoryChecks()
+    {
+        var log = new List<string>(); var bad = new List<string>();
+        bool works = true;
+        void Do(string a, bool again = true) { if (!works) return; log.Add("+" + a); ActionHistory.Add(a, _ => { log.Add("-" + a); ActionHistory.Add("inner", null); return works; }, again ? _ => Do(a) : null); }
+        bool U() => ActionHistory.UndoLatest(IntPtr.Zero); bool R() => ActionHistory.RedoLatest(IntPtr.Zero);
+        void Must(string what, string steps, string list)
+        {
+            string got = string.Join(" ", log) + " | " + string.Join(" ", ActionHistory.Entries.Take(list.Split(' ').Length).Select(e => (e.Undone ? "~" : "") + e.Text));
+            if (got != steps + " | " + list) bad.Add($"{what}: {got}");
+            log.Clear();
+        }
+        Do("a"); Do("b"); Do("c"); U(); U(); R(); R();
+        Must("undo undo redo redo", "+a +b +c -c -b +b +c", "c b a");
+        if (R()) bad.Add("nothing left to redo");
+        U(); R(); U(); R(); U();
+        Must("in turns", "-c +c -c +c -c", "~c b a");
+        U(); Do("d");
+        if (R() || ActionHistory.NextRedo != null) bad.Add("a new action empties redo");
+        U(); U();
+        Must("a new action", "-b +d -d -a", "~d ~c ~b ~a");
+        R(); R();
+        Must("oldest first", "+a +d", "d a ~c ~b");
+        // picked in the menu, not the newest: done again, it's the newest
+        ActionHistory.Undo(ActionHistory.Entries[1], IntPtr.Zero); R();
+        Must("out of turn", "-a +a", "a d ~c ~b");
+        // a redo that comes to nothing can be tried again; one with no way to redo empties what came after it
+        U(); works = false; bool did = R(); works = true;
+        if (did || ActionHistory.NextRedo?.Text != "a") bad.Add("a redo that did nothing stays");
+        R(); Do("x", again: false); Do("y"); U(); U();
+        if (ActionHistory.NextRedo != null || R()) bad.Add("redo past what can't be redone");
+        // not while another one runs
+        bool nested = false;
+        ActionHistory.Add("n", _ => { nested |= U() || R(); return true; }, _ => { nested |= U() || R(); ActionHistory.Add("n", null); });
+        U(); R();
+        if (nested || ActionHistory.Entries[0] is not { Text: "n", Undone: false } || ActionHistory.NextRedo != null) bad.Add("one at a time");
+        ActionHistory.Add("gone for good", null);
+        if (ActionHistory.Entries[0].CanUndo || ActionHistory.NextRedo != null) bad.Add("a permanent delete");
+        return string.Join("; ", bad);
     }
 
     private static void CopyKeeps(CopyBox b)

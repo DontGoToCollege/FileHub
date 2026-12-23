@@ -41,9 +41,11 @@ public static partial class FileOperations
         if (forever.Count > 0) FileJob.Run("Deleting", forever, job => FastDelete.Run(hwnd, forever, job, App.TestMode));
 
         var gone = forever.Where(p => !FastDelete.Exists(p)).ToList();
+        var back = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (binned.Count > 0)
             ActionHistory.Add($"Deleted {Part(binned.Count)} in {where}: {(binned.Count == list.Count ? names : ActionHistory.Names(binned.Select(b => b.From)))}",
-                              _ => RecycleBin.Restore(binned.Select(b => RecycleBin.ForDataPath(b.BinPath)).OfType<BinItem>()) > 0);
+                              _ => RecycleBin.Restore(binned.Select(b => RecycleBin.ForDataPath(b.BinPath)).OfType<BinItem>(), back) > 0,
+                              Again(binned.Select(b => b.From).ToList(), (h, there) => Delete(h, there), back));
         if (gone.Count > 0)
             ActionHistory.Add($"Permanently deleted {Part(gone.Count)} in {where}: {(gone.Count == list.Count ? names : ActionHistory.Names(gone))}", null);
         return !list.Any(FastDelete.Exists);

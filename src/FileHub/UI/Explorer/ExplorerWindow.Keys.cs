@@ -38,23 +38,23 @@ public partial class ExplorerWindow
         { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && !InTextBox && pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false))
         { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z there undoes the typing
+        // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z and Ctrl+Y there are the typing's
         bool inText = InTextBox;
         var mods = Keyboard.Modifiers;
         bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24 or Key.BrowserBack or Key.BrowserForward) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
         string? bound = typing ? null
-            : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "dual", "newfolder",
+            : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "redo", "dual", "newfolder",
                 "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up",
                 "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
                 "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
-        if (bound == "undo" && inText && mods == ModifierKeys.Control) bound = null;
+        if (bound is "undo" or "redo" && inText && mods == ModifierKeys.Control) bound = null;
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
         // a PDF's markup takes Delete and Esc first: with something selected, Delete is never the file's
         if (!inText && pane != null && MarkupKey(pane, ListEditorWindow.FormatGesture(mods, key), pane.Media.IsKeyboardFocusWithin))
         { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
-        // Ctrl+Z undoes in a PDF form while its viewer has the keys
-        if (bound is "undo" or "undo2" && !inText && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfUndo()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        // Ctrl+Z undoes (and Ctrl+Y redoes) in a PDF form while its viewer has the keys
+        if (bound is "undo" or "undo2" or "redo" && !inText && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfUndo(bound == "redo")) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // Ctrl+F finds in the PDF while its viewer has the keys (in Full window and fullscreen it always does)
         if (bound == "search" && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfFind()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
@@ -230,7 +230,7 @@ public partial class ExplorerWindow
             case "address": pane?.BeginAddressEdit(); break;
             case "search": pane?.FocusSearch(); break;
             case "preview": pane?.TogglePreview(); break;
-            default: pane?.Execute(id); break;   // undo, newfolder, copypath, refresh, back, forward, up, collapse/expand groups
+            default: pane?.Execute(id); break;   // undo, redo, newfolder, copypath, refresh, back, forward, up, collapse/expand groups
         }
     }
 

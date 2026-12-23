@@ -34,6 +34,7 @@ public static class Shortcuts
         new("copypath", Window, "Copy path", "Ctrl+Shift+C"),
         new("newfolder", Window, "New folder", "Ctrl+Shift+N"),
         new("undo", Window, "Undo the last file action", "Ctrl+Z"),
+        new("redo", Window, "Redo the last undone file action", "Ctrl+Y"),
         new("tab1", Window, "Go to tab 1", "Ctrl+1"),
         new("tab2", Window, "Go to tab 2", "Ctrl+2"),
         new("tab3", Window, "Go to tab 3", "Ctrl+3"),

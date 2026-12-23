@@ -21,12 +21,25 @@ public static partial class FileOperations
     private static string In(IReadOnlyList<string> paths) => CommonDir(paths) is { } d ? ActionHistory.Where(d) : "several folders";
     private static bool Exists(string p) => File.Exists(p) || Directory.Exists(p);
 
+    /// <summary>Redo: the same work again with the items that are where they were; the others are listed, never looked for elsewhere.</summary>
+    /// <param name="back">the ones Undo put back exactly there, where it can also give them another name</param>
+    private static Action<IntPtr> Again(IReadOnlyList<string> items, Action<IntPtr, List<string>> work, HashSet<string>? back = null) => h =>
+    {
+        var there = items.Where(p => back?.Contains(p.TrimEnd('\\')) != false && FastDelete.Exists(p)).ToList();
+        FastFileWork.Report("Redo", items.Except(there).Select(p => p + ": it isn't where it was any more, so it was left out.").ToList());
+        if (there.Count > 0) work(h, there);
+    };
+
+    /// <summary>For test mode: Windows' progress and error windows take the focus, off-screen or not. (Its questions still come: a yes nobody gave could replace a file.)</summary>
+    internal const ushort NoWindows = Native.FOF_SILENT | Native.FOF_NOERRORUI;
+
     /// <summary>
     /// Runs a shell file operation on its own thread while this window keeps pumping messages, so a long delete,
     /// copy or move doesn't freeze it; callers still get the result back in order, on their own thread.
     /// </summary>
     internal static int Run(ref Native.SHFILEOPSTRUCT op)
     {
+        if (App.TestMode) op.fFlags |= NoWindows;
         if (System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread) == null) return Native.SHFileOperationW(ref op);
         var copy = op; int r = 0;
         var frame = new System.Windows.Threading.DispatcherFrame();
@@ -58,9 +71,11 @@ public static partial class FileOperations
         };
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
+        var back = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (ok)
             ActionHistory.Add(permanent ? $"Permanently deleted {what} in {where}: {names}" : $"Deleted {what} in {where}: {names}",
-                              permanent ? null : _ => RecycleBin.RestoreDeleted(list, start) > 0);
+                              permanent ? null : _ => RecycleBin.RestoreDeleted(list, start, back) > 0,
+                              permanent ? null : Again(list, (h, there) => Delete(h, there), back));
         return ok;
     }
 
@@ -75,12 +90,15 @@ public static partial class FileOperations
         if (sources.Count == 0) return false;
         var list = sources.ToList();
         string what = ActionHistory.Count(list), names = ActionHistory.Names(list);
+        var redo = Again(list, (h, there) => Copy(h, there, destinationFolder));
         if (FastFileWork.Takes(sources, destinationFolder))
         {
             // a copy of something beside itself ("- Copy") is Windows' engine's; the rest of a mixed selection isn't
             var here = sources.Where(s => AlreadyThere(new[] { s.TrimEnd('\\') }, destinationFolder)).ToList();
-            if (here.Count == 0)
-                return FastFileWork.Run(hwnd, false, FastFileWork.Into(sources, destinationFolder), $"Copying {what} to {ActionHistory.Where(destinationFolder)}", $"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}");
+            // (with every byte checked it does those too: Windows' engine checks nothing)
+            if (here.Count == 0 || FileHub.Core.Settings.AppSettings.Current.Explorer.CheckCopies)
+                return FastFileWork.Run(hwnd, false, FastFileWork.Into(sources, destinationFolder).Select(i => string.Equals(i.From, i.To, StringComparison.OrdinalIgnoreCase) ? (i.From, FastFileWork.Beside(i.To)) : i).ToList(),
+                    $"Copying {what} to {ActionHistory.Where(destinationFolder)}", $"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}", redo);
             if (here.Count < sources.Count) return Copy(hwnd, sources.Except(here).ToList(), destinationFolder) & Copy(hwnd, here, destinationFolder);
         }
         var before = NamesIn(destinationFolder);   // what's new afterwards is what the copy made, whatever names it got
@@ -98,7 +116,7 @@ public static partial class FileOperations
         {
             var made = NamesIn(destinationFolder).Where(n => !before.Contains(n)).Select(n => Path.Combine(destinationFolder, n)).ToList();
             ActionHistory.Add($"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}",
-                              made.Count == 0 ? null : h => { var left = made.Where(Exists).ToList(); return left.Count > 0 && Delete(h, left); });
+                              made.Count == 0 ? null : h => { var left = made.Where(Exists).ToList(); return left.Count > 0 && Delete(h, left); }, redo);
         }
         return ok;
     }
@@ -110,8 +128,9 @@ public static partial class FileOperations
         sources = sources.Where(s => !string.Equals(Path.GetDirectoryName(s.TrimEnd('\\')), destinationFolder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)).ToList();
         if (sources.Count == 0) return true;
         string what = ActionHistory.Count(sources), names = ActionHistory.Names(sources), from = In(sources);
+        var redo = Again(sources, (h, there) => Move(h, there, destinationFolder));
         if (FastFileWork.Takes(sources, destinationFolder))
-            return FastFileWork.Run(hwnd, true, FastFileWork.Into(sources, destinationFolder), $"Moving {what} to {ActionHistory.Where(destinationFolder)}", $"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}");
+            return FastFileWork.Run(hwnd, true, FastFileWork.Into(sources, destinationFolder), $"Moving {what} to {ActionHistory.Where(destinationFolder)}", $"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", redo);
         var moved = sources.Select(s => (From: s.TrimEnd('\\'), To: Path.Combine(destinationFolder, Path.GetFileName(s.TrimEnd('\\'))))).ToList();
         var op = new Native.SHFILEOPSTRUCT
         {
@@ -120,7 +139,7 @@ public static partial class FileOperations
         };
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
-        if (ok) { ActionHistory.Add($"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", PutBack(moved)); Tags.Moved(moved); }
+        if (ok) { ActionHistory.Add($"Moved {what} from {from} to {ActionHistory.Where(destinationFolder)}: {names}", PutBack(moved), redo); Tags.Moved(moved); }
         return ok;
     }
 
@@ -143,7 +162,8 @@ public static partial class FileOperations
         };
         int r = Run(ref op);
         bool ok = r == 0 && !op.fAnyOperationsAborted;
-        if (ok) ActionHistory.Add($"Renamed \"{ActionHistory.Names(new[] { path }, 60)}\" to \"{ActionHistory.Names(new[] { dest }, 60)}\" in {ActionHistory.Where(dir)}", PutBack(new() { (path, dest) }));
+        if (ok) ActionHistory.Add($"Renamed \"{ActionHistory.Names(new[] { path }, 60)}\" to \"{ActionHistory.Names(new[] { dest }, 60)}\" in {ActionHistory.Where(dir)}", PutBack(new() { (path, dest) }),
+                                  Again(new[] { path }, (h, _) => Rename(h, path, newName)));
         if (ok) Tags.Moved(new[] { (path, dest) });
         return ok;
     }
@@ -152,9 +172,11 @@ public static partial class FileOperations
     public static bool RenameMany(IntPtr hwnd, IReadOnlyList<(string From, string To)> renames, bool remember = true)
     {
         if (renames.Count == 0) return true;
+        var list = renames.ToList();
+        var redo = Again(list.Select(r => r.From).ToList(), (h, there) => { var still = there.ToHashSet(); RenameMany(h, list.Where(r => still.Contains(r.From)).ToList()); });
         if (FastFileWork.TakesRenames(renames))
             return FastFileWork.Run(hwnd, true, renames, $"Renaming {renames.Count} items",
-                remember ? $"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}" : null);
+                remember ? $"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}" : null, redo);
         var op = new Native.SHFILEOPSTRUCT
         {
             hwnd = hwnd, wFunc = Native.FO_MOVE, pFrom = Join(renames.Select(r => r.From)), pTo = Join(renames.Select(r => r.To)),
@@ -164,7 +186,7 @@ public static partial class FileOperations
         bool ok = r == 0 && !op.fAnyOperationsAborted;
         if (ok) Tags.Moved(renames);
         if (ok && remember)
-            ActionHistory.Add($"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}", PutBack(renames.ToList()));
+            ActionHistory.Add($"Renamed {renames.Count} items in {In(renames.Select(x => x.From).ToList())}: {ActionHistory.Names(renames.Select(x => x.To))}", PutBack(list), redo);
         return ok;
     }
 
@@ -175,7 +197,8 @@ public static partial class FileOperations
         while (Directory.Exists(path) || File.Exists(path)) { name = $"{baseName} ({n++})"; path = Path.Combine(parent, name); }
         try { Directory.CreateDirectory(path); }
         catch (Exception ex) { Log.Warn("NewFolder failed: " + ex.Message); return null; }
-        ActionHistory.Add($"Created folder \"{name}\" in {ActionHistory.Where(parent)}", h => Directory.Exists(path) && Delete(h, new[] { path }));
+        ActionHistory.Add($"Created folder \"{name}\" in {ActionHistory.Where(parent)}", h => Directory.Exists(path) && Delete(h, new[] { path }),
+                          Again(new[] { parent }, (_, _) => NewFolder(parent, baseName)));
         return path;
     }
 
@@ -186,7 +209,8 @@ public static partial class FileOperations
         while (File.Exists(path) || Directory.Exists(path)) path = Path.Combine(parent, $"{stem} ({n++}){ext}");
         try { File.WriteAllBytes(path, Array.Empty<byte>()); }
         catch (Exception ex) { Log.Warn("NewFile failed: " + ex.Message); return null; }
-        ActionHistory.Add($"Created file \"{Path.GetFileName(path)}\" in {ActionHistory.Where(parent)}", h => File.Exists(path) && Delete(h, new[] { path }));
+        ActionHistory.Add($"Created file \"{Path.GetFileName(path)}\" in {ActionHistory.Where(parent)}", h => File.Exists(path) && Delete(h, new[] { path }),
+                          Again(new[] { parent }, (_, _) => NewFile(parent, baseName)));
         return path;
     }
 

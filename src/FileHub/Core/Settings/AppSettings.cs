@@ -285,6 +285,9 @@ public sealed class ExplorerSettings : SettingsBase
     private bool _fastFileWork = true;
     /// <summary>Copy, move, delete and unzip with FileHub's own engine; off = Windows' own for all of it.</summary>
     public bool FastFileWork { get => _fastFileWork; set => Set(ref _fastFileWork, value); }
+    private bool _checkCopies;
+    /// <summary>FileHub's own engine reads every copy back from the disk and compares it, as a move to another drive always is.</summary>
+    public bool CheckCopies { get => _checkCopies; set => Set(ref _checkCopies, value); }
     /// <summary>Opening a folder inside FileHub (double-click, Enter) opens it in a new tab instead of in the same tab.</summary>
     public bool OpenEachFolderInNewTab { get => _openEachFolderInNewTab; set => Set(ref _openEachFolderInNewTab, value); }
     /// <summary>A new Explorer window (with no folder asked for) reopens the tabs the last one closed with.</summary>
