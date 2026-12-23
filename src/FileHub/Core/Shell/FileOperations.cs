@@ -7,7 +7,7 @@ using FileHub.Platform;
 namespace FileHub.Core.Shell;
 
 /// <summary>Copy / move / delete / rename through the Windows shell (progress UI, undo, recycle bin) plus clipboard helpers.</summary>
-public static class FileOperations
+public static partial class FileOperations
 {
     private static string Join(IEnumerable<string> paths) => string.Join("\0", paths) + "\0\0";
 
@@ -41,6 +41,13 @@ public static class FileOperations
     public static bool Delete(IntPtr hwnd, IReadOnlyList<string> paths, bool permanent = false)
     {
         if (paths.Count == 0) return false;
+        return FileHub.Core.Settings.AppSettings.Current.Explorer.FastFileWork && !paths.Any(FastDelete.Guard())
+            ? DeleteFast(hwnd, FastDelete.Outermost(paths), permanent) : DeleteByWindows(hwnd, paths, permanent);
+    }
+
+    /// <summary>Windows' own engine, with its own questions and warnings.</summary>
+    private static bool DeleteByWindows(IntPtr hwnd, IReadOnlyList<string> paths, bool permanent)
+    {
         var list = paths.ToList();
         string what = ActionHistory.Count(list), names = ActionHistory.Names(list), where = In(list);
         var start = DateTime.UtcNow;

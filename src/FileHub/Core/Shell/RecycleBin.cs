@@ -13,7 +13,7 @@ public sealed record BinItem(string DataPath, string InfoPath, string OriginalPa
 /// "$R…" file or folder (the data) plus a "$I…" record (original path, size, deletion time). Restoring moves the data back
 /// and drops the record, which is what Explorer's Restore does; no shell COM, so it's fast and exact about which item.
 /// </summary>
-public static class RecycleBin
+public static partial class RecycleBin
 {
     /// <summary>FileHub's own place for it (address bar, command line, the Recycle Bin button).</summary>
     public const string Path = "::RecycleBin";
@@ -37,13 +37,6 @@ public static class RecycleBin
         }
     }
 
-    /// <summary>
-    /// Sends items to the Recycle Bin without asking anything. Done: each item with its $R path. Left: what the bin couldn't
-    /// take; it is untouched, never deleted for good.
-    /// </summary>
-    public static (List<(string From, string BinPath)> Done, List<string> Left) Send(IReadOnlyList<string> paths, FileJob? job = null)
-        => (new(), paths.ToList());
-
     /// <summary>Everything in the bin, or only what's on these drives.</summary>
     public static List<BinItem> Items(IEnumerable<string>? roots = null)
     {
@@ -64,7 +57,7 @@ public static class RecycleBin
         return Parse(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(dataPath) ?? "", "$I" + name[2..]));
     }
 
-    private static BinItem? Parse(string infoPath)
+    internal static BinItem? Parse(string infoPath)
     {
         try
         {
@@ -90,7 +83,7 @@ public static class RecycleBin
     /// <summary>Moves items back where they came from (a free name like "x (2)" if that spot is taken now); returns how many.</summary>
     public static int Restore(IEnumerable<BinItem> items)
     {
-        int n = 0;
+        var back = new List<string>();
         foreach (var it in items)
         {
             try
@@ -103,11 +96,12 @@ public static class RecycleBin
                 for (int k = 2; File.Exists(target) || Directory.Exists(target); k++) target = System.IO.Path.Combine(dir, $"{stem} ({k}){ext}");
                 if (isDir) Directory.Move(it.DataPath, target); else File.Move(it.DataPath, target);
                 try { File.Delete(it.InfoPath); } catch { }
-                n++;
+                back.Add(target);
             }
             catch (Exception ex) { Log.Warn("Restore failed for " + it.OriginalPath + ": " + ex.Message); }
         }
-        return n;
+        if (back.Count > 0) Changed(back);
+        return back.Count;
     }
 
     /// <summary>Puts back what a delete recycled: for each path, the newest item from it deleted at or after <paramref name="sinceUtc"/>.</summary>
@@ -120,10 +114,20 @@ public static class RecycleBin
         return Restore(paths.Select(p => byPath.GetValueOrDefault(p.TrimEnd('\\'))).OfType<BinItem>());
     }
 
-    /// <summary>Deletes items for good (the shell asks first); their records go with them.</summary>
+    /// <summary>Deletes items for good, after asking; their records go with them.</summary>
     public static bool DeleteForever(IntPtr hwnd, IReadOnlyList<BinItem> items)
     {
         if (items.Count == 0) return false;
+        if (FileHub.Core.Settings.AppSettings.Current.Explorer.FastFileWork)
+        {
+            if (!FileOperations.AskForever(hwnd, items.Select(i => i.OriginalPath).ToList())) return false;
+            var data = items.Select(i => i.DataPath).ToList();
+            FileJob.Run("Deleting", data, job => FastDelete.Run(hwnd, data, job, App.TestMode));
+            var gone = items.Where(i => !FastDelete.Exists(i.DataPath)).ToList();
+            foreach (var i in gone) try { File.Delete(i.InfoPath); } catch { }
+            if (gone.Count > 0) Changed(gone.Select(i => i.InfoPath));
+            return gone.Count > 0;
+        }
         var op = new Native.SHFILEOPSTRUCT { hwnd = hwnd, wFunc = Native.FO_DELETE, pFrom = string.Join("\0", items.Select(i => i.DataPath)) + "\0\0" };
         if (FileOperations.Run(ref op) != 0 || op.fAnyOperationsAborted) return false;
         foreach (var i in items) if (!File.Exists(i.DataPath) && !Directory.Exists(i.DataPath)) try { File.Delete(i.InfoPath); } catch { }
