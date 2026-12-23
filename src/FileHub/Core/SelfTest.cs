@@ -398,6 +398,10 @@ public static partial class SelfTest
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
         Eq("settings are kept", SettingsKept, "");
+        Eq("files at once per kind of drive", FilesAtOnce, "");
+        Eq("fast copy and move", FastCopyChecks, "");
+        Eq("fast delete and Recycle Bin", FastDeleteChecks, "");
+        Eq("unzipping", UnzipChecks, "");
 
         Eq("tile sound", () =>
         {

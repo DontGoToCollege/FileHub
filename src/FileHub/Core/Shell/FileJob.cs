@@ -1,0 +1,97 @@
+using System.IO;
+using System.Runtime.ExceptionServices;
+using System.Windows.Threading;
+using FileHub.Platform;
+
+namespace FileHub.Core.Shell;
+
+/// <summary>
+/// One piece of file work (a copy, move, delete or unzip) while it runs: its progress, pause and cancel, which drives it is
+/// using, and how many files at once those drives take. FastCopy, FastDelete and ZipFolder all run through it.
+/// </summary>
+public sealed class FileJob
+{
+    private static readonly List<FileJob> Running = new();
+    private readonly CancellationTokenSource _cancel = new();
+    private readonly ManualResetEventSlim _go = new(true);
+    private readonly HashSet<string> _roots;
+    private Dispatcher? _window;
+    private long _doneBytes;
+    private int _doneItems;
+
+    private FileJob(string title, IEnumerable<string> paths) { Title = title; _roots = Roots(paths); }
+
+    public string Title { get; }
+    /// <summary>What there is to do, once it's known (0 before that).</summary>
+    public long TotalBytes { get; set; }
+    public int TotalItems { get; set; }
+    public long DoneBytes => Interlocked.Read(ref _doneBytes);
+    public int DoneItems => Volatile.Read(ref _doneItems);
+    /// <summary>The file being worked on.</summary>
+    public string? Current { get; set; }
+    public CancellationToken Token => _cancel.Token;
+    public bool Paused => !_go.IsSet;
+
+    public void Add(long bytes, int items = 0) { Interlocked.Add(ref _doneBytes, bytes); Interlocked.Add(ref _doneItems, items); }
+    public void Pause(bool on) { if (on && !Token.IsCancellationRequested) _go.Reset(); else _go.Set(); }
+    public void Cancel() { _cancel.Cancel(); _go.Set(); }
+
+    /// <summary>Between files (and chunks): waits while paused, throws OperationCanceledException once cancelled.</summary>
+    public void Step() { _go.Wait(Token); Token.ThrowIfCancellationRequested(); }
+
+    /// <summary>Asks something on the window's thread and waits for the answer.</summary>
+    public T Ask<T>(Func<T> question) => _window is { } w ? w.Invoke(question) : question();
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on a thread of its own while the calling window keeps pumping messages, and gives back its
+    /// result (or throws what it threw) on the caller's thread. Without a window's thread it runs right here.
+    /// </summary>
+    public static T Run<T>(string title, IEnumerable<string> paths, Func<FileJob, T> work)
+    {
+        var job = new FileJob(title, paths) { _window = Dispatcher.FromThread(Thread.CurrentThread) };
+        lock (Running) Running.Add(job);
+        try
+        {
+            if (job._window == null) return work(job);
+            T result = default!; ExceptionDispatchInfo? failed = null;
+            var frame = new DispatcherFrame();
+            var t = new Thread(() =>
+            {
+                try { result = work(job); }
+                catch (Exception ex) { failed = ExceptionDispatchInfo.Capture(ex); }
+                finally { frame.Continue = false; }
+            }) { IsBackground = true, Name = title };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            Dispatcher.PushFrame(frame);
+            failed?.Throw();
+            return result;
+        }
+        finally { lock (Running) Running.Remove(job); }
+    }
+
+    /// <summary>The jobs at work now.</summary>
+    public static List<FileJob> Active { get { lock (Running) return Running.ToList(); } }
+
+    /// <summary>Whether a job is using the drive (or share) this path is on, so background reading can wait for it.</summary>
+    public static bool BusyOn(string path) { var root = Root(path); lock (Running) return Running.Any(j => j._roots.Contains(root)); }
+
+    /// <summary>How many files at once these paths' drives take, by the slowest of them. Two at once on a spinning disk makes its
+    /// head jump between them; writes to a USB stick or card get in each other's way; past 8 an SSD gained nothing (timed 2026-12-23).</summary>
+    public static int FilesAtOnce(IEnumerable<string> paths)
+        => Roots(paths).Select(r =>
+        {
+            if (r.Length < 2 || r[1] != ':') return 2;   // a network share
+            var type = new DriveInfo(r).DriveType;
+            var (bus, seeks) = Native.DriveKind(r[0]);
+            return FilesAtOnce(type, bus, seeks);
+        }).DefaultIfEmpty(1).Min();
+
+    internal static int FilesAtOnce(DriveType type, int? bus, bool? seeks)
+        => type == DriveType.Network ? 2
+         : type == DriveType.Removable || seeks == true || bus is 12 or 13 /* SD, MMC */ || bus == 7 && seeks == null ? 1
+         : seeks == false ? Math.Clamp(Environment.ProcessorCount, 2, 8) : 2;
+
+    private static string Root(string path) => (Path.GetPathRoot(path) ?? "").TrimEnd('\\').ToUpperInvariant();
+    private static HashSet<string> Roots(IEnumerable<string> paths) => paths.Select(Root).Where(r => r.Length > 0).ToHashSet();
+}

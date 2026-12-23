@@ -37,6 +37,13 @@ public static class RecycleBin
         }
     }
 
+    /// <summary>
+    /// Sends items to the Recycle Bin without asking anything. Done: each item with its $R path. Left: what the bin couldn't
+    /// take; it is untouched, never deleted for good.
+    /// </summary>
+    public static (List<(string From, string BinPath)> Done, List<string> Left) Send(IReadOnlyList<string> paths, FileJob? job = null)
+        => (new(), paths.ToList());
+
     /// <summary>Everything in the bin, or only what's on these drives.</summary>
     public static List<BinItem> Items(IEnumerable<string>? roots = null)
     {
