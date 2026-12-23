@@ -43,13 +43,15 @@ public sealed class FileReportWindow : Window
     }
 
     /// <summary>Shows it without taking the focus and without waiting. Nothing when there's no window to show it with (the headless commands).</summary>
-    public static void Show(string title, IReadOnlyList<string> lines)
+    /// <param name="callOff">a second button, for what happens by itself later; <paramref name="calledOff"/> is what it does</param>
+    public static void Show(string title, IReadOnlyList<string> lines, string? callOff = null, Action? calledOff = null)
     {
         if (Application.Current is not { } app || App.WindowsClosing) return;
         app.Dispatcher.BeginInvoke(() =>
         {
             var w = new FileReportWindow(title, lines, null);
-            w.Button("ReportClose", "Close", false, true);
+            w.Button("ReportClose", callOff == null ? "Close" : "OK", false, true);
+            if (callOff != null) { w.Button("ReportCallOff", callOff, true, false); w.ShowActivated = true; w.Closed += (_, _) => { if (w._yes) calledOff?.Invoke(); }; }
             if (App.TestMode) App.Present(w); else w.Show();
         });
     }

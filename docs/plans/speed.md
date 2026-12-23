@@ -2,6 +2,20 @@
 
 How it was built and what was learned: `docs\notes\copying.md` and `deleting.md`. The figures below are from before.
 
+**Measured on the finished 0.3.241 (2026-12-23, 1,000 files of 8 KB in 20 folders, median of 3, Windows' engine run right before it):**
+
+| | Windows | FileHub |
+|---|--:|--:|
+| Copy on C: | 2,594 ms | 200 ms |
+| Copy C: to G: | 2,237 ms | 156 ms |
+| Move C: to G:, byte check included | 3,229 ms | 392 ms |
+| Permanent delete | 169 ms | 40 ms |
+| One 1 GB file, C: to G: | 243 ms | 285 ms |
+| 1,000 loose files to the bin (test PC, 2 runs) | 3,188 ms | 852 ms |
+| Folder window, first / later (0.3.240 against 0.3.241) | 296 / up to 133 ms | 105 / 33 to 58 ms |
+
+On the test PC's virtual disk a move is no faster than Windows' (2.9 s against 2.7 s): there each flush costs more. Hard drives were not timed.
+
 Goal (owner): copying, moving, deleting, opening folders and opening files as fast as [RustyFiles](https://github.com/gelenmedya/rustyfiles).
 
 ## The answer in short

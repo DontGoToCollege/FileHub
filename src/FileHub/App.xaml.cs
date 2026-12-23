@@ -645,12 +645,9 @@ public partial class App : Application
             _exitWhenDone?.Stop(); _exitWhenDone = null;
             ExitApp();
         }, Instance.Dispatcher);
-        if (!TestMode)
-            Instance.Dispatcher.BeginInvoke(() =>
-            {
-                if (MessageBox.Show("FileHub is still working on files:\n\n" + string.Join("\n", FileJob.Active.Select(j => j.Title)) + "\n\nIt closes by itself when that's done.", "FileHub", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.Cancel)
-                { _exitWhenDone?.Stop(); _exitWhenDone = null; }
-            });
+        // not a message box: the work can't end under one, so FileHub would never close
+        UI.Tools.FileReportWindow.Show("FileHub is still working on files", FileJob.Active.Select(j => j.Title).Concat(new[] { "", "It closes by itself when that's done." }).ToList(),
+            "Keep it open", () => { _exitWhenDone?.Stop(); _exitWhenDone = null; });
         return true;
     }
 
