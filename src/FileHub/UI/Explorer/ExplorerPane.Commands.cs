@@ -123,7 +123,8 @@ public partial class ExplorerPane
     private void PasteInto(string folder)
     {
         string[] files;   // read first: a cut's paste empties the clipboard
-        try { files = Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList().Cast<string>().ToArray() : []; } catch { files = []; }
+        try { files = PasteAsFile.TestClipboard == null && Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList().Cast<string>().ToArray() : []; } catch { files = []; }
+        if (files.Length == 0) { if (!Tab.IsSearch && PasteAsFile.Read() is { } content) PasteContent(folder, content); return; }
         FileOperations.Paste(Hwnd, folder);
         if (files.Length > 0) Touched(ExplorerTab.WithCopiesIn(folder, files));
     }
@@ -410,6 +411,7 @@ public partial class ExplorerPane
             }
             case "collapsegroups": FileList.CollapseAll(); break;
             case "expandgroups": FileList.ExpandAll(); break;
+            case "compare": (Window.GetWindow(this) as ExplorerWindow)?.ToggleCompare(); break;
             case "zoomin": ZoomView(1); break;
             case "zoomout": ZoomView(-1); break;
             default:

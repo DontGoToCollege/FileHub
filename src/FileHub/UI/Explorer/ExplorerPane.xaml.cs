@@ -139,7 +139,11 @@ public partial class ExplorerPane : UserControl
                 if (!Tab.IsLoading && _renameAfterLoad is { } made)
                 {
                     _renameAfterLoad = null;
-                    if (FileList.SelectPath(made)) Dispatcher.BeginInvoke(() => FileList.BeginRename(FileList.SelectedItem), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    if (FileList.SelectPath(made)) Dispatcher.BeginInvoke(() =>
+                    {
+                        if (App.TestMode) Log.Info("Test rename box for " + FileList.SelectedItem?.FullPath);   // a popup would land on the owner's screen
+                        else FileList.BeginRename(FileList.SelectedItem);
+                    }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 }
                 break;
             case nameof(ExplorerTab.Status):

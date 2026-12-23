@@ -89,6 +89,10 @@ public sealed class FileItem : ObservableObject
     }
     public double TagWidth => TagBrush == null ? 0 : 8;
 
+    private CompareMark? _mark;
+    /// <summary>What comparing the two panes' folders says about it (null: nothing is compared).</summary>
+    public CompareMark? Mark { get => _mark; set => Set(ref _mark, value); }
+
     public void RefreshTag() { _tagRead = false; _tagBrush = null; OnPropertyChanged(nameof(TagBrush)); OnPropertyChanged(nameof(TagWidth)); }
 
     public ImageSource? Icon

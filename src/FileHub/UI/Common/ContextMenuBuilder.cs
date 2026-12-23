@@ -102,6 +102,8 @@ public static class ContextMenuBuilder
         var paths = items.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? realFolder = folder != null && !folder.StartsWith("::") ? folder : null;
         bool deviceFolder = Core.Shell.WpdService.IsWpd(folder);   // a phone's folder: read-only, its files aren't on disk
+        // files, or in an open folder text or a picture, which become a file
+        bool CanPaste() => FileOperations.ClipboardHasFiles() || owner is Explorer.ExplorerPane { Tab.IsSearch: false } && PasteAsFile.Available;
         bool treeMenus = realFolder != null || deviceFolder;       // "Set view/sort/group for this folder and subfolders"
 
         // copies a view into the folder's and every subfolder's own saved view (Explorer only: it handles "viewtree:")
@@ -178,12 +180,13 @@ public static class ContextMenuBuilder
                 var nf = new MenuItem { Header = "Folder", InputGestureText = "Ctrl+Shift+N" }; nf.Click += (_, _) => command("newfolder"); nw.Items.Add(nf);
                 var nt = new MenuItem { Header = "Text Document" }; nt.Click += (_, _) => command("newfile"); nw.Items.Add(nt);
                 menu.Items.Add(nw);
-                Add("Paste", "paste", "Ctrl+V", enabled: realFolder != null && FileOperations.ClipboardHasFiles());
+                Add("Paste", "paste", "Ctrl+V", enabled: realFolder != null && CanPaste());
             }
             if (realFolder != null)
             {
                 if (s.ShowOpenTerminal) Add("Open in Terminal", "openterminal");
                 if (s.ShowOpenInHub) Add("Search this folder in Hub", "openhub");
+                if (Window.GetWindow(owner) is Explorer.ExplorerWindow { TwoPanes: true } two) Add("Compare with the other pane", "compare", Shortcuts.Get("compare")).IsChecked = two.Comparing;
                 if (s.ShowCopyPath) Add("Copy folder path", "copypath");
                 menu.Items.Add(CopySendMenu(owner, paths, FavouriteTargets(items, realFolder)));
                 AddTools(menu, owner, realFolder, null);
@@ -224,7 +227,7 @@ public static class ContextMenuBuilder
                 {
                     Add("Cut", "cut", "Ctrl+X");
                     Add("Copy", "copy", "Ctrl+C");
-                    if (single && allDirs) Add("Paste into folder", "pasteinto", enabled: FileOperations.ClipboardHasFiles());
+                    if (single && allDirs) Add("Paste into folder", "pasteinto", enabled: CanPaste());
                     Add(single ? "Rename" : "Rename all…", "rename", "F2");
                     Add("Delete", "delete", "Del");
                 }

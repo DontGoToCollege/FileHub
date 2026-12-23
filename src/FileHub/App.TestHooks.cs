@@ -175,6 +175,10 @@ public partial class App
                 break;
             }
             case "--undo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info("Test undo: " + Core.Shell.ActionHistory.UndoLatest(IntPtr.Zero))); any = true; break;
+            case "--test-clipboard" when TestMode && i + 1 < args.Length:   // a .txt or picture file pasted instead of the owner's clipboard
+                Core.Shell.PasteAsFile.TestClipboard = Path.GetFullPath(args[++i]); any = true; break;
+            case "--address" when TestMode && i + 1 < args.Length:   // a line typed in the newest Explorer window's address bar, and Enter
+                UI.Explorer.ExplorerWindow.Front?.ActivePane?.NavigateText(args[++i].Trim()); any = true; break;
             case "--redo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info($"Test redo: {Core.Shell.ActionHistory.RedoLatest(IntPtr.Zero)}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}; redo: {Core.Shell.ActionHistory.NextRedo?.Text}")); any = true; break;
             case "--other-drive" when TestMode: Core.Shell.FastFileWork.TestOtherDrive = true; any = true; break;   // moves from now on, as if to another drive
             case "--menu-sources" when TestMode && i + 1 < args.Length:

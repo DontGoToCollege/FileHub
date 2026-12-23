@@ -46,7 +46,7 @@ public partial class ExplorerWindow
             : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "redo", "dual", "newfolder",
                 "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up",
                 "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
-                "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups");
+                "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups", "compare");
         if (bound is "undo" or "redo" && inText && mods == ModifierKeys.Control) bound = null;
         bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
         // a PDF's markup takes Delete and Esc first: with something selected, Delete is never the file's

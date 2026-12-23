@@ -84,21 +84,50 @@ public partial class ExplorerPane
 
     private void AddressBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e) { if (AddressBox.Visibility == Visibility.Visible) EndAddressEdit(); }
 
-    private void NavigateText(string text)
+    internal void NavigateText(string text)
     {
         if (text.Length == 0) return;
         if (text.Equals("Home", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(ExplorerTab.HomePath); return; }
         if (text.Equals("This PC", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(ExplorerTab.ThisPcPath); return; }
         if (text.Equals("Network", StringComparison.OrdinalIgnoreCase)) { Tab.Navigate(NetworkPlaces.NetworkPath); return; }
-        string expanded = Environment.ExpandEnvironmentVariables(text);
-        if (ExplorerTab.FolderExists(expanded) || NetworkPlaces.IsServer(expanded.TrimEnd('\\')) || ZipFolder.IsInside(expanded)) { Tab.Navigate(expanded); FileList.FocusList(); }
-        else if (File.Exists(expanded)) ShellUtil.Open(expanded, Hwnd);
-        else
+        string? open = Tab.IsVirtual || Tab.IsSearch || InZip ? null : Tab.Path;
+        var (kind, target, args) = AddressBar.Read(text, open,
+            p => ExplorerTab.FolderExists(p) || NetworkPlaces.IsServer(p.TrimEnd('\\')) || ZipFolder.IsInside(p),
+            (p, here) => here && DriveState.IsAsleep(p) ? App.Index.Index.FindByPath(p) >= 0 : File.Exists(p));
+        switch (kind)
         {
-            // treat as a command or URL (like Explorer's address bar)
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(expanded) { UseShellExecute = true }); }
-            catch { MessageBox.Show(Window.GetWindow(this), $"Windows can't find '{text}'.", "FileHub", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            case AddressBar.Kind.Folder: Tab.Navigate(target); FileList.FocusList(); break;
+            case AddressBar.Kind.File: ShellUtil.Open(target, Hwnd); break;
+            case AddressBar.Kind.ProgramHere:
+                FileList.SelectPath(target);
+                StatusText.Text = $"\"{Path.GetFileName(target)}\" is a program in this folder: press Enter on it to run it.";
+                break;
+            case AddressBar.Kind.Address:
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
+                catch { CantFind(text); }
+                break;
+            case AddressBar.Kind.Command: StartProgram(text, target, args, open); break;
         }
+    }
+
+    /// <summary>A program typed in the address bar, started in the open folder (a virtual one: the user's own folder). Looked up off the
+    /// window's thread: a folder on PATH may be on a network drive that doesn't answer.</summary>
+    private async void StartProgram(string text, string word, string args, string? open)
+    {
+        if (await Task.Run(() => AddressBar.FindProgram(word)) is not { } program) { CantFind(text); return; }
+        string folder = open ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        WakeThen([folder], $"start {word}", () => Task.Run(() =>
+        {
+            try { AddressBar.Start(program, args, folder); }
+            catch (Win32Exception e) when (e.NativeErrorCode == 1223) { }   // the person said no to Windows' question
+            catch (Exception e) { Log.Warn($"Address bar: {program}: {e.Message}"); Dispatcher.BeginInvoke(() => StatusText.Text = $"Couldn't start {word}: {e.Message}"); }
+        }));
+    }
+
+    private void CantFind(string text)
+    {
+        if (App.TestMode) Log.Info($"Test message: Windows can't find '{text}'.");
+        else MessageBox.Show(Window.GetWindow(this), $"Windows can't find '{text}'.", "FileHub", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     public void FocusSearch() { SearchBox.Focus(); SearchBox.SelectAll(); }

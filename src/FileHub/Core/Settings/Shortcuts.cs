@@ -58,6 +58,7 @@ public static class Shortcuts
         new("help", Window, "Search syntax help", "F1"),
         new("collapsegroups", Window, "Collapse all groups", "Ctrl+Shift+Up"),
         new("expandgroups", Window, "Expand all groups", "Ctrl+Shift+Down"),
+        new("compare", Window, "Compare the two panes' folders", "Shift+F2"),
         new("open", List, "Open", "Enter"),
         new("properties", List, "Properties", "Alt+Enter"),
         new("uplist", List, "Up one folder (in the list)", "Backspace"),

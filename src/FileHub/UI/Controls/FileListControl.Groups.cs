@@ -83,6 +83,19 @@ public partial class FileListControl
         if (sv != null && offset > 0) Dispatcher.BeginInvoke(() => sv.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
     }
 
+    /// <summary>Selects exactly the items <paramref name="which"/> says, in one change: added one by one, 2,000 took a third of a second.</summary>
+    public void SelectWhere(Func<FileItem, bool> which)
+    {
+        if (_items == null) return;
+        // a closed group's header stands for all its files: opened when it holds some of them
+        if (_groupItems.Where(g => g.Key.Collapsed && g.Value.Any(which)).Select(g => g.Key.Label).ToList() is { Count: > 0 } closed) { _collapsed.ExceptWith(closed); Regroup(); }
+        SetSelectedItems(List, _items.Where(which).ToList());
+    }
+
+    /// <summary>ListBox's own way to select many at once, which it keeps for classes made from it.</summary>
+    [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Method)]
+    private static extern bool SetSelectedItems(ListBox list, System.Collections.IEnumerable items);
+
     /// <summary>Selects the shown files that were selected, and the header of a closed group whose files all were.</summary>
     private void Reselect(Func<FileItem, bool> wasSelected)
     {

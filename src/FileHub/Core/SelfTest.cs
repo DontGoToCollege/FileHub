@@ -404,6 +404,10 @@ public static partial class SelfTest
         Eq("fast delete and Recycle Bin", FastDeleteChecks, "");
         FolderChecks();
         Eq("unzipping", UnzipChecks, "");
+        AddressChecks();
+        CompareChecks();
+        Eq("pasting text or a picture as a file", PasteChecks, "");
+        Eq("what a paste takes first", () => $"{Core.Shell.PasteAsFile.Choose(true, true, true)}{Core.Shell.PasteAsFile.Choose(false, true, true)}{Core.Shell.PasteAsFile.Choose(false, false, true)}{Core.Shell.PasteAsFile.Choose(false, false, false)}", "ftp-");
 
         Eq("tile sound", () =>
         {
