@@ -26,6 +26,9 @@ public static class Pdfium
     /// <summary>Null without PDFium, or for a file it can't draw.</summary>
     public static BitmapSource? FirstPage(string path, int size) => Draw(Thumbs, ThumbDeadline, path, 0, size);
 
+    /// <summary>False once the text-recognition helper has died or been ended for hanging.</summary>
+    internal static bool ScanHelperRuns => Scans.Id != 0;
+
     /// <summary>A page drawn for text recognition, on a helper of its own; null past the last page or when it can't be drawn.</summary>
     public static BitmapSource? Page(string path, int page, int size) => Draw(Scans, 30_000, path, page, size);
 

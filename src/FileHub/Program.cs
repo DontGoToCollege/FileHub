@@ -7,17 +7,22 @@ namespace FileHub;
 /// <summary>Entry point: answers script queries before WPF loads (a query then takes a fraction of a second), else runs the app.</summary>
 public static class Program
 {
-    [STAThread]
     /// <summary>A copy running from a build folder or an agent's copy of the project: never the one the owner uses.</summary>
     internal static bool IsBuildCopy(string dir) =>
         dir.Contains(@"\.claude\worktrees\", StringComparison.OrdinalIgnoreCase) || System.Text.RegularExpressions.Regex.IsMatch(dir, @"\\bin\\(Debug|Release)\\", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
+    [STAThread]
     public static int Main(string[] args)
     {
         // a build copy gets a name of its own, which also means test mode: however it's started, it can't change the owner's
         // sign-in task, PATH or folder entry, and its launches never reach the owner's running FileHub (2026-12-22)
         string dir = AppContext.BaseDirectory;
-        if (IsBuildCopy(dir) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FILEHUB_INSTANCE")))
+        if (!IsBuildCopy(dir))
+        {
+            // started by a build copy: its name isn't ours
+            if (Environment.GetEnvironmentVariable("FILEHUB_INSTANCE")?.StartsWith("build-") == true) Environment.SetEnvironmentVariable("FILEHUB_INSTANCE", null);
+        }
+        else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FILEHUB_INSTANCE")))
             Environment.SetEnvironmentVariable("FILEHUB_INSTANCE", "build-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(dir.ToLowerInvariant())))[..8]);
         // --pdf-host <shared memory> <pdfium.dll>: the PDF viewer's helper process (PdfHost), started by FileHub only
         if (args is ["--pdf-host", var map, var pdfium]) return Core.Pdf.PdfHost.Run(map, pdfium);

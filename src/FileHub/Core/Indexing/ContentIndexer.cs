@@ -427,11 +427,13 @@ public sealed partial class ContentIndexer : IDisposable
                     if (index == null || index[t.id].IsDeleted) return;   // deleted since the scan
                     path = index.PathOf(t.id);
                 }
+                if (DriveState.IsAsleep(path)) return;   // never woken for this: not stored, so a later pass reads it
                 // a PDF (7z, rar) read before PDFium (7-Zip) is there isn't stored, so the next pass reads it again
                 if (t.content && ExtractText(path, t.ext, maxBytes) is { } body) content.Add((path, t.modified, t.size, body));
                 if (t.meta)
                 {
                     var p = PropertyReader.Read(path);
+                    if (p.Count == 0 && NotReadableNow(path)) return;   // keeps the details it had
                     if (p.Count == 0) { props.Add((path, t.modified, "{}", "")); return; }
                     string text = string.Join(" \n", p.Where(kv => kv.Key is not ("Width" or "Height" or "FrameWidth" or "FrameHeight" or "Bitrate" or "Latitude" or "Longitude")).Select(kv => kv.Value));
                     props.Add((path, t.modified, JsonSerializer.Serialize(p), text));

@@ -2,6 +2,25 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.236
+
+### Added
+- **Search by file details:** `artist:`, `album:`, `genre:`, `title:`, `author:`, `camera:`, `width:`, `height:`, `duration:`, `bitrate:`, `taken:` and `year:`, for example `type:picture width:>3000 taken:2024` or `duration:3m..5m`. They are also in the Query builder and on the Search syntax page.
+- **Search by where a photo was taken:** `near:43.65,-79.38` (add `,5km` for the distance) and `has:location`.
+- **Words in pictures and scanned PDFs are found** by content search, screenshots first. It uses Windows' own text recognition, runs in the background and keeps what it read. Hub, Index & database has a switch for it.
+- **File names inside zip, cbz, 7z and rar files are found** by content search: the archive is what's listed.
+- **More of each Office file is searched:** headers, footers, footnotes, comments, speaker notes and sheet names, and documents over the size limit.
+- **Big text files are searched** too, by their first few MB, and so are text files with no extension or one FileHub doesn't know (not in Windows, program and code-library folders).
+
+### Changed
+- After this update FileHub reads your Office files, photos, archives and pictures once in the background. Search works meanwhile.
+- The content index no longer wakes a sleeping drive to read files.
+
+### Fixed
+- Office words with formatting in the middle of them are found whole.
+- Reading an archive or Office file for its text no longer keeps other programs from saving, renaming or deleting it at that moment.
+- A copy of FileHub run from a build folder is always a test copy, however it is started.
+
 ## 0.3.235
 
 ### Added

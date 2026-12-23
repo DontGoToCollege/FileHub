@@ -227,7 +227,7 @@ public sealed class OcrIndexer : IDisposable
         }
         var ready = _deferred.Where(kv => kv.Value.due <= now).Take(20).ToList();
         // files that are there before files that are gone: a renamed one still finds its old text
-        foreach (var (path, (_, tries)) in ready.OrderBy(kv => File.Exists(kv.Key) ? 0 : 1))
+        foreach (var (path, (_, tries)) in ready.OrderBy(kv => DriveState.IsAsleep(kv.Key) || File.Exists(kv.Key) ? 0 : 1))
         {
             if (Stopped) break;
             _deferred.Remove(path);
@@ -267,7 +267,8 @@ public sealed class OcrIndexer : IDisposable
             Put(text);
             return true;
 
-            void Put(string body) { if (body.Length > 0) _meta.PutOcr([(path, modified, size, body)]); }
+            // no text now: written too when the picture had some before, or its old words would still find it
+            void Put(string body) { if (body.Length > 0 || !IsPdf(path) && _meta.IndexedStamps(new[] { path }).content.Count > 0) _meta.PutOcr([(path, modified, size, body)]); }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -294,7 +295,12 @@ public sealed class OcrIndexer : IDisposable
         for (int page = 0; page < MaxPdfPages && sw.Elapsed.TotalSeconds < 120; page++)
         {
             if (Stopped) return null;
-            if (Pdfium.Page(path, page, PdfSide) is not { } picture) break;
+            if (Pdfium.Page(path, page, PdfSide) is not { } picture)
+            {
+                // past the last page; or the helper failed (it's gone then), which must not be kept as "no text"
+                if (page == 0 || !Pdfium.ScanHelperRuns) return null;
+                break;
+            }
             text.Append(_ocr!.Read(picture)).Append('\n');
         }
         return text.ToString().Trim();

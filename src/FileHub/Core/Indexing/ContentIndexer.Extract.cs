@@ -92,6 +92,14 @@ public sealed partial class ContentIndexer
     /// <summary>Opened so other programs can still save, rename or delete the file meanwhile.</summary>
     private static FileStream Shared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
 
+    /// <summary>Held by another program, gone, or a cloud file that isn't on this PC: having no details now means nothing.</summary>
+    private static bool NotReadableNow(string path)
+    {
+        try { if ((File.GetAttributes(path) & OnlineOnly) != 0) return true; using var f = Shared(path); return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>The first <paramref name="maxBytes"/> of a text file ("" when it isn't text); never reads more than that.</summary>
     private static string ReadText(string path, long maxBytes, bool sniff = false)
     {
