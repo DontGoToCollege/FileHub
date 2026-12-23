@@ -33,7 +33,9 @@ FileHub lives at `%USERPROFILE%\Music\Claude\Projects\FileHub` (solution root; p
 | `testing.md` | any test launch: background test mode, `--click`/`--set-text`/`--snap`, what takes the foreground |
 | `indexing.md` | name pool, search speed and SearchBench, content index, change monitor, CPU spikes |
 | `thumbnails.md` | thumbnails, FFmpeg/PDFium library, WebP compaction |
-| `explorer.md` | right-click tools, Group by, tab drag, drag and drop, 7-Zip, reopened tabs |
+| `explorer.md` | right-click tools, Group by, tab drag, drag and drop, 7-Zip, reopened tabs, window opening speed |
+| `copying.md` | copy, move, replace, their undo, `--filework` |
+| `deleting.md` | deleting, the Recycle Bin, `--filedelete` |
 | `windows-integration.md` | folder verb and Explorer replacement, AutoHotkey, PATH, default apps, logon task, Shell Windows |
 | `sleeping-drives.md` | anything that touches a path or drive |
 | `start-menu.md` | Classic Start menu, Springboard, auto-hide taskbar |

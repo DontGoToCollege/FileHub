@@ -95,4 +95,6 @@ Download `FileHub.exe` from the [latest release](https://github.com/DontGoToColl
 
 MIT: free for anyone to use, change and share. See [LICENSE](LICENSE).
 
+Fast copying, moving and deleting follow the design of [RustyFiles](https://github.com/gelenmedya/rustyfiles) (MIT, Copyright (c) 2026 Özer Güzel).
+
 Includes [Microsoft Detours](https://github.com/microsoft/Detours) (MIT), see [its licence](src/FileHubHook/detours/LICENSE.md).

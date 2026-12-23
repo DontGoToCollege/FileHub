@@ -2,6 +2,26 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.241
+
+### Added
+- **Copying, moving and deleting are much faster.** FileHub now does this work itself, several files at once where the drive allows it, instead of handing it to Windows one file at a time. A folder goes to the Recycle Bin in one step, whatever is in it.
+- **A safety net for moves and replaced files.** On a move to another drive every byte of the copy is read back and compared before the original goes, and the original then goes to the Recycle Bin. A replaced file goes to the bin too. Anything that can't be proven stays where it is and is listed.
+- **One window for file work,** with progress, speed, pause and cancel, shown only when a job takes longer than half a second. Names that are already taken are asked about in one list: replace, skip or keep both.
+- **After a crash or power cut** FileHub says which copies and moves were cut off. It doesn't carry on or tidy up by itself.
+- Settings, Folders: a switch to use Windows' own engine instead.
+
+### Changed
+- **Nothing is deleted for good without asking.** Windows can silently delete a file that is too big for the Recycle Bin. FileHub now measures first and asks.
+- **New windows open faster:** one is kept ready, hidden.
+- **Folders open without waiting for the database,** which could hold one up for seconds while indexing was busy.
+- **Deleted, moved, pasted and new files show at once** in every open tab.
+- **Unzipping goes straight to its folder,** several files at once, and never replaces a file.
+- **Indexing waits while files are copied, moved, deleted or unzipped on the same drive,** then catches up.
+
+### Fixed
+- **Folders opened from other programs keep opening in FileHub.** Each one used to remove FileHub's folder entry from Windows, so the next went through Windows' Explorer first.
+
 ## 0.3.240
 
 ### Added
