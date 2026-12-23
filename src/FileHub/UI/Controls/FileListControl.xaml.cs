@@ -518,7 +518,7 @@ public partial class FileListControl : UserControl
         var target = DropTarget(e);
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         bool ctrl = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey);
-        e.Effects = FileOperations.DropEffect(files, target, e.KeyStates);
+        e.Effects = FileOperations.DropEffect(files, target, e);
         // dropping into the folder it came from is a no-op
         if (files.Any(f => string.Equals(Path.GetDirectoryName(f), target, StringComparison.OrdinalIgnoreCase)) && !ctrl) e.Effects = DragDropEffects.None;
         if (FileOperations.TargetInsideSource(files, target)) e.Effects = DragDropEffects.None;
@@ -549,7 +549,7 @@ public partial class FileListControl : UserControl
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         string target = DropTarget(e);
         // decided again here: WPF hands Drop the source's allowed effects, not what DragOver chose (so a drag to another drive moved)
-        bool move = FileOperations.DropMoves(files, target, e.KeyStates);
+        bool move = FileOperations.DropMoves(files, target, e);
         if (e.Effects == DragDropEffects.None || FileOperations.TargetInsideSource(files, target)) return;
         FilesDropped?.Invoke(files, target, move);
         e.Handled = true;

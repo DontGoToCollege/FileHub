@@ -13,6 +13,9 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - **Compare the two panes' folders (Shift+F2):** marks what the other side doesn't have, has newer or older, or has in another size, can select all of it, and compares the contents too when asked.
 - Hub, Folder views: "Check every byte of copies too", off by default. It reads each copy back from the disk, as a move to another drive always does. Slower.
 
+### Fixed
+- **Files can be dragged out of a zip** onto a folder on the drive Windows is on. That drop was refused.
+
 ## 0.3.241
 
 ### Added

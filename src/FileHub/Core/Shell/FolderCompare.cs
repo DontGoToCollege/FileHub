@@ -165,7 +165,7 @@ public sealed class FolderCompare(CompareSide left, CompareSide right, IReadOnly
     private static CompareMark Mark(CompareKind kind, in CompareItem a, in CompareItem b)
     {
         static string When(long ticks) => new DateTime(Math.Max(0, ticks), DateTimeKind.Utc).ToLocalTime().ToString("G");
-        string dates = $"here {When(a.Modified)}, there {When(b.Modified)}", sizes = $"here {a.Size:N0} bytes, there {b.Size:N0}";
+        string dates = $"here {When(a.Modified)}, there {When(b.Modified)}", sizes = $"here {a.Size:N0} B, there {b.Size:N0} B";
         return new(kind, kind switch
         {
             CompareKind.Newer => $"Newer: {dates}" + (a.Size != b.Size ? $" ({sizes})" : ""),

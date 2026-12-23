@@ -232,7 +232,7 @@ public partial class ExplorerWindow
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || Core.Shell.FileOperations.TargetInsideSource(files, target)
             || Core.Shell.FileOperations.AlreadyThere(files, target))
             return DragDropEffects.None;
-        return Core.Shell.FileOperations.DropEffect(files, target, e.KeyStates);
+        return Core.Shell.FileOperations.DropEffect(files, target, e);
     }
 
     private void Tab_DragOver(object sender, DragEventArgs e)

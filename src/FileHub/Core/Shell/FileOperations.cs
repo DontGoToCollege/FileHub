@@ -262,16 +262,18 @@ public static partial class FileOperations
         => string.Equals(Path.GetPathRoot(a), Path.GetPathRoot(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether dropping these files on target moves them, like Windows: Ctrl copies, Shift moves, otherwise the same
-    /// drive moves and another drive copies (unless Explorer's "Copy files when moved to another drive" is off).</summary>
-    public static bool DropMoves(IReadOnlyList<string> files, string target, DragDropKeyStates keys)
+    /// drive moves and another drive copies (unless Explorer's "Copy files when moved to another drive" is off). A drag that only offers a copy (out of a zip, some programs) never moves.</summary>
+    public static bool DropMoves(IReadOnlyList<string> files, string target, DragEventArgs e) => e.AllowedEffects.HasFlag(DragDropEffects.Move) && DropMoves(files, target, e.KeyStates);
+
+    private static bool DropMoves(IReadOnlyList<string> files, string target, DragDropKeyStates keys)
     {
         if (keys.HasFlag(DragDropKeyStates.ControlKey)) return false;
         if (keys.HasFlag(DragDropKeyStates.ShiftKey)) return true;
         return files.Count == 0 || SameVolume(files[0], target) || !FileHub.Core.Settings.AppSettings.Current.Explorer.CopyAcrossDrives;
     }
 
-    public static DragDropEffects DropEffect(IReadOnlyList<string> files, string target, DragDropKeyStates keys)
-        => DropMoves(files, target, keys) ? DragDropEffects.Move : DragDropEffects.Copy;
+    public static DragDropEffects DropEffect(IReadOnlyList<string> files, string target, DragEventArgs e)
+        => DropMoves(files, target, e) ? DragDropEffects.Move : DragDropEffects.Copy;
 
     /// <summary>True when every dragged item is in the target folder already: a drop there has nothing to do (but copy, with Ctrl).</summary>
     public static bool AlreadyThere(IReadOnlyList<string> files, string target)

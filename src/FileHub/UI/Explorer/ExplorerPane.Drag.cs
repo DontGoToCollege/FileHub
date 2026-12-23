@@ -25,7 +25,7 @@ public partial class ExplorerPane
         e.Effects = DragDropEffects.None;
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.OriginalSource is DependencyObject d && FindAncestor<TreeViewItem>(d)?.DataContext is NavNode n && !n.Path.StartsWith("::") && n.Path.Length > 0
             && !NavNothing((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e.KeyStates))
-            e.Effects = FileOperations.DropEffect((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e.KeyStates);
+            e.Effects = FileOperations.DropEffect((string[])e.Data.GetData(DataFormats.FileDrop), n.Path, e);
         else if (VirtualTarget(e) != null) e.Effects = DragDropEffects.Copy;   // files with no path (a phone's, a browser's): written into the folder
         DropHighlight.Show(e.Effects == DragDropEffects.None ? null : FindAncestor<TreeViewItem>((DependencyObject)e.OriginalSource));
         e.Handled = true;
@@ -44,7 +44,7 @@ public partial class ExplorerPane
         if (!e.Data.GetDataPresent(DataFormats.FileDrop) || e.OriginalSource is not DependencyObject d || FindAncestor<TreeViewItem>(d)?.DataContext is not NavNode n || n.Path.StartsWith("::")) return;
         var files = (string[])e.Data.GetData(DataFormats.FileDrop);
         if (NavNothing(files, n.Path, e.KeyStates)) return;
-        OnFilesDropped(files, n.Path, FileOperations.DropMoves(files, n.Path, e.KeyStates));
+        OnFilesDropped(files, n.Path, FileOperations.DropMoves(files, n.Path, e));
         e.Handled = true;
     }
 
@@ -56,7 +56,7 @@ public partial class ExplorerPane
             || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || FileOperations.TargetInsideSource(files, target)
             || FileOperations.AlreadyThere(files, target))
             return DragDropEffects.None;
-        return FileOperations.DropEffect(files, target, e.KeyStates);
+        return FileOperations.DropEffect(files, target, e);
     }
 
     /// <summary>The real folder under the pointer when the drag carries files with no path (FileGroupDescriptorW: a
