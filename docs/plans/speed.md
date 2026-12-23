@@ -15,7 +15,9 @@ How it was built and what was learned: `docs\notes\copying.md` and `deleting.md`
 | Unzip 2,000 small files (test PC, 1 run) | 5,000 ms | 2,000 ms |
 | Folder window, first / later (0.3.240 against 0.3.241) | 296 / up to 133 ms | 105 / 33 to 58 ms |
 
-On the test PC's virtual disk a move is no faster than Windows' (2.9 s against 2.7 s): there each flush costs more. Hard drives were not timed.
+On the test PC's virtual disk a move is no faster than Windows' (2.9 s against 2.7 s): there each flush costs more. 
+
+**Hard drives (E: and F:, same files, 2 to 5 runs while other work went on):** copying small files is 3 to 10 times faster than Windows (0.3 to 1.2 s against 1.3 to 6.3 s), one file at a time. A move with its byte check is level with Windows (2.7 to 4.6 s against 3.3 to 6.4 s, one run took 9 s). What it costs is the head going back and forth: each file is written, flushed and read back before the next. Copying a batch first and reading it back afterwards would save that, but it reorders the safety steps, so it was left alone (2026-12-23).
 
 Goal (owner): copying, moving, deleting, opening folders and opening files as fast as [RustyFiles](https://github.com/gelenmedya/rustyfiles).
 
