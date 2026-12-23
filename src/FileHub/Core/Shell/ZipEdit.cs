@@ -79,6 +79,7 @@ internal static class ZipEdit
             foreach (var (name, f) in plan.Folders) w.AddFolder(name, f);
             w.AddFiles(plan.Files, _ => Stage("added"));
             if (plan.Files.Count > 0 && !plan.Files.Any(f => f.Done)) throw new IOException("none of the files could be read. " + plan.Files[0].Error);
+            if (plan.Files.FirstOrDefault(f => f.Replaces && !f.Done) is { } lost) throw new IOException($"{lost.Leaf} couldn't be read, and it was to replace the one in the zip. {lost.Error}");
             if (plan.Left.Count > 0 && !job.Ask(() => keep(plan.Left))) throw new OperationCanceledException();
             w.Finish(plan.Index.Comment);
             Stage("written");
@@ -121,6 +122,7 @@ internal static class ZipEdit
             if (FastCopy.Patiently(() => DiskFlush.Out(zip, full: true)) is var e and not 0) stayed.Add("The originals stayed: the zip couldn't be written out to the disk. " + FastCopy.Say(e));
             else LetGo(job, plan.Sources!, o, moved, stayed);
         }
+        else if (plan.Sources is { Links: var links }) notes.AddRange(links.Select(l => $"{l} is a link to somewhere else, so it was left out."));
         return new(true, now, r.Replaced.Select(x => x.Bin).FirstOrDefault(), plan.Made, moved, stayed, plan.Left, notes);
     }
 
@@ -180,6 +182,8 @@ internal static class ZipEdit
         if (s.Skipped || s.HasLink) return s.HasLink ? "because a link in it wasn't followed" : "because not everything in it went into the zip";
         if (s.Error != null || !s.Is.IsDir && !s.Done) return "because not everything in it could be read";
         if (FastCopy.Stat(s.From) is not { } now || now.IsDir != s.Is.IsDir || !s.Is.IsDir && !now.Same(s.Is)) return $"because {Path.GetFileName(s.From)} changed meanwhile";
+        if (FastCopy.Streams(s.From).FirstOrDefault(x => !x.Name.StartsWith(":Zone.Identifier:", StringComparison.OrdinalIgnoreCase)).Name is { } extra)   // the "came from the internet" mark may go
+            return $"because a zip can't hold the extra data that belongs to {Path.GetFileName(s.From)} ({extra.Split(':')[1]})";
         if (!s.Is.IsDir) return null;
         var known = inside[s].ToDictionary(c => Path.GetFileName(c.From), StringComparer.Ordinal);
         foreach (var (name, _) in FastCopy.List(s.From))
@@ -254,16 +258,22 @@ internal static class ZipEdit
 
         private static string Join(string folder, string name) => folder.Length > 0 ? folder + "/" + name : name;
         private static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
-        private void CheckFolder(string folder) { if (folder.Length > 0 && There(folder) is not { IsDir: true }) throw new IOException($"{folder} isn't in it any more"); }
+        private void CheckFolder(string folder) { CheckName(folder); if (folder.Length > 0 && There(folder) is not { IsDir: true }) throw new IOException($"{folder} isn't in it any more"); }
 
-        /// <summary>The entries a listed item stands for: a folder with everything in it (its capitals don't matter, as in the listing), or a file.</summary>
+        /// <summary>A name in an old code page is listed with a mark for what can't be read, and two names can look the same: then nobody knows which one is meant.</summary>
+        private static void CheckName(string path) { if (path.Contains('\uFFFD')) throw new IOException("the names in it are in an old code page, so FileHub can't tell them apart"); }
+
+        /// <summary>The entries a listed item stands for: a folder with everything in it (its capitals don't matter, as in the listing), or one file. Refuses when it could be more than one thing.</summary>
         // shortcut: looks through the whole list each time; make a tree of it if deleting thousands picked one by one from a huge zip gets slow
         private HashSet<ZipIndex.Entry> Find(string path)
         {
-            var all = Index.Entries.Where(e => Same(e.Path, path) || e.Name.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).ToHashSet();
-            if (all.Count == 0) throw new IOException($"{path} isn't in it any more");
-            if (all.All(e => !e.IsFolder && Same(e.Path, path)) && all.Any(e => e.Path == path)) all.RemoveWhere(e => e.Path != path);   // "a" and "A" are two files
-            return all;
+            CheckName(path);
+            var files = Index.Entries.Where(e => !e.IsFolder && Same(e.Path, path)).ToHashSet();
+            var folder = Index.Entries.Where(e => e.IsFolder && Same(e.Path, path) || e.Name.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).ToHashSet();
+            if (files.Count + folder.Count == 0) throw new IOException($"{path} isn't in it any more");
+            if (files.Count == 0) return folder;
+            if (files.Count > 1) files.RemoveWhere(e => e.Path != path);   // "a" and "A" are two files
+            return files.Count == 1 && folder.Count == 0 ? files : throw new IOException($"it has more than one thing named {path}");
         }
 
         /// <summary>Takes entries out. The folder they were in stays, also when it was only part of their names.</summary>
@@ -312,6 +322,7 @@ internal static class ZipEdit
             if (files.Any(f => FastCopy.Inside(zip, f))) throw new IOException("it can't go into itself");
             Sources = new ZipSources(job, into, There);
             foreach (var f in files.Distinct(StringComparer.OrdinalIgnoreCase)) Sources.Add(f);
+            if (Sources.All.Count == 0) throw new IOException("links aren't followed, and there was nothing else to put in it");
             if (!Sources.Ask(zip, clashes)) throw new OperationCanceledException();
             var wanted = Sources.Wanted.ToList();
             Files = wanted.Where(s => !s.Is.IsDir).ToList();

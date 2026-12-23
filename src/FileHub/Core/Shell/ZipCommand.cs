@@ -11,6 +11,7 @@ namespace FileHub.Core.Shell;
 /// --zip make &lt;target.zip or .7z&gt; &lt;source&gt;...
 /// --zip add|move &lt;zip&gt; &lt;folder in it, or -&gt; replace|skip|both &lt;source&gt;... ; delete &lt;zip&gt; &lt;entry&gt;... ; rename &lt;zip&gt; &lt;entry&gt; &lt;new name&gt; ; newfolder &lt;zip&gt; &lt;folder in it, or -&gt;
 /// Before it: --undo takes the edit back at once, --replace-for-good says yes where the bin can't take the old zip, --stop-at &lt;stage&gt;[:n] ends FileHub on the spot the nth time that stage comes, --cancel-at the same as a press on Cancel,
+/// --hold-at waits there for ever, for a power cut (FileHub-Data\zip-held.txt says it does),
 /// --keep says yes to an archive without the files that couldn't be read.
 /// Stages of make: planned, recorded, added, written, checked, placed. Of an edit: planned, zip recorded, carried, added, written, checked, recorded,
 /// before old binned, old binned, replaced, before originals, originals gone.
@@ -42,7 +43,7 @@ internal static class ZipCommand
             var p = options[i + 1].Split(':');
             return (p[0], p.Length > 1 ? int.Parse(p[1]) : 1);
         }
-        var stop = After("--stop-at"); var cancel = After("--cancel-at");
+        var stop = After("--stop-at"); var cancel = After("--cancel-at"); var hold = After("--hold-at");
         var watch = Stopwatch.StartNew();
         var last = new Dictionary<string, long>();   // when each stage came for the last time
         Action<string> Stages(FileJob job) => stage =>
@@ -50,6 +51,7 @@ internal static class ZipCommand
             lock (last) last[stage] = watch.ElapsedMilliseconds;
             if (stage == stop.Stage && --stop.Nth == 0) Process.GetCurrentProcess().Kill();   // as abrupt as a crash, without Windows' error box
             if (stage == cancel.Stage && --cancel.Nth == 0) job.Cancel();
+            if (stage == hold.Stage && --hold.Nth == 0) { File.WriteAllText(Path.Combine(Paths.DataDir, "zip-held.txt"), stage); Thread.Sleep(Timeout.Infinite); }
         };
         void Times() => lines.Add("ms: " + string.Join(", ", last.OrderBy(l => l.Value).Select(l => $"{l.Key} {l.Value}")));
         ZipChange change;

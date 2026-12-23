@@ -25,7 +25,8 @@ public static partial class FileOperations
     /// <param name="back">the ones Undo put back exactly there, where it can also give them another name</param>
     private static Action<IntPtr> Again(IReadOnlyList<string> items, Action<IntPtr, List<string>> work, HashSet<string>? back = null) => h =>
     {
-        var there = items.Where(p => back?.Contains(p.TrimEnd('\\')) != false && FastDelete.Exists(p)).ToList();
+        List<string> there;   // looked at as a job: a sleeping drive takes seconds to answer
+        try { there = FileJob.Run("Redo", items, _ => items.Where(p => back?.Contains(p.TrimEnd('\\')) != false && FastDelete.Exists(p)).ToList()); } catch (OperationCanceledException) { return; }
         FastFileWork.Report("Redo", items.Except(there).Select(p => p + ": it isn't where it was any more, so it was left out.").ToList());
         if (there.Count > 0) work(h, there);
     };
@@ -46,7 +47,7 @@ public static partial class FileOperations
         var t = new Thread(() => { try { r = Native.SHFileOperationW(ref copy); } finally { frame.Continue = false; } }) { IsBackground = true, Name = "Shell file operation" };
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
-        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        ActionHistory.Aside(() => System.Windows.Threading.Dispatcher.PushFrame(frame));
         op = copy;
         return r;
     }

@@ -84,7 +84,7 @@ public sealed class FileJob
             }) { IsBackground = true, Name = title };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
-            Dispatcher.PushFrame(frame);
+            ActionHistory.Aside(() => Dispatcher.PushFrame(frame));
             if (!Volatile.Read(ref ended))   // FileHub is closing, which ends every frame: the job tidies up as if cancelled
             {
                 job.Cancel();

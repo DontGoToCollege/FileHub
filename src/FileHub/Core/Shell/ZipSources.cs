@@ -11,6 +11,8 @@ internal sealed class ZipSource
     public required string Into;              // the folder in the zip its top item goes to ("" = the zip's top)
     public bool Merge;                        // a folder the zip has already
     public bool Skip;
+    /// <summary>It takes the place of a file the zip has, so without it the zip has to stay as it is.</summary>
+    public bool Replaces;
     /// <summary>Its bytes are in the zip.</summary>
     public bool Done;
     /// <summary>Why it, or something in it, isn't in the zip.</summary>
@@ -85,6 +87,7 @@ internal sealed class ZipSources(FileJob job, string into, Func<string, Found?> 
         for (int i = 0; i < asked.Count; i++)
             if (asked[i].Answer == ClashAnswer.KeepBoth) Rename(_clashes[i].New);
             else if (asked[i].Answer != ClashAnswer.Replace || !asked[i].CanReplace) _clashes[i].New.Skip = true;
+            else _clashes[i].New.Replaces = true;
         return true;
     }
 }

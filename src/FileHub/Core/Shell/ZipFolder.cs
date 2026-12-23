@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Compression;
+using FileHub.Platform;
 
 namespace FileHub.Core.Shell;
 
@@ -41,7 +42,11 @@ public static class ZipFolder
     public static bool IsAt(string path, out string archive, out string inner)
     {
         archive = inner = "";
-        return MentionsArchive(path) && !path.StartsWith("::") && !Directory.Exists(path) && TrySplit(path, out archive, out inner);
+        if (!MentionsArchive(path) || path.StartsWith("::")) return false;
+        if (!DriveState.IsAsleep(path)) return !Directory.Exists(path) && TrySplit(path, out archive, out inner);
+        for (string? p = path.TrimEnd('\\'); p is { Length: > 3 }; p = Path.GetDirectoryName(p))   // by its name alone: asking the disk would wake the drive and hold the window up
+            if (CanBrowse(p)) { archive = p; inner = path.TrimEnd('\\')[p.Length..].Trim('\\').Replace('\\', '/'); return true; }
+        return false;
     }
 
     // what each zip was when a folder in it was listed, by the path listed: an edit goes by what the user sees

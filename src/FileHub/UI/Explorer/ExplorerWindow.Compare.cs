@@ -52,7 +52,7 @@ public sealed class PaneCompare
     private bool _over, _running, _again, _reading;
     private FileJob? _job;
 
-    public static bool CanCompare(ExplorerTab t) => !t.IsVirtual && !t.IsSearch && !NetworkPlaces.IsServer(t.Path) && !ZipFolder.IsInside(t.Path);
+    public static bool CanCompare(ExplorerTab t) => !t.IsVirtual && !t.IsSearch && !NetworkPlaces.IsServer(t.Path) && !ZipFolder.IsAt(t.Path, out _, out _);
 
     public PaneCompare(ExplorerPane left, ExplorerPane right, Grid host, Func<bool> stillShown, Action ended)
     {

@@ -238,6 +238,9 @@ public static partial class SelfTest
         ActionHistory.Add("n", _ => { nested |= U() || R(); return true; }, _ => { nested |= U() || R(); ActionHistory.Add("n", null); });
         U(); R();
         if (nested || ActionHistory.Entries[0] is not { Text: "n", Undone: false } || ActionHistory.NextRedo != null) bad.Add("one at a time");
+        ActionHistory.Add("long", _ => true, _ => { ActionHistory.Aside(() => ActionHistory.Add("meanwhile", null)); ActionHistory.Add("long", null); });
+        U(); R();
+        if (ActionHistory.Entries[0].Text != "long" || ActionHistory.Entries[1].Text != "meanwhile") bad.Add("an action during a redo is its own");
         ActionHistory.Add("gone for good", null);
         if (ActionHistory.Entries[0].CanUndo || ActionHistory.NextRedo != null) bad.Add("a permanent delete");
         return string.Join("; ", bad);

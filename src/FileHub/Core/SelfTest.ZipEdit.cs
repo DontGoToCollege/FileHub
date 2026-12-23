@@ -171,6 +171,30 @@ public static partial class SelfTest
                 Must("a file in use, answered no", cancelled && AsBefore());
             }
 
+            // a file that can't be read and was to replace one: the one in the zip stays, also when told to go on without what can't be read
+            string taken = Put(@"in use\a.txt", "newer"), besides = Put(@"in use\more.txt", "more");
+            keep = true;
+            using (new FileStream(taken, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Must("a replacement that can't be read", Refused(() => Edit(zip, new() { Add = ("", new[] { taken, besides }, true) }, ClashAnswer.Replace))?.Contains("replace") == true && AsBefore() && File.Exists(besides));
+            keep = false;
+
+            // names that could be more than one thing: not deleted, renamed or replaced
+            string twins = At("twins.zip");
+            using (var z = ZipFile.Open(twins, ZipArchiveMode.Create))
+                foreach (var name in new[] { "same.txt", "same.txt", "both", "both/in.txt", "fine.txt", "\uFFFD.txt", "\uFFFD/in.txt" }) { using var s = z.CreateEntry(name).Open(); s.Write(B(name)); }
+            var twinsAre = File.ReadAllBytes(twins);
+            foreach (var name in new[] { "same.txt", "both", "\uFFFD.txt", "\uFFFD/in.txt" })
+                Must("which one: " + name, Refused(() => Edit(twins, new() { Delete = new[] { name } })) != null && Refused(() => Edit(twins, new() { Rename = (name, "other") })) != null);
+            Must("a new folder in a garbled one", Refused(() => Edit(twins, new() { NewFolderIn = "\uFFFD" })) != null && File.ReadAllBytes(twins).AsSpan().SequenceEqual(twinsAre));
+            Edit(twins, new() { Delete = new[] { "fine.txt" } });
+            Must("the others in such a zip", Text(twins, "fine.txt") == "(none)" && Text(twins, "both/in.txt") == "both/in.txt");
+
+            // what a zip can't hold keeps its original; the "from the internet" mark doesn't
+            string notes = Put(@"streams\s.txt", "s"), marked = Put(@"streams\m.txt", "m");
+            File.WriteAllText(notes + ":notes", "extra"); File.WriteAllText(marked + ":Zone.Identifier", "[ZoneTransfer]");
+            d = Edit(twins, new() { Add = ("", new[] { notes, marked }, true) });
+            Must("extra data", File.ReadAllText(notes + ":notes") == "extra" && !File.Exists(marked) && d.Stayed.Count == 1 && d.Stayed[0].Contains("notes"));
+
             // damaged, encrypted-looking and unknown entries are carried as they are; a zip that isn't all accounted for is refused
             string odd = At("odd.zip");
             File.WriteAllBytes(odd, Patch(first, x => { x[ZipAt(x, "a.txt", 0, true)] ^= 0xFF; }));

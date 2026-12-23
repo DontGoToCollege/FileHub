@@ -35,13 +35,17 @@ public static class ActionHistory
     /// Null: it can't be redone.</param>
     public static void Add(string text, Func<IntPtr, bool>? undo, Action<IntPtr>? redo = null)
     {
-        if (_undoing) return;   // an undo's own file work isn't a new action
-        if (_redoing is { } again) { _entries.Remove(again); _undone.Remove(again); }   // done again: it's the newest action now
+        if (_undoing && _aside == 0) return;   // an undo's own file work isn't a new action
+        if (_redoing is { } again && _aside == 0) { _entries.Remove(again); _undone.Remove(again); }   // done again: it's the newest action now
         else _undone.Clear();
         _entries.Insert(0, new HistoryEntry { Text = text, Undo = undo, Redo = redo });
         Trim();
         Changed?.Invoke();
     }
+
+    private static int _aside;
+    /// <summary>File work waits here while the windows stay in use: what's added meanwhile is the user's next action, not the undo's or redo's own.</summary>
+    internal static void Aside(Action wait) { _aside++; try { wait(); } finally { _aside--; } }
 
     public static void Trim()
     {
