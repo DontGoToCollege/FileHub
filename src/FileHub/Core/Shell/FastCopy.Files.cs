@@ -11,6 +11,8 @@ public sealed partial class FastCopy
     private readonly List<Node> _binRefused = new();
     private readonly List<Node> _folders = new();   // made by this run, parents first
     private volatile string? _full;
+    private const long SyncEvery = 4L << 30;
+    private long _unsynced;
 
     private static string Say(int error) => error switch
     {
@@ -91,7 +93,7 @@ public sealed partial class FastCopy
             if (n.Part == null) { CheckPlain(n, was); n.Done = true; }
             else
             {
-                Harden(n.Part, was, _move);
+                Harden(n.Part, was, _move, full: !n.Top.Batches);
                 Stage("flushed", n.From);
                 if (Compare(n.From, was, n.Part, buffers, Count) is { } wrong) { n.Error = wrong; return; }
                 Stage("verified", n.From);
@@ -101,6 +103,12 @@ public sealed partial class FastCopy
                 Stage("placed", n.From);
             }
             _record?.Done(n.Index);
+            // a very big job doesn't leave all of it to the end: what's been written so far goes out of the drive's cache now and then
+            if (n.Top.Batches && n.Part != null && Interlocked.Add(ref _unsynced, n.Is.Size) > SyncEvery)
+            {
+                Interlocked.Exchange(ref _unsynced, 0);
+                if (DiskFlush.Out(n.Done ? n.To : n.Part, full: true) is var x and not 0) Log.Warn($"Flushing {n.To}: {Say(x)}");   // (Settle does it again, and there it counts)
+            }
         }
         finally { _job.Add(Math.Max(0, n.Work - counted), 1); }
     }
@@ -137,60 +145,99 @@ public sealed partial class FastCopy
         _r.RemovedFolders.Reverse();   // parents first, for undo
     }
 
-    // ------------------------------------------------------------------ replacing
-
-    private void ReplaceOld()
+    /// <summary>
+    /// Makes new files durable where they are now: contents, dates and names. Everything of ours is on the target's disk itself
+    /// before any original or old file goes anywhere. Each is written out after its last change, then one full flush per drive.
+    /// A file it can't do that for gets an error, which keeps its original.
+    /// </summary>
+    private void Settle(List<Node> nodes)
     {
-        foreach (var n in Nodes.Where(n => n.Replace && !n.Skipped && (n.Ready || n.Rename)).ToList()) ReplaceOne(n, forGood: false);
-        if (_binRefused.Count == 0) return;
-        bool yes = _o.ReplaceForGood?.Invoke(_binRefused.Select(n => n.To).ToList()) == true;
-        foreach (var n in _binRefused)
-            if (yes) ReplaceOne(n, forGood: true); else n.Error = "Not replaced: the Recycle Bin can't take the old file.";
+        foreach (var drive in nodes.GroupBy(n => (Place(n.Top.Dir).Serial, n.Top.Batches)))
+        {
+            var list = drive.ToList();
+            Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, FileJob.FilesAtOnce(new[] { list[0].Top.Dir })) }, n =>
+            {
+                if (Patiently(() => DiskFlush.Out(Now(n), full: !drive.Key.Batches)) is var e and not 0 && (drive.Key.Batches || !n.IsDir))   // FAT and shares have no flush for a folder
+                    n.Error ??= "It couldn't be written out to the disk: " + Say(e);
+            });
+            if (!drive.Key.Batches || list.FindLast(n => n.Error == null) is not { } last) continue;
+            if (Patiently(() => DiskFlush.Out(Now(last), full: true)) is var f and not 0) foreach (var n in list) n.Error ??= "It couldn't be written out to the disk: " + Say(f);
+        }
+        Stage("synced", "");
+
+        static string Now(Node n) => n.Done || n.IsDir ? n.To : n.Part!;
     }
 
-    /// <summary>The new file is ready beside the old one (or, on the same drive, is the original): the old one steps aside, the
-    /// new one takes its name, and if that fails the old one comes back.</summary>
-    private void ReplaceOne(Node n, bool forGood)
+    // ------------------------------------------------------------------ replacing
+
+    /// <summary>All new files are ready beside the old ones (or, on the same drive, are the originals) and on the disk. Then a
+    /// hundred at a time: the old ones step aside, the new ones take their names, and where that fails the old one comes back.</summary>
+    private void ReplaceOld()
+    {
+        var all = Nodes.Where(n => n.Replace && !n.Skipped && (n.Ready || n.Rename)).ToList();
+        if (all.Count == 0) return;
+        _job.Step();
+        Settle(all.Where(n => n.Ready).ToList());
+        foreach (var some in all.Where(n => n.Error == null).Chunk(100)) ReplaceSome(some, forGood: false);
+        if (_binRefused.Count == 0) return;
+        bool yes = _o.ReplaceForGood?.Invoke(_binRefused.Select(n => n.To).ToList()) == true;
+        if (yes) foreach (var some in _binRefused.Chunk(100)) ReplaceSome(some, forGood: true);
+        else foreach (var n in _binRefused) n.Error = "Not replaced: the Recycle Bin can't take the old file.";
+    }
+
+    private void ReplaceSome(IReadOnlyList<Node> some, bool forGood)
     {
         _job.Step();
-        _job.Current = n.To;
-        string fresh = n.Part ?? n.From;
-        if (Stat(n.To) is not { } old || !old.Same(n.Old!.Value)) { n.Error = "Not replaced: the file there changed meanwhile."; return; }
-        if (Stat(n.From) is not { } now || !now.Same(n.Is)) { n.Error = "Not replaced: the new file changed meanwhile."; return; }
-        _record?.Replacing(n.Index);
-        Stage("before old binned", n.To);
-        string aside;
-        if (forGood)
+        var go = new List<Node>();
+        foreach (var n in some)
         {
-            aside = n.To + "." + _id + ".fhold";
-            if (Patiently(() => Rename(n.To, aside)) is var moved and not 0) { n.Error = "Not replaced. The old file: " + Say(moved); return; }
+            if (SafeStat(n.To) is not { } old || !old.Same(n.Old!.Value)) n.Error = "Not replaced: the file there changed meanwhile.";
+            else if (SafeStat(n.From) is not { } now || !now.Same(n.Is)) n.Error = "Not replaced: the new file changed meanwhile.";
+            else { n.Old = old; go.Add(n); _record?.Replacing(n.Index); }
         }
+        if (go.Count == 0) return;
+        if (_record?.Flush() == false) { go.ForEach(n => n.Error = "Not replaced: FileHub couldn't write its record of the job."); return; }
+        foreach (var n in go) Stage("before old binned", n.To);
+        _job.Step();
+
+        var aside = new Dictionary<Node, string>();
+        if (forGood)
+            foreach (var n in go)
+            {
+                string held = n.To + "." + _id + ".fhold";
+                if (Patiently(() => Rename(n.To, held)) is var e and not 0) n.Error = "Not replaced. The old file: " + Say(e); else aside[n] = held;
+            }
+        else if (SendToBin(go.Select(n => n.To).ToList()) is not var (done, _)) go.ForEach(n => n.Error = "Not replaced: sending the old file to the Recycle Bin failed." + (SafeStat(n.To) == null ? " Look for it there." : ""));
         else
         {
-            if (SendToBin(new[] { n.To }) is not var (done, _)) { n.Error = "Not replaced: sending the old file to the Recycle Bin failed."; return; }
-            if (done.Count == 0)
-            {
-                if (Stat(n.To) != null) _binRefused.Add(n); else n.Error = "The old file is gone, and FileHub can't tell where to.";
-                return;
-            }
-            aside = done[0].BinPath;
+            var went = done.ToDictionary(d => d.From, d => d.BinPath, StringComparer.Ordinal);
+            foreach (var n in go)
+                if (went.TryGetValue(n.To, out var bin)) aside[n] = bin;
+                else if (SafeStat(n.To) != null) _binRefused.Add(n);
+                else n.Error = "The old file is gone, and FileHub can't tell where to.";
         }
-        _record?.OldAside(n.Index, aside);
-        Stage("old binned", n.To);
-        int e = _job.Token.IsCancellationRequested ? Cancelled : Patiently(() => Rename(fresh, n.To));
-        if (e != 0)
+        foreach (var (n, where) in aside) _record?.OldAside(n.Index, where);
+        _record?.Flush();
+
+        foreach (var (n, where) in aside)
         {
-            int back = forGood ? Patiently(() => Rename(aside, n.To)) : PutBack(aside, n.To);
-            n.Error = back == 0 ? "Not replaced, the old file is back. " + Say(e) : $"Not replaced, and the old file couldn't be put back: it's {(forGood ? "now called " + aside : "in the Recycle Bin")}. {Say(back)}";
-            _job.Step();
-            return;
+            Stage("old binned", n.To);
+            _job.Current = n.To;
+            int e = _job.Token.IsCancellationRequested ? Cancelled : Patiently(() => Rename(n.Part ?? n.From, n.To));
+            if (e == 0) { n.Done = true; _record?.Done(n.Index); Stage("replaced", n.To); continue; }
+            int back = forGood ? Patiently(() => Rename(where, n.To)) : PutBack(where, n.To);
+            n.Error = back == 0 ? "Not replaced, the old file is back. " + Say(e) : $"Not replaced, and the old file couldn't be put back: it's {(forGood ? "now called " + where : "in the Recycle Bin")}. {Say(back)}";
         }
-        n.Done = true;
-        _record?.Done(n.Index);
-        Stage("replaced", n.To);
-        if (forGood && DeleteFile(aside, old) is { } why) { _r.Notes.Add($"The old {n.To} is still there as {aside}: {why}"); return; }
-        if (forGood) _r.ForGood.Add(n.To + " (the replaced file)");
-        _r.Replaced.Add((n.To, forGood ? null : aside));
+        var replaced = aside.Where(a => a.Key.Done).ToList();
+        if (forGood) Settle(replaced.Select(a => a.Key).ToList());   // the new names are on the disk before the old files are gone for good
+        foreach (var (n, where) in replaced)
+        {
+            string? why = !forGood ? null : n.Error != null ? "the new one couldn't be written out to the disk." : DeleteFile(where, n.Old!.Value);
+            if (why != null) { _r.Notes.Add($"The old {n.To} is still there as {where}: {why}"); continue; }
+            if (forGood) _r.ForGood.Add(n.To + " (the replaced file)");
+            _r.Replaced.Add((n.To, forGood ? null : where));
+        }
+        _job.Step();
     }
 
     /// <summary>Null when it broke off, and nobody can say what it did: then nothing is deleted on its word.</summary>

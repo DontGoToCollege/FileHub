@@ -75,13 +75,19 @@ public static partial class SelfTest
             string myBin = Path.Combine(t, "bin"), item = Path.Combine(t, "item.txt"), used = Path.Combine(t, "used.txt");
             Directory.CreateDirectory(myBin); File.WriteAllText(item, "bytes"); File.WriteAllText(used, "used");
             int waits = 0;
-            string? data = RecycleBin.Rename(item, myBin, 5, ref waits);
+            string? data = null;
+            RecycleBin.Into(myBin, new[] { (item, 5L) }, ref waits, (_, to) => data = to);
             var back = data == null ? null : RecycleBin.ForDataPath(data);
             Must(back is { Size: 5 } && back.OriginalPath == item && File.ReadAllText(back.DataPath) == "bytes" && !File.Exists(item), "into the bin and read back");
             File.WriteAllBytes(Path.Combine(myBin, "$IABCDEF.txt"), RecycleBin.Record(900, when, @"C:\restored.txt"));   // its item was restored by Explorer
             Must(RecycleBin.Held(myBin) == 5, "what the bin holds");
             using (new FileStream(used, FileMode.Open, FileAccess.Read, FileShare.None))
-                Must(RecycleBin.Rename(used, myBin, 4, ref waits) == null && File.Exists(used) && Directory.GetFiles(myBin).Length == 3, "in use: stays, no record");
+            {
+                string other = Path.Combine(t, "other.txt"); File.WriteAllText(other, "goes");
+                var went = new List<string?>();
+                RecycleBin.Into(myBin, new[] { (used, 4L), (Path.Combine(t, "not there"), 4L), (other, 4L) }, ref waits, (_, to) => went.Add(to));
+                Must(went is [null, null, { } o] && File.ReadAllText(o) == "goes" && File.Exists(used) && Directory.GetFiles(myBin).Length == 5, "in use: stays, no record, and the others go");
+            }
 
             // cancelled on the way: what's left is whole, and Windows' engine doesn't finish the job
             string many = Path.Combine(t, "many");

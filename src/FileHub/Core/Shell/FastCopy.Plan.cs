@@ -15,6 +15,8 @@ public sealed partial class FastCopy
         public required string From, Dir, Name;
         public readonly List<Node> All = new();   // parents before their contents
         public bool Rename;
+        /// <summary>Its target takes one flush for many files; else each gets its own.</summary>
+        public bool Batches;
         /// <summary>Left whole to Windows' engine.</summary>
         public bool Windows;
         public string? Error;
@@ -48,7 +50,7 @@ public sealed partial class FastCopy
 
     private readonly HashSet<string> _taken = new(StringComparer.OrdinalIgnoreCase);   // every target path of the plan
     private readonly List<Node> _clashes = new();
-    private readonly Dictionary<string, (string? Real, uint Serial)> _places = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string? Real, uint Serial, bool Batches)> _places = new(StringComparer.OrdinalIgnoreCase);
 
     private void Plan(IReadOnlyList<(string From, string To)> items)
     {
@@ -65,6 +67,7 @@ public sealed partial class FastCopy
                 if ((info.Attributes & Odd) != 0) { top.Windows = true; continue; }
                 var target = Place(top.Dir);
                 if (info.IsDir && target.Real != null && Place(from).Real is { } real && Inside(target.Real, real)) { top.Error = "The target folder is inside it."; continue; }
+                top.Batches = target.Batches;
                 // the same letter can still be two drives (one mounted in a folder), so the drives' own numbers have the last word
                 top.Rename = _move && !_o.AsOtherDrive && FileOperations.SameVolume(from, to) && Place(Path.GetDirectoryName(from)!).Serial == target.Serial;
                 if (!Visit(top, null, from, top.Name, info, mayExist: true)) { top.Windows = true; _clashes.RemoveAll(n => n.Top == top); }
@@ -73,8 +76,8 @@ public sealed partial class FastCopy
         }
     }
 
-    /// <summary>A folder's real path (links, junctions and made-up drive letters followed) and its drive's number; for one that isn't there yet, its nearest parent's.</summary>
-    private (string? Real, uint Serial) Place(string dir)
+    /// <summary>A folder's real path (links, junctions and made-up drive letters followed), its drive's number and whether that drive batches flushes; for one that isn't there yet, its nearest parent's.</summary>
+    private (string? Real, uint Serial, bool Batches) Place(string dir)
     {
         if (_places.TryGetValue(dir, out var p)) return p;
         string? at = dir;

@@ -69,13 +69,14 @@ public sealed partial class FastCopy
         return null;
     }
 
-    private static (string? Real, uint Serial) RealPlace(string path)
+    private static (string? Real, uint Serial, bool Batches) RealPlace(string path)
     {
         using var h = CreateFileW(Long(path), 0x80, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
         if (h.IsInvalid) return default;
         var buf = new char[32768];
         int n = GetFinalPathNameByHandleW(h, buf, buf.Length, 0);
-        return (n > 0 && n < buf.Length ? new string(buf, 0, n) : null, GetFileInformationByHandle(h, out var i) ? i.Volume : 0);
+        string? real = n > 0 && n < buf.Length ? new string(buf, 0, n) : null;
+        return (real, GetFileInformationByHandle(h, out var i) ? i.Volume : 0, real != null && DiskFlush.Batches(real));
     }
 
     /// <summary>One file under two names (a hard link, or the same place reached through a link or another drive letter).</summary>
@@ -113,8 +114,9 @@ public sealed partial class FastCopy
 
     // ------------------------------------------------------------------ proving a copy
 
-    /// <summary>Puts a file on the disk itself, not just in Windows' cache. <paramref name="dates"/>: a moved file keeps its creation date too.</summary>
-    private static void Harden(string path, Found? was, bool dates)
+    /// <summary>Writes a new copy out to the drive, so it's read back from there; <paramref name="full"/>: out of the drive's cache too.
+    /// Without it nothing is durable yet: Settle does that for all files before any original goes. <paramref name="dates"/>: a moved file keeps its creation date too.</summary>
+    private static void Harden(string path, Found was, bool dates, bool full)
     {
         var a = Stat(path)?.Attributes ?? throw new IOException("The copy disappeared again.");
         bool readOnly = (a & FileAttributes.ReadOnly) != 0;   // can't be opened for writing, which flushing needs
@@ -125,8 +127,8 @@ public sealed partial class FastCopy
             {
                 using var h = CreateFileW(Long(path), 0x40000000 /* GENERIC_WRITE */, 1, IntPtr.Zero, 3, 0, IntPtr.Zero);
                 if (h.IsInvalid) return Marshal.GetLastWin32Error();
-                if (dates && was is { } w) { long c = w.Created.ToFileTimeUtc(), m = w.Written.ToFileTimeUtc(); if (!SetFileTime(h, ref c, IntPtr.Zero, ref m)) return Marshal.GetLastWin32Error(); }
-                return FlushFileBuffers(h) ? 0 : Marshal.GetLastWin32Error();
+                if (dates) { long c = was.Created.ToFileTimeUtc(), m = was.Written.ToFileTimeUtc(); if (!SetFileTime(h, ref c, IntPtr.Zero, ref m)) return Marshal.GetLastWin32Error(); }
+                return DiskFlush.Out(h, full);
             });
             if (e != 0) throw new Win32Exception(e);
         }
@@ -243,7 +245,6 @@ public sealed partial class FastCopy
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool RemoveDirectoryW(string path);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool GetDiskFreeSpaceExW(string dir, out long free, out long total, out long allFree);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool FlushFileBuffers(SafeFileHandle h);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetFileTime(SafeFileHandle h, ref long created, IntPtr read, ref long written);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandle(SafeFileHandle h, out HandleInfo info);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetFileInformationByHandle(SafeFileHandle h, int kind, ref int value, int size);

@@ -11,7 +11,7 @@ namespace FileHub.Core.Shell;
 /// before it, --stop-at &lt;stage&gt;[:n] ends FileHub on the spot the nth time that stage comes, --cancel-at the same as a press on Cancel,
 /// --other-drive treats the move as one to another drive, --replace-for-good says yes where the bin can't take a replaced file.
 /// --filework-left prints what a job that was cut off left behind (once).
-/// Stages: planned, recorded, folders, copied, flushed, verified, placed, before old binned, old binned, replaced, before source binned, source binned.
+/// Stages: planned, recorded, folders, copied, flushed, verified, placed, synced, before old binned, old binned, replaced, before source binned, source binned.
 /// </summary>
 internal static class FastCopyCommand
 {
@@ -52,6 +52,7 @@ internal static class FastCopyCommand
         }
         var stop = After("--stop-at"); var cancel = After("--cancel-at");
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        var last = new System.Collections.Concurrent.ConcurrentDictionary<string, long>();   // when each stage came for the last time
         var r = FileJob.Run("--filework", sources.Append(target), job => FastCopy.Run(job, move, FastFileWork.Into(sources, target), new FastCopyOptions
         {
             Clashes = c => { foreach (var x in c) x.Answer = answer == ClashAnswer.Replace && !x.CanReplace ? ClashAnswer.Skip : answer; return true; },
@@ -60,12 +61,14 @@ internal static class FastCopyCommand
             AsOtherDrive = options.Contains("--other-drive"),
             Stage = (stage, _) =>
             {
+                last[stage] = watch.ElapsedMilliseconds;
                 if (stage == stop.Stage && Interlocked.Decrement(ref stop.Nth) == 0) System.Diagnostics.Process.GetCurrentProcess().Kill();   // as abrupt as a crash, without Windows' error box
                 if (stage == cancel.Stage && Interlocked.Decrement(ref cancel.Nth) == 0) job.Cancel();
             },
         }));
         lines.Add($"{(r.Ok ? "OK" : r.Cancelled ? "CANCELLED" : "NOT ALL DONE")} in {watch.ElapsedMilliseconds} ms");
         lines.Add($"files made {r.Made.Count}, folders made {r.MadeFolders.Count}, renamed {r.Renamed.Count}, originals gone {r.Moved.Count}, replaced {r.Replaced.Count}, for good {r.ForGood.Count}, skipped {r.Skipped}, not done {r.NotDone.Count}");
+        lines.Add("ms: " + string.Join(", ", last.OrderBy(l => l.Value).Select(l => $"{l.Key} {l.Value}")));
         lines.AddRange(FastFileWork.Lines(r, move));
         return r.Ok ? 0 : 1;
     }

@@ -169,6 +169,12 @@ public static partial class SelfTest
 
     private static void CopyKeeps(CopyBox b)
     {
+        // writing out a read-only file and a folder changes nothing about them
+        string w = b.Put(b.Root + "\\flush\\ro.txt", "flushed"); var at = new DateTime(2018, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(w, at); File.SetAttributes(w, FileAttributes.ReadOnly);
+        b.Must(new[] { false, true }.All(full => DiskFlush.Out(w, full) == 0 && DiskFlush.Out(b.Root + "\\flush", full) == 0) && DiskFlush.Out(w + "x", false) == 2, "flushing");
+        b.Must(File.ReadAllText(w) == "flushed" && File.GetLastWriteTimeUtc(w) == at && File.GetAttributes(w) == FileAttributes.ReadOnly, "flushing changes nothing");
+        b.Must(!DiskFlush.Batches(@"\\?\UNC\localhost\none") && !DiskFlush.Batches(@"\\localhost\none"), "a share never batches");
         string t = Rich(b), all = CopyBox.All(t);
         var r = b.Run(false, new[] { t });
         b.Must(r.Ok && r.Notes.Count == 0 && CopyBox.All(t) == all, "result " + string.Join("|", FastFileWork.Lines(r, false)));

@@ -7,6 +7,8 @@ public sealed partial class FastCopy
 {
     private void LetGo()
     {
+        _job.Step();
+        Settle(Nodes.Where(n => !n.Top.Rename && !n.Rename && (n.Made || n.Done && !n.Gone && n.Part != null)).ToList());
         var go = new List<Node>();
         foreach (var t in _tops.Where(t => !t.Windows && t.Error == null && !t.Rename && t.All is [{ Rename: false, Skip: false }, ..]))
         {
@@ -20,7 +22,7 @@ public sealed partial class FastCopy
             if (doubt != null) t.Error = "It stayed: " + doubt; else go.AddRange(parts);
         }
         if (go.Count == 0) return;
-        _record?.Flush();
+        if (_record?.Flush() == false) { go.ForEach(n => n.Top.Error = "It was copied, but FileHub couldn't write its record of the job, so the original stayed."); return; }
         Stage("before source binned", go[0].From);
         _job.Step();
 
@@ -82,11 +84,7 @@ public sealed partial class FastCopy
     private static string? DeleteProven(Node n)
     {
         if (n.Gone) return null;
-        if (!n.IsDir)
-        {
-            Harden(n.To, null, false);   // its new name is on the disk too before the only other copy goes
-            return DeleteFile(n.From, n.Is);
-        }
+        if (!n.IsDir) return DeleteFile(n.From, n.Is);   // (its copy, name and all, is on the disk itself: Settle)
         foreach (var c in n.Children) if (DeleteProven(c) is { } why) return why;
         return RemoveFolder(n.From) ? null : "something is still in " + n.From;
     }

@@ -43,11 +43,17 @@ public sealed class FileRecord : IDisposable
     /// <summary>File i is at its new place (for a move or replace: proven).</summary>
     public void Done(int i) => Write(null, "done", i);
     /// <summary>File i's old one is about to step aside.</summary>
-    public void Replacing(int i) => Write(true, "replacing", i);
-    public void OldAside(int i, string where) => Write(true, "aside", i, where);
+    public void Replacing(int i) => Write(null, "replacing", i);   // (the caller flushes once for the lot)
+    public void OldAside(int i, string where) => Write(null, "aside", i, where);
     /// <summary>An original went: its $R path, or null for good.</summary>
     public void Binned(string from, string? bin) => Write(null, "went", from, bin);
-    public void Flush() { lock (_lock) if (!_closed) _file.Flush(true); }
+    /// <summary>Puts all of it on the disk; false when that failed, and then nothing that relies on it may go on.</summary>
+    public bool Flush()
+    {
+        lock (_lock)
+            try { if (_closed) return false; _file.Flush(true); _flushed = Environment.TickCount64; return true; }
+            catch (IOException ex) { Log.Warn("File work record: " + ex.Message); return false; }
+    }
 
     /// <summary><paramref name="toDisk"/>: true waits for the disk, null does so once a second, false leaves it in the buffer.
     /// Trouble with the record in mid-job never stops the file work.</summary>
@@ -136,7 +142,7 @@ public sealed class FileRecord : IDisposable
         if (move)
         {
             int gone = files.Count(f => f.Done && Went(f.From)), stay = done - gone;
-            if (stay > 0) yield return $"{stay} of the finished ones may still have their original too: FileHub hadn't noted it as gone yet.";
+            if (stay > 0) yield return $"{stay} of the finished ones may still have their original too: FileHub hadn't noted it as gone yet. Look at both before you delete one.";
             if (went.Values.Any(b => b != null)) yield return "Originals that went are in the Recycle Bin.";
         }
         foreach (var f in files.Where(f => !f.Done))

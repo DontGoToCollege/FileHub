@@ -163,9 +163,9 @@ public partial class App
                 SetTestText(args[i + 1], args[i + 2]); i += 2; any = true; break;
             case "--file-op" when TestMode && i + 3 < args.Length:
             {
-                // <copy|move> <target> <source>...: as a paste does it, windows and all (the clipboard stays the owner's); logs the result
-                bool moving = args[i + 1] == "move"; string into = args[i + 2]; var what = args[(i + 3)..]; i = args.Length; any = true;
-                Dispatcher.BeginInvoke(() => Log.Info($"Test file work: {(moving ? Core.Shell.FileOperations.Move(IntPtr.Zero, what, into) : Core.Shell.FileOperations.Copy(IntPtr.Zero, what, into))}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
+                // <copy|move|delete> <target, or - for a delete> <source>...: as a paste (or the Delete key) does it, windows and all (the clipboard stays the owner's); logs the result
+                bool moving = args[i + 1] == "move"; bool delete = args[i + 1] == "delete"; string into = args[i + 2]; var what = args[(i + 3)..]; i = args.Length; any = true;
+                Dispatcher.BeginInvoke(() => Log.Info($"Test file work: {(delete ? Core.Shell.FileOperations.Delete(IntPtr.Zero, what) : moving ? Core.Shell.FileOperations.Move(IntPtr.Zero, what, into) : Core.Shell.FileOperations.Copy(IntPtr.Zero, what, into))}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
                 break;
             }
             case "--undo" when TestMode: Dispatcher.BeginInvoke(() => Log.Info("Test undo: " + Core.Shell.ActionHistory.UndoLatest(IntPtr.Zero))); any = true; break;

@@ -36,8 +36,10 @@ public static partial class RecycleBin
     {
         var done = new List<(string, string)>(); var left = new List<(string, string?)>(); var forWindows = new List<string>();
         var bins = new Dictionary<string, DriveBin>(StringComparer.OrdinalIgnoreCase);
+        var ready = new List<(string Path, string Plain, string Bin, long Size)>();   // judged fit for the plain rename
         var guarded = FastDelete.Guard();
         int i = 0, waits = 10;
+        void Judged() { if (count) job?.Add(0, 1); }
         try
         {
             for (; i < paths.Count; i++)
@@ -56,12 +58,16 @@ public static partial class RecycleBin
                     (bool fast, why) = Judge(bin, room, online);
                     if (why != null) { left.Add((paths[i], why)); continue; }
                     if (!fast) { forWindows.Add(paths[i]); bin.Held += room; continue; }
-                    if (Rename(p, System.IO.Path.Combine(root, "$Recycle.Bin", Sid), size, ref waits, paths.Count <= 10) is { } to) { done.Add((paths[i], to)); bin.Held += size; }
-                    else left.Add((paths[i], null));
+                    ready.Add((paths[i], p, System.IO.Path.Combine(root, "$Recycle.Bin", Sid), size)); bin.Held += size;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)   // whatever it is, what's done so far must reach the caller
                 { Log.Warn($"Not sent to the Recycle Bin: {paths[i]}: {e.Message}"); left.Add((paths[i], null)); }
-                finally { if (count) job?.Add(0, 1); }
+                finally { Judged(); }
+            }
+            foreach (var some in ready.GroupBy(r => r.Bin).SelectMany(g => g.Chunk(1000)))
+            {
+                job?.Step();
+                Into(some[0].Bin, some.Select(r => (r.Plain, r.Size)).ToList(), ref waits, (k, to) => { if (to != null) done.Add((some[k].Path, to)); else left.Add((some[k].Path, null)); }, job);
             }
             if (forWindows.Count > 0)
             {
@@ -70,7 +76,11 @@ public static partial class RecycleBin
                 done.AddRange(d); left.AddRange(l);
             }
         }
-        catch (OperationCanceledException) { left.AddRange(forWindows.Concat(paths.Skip(i)).Select(p => (p, (string?)null))); }
+        catch (OperationCanceledException)
+        {
+            var told = done.Select(d => d.Item1).Concat(left.Select(l => l.Item1)).ToHashSet(StringComparer.Ordinal);
+            left.AddRange(paths.Where(p => !told.Contains(p)).Select(p => (p, (string?)null)));
+        }
         if (done.Count > 0) Changed(done.Select(d => d.Item1));
         return (done, left);
     }
@@ -168,35 +178,69 @@ public static partial class RecycleBin
         return RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 6) + (ext.Length > 200 ? "" : ext);   // a name takes 255 at most
     }
 
-    /// <summary>One item into the bin: its record first, then the rename, which never writes over anything and never copies.
-    /// Returns its $R path, or null when it wouldn't go; then its record is gone again.</summary>
-    internal static string? Rename(string path, string bin, long size, ref int waits, bool flush = false)
+    /// <summary>
+    /// Items into one bin folder. All their records are written first and put on the disk together (<see cref="DiskFlush"/>), so
+    /// after a power cut the bin still knows where each item came from; then come the renames, which never write over anything and
+    /// never copy. <paramref name="tell"/> gets each item's $R path, or null when it wouldn't go; then its record is gone again.
+    /// </summary>
+    internal static void Into(string bin, IReadOnlyList<(string Path, long Size)> items, ref int waits, Action<int, string?> tell, FileJob? job = null)
     {
-        for (int tries = 0; tries < 50; tries++)
+        var records = new string?[items.Count];
+        try
         {
-            string name = BinName(path), info = System.IO.Path.Combine(bin, "$I" + name), data = System.IO.Path.Combine(bin, "$R" + name);
-            if (FastDelete.Exists(info) || FastDelete.Exists(data)) continue;
-            var record = Record(size, DateTime.UtcNow, path);
-            // flushed, it's on the disk before the item moves: after a power cut the bin still knows where that came from. Too slow for
-            // very many (4 ms each, far more on a busy disk): those are written as Windows does; the items themselves are safe either way
-            using (var f = new FileStream(info, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 0, flush ? FileOptions.WriteThrough : FileOptions.None))
-                try { f.Write(record); }
-                catch { f.Dispose(); File.Delete(info); throw; }
-            int error;
-            while (true)
+            string? last = null;
+            for (int i = 0; i < items.Count; i++)
             {
-                if (MoveFileExW(FastDelete.Long(path), FastDelete.Long(data), 0)) return data;
-                error = Marshal.GetLastWin32Error();
-                // in use for a moment (a thumbnail, a virus scan): half a second in all, not for each item
-                if (error is not (5 or 32) || waits-- <= 0) break;
-                Thread.Sleep(50);
+                job?.Step();
+                try { records[i] = last = WriteRecord(bin, items[i].Path, items[i].Size); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"Not sent to the Recycle Bin: {items[i].Path}: {e.Message}"); }
             }
-            File.Delete(info);
-            if (error is 80 or 183) continue;   // that name was taken meanwhile
-            Log.Info($"Recycle Bin: {path} wouldn't go (error {error})");
-            return null;
+            // all written, then all put out together: the first one's flush carries most of the others' (1,000: 2,500 ms one by one)
+            int bad = 0;
+            Parallel.ForEach(records.OfType<string>(), new ParallelOptions { MaxDegreeOfParallelism = 8 }, r => { if (DiskFlush.Out(r, full: false) is var e and not 0) Volatile.Write(ref bad, e); });
+            if (bad == 0 && last != null) bad = DiskFlush.Out(last, full: true);
+            if (bad != 0) { Log.Warn($"Recycle Bin records not written out (error {bad}): nothing sent"); for (int i = 0; i < items.Count; i++) tell(i, null); return; }
+            for (int i = 0; i < items.Count; i++)
+            {
+                job?.Step();
+                if (job != null) job.Current = items[i].Path;
+                string? data = null;
+                if (records[i] is { } info)
+                {
+                    data = System.IO.Path.Combine(bin, "$R" + System.IO.Path.GetFileName(info)[2..]);
+                    int error = MoveIn(items[i].Path, data, ref waits);
+                    if (error == 0) records[i] = null;   // it belongs to the item now
+                    else { Log.Info($"Recycle Bin: {items[i].Path} wouldn't go (error {error})"); data = null; }
+                }
+                tell(i, data);
+            }
         }
-        return null;
+        finally { foreach (var info in records) if (info != null) try { File.Delete(info); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    }
+
+    /// <summary>Writes an item's record under a free name (still in Windows' cache); its path.</summary>
+    private static string WriteRecord(string bin, string path, long size)
+    {
+        while (true)
+        {
+            string name = BinName(path), info = System.IO.Path.Combine(bin, "$I" + name);
+            if (FastDelete.Exists(info) || FastDelete.Exists(System.IO.Path.Combine(bin, "$R" + name))) continue;
+            using var f = new FileStream(info, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 0);
+            try { f.Write(Record(size, DateTime.UtcNow, path)); return info; }
+            catch { f.Dispose(); File.Delete(info); throw; }
+        }
+    }
+
+    private static int MoveIn(string path, string data, ref int waits)
+    {
+        while (true)
+        {
+            if (MoveFileExW(FastDelete.Long(path), FastDelete.Long(data), 0)) return 0;
+            int error = Marshal.GetLastWin32Error();
+            // in use for a moment (a thumbnail, a virus scan): half a second in all, not for each item
+            if (error is not (5 or 32) || waits-- <= 0) return error;
+            Thread.Sleep(50);
+        }
     }
 
     /// <summary>Tells Windows what changed: open folder windows, and the bin's icon.</summary>

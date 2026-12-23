@@ -162,6 +162,7 @@ public static class FastDelete
     {
         string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\') + "\\";
         if (how is not ("bin" or "permanent") || !paths.All(p => Path.GetFullPath(p).StartsWith(temp, StringComparison.OrdinalIgnoreCase) && p.Length > temp.Length)) return 2;
+        paths = paths.SelectMany(p => p.EndsWith("\\*") ? Directory.GetFileSystemEntries(p[..^2]) : new[] { p }).ToArray();   // "folder\*": all that's right in it
         FileHub.Core.Settings.AppSettings.Load();
         var lines = new List<string>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
