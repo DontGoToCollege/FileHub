@@ -93,7 +93,7 @@ public partial class App : Application
             Log.Error("Unhandled UI exception", ex.Exception);
             if (!TestMode) try { MessageBox.Show(ex.Exception.Message, "FileHub - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); };
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); Log.Flush(); };
         TaskScheduler.UnobservedTaskException += (_, ex) => { Log.Error("Unobserved task exception", ex.Exception); ex.SetObserved(); };
 
         Log.Info($"FileHub {Version} starting ({string.Join(" ", args)})");
@@ -159,6 +159,7 @@ public partial class App : Application
                 PrewarmStartMenu();
                 StartupLog.Lap("Start menu prewarm");
                 StartupLog.Report("idle UI");
+                KeepSpare();
                 // a copy or move that was cut off (crash, power cut): said once, nothing carries on by itself
                 if (!TestMode || args.Contains("--filework-report", StringComparer.OrdinalIgnoreCase))
                     _ = Task.Run(() => { if (FileRecord.Leftovers(FileRecord.Dir) is { Count: > 0 } left) { Log.Warn("Cut-off file work: " + string.Join(" | ", left.Take(50))); UI.Tools.FileReportWindow.Show("Copying or moving was cut off", left); } });
@@ -306,6 +307,7 @@ public partial class App : Application
         Native.FullSpeed(true);
         _ = Task.Delay(2000).ContinueWith(_ => Native.FullSpeed(false));
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        OpenLog.Begin();
         ExplorerWindow win;
         ExplorerTab? tab = null;
         // a folder from outside never breaks into a window in the snap layout: it gets another one (only bringing a window up doesn't care)
@@ -317,13 +319,21 @@ public partial class App : Application
         }
         else
         {
-            win = new ExplorerWindow(path, restoreTabs: app._explorers.Count == 0 && !newWindow);
-            tab = win.Tabs.FirstOrDefault()?.Tab;
+            bool restoreTabs = app._explorers.Count == 0 && !newWindow;
+            if (app.TakeSpare(tabsToRestore: restoreTabs && path == null && Settings.Explorer.RestoreTabs && Settings.Explorer.LastTabs.Count > 0) is { } spare) { win = spare; tab = win.Use(path); }
+            else
+            {
+                win = new ExplorerWindow(path, restoreTabs);
+                tab = win.Tabs.FirstOrDefault()?.Tab;
+            }
+            OpenLog.Lap("tabs on screen");
             AddExplorer(win);
         }
         if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
         Present(win);
         if (selectPath != null && tab != null) tab.RequestSelect(selectPath, alsoSelect);
+        OpenLog.Lap("shown");
+        app.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => OpenLog.Lap("layout and first draw"));
         LogSlowOpen("Explorer window", sw);
     }
 
@@ -408,7 +418,12 @@ public partial class App : Application
 
     /// <summary>Logs an open that took over 100 ms, counted until WPF has laid it out and drawn it.</summary>
     private static void LogSlowOpen(string what, System.Diagnostics.Stopwatch sw) =>
-        Instance.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { if (sw.ElapsedMilliseconds > 100) Log.Info($"Slow {what} open: {sw.ElapsedMilliseconds} ms"); });
+        Instance.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            OpenLog.Lap("rest until idle");
+            string steps = OpenLog.End();
+            if (sw.ElapsedMilliseconds > 100 || TestMode) Log.Info($"Slow {what} open: {sw.ElapsedMilliseconds} ms" + (steps.Length > 0 ? $" ({steps})" : ""));
+        });
 
     /// <summary>
     /// Runs <paramref name="then"/> once Explorer's taskbar exists. Started at sign-in FileHub can beat it, and the tray icon,
@@ -604,7 +619,7 @@ public partial class App : Application
         app._exiting = true;
         // Exit always ends the process: if something holds it up (a long database write), stop anyway after 15 s.
         // Safe: meta.db and thumbs.db use a write-ahead log, so an unfinished write is simply rolled back
-        new Thread(() => { Thread.Sleep(15000); Log.Warn("Exit took over 15 s; ending the process"); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
+        new Thread(() => { Thread.Sleep(15000); Log.Warn("Exit took over 15 s; ending the process"); Log.Flush(); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
         try { Settings.Save(); } catch { }
         try { Core.Shell.MpvPlayer.KillAll(); } catch { }   // before any window (and its video host) is destroyed
         try { app._start?.Close(); } catch { }
@@ -646,7 +661,9 @@ public partial class App : Application
         try
         {
             _shellWrites.Wait(5000);   // one still on its way must not put the verb back
-            if (!TestMode) ShellPaths.SetFolderHandler(false);   // folders open in Explorer while FileHub is closed (the guard covers crashes)
+            // folders open in Explorer while FileHub is closed (the guard covers crashes); never from a second launch that only passed
+            // its folder on: that took the entry away from the running copy at the first folder opened (seen 2026-12-23)
+            if (!TestMode && _single is { IsFirstInstance: true }) ShellPaths.SetFolderHandler(false);
             Settings?.Save();
             Index?.SaveIfChanged();
             _hook?.Dispose();

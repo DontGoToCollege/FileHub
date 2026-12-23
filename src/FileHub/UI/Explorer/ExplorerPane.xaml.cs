@@ -32,7 +32,9 @@ public partial class ExplorerPane : UserControl
 
     public ExplorerPane(ExplorerTab tab)
     {
+        OpenLog.Lap("tab");
         InitializeComponent();
+        OpenLog.Lap("pane");
         Tab = tab;
         DataContext = tab;
         _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); _ = Tab.SearchAsync(SearchBox.Text); };
@@ -51,12 +53,13 @@ public partial class ExplorerPane : UserControl
 
         BuildNavTree();
         NavTree.ItemsSource = _navRoots;
+        OpenLog.Lap("navigation tree");
         UpdateCrumbs();
         ApplyTabState();
-        IndexingStatus.Subscribe(OnIndexStatus);
         OnIndexStatus();
         SyncIndexToggles();
-        // tab switches unload/reload the pane: (re)subscribe on every Loaded so status and toggles stay live
+        // tab switches unload/reload the pane: (re)subscribe on every Loaded so status and toggles stay live (and only there: a
+        // spare window dropped before it was shown never unloads, so anything subscribed above would keep it in memory)
         Loaded += (_, _) =>
         {
             IndexingStatus.Unsubscribe(OnIndexStatus); IndexingStatus.Subscribe(OnIndexStatus);
@@ -89,7 +92,8 @@ public partial class ExplorerPane : UserControl
         Loaded += (_, _) => { UpdateNavSelection(); if (AppSettings.Current.Explorer.ShowPreviewPane && !IsTile && _viewerState == ViewerState.Closed) SetViewerState(ViewerState.Split, animate: false); if (!AppSettings.Current.Explorer.ShowNavigationPane) { NavToggle.IsChecked = false; ToggleNav(false); } };
         Unloaded += (_, _) => IndexingStatus.Unsubscribe(OnIndexStatus);
         _sleepTimer.Tick += (_, _) => RefreshDriveSleep();
-        Loaded += (_, _) => { RefreshDriveSleep(); _sleepTimer.Start(); };
+        // only while on screen: the spare window's pane is loaded but hidden
+        IsVisibleChanged += (_, _) => { if (IsVisible) { RefreshDriveSleep(); _sleepTimer.Start(); } else _sleepTimer.Stop(); };
         Unloaded += (_, _) => _sleepTimer.Stop();
     }
 

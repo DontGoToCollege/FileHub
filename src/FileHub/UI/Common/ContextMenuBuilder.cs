@@ -376,6 +376,7 @@ public static class ContextMenuBuilder
             // an unplugged drive or a deleted folder: say so rather than let the copy make the folder again
             if (!Directory.Exists(dest)) { MessageBox.Show($"{dest} isn't there (a drive unplugged, or the folder moved).", "FileHub"); return; }
             if (move) FileOperations.Move(Hwnd(), paths, dest); else FileOperations.Copy(Hwnd(), paths, dest);
+            _ = Explorer.ExplorerTab.FilesTouched(Explorer.ExplorerTab.WithCopiesIn(dest, paths));
         });
         void CopyTo(string dest) => Put(dest, false);
         void MoveTo(string dest) => Put(dest, true);

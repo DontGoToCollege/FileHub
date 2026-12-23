@@ -401,6 +401,7 @@ public static partial class SelfTest
         Eq("files at once per kind of drive", FilesAtOnce, "");
         Eq("fast copy and move", FastCopyChecks, "");
         Eq("fast delete and Recycle Bin", FastDeleteChecks, "");
+        FolderChecks();
         Eq("unzipping", UnzipChecks, "");
 
         Eq("tile sound", () =>

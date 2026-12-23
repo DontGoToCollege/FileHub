@@ -113,9 +113,28 @@ public partial class ExplorerPane
         if (FileOperations.Rename(Hwnd, item.FullPath, newName))
         {
             string newPath = Path.Combine(Path.GetDirectoryName(item.FullPath) ?? "", newName);
-            _pendingSelect = newPath;
-            Tab.Refresh();
+            Touched([newPath, item.FullPath], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [item.FullPath] = newPath }, () => _pendingSelect = newPath);
         }
+    }
+
+    /// <summary>After file work, whether or not it all went through: the tabs showing these paths change at once, and this one re-reads.</summary>
+    private void Touched(IEnumerable<string> paths, IReadOnlyDictionary<string, string>? renamed = null, Action? ready = null) => _ = ExplorerTab.FilesTouched(paths, Tab, renamed, ready);
+
+    private void PasteInto(string folder)
+    {
+        string[] files;   // read first: a cut's paste empties the clipboard
+        try { files = Clipboard.ContainsFileDropList() ? Clipboard.GetFileDropList().Cast<string>().ToArray() : []; } catch { files = []; }
+        FileOperations.Paste(Hwnd, folder);
+        if (files.Length > 0) Touched(ExplorerTab.WithCopiesIn(folder, files));
+    }
+
+    private void RestoreFromBin(IReadOnlyList<BinItem> items) { if (RecycleBin.Restore(items) > 0) Touched(items.Select(i => i.OriginalPath)); }
+
+    private void DeletePaths(List<string> paths, bool permanent)
+    {
+        if (paths.Count == 0) return;
+        FileOperations.Delete(Hwnd, paths, permanent);
+        Touched(paths);
     }
 
     private void OnFilesDropped(string[] files, string target, bool move)
@@ -126,7 +145,7 @@ public partial class ExplorerPane
         Dispatcher.BeginInvoke(() =>
         {
             if (move) FileOperations.Move(Hwnd, files, target); else FileOperations.Copy(Hwnd, files, target);
-            Tab.Refresh();
+            Touched(ExplorerTab.WithCopiesIn(target, files));
         }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
@@ -282,25 +301,31 @@ public partial class ExplorerPane
             case "newwindow": if (sel.Count > 0 && sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
             case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;
             case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
-            case "paste": if (folder != null && FileOperations.Paste(Hwnd, folder)) Tab.Refresh(); break;
-            case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory && FileOperations.Paste(Hwnd, sel[0].FullPath)) Tab.Refresh(); break;
+            case "paste": if (folder != null) PasteInto(folder); break;
+            case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory) PasteInto(sel[0].FullPath); break;
             case "delete" or "permanentdelete" when InBin: if (RecycleBin.DeleteForever(Hwnd, BinItems(paths))) Tab.Refresh(); break;   // already recycled: for good
-            case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) Tab.Refresh(); break;
-            case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) Tab.Refresh(); break;
-            case "restore": if (RecycleBin.Restore(BinItems(paths)) > 0) Tab.Refresh(); break;
-            case "restoreall": if (RecycleBin.Restore(RecycleBin.Items()) > 0 && InBin) Tab.Refresh(); break;
+            case "delete": DeletePaths(paths, permanent: false); break;
+            case "permanentdelete": DeletePaths(paths, permanent: true); break;
+            case "restore": RestoreFromBin(BinItems(paths)); break;
+            case "restoreall": RestoreFromBin(RecycleBin.Items()); break;
             case "emptybin": RecycleBin.Empty(Hwnd); if (InBin) Tab.Refresh(); break;
             case "recyclebin": Tab.Navigate(RecycleBin.Path); break;
             case "rename":
                 if (sel.Count > 1 && !sel.Any(i => i.IsVirtual))
                 {
                     var br = new BatchRenameWindow(paths) { Owner = Window.GetWindow(this) };
-                    if (br.ShowDialog() == true && FileOperations.RenameMany(Hwnd, br.Plan)) Tab.Refresh();
+                    if (br.ShowDialog() == true)
+                    {
+                        FileOperations.RenameMany(Hwnd, br.Plan);
+                        var to = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var (a, b) in br.Plan) to[a] = b;
+                        Touched(to.Values.Concat(to.Keys), to);
+                    }
                     FocusList();   // the dialog leaves the keyboard on the window: Ctrl+Z, arrows and Delete need the list
                 }
                 else FileList.BeginRename(sel.Count == 1 ? sel[0] : null);
                 break;
-            case "undo": if (ActionHistory.UndoLatest(Hwnd)) Tab.Refresh(); FocusList(); break;
+            case "undo": if (ActionHistory.UndoLatest(Hwnd)) Touched(ExplorerTab.RecentlyGone); FocusList(); break;
             case "properties":
                 if (paths.Count > 1 && Platform.ShellDrag.ShowProperties(paths)) break;   // several: Windows' one window with their totals
                 if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd);
@@ -313,10 +338,10 @@ public partial class ExplorerPane
             case "forward": Tab.Forward(); break;
             case "up": Tab.Up(); break;
             case "newfolder":
-                if (folder != null && FileOperations.NewFolder(folder) is { } nf) { _pendingSelect = _renameAfterLoad = nf; Tab.Refresh(); }
+                if (folder != null && FileOperations.NewFolder(folder) is { } nf) Touched([nf], ready: () => _pendingSelect = _renameAfterLoad = nf);
                 break;
             case "newfile":
-                if (folder != null && FileOperations.NewFile(folder) is { } nfile) { _pendingSelect = _renameAfterLoad = nfile; Tab.Refresh(); }
+                if (folder != null && FileOperations.NewFile(folder) is { } nfile) Touched([nfile], ready: () => _pendingSelect = _renameAfterLoad = nfile);
                 break;
             case "copypath":
                 FileOperations.CopyText(paths.Count > 0 ? string.Join(Environment.NewLine, paths.Select(p => "\"" + p + "\"")) : folder ?? "");

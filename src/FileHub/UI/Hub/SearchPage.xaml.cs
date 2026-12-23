@@ -39,7 +39,7 @@ public partial class SearchPage : UserControl
         Results.ContextMenuRequested += OnContextMenu;
         Results.SelectionChanged += OnSelection;
         Results.SortRequested += key => { SetSort(key); };
-        Results.RenameCommitted += (item, name) => { if (FileOperations.Rename(Hwnd, item.FullPath, name)) RunSearch(); };
+        Results.RenameCommitted += (item, name) => { if (!FileOperations.Rename(Hwnd, item.FullPath, name)) return; _ = Explorer.ExplorerTab.FilesTouched([Path.Combine(item.Location, name), item.FullPath]); RunSearch(); };
         Results.CommandRequested += Execute;
         App.Index.IndexChanged += () => Dispatcher.BeginInvoke(() => { if (SearchBox.Text.Length > 0) RunSearch(); });
         RunSearch();
@@ -274,8 +274,8 @@ public partial class SearchPage : UserControl
             case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;
             case "copy": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, false); break;
             case "pasteinto": if (sel.Count == 1 && sel[0].IsDirectory) FileOperations.Paste(Hwnd, sel[0].FullPath); break;
-            case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) RunSearch(); break;
-            case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) RunSearch(); break;
+            case "delete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths)) { _ = Explorer.ExplorerTab.FilesTouched(paths); RunSearch(); } break;
+            case "permanentdelete": if (paths.Count > 0 && FileOperations.Delete(Hwnd, paths, true)) { _ = Explorer.ExplorerTab.FilesTouched(paths); RunSearch(); } break;
             case "rename": Results.BeginRename(sel.Count == 1 ? sel[0] : null); break;
             case "properties": if (paths.Count > 0) ShellUtil.ShowProperties(paths[0], Hwnd); break;
             case "selectall": Results.SelectAll(); break;

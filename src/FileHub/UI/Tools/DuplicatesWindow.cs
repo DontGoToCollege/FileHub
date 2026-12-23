@@ -341,6 +341,7 @@ public sealed class DuplicatesWindow : Window
         }
         var paths = ticked.Select(r => r.Path).ToList();
         if (!FileOperations.Delete(new WindowInteropHelper(this).Handle, paths)) return;
+        _ = Explorer.ExplorerTab.FilesTouched(paths);
         foreach (var r in ticked.Where(r => !File.Exists(r.Path))) _rows.Remove(r);
         foreach (var lone in _rows.GroupBy(r => r.GroupId).Where(g => g.Count() < 2).SelectMany(g => g).ToList()) _rows.Remove(lone);
         UpdateTicked();

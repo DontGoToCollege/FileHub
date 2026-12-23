@@ -26,6 +26,7 @@ public sealed partial class MetaDb : IDisposable
             try { Init(); }
             // no lock here: a writer holding it is waiting in Open for this very task, so nothing is writing
             catch (Exception ex) when (IsCorrupt(ex)) { RecoverUnlocked(); }
+            LoadViews();
         }));
         _opened.Start(TaskScheduler.Default);
     }
@@ -61,7 +62,8 @@ public sealed partial class MetaDb : IDisposable
             }
             catch (Exception ex) { Log.Warn("Could not carry over from the damaged meta.db: " + ex.Message); }
         }
-        Salvage("SELECT path, json FROM folder_views", views);
+        if (_viewsLoaded) views.AddRange(_views.Where(v => v.Value != null).Select(v => (v.Key, v.Value!)));   // all in memory: nothing to salvage
+        else Salvage("SELECT path, json FROM folder_views", views);
         Salvage("SELECT key, value FROM kv WHERE key <> 'fts_v2_cursor'", values);
         SqliteConnection.ClearAllPools();
         // the WAL first: a fresh file must never meet the old file's WAL
@@ -631,84 +633,7 @@ public sealed partial class MetaDb : IDisposable
         }
     }
 
-    // ------------------------------------------------------------------ folder views / kv
-
-    // views set this session, read back at once: the write itself may wait behind a content-index write for a moment
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> _views = new(StringComparer.OrdinalIgnoreCase);
-
-    public string? GetFolderView(string path)
-    {
-        if (_views.TryGetValue(path, out var json)) return json;
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT json FROM folder_views WHERE path=$p";
-        cmd.Parameters.AddWithValue("$p", path);
-        return cmd.ExecuteScalar() as string;
-    }
-
-    public void SetFolderView(string path, string? json)
-    {
-        _views[path] = json;
-        lock (_writeLock)
-        {
-            json = _views[path];   // the newest: two saves waiting here may get the lock in either order
-            using var c = Open();
-            using var cmd = c.CreateCommand();
-            if (json == null) { cmd.CommandText = "DELETE FROM folder_views WHERE path=$p"; }
-            else { cmd.CommandText = "INSERT OR REPLACE INTO folder_views(path, json) VALUES($p,$j)"; cmd.Parameters.AddWithValue("$j", json); }
-            cmd.Parameters.AddWithValue("$p", path);
-            cmd.ExecuteNonQuery();
-        }
-    }
-
-    /// <summary>
-    /// Rewrites many folders' saved views in one transaction: <paramref name="update"/> gets each folder's current json
-    /// (null = none saved) and returns the new one. Each folder keeps its own row, so later changes to one never touch the others.
-    /// </summary>
-    public void UpdateFolderViews(IReadOnlyList<string> paths, Func<string?, string> update)
-    {
-        lock (_writeLock)
-        {
-            using var c = Open();
-            using var tx = c.BeginTransaction();
-            using var get = c.CreateCommand();
-            get.Transaction = tx;
-            get.CommandText = "SELECT json FROM folder_views WHERE path=$p";
-            var gp = get.Parameters.Add("$p", Microsoft.Data.Sqlite.SqliteType.Text);
-            using var put = c.CreateCommand();
-            put.Transaction = tx;
-            put.CommandText = "INSERT OR REPLACE INTO folder_views(path, json) VALUES($p,$j)";
-            var pp = put.Parameters.Add("$p", Microsoft.Data.Sqlite.SqliteType.Text);
-            var pj = put.Parameters.Add("$j", Microsoft.Data.Sqlite.SqliteType.Text);
-            foreach (var path in paths)
-            {
-                string? old;
-                if (!_views.TryGetValue(path, out old)) { gp.Value = path; old = get.ExecuteScalar() as string; }
-                string json = update(old);
-                pp.Value = path; pj.Value = json;
-                put.ExecuteNonQuery();
-                _views[path] = json;
-            }
-            tx.Commit();
-        }
-    }
-
-    public List<string> ListFolderViews()
-    {
-        var list = new List<string>();
-        using var c = Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT path FROM folder_views ORDER BY path";
-        using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(r.GetString(0));
-        return list;
-    }
-
-    public void ClearFolderViews()
-    {
-        _views.Clear();
-        lock (_writeLock) { using var c = Open(); Exec(c, "DELETE FROM folder_views"); }
-    }
+    // ------------------------------------------------------------------ saved values
 
     public string? GetValue(string key)
     {
@@ -737,7 +662,7 @@ public sealed partial class MetaDb : IDisposable
     {
         long n = MoveRows(Open, _writeLock, ["content_meta", "props", "folder_views"], from, to, progress);
         HashMoved();
-        _views.Clear();
+        MoveViews(from, to);
         return n;
     }
 

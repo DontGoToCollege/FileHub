@@ -220,7 +220,7 @@ public partial class ExplorerPane
                 Header = Trimmed((h.Undone ? "(undone) " : "") + h.Text), InputGestureText = h.When.ToString("t"), IsEnabled = h.CanUndo,
                 ToolTip = h.Text + (h.CanUndo ? "\nClick to undo" : h.Undone ? "" : "\nCan't be undone"),
             };
-            mi.Click += (_, _) => { if (ActionHistory.Undo(entry, Hwnd)) Tab.Refresh(); };
+            mi.Click += (_, _) => { if (ActionHistory.Undo(entry, Hwnd)) Touched(ExplorerTab.RecentlyGone); };
             menu.Items.Add(mi);
         }
         menu.Items.Add(new Separator());

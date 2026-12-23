@@ -31,8 +31,8 @@ public partial class ExplorerWindow : Window
     private static ExplorerWindow? _lastUsed;
 
     /// <summary>The Explorer window in front, else the one used last, else the newest (for scripts asking what's selected).</summary>
-    public static ExplorerWindow? Front => Application.Current.Windows.OfType<ExplorerWindow>().FirstOrDefault(w => w.IsActive) ?? (_lastUsed?.IsLoaded == true ? _lastUsed : null)
-                                         ?? Application.Current.Windows.OfType<ExplorerWindow>().LastOrDefault(w => w.IsLoaded);
+    public static ExplorerWindow? Front => Application.Current.Windows.OfType<ExplorerWindow>().FirstOrDefault(w => w.IsActive && !w.IsSpare) ?? (_lastUsed?.IsLoaded == true ? _lastUsed : null)
+                                         ?? Application.Current.Windows.OfType<ExplorerWindow>().LastOrDefault(w => w.IsLoaded && !w.IsSpare);
     public ExplorerPane? ActivePane => _active?.Pane;
     /// <summary>The media pane's Split width for this window's panes (dragging a divider sets it and the setting).</summary>
     public double MediaWidth { get; set; } = AppSettings.Current.Explorer.MediaPaneWidth;
@@ -41,9 +41,31 @@ public partial class ExplorerWindow : Window
     public void PaneNavigated(ExplorerPane pane) { if (pane == ActivePane) _shellWindow?.Located(); }
     private readonly Stack<string> _closed = new();   // Ctrl+Shift+T
 
-    public ExplorerWindow(string? path = null, bool restoreTabs = false, TabEntry? adopt = null)
+    /// <summary>Built ahead and hidden (App.SpareWindow.cs): not an open window for anything until <see cref="Use"/>.</summary>
+    public bool IsSpare { get; private set; }
+    private bool _gone;
+
+    /// <summary>The spare becomes a window on <paramref name="path"/>; the caller shows it.</summary>
+    public ExplorerTab Use(string? path)
     {
+        IsSpare = false;
+        RestorePlace(AppSettings.Current.Explorer.LastWindow);
+        var tab = _active!.Tab;
+        tab.Navigate(path ?? AppSettings.Current.Explorer.StartLocation, record: false);
+        ListWithWindows();
+        Dispatcher.BeginInvoke(() => _active?.Pane.FocusList(), System.Windows.Threading.DispatcherPriority.Loaded);
+        return tab;
+    }
+
+    /// <summary>On Windows' list of open Explorer windows, so other programs' "Explorer sort order" follows this one. Once it's
+    /// drawn: that is a round trip to Windows' Explorer, and what waits for the entry ("show in folder") waits up to 20 s.</summary>
+    private void ListWithWindows() => Dispatcher.BeginInvoke(() => { if (!_gone) _shellWindow ??= Platform.ShellWindow.Register(this); }, System.Windows.Threading.DispatcherPriority.Background);
+
+    public ExplorerWindow(string? path = null, bool restoreTabs = false, TabEntry? adopt = null, bool spare = false)
+    {
+        IsSpare = spare;
         InitializeComponent();
+        Platform.OpenLog.Lap("window");
         DataContext = this;
         // every tab's pane, however it arrives (opened, adopted, dropped in from another window) or leaves
         Tabs.CollectionChanged += (_, e) =>
@@ -63,9 +85,8 @@ public partial class ExplorerWindow : Window
         CaptionPrefix.Text = App.TitlePrefix;
         Activated += (_, _) => _lastUsed = this;
         Platform.ShellDrag.ShowImagesOver(this);
-        // on Windows' list of open Explorer windows, so other programs' "Explorer sort order" follows this one
-        SourceInitialized += (_, _) => _shellWindow = Platform.ShellWindow.Register(this);
-        Closed += (_, _) => { _shellWindow?.Revoke(); WatchTiles(false); DisposePlayers(); };
+        SourceInitialized += (_, _) => { Platform.OpenLog.Lap("window handle"); if (!IsSpare) ListWithWindows(); };
+        Closed += (_, _) => { _gone = true; _shellWindow?.Revoke(); WatchTiles(false); DisposePlayers(); };
         // a maximized window hangs its frame off the screen's edges: keep the content inside. Hooked up before
         // RestorePlace, so a window that opens maximized gets it too (it used to lose its bottom edge and status bar)
         void FitMaximized()
@@ -79,7 +100,9 @@ public partial class ExplorerWindow : Window
         var ex = AppSettings.Current.Explorer;
         var last = restoreTabs && path == null && ex.RestoreTabs
             ? ex.LastTabs.Where(p => p.StartsWith("::") || ExplorerTab.FolderExists(p)).ToList() : new List<string>();
+        Platform.OpenLog.Lap("place");
         if (adopt != null) { Tabs.Add(adopt); Activate(adopt); }
+        else if (spare) { var blank = new TabEntry(new ExplorerTab(blank: true)); Tabs.Add(blank); Activate(blank); }
         else if (last.Count == 0) OpenTab(path);
         else
         {
@@ -90,7 +113,7 @@ public partial class ExplorerWindow : Window
         Closing += (_, e) => { if (!App.Exiting && !e.Cancel) QuitPlayersBeforeClose(e); };   // ExitApp kills every mpv first
         Closing += (_, e) =>
         {
-            if (e.Cancel) return;
+            if (e.Cancel || IsSpare) return;
             if (_tilesFullscreen) LeaveFullscreen();
             EndFull();   // before the bounds are saved
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
@@ -116,7 +139,7 @@ public partial class ExplorerWindow : Window
         if (w == null || w.Width < MinWidth || w.Height < MinHeight) return;
         Width = w.Width; Height = w.Height;
         var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        int open = Application.Current.Windows.OfType<ExplorerWindow>().Count(x => x != this && x.IsLoaded);
+        int open = Application.Current.Windows.OfType<ExplorerWindow>().Count(x => x != this && x.IsLoaded && !x.IsSpare);
         var r = new Rect(w.Left + 30 * open, w.Top + 30 * open, w.Width, w.Height);
         if (!screen.Contains(r.TopLeft) || r.Right > screen.Right || r.Bottom > screen.Bottom) r.Location = new Point(w.Left, w.Top);
         if (screen.IntersectsWith(r))   // the monitor it was on may be gone: then centred on this one, at the saved size
@@ -160,7 +183,7 @@ public partial class ExplorerWindow : Window
         }
         ShowPanes();
         SetActive(entry);
-        Dispatcher.BeginInvoke(() => entry.Pane.FocusList(), System.Windows.Threading.DispatcherPriority.Loaded);
+        if (!IsSpare) Dispatcher.BeginInvoke(() => entry.Pane.FocusList(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void SetActive(TabEntry entry)

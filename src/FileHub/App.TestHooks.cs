@@ -135,6 +135,8 @@ public partial class App
             }
             case "--window-command" when TestMode && i + 1 < args.Length:
                 UI.Explorer.ExplorerWindow.Front?.TestCommand(args[++i]); any = true; break;
+            case "--open-bench" when TestMode && i + 2 < args.Length && int.TryParse(args[i + 2], out int opens):   // <folder> <times>: opens a window on it and closes it again; each open's steps are in the log
+                OpenBench(args[i + 1], opens); i += 2; any = true; break;
             case "--viewer-state" when TestMode && i + 1 < args.Length:
                 WriteViewerState(args[++i]); any = true; break;
             case "--click" when TestMode && i + 1 < args.Length:
@@ -172,6 +174,20 @@ public partial class App
                 var sources = Core.Shell.ShellMenuSources.Resolve(new[] { args[++i] }, null);
                 Log.Info("Menu sources: " + string.Join("; ", sources.Select(kv => kv.Key + " = " + kv.Value))); any = true; break;
         }
+    }
+
+    /// <summary>--open-bench: opens and closes a window on a folder, one after another, a moment apart.</summary>
+    private static async void OpenBench(string folder, int times)
+    {
+        for (int n = 0; n < times; n++)
+        {
+            ShowExplorer(folder, newWindow: true);
+            var w = Instance._explorers[^1];
+            await Task.Delay(1500);
+            w.Close();
+            await Task.Delay(500);
+        }
+        Log.Info("Open bench done");
     }
 
     /// <summary>--test: sets the text of a visible TextBox by x:Name, newest window first; "TitlePart:Name" picks the window.</summary>
@@ -235,7 +251,7 @@ public partial class App
     private static void AddLayout(Dictionary<string, object?> state)
     {
         string Box(FrameworkElement e, Window w) { var o = e.TranslatePoint(default, w); return $"{o.X:0.##},{o.Y:0.##} {e.ActualWidth:0.##}x{e.ActualHeight:0.##}"; }
-        state["windows"] = Current.Windows.OfType<UI.Explorer.ExplorerWindow>().Where(w => w.IsLoaded).Select(w => new Dictionary<string, object?>
+        state["windows"] = Current.Windows.OfType<UI.Explorer.ExplorerWindow>().Where(w => w.IsLoaded && !w.IsSpare).Select(w => new Dictionary<string, object?>
         {
             ["tabs"] = string.Join(" | ", w.Tabs.Select(t => (t.IsActive ? "*" : "") + t.Title)),
             ["panes"] = w.Tabs.Where(t => t.Pane.IsVisible).Select(t => $"{t.Title}{(t.Pane == w.ActivePane ? "*" : "")} {t.Pane.ViewerState} {Box(t.Pane, w)}").OrderBy(x => x, StringComparer.Ordinal).ToList(),

@@ -63,7 +63,8 @@ public sealed partial class ExplorerTab : ObservableObject
     /// <summary>Asks the pane to select this path (and <paramref name="also"/> with it) once the current listing has loaded.</summary>
     public void RequestSelect(string path, IReadOnlyList<string>? also = null) => SelectAfterLoad?.Invoke(path, also);
 
-    public ExplorerTab(string? path = null) => Navigate(path ?? AppSettings.Current.Explorer.StartLocation, false);
+    /// <param name="blank">Lists nothing until it's sent somewhere (the spare window's tab).</param>
+    public ExplorerTab(string? path = null, bool blank = false) { if (!blank) Navigate(path ?? AppSettings.Current.Explorer.StartLocation, false); }
 
     // ------------------------------------------------------------------ navigation
 
@@ -184,7 +185,7 @@ public sealed partial class ExplorerTab : ObservableObject
         string path = _path;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         long quickMs = -1, viewMs = 0, listMs = 0, sortMs = 0, waitMs = 0;   // the index preview's parts, for the slow-load log line
-        bool shownQuick = false;
+        bool shownQuick = false, late = false;   // late: sorted without the details its sort needs, which the database was slow to give
         try
         {
             if (navigating)
@@ -196,7 +197,7 @@ public sealed partial class ExplorerTab : ObservableObject
                     viewMs = sw.ElapsedMilliseconds;
                     var q = IndexListing(path, cts.Token, trustEmpty: DriveState.IsAsleep(path));
                     listMs = sw.ElapsedMilliseconds;
-                    if (q != null) Prepare(q, v?.SortBy ?? defaults.DefaultSortBy, v?.SortDescending ?? defaults.DefaultSortDescending);
+                    if (q != null) late = !Prepare(q, v?.SortBy ?? defaults.DefaultSortBy, v?.SortDescending ?? defaults.DefaultSortDescending, hurry: true);
                     sortMs = sw.ElapsedMilliseconds;
                     return (v, q);
                 }, cts.Token);
@@ -209,10 +210,17 @@ public sealed partial class ExplorerTab : ObservableObject
                     Status = $"{quick.Count:N0} items";
                     shownQuick = true;
                     quickMs = sw.ElapsedMilliseconds;
+                    OpenLog.Mark("files listed");
                 }
             }
 
             string sortBy = _sortBy; bool desc = _sortDesc;
+            async Task SortAgain()   // now with the details, however long they take
+            {
+                var shown = _items; var sorted = shown.ToList();
+                await Task.Run(() => SortList(sorted, sortBy, desc), cts.Token);
+                if (!cts.IsCancellationRequested && ReferenceEquals(_items, shown) && _sortBy == sortBy && _sortDesc == desc) ShowInPlace(sorted);
+            }
             // a sleeping hard drive is browsed from the index (kept current by the watchers): reading the folder would
             // wake the disk and hold the listing for seconds. Opening, copying… a file wakes it (ExplorerPane).
             if (!IsVirtual && DriveState.IsAsleep(path))
@@ -231,21 +239,25 @@ public sealed partial class ExplorerTab : ObservableObject
                 if (shownQuick)
                 {
                     Status = $"{_items.Count:N0} items · {char.ToUpperInvariant(path[0])}: is asleep, listed from the index";
+                    if (late) await SortAgain();
                     return;
                 }
             }
-            var items = await Task.Run(() => { var l = Enumerate(path, cts.Token, refresh: !navigating); Prepare(l, sortBy, desc); return l; }, cts.Token);
+            bool firstLate = late, inOrder = true;
+            var items = await Task.Run(() => { var l = Enumerate(path, cts.Token, refresh: !navigating); inOrder = Prepare(l, sortBy, desc, hurry: navigating); return l; }, cts.Token);
             if (cts.IsCancellationRequested) return;
             long diskMs = sw.ElapsedMilliseconds;
             // a reload that finds the same files (the folder watcher after FileHub's own delete) leaves the list alone
-            if (!((shownQuick || !navigating) && SameListing(_items, items)))
+            if (!((shownQuick || !navigating) && SameListing(_items, items)) || firstLate && inOrder)
             {
                 IsInPlaceUpdate = shownQuick || !navigating;
                 try { Items = items; } finally { IsInPlaceUpdate = false; }
             }
+            OpenLog.Mark("read from disk");
             Status = IsVirtual ? $"{items.Count} items" : $"{items.Count:N0} items";
             if (path == NetworkPlaces.NetworkPath && items.Count == 0) Status = @"No computers found (Windows' network discovery may be off). Type \\NAME in the address bar to open one.";
             WatchFolder(path);
+            if (!inOrder) await SortAgain();
             if (diskMs > 400 || App.TestMode)
                 Log.Info($"Slow folder load: {diskMs} ms for {items.Count:N0} items (index preview: {(shownQuick ? quickMs + " ms" : "none")}: view {viewMs}, list {listMs - viewMs}, sort {sortMs - listMs}, waiting for the window {waitMs - sortMs}, showing {quickMs - waitMs}) {path}");
         }
@@ -287,11 +299,21 @@ public sealed partial class ExplorerTab : ObservableObject
     }
 
     /// <summary>Sorts and pre-computes shell type names on the calling (background) thread so the UI thread only binds.</summary>
-    private static void Prepare(List<FileItem> items, string sortBy, bool desc)
+    private static bool Prepare(List<FileItem> items, string sortBy, bool desc, bool hurry = false)
     {
         foreach (var it in items) _ = it.TypeName;
-        SortList(items, sortBy, desc);
+        return SortList(items, sortBy, desc, hurry);
     }
+
+    /// <summary>A newer listing of the same folder: the list keeps its selection, scroll place and groups.</summary>
+    private void ShowInPlace(List<FileItem> items)
+    {
+        IsInPlaceUpdate = true;
+        try { Items = items; } finally { IsInPlaceUpdate = false; }
+    }
+
+    private static bool SameFile(FileItem x, FileItem y) =>
+        x.Size == y.Size && x.ModifiedUtc == y.ModifiedUtc && x.Attributes == y.Attributes && x.Subtitle == y.Subtitle && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
 
     private static bool SameListing(List<FileItem> a, List<FileItem> b)
     {
@@ -300,8 +322,7 @@ public sealed partial class ExplorerTab : ObservableObject
         foreach (var x in a) map[x.FullPath] = x;
         foreach (var y in b)
         {
-            if (!map.TryGetValue(y.FullPath, out var x)) return false;
-            if (x.Size != y.Size || x.ModifiedUtc != y.ModifiedUtc || x.Attributes != y.Attributes || x.Subtitle != y.Subtitle || !string.Equals(x.Name, y.Name, StringComparison.Ordinal)) return false;
+            if (!map.TryGetValue(y.FullPath, out var x) || !SameFile(x, y)) return false;
         }
         return true;
     }
@@ -335,7 +356,7 @@ public sealed partial class ExplorerTab : ObservableObject
             // from the index (no disk reads: tagged files on a sleeping drive stay asleep); items no longer there are left out
             var index = App.Index.Index;
             foreach (var p in Tags.PathsWith(path[Tags.PlacePrefix.Length..]))
-                if (index.FindByPath(p) is var id and >= 0) list.Add(FileItem.FromEntry(index, id));
+                if (!JustGone(p) && index.FindByPath(p) is var id and >= 0) list.Add(FileItem.FromEntry(index, id));
             return list;
         }
         if (path == NetworkPlaces.NetworkPath)
@@ -380,17 +401,28 @@ public sealed partial class ExplorerTab : ObservableObject
 
     // ------------------------------------------------------------------ sorting / view
 
-    public void SortItems(List<FileItem> items) => SortList(items, _sortBy, _sortDesc);
+    private void SortItems(List<FileItem> items) => SortList(items, _sortBy, _sortDesc, hurry: true);   // on the window's thread
 
-    private static void SortList(List<FileItem> items, string sortBy, bool sortDesc)
+    /// <summary>Sorts the list. Some sorts need file details from the database: <paramref name="hurry"/> waits 150 ms for them at
+    /// most (indexing can keep the disk busy for seconds) and then sorts without; false when that happened.</summary>
+    private static bool SortList(List<FileItem> items, string sortBy, bool sortDesc, bool hurry = false)
     {
+        bool inTime = true;
+        Dictionary<string, TValue>? Details<TValue>(Func<List<string>, Dictionary<string, TValue>> read)
+        {
+            var files = items.Where(i => !i.IsDirectory && !i.IsVirtual).Select(i => i.FullPath).ToList();
+            if (files.Count == 0) return null;
+            if (!hurry) return read(files);
+            var reading = Task.Run(() => read(files));
+            return (inTime = reading.Wait(150)) ? reading.Result : null;
+        }
         bool foldersFirst = AppSettings.Current.Explorer.FoldersFirst;
         int sign = sortDesc ? -1 : 1;
         // "Date" like Explorer's: when a photo was taken, otherwise when the item was last modified
-        var taken = sortBy == "Date" ? App.Db.GetDatesTaken(items.Where(i => !i.IsDirectory && !i.IsVirtual).Select(i => i.FullPath).ToList()) : null;
+        var taken = sortBy == "Date" ? Details(p => App.Db.GetDatesTaken(p)) : null;
         DateTime DateOf(FileItem i) => taken != null && taken.TryGetValue(i.FullPath, out var d) ? d : i.ModifiedUtc;
         // file details ("prop:Artist"…) come from the metadata index; files without one sort as empty
-        var props = sortBy.StartsWith("prop:") ? App.Db.GetPropValues(items.Where(i => !i.IsDirectory && !i.IsVirtual).Select(i => i.FullPath).ToList(), sortBy[5..]) : null;
+        var props = sortBy.StartsWith("prop:") ? Details(p => App.Db.GetPropValues(p, sortBy[5..])) : null;
         string PropOf(FileItem i) => props != null && props.TryGetValue(i.FullPath, out var v) ? v.Trim('‪', '‬', ' ') : "";
         Comparison<FileItem> cmp = sortBy switch
         {
@@ -417,6 +449,7 @@ public sealed partial class ExplorerTab : ObservableObject
             if (r == 0) r = SearchEngine.CompareNames(a.Name, b.Name);
             return sign * r;
         });
+        return inTime;
     }
 
     public void SetSort(string key, bool? descending = null)
@@ -549,6 +582,7 @@ public sealed partial class ExplorerTab : ObservableObject
         {
             if (cts.IsCancellationRequested || !IsSearch) return;
             var items = FileItem.FromSearch(result, SortKey.None, false);
+            items.RemoveAll(i => JustGone(i.FullPath));   // the index hears of FileHub's own deletes a moment later
             // content searches keep the best-match order (like Explorer's search results by relevance);
             // picking a sort while searching still re-sorts them; name matches sort by the folder's sort, content matches stay after them
             if (!IsVirtual && !result.Ranked)
@@ -556,13 +590,10 @@ public sealed partial class ExplorerTab : ObservableObject
                 if (result.ContentFrom >= result.Ids.Length) SortItems(items);
                 else { var names = items.GetRange(0, result.ContentFrom); SortItems(names); items.RemoveRange(0, names.Count); items.InsertRange(0, names); }
             }
-            if (_partialSearch != key) Items = items;
-            else
-            {
-                // the contents arrived under the names already listed: patched in, keeping selection, keys and scroll
-                IsInPlaceUpdate = true;
-                try { Items = FileItem.Reuse(_items, items); } finally { IsInPlaceUpdate = false; }
-            }
+            // the contents arrived under the names already listed: patched in, keeping selection, keys and scroll
+            if (_partialSearch == key) ShowInPlace(FileItem.Reuse(_items, items));
+            else if (_shownSearch == key) ShowInPlace(items);   // the same search again (after a delete)
+            else Items = items;
             _shownSearch = key; _partialSearch = namesOnly ? key : null;
             if (namesOnly) { Status = $"{result.TotalMatches:N0} name matches · searching file contents…"; return; }
             Status = result.Truncated
@@ -594,51 +625,7 @@ public sealed partial class ExplorerTab : ObservableObject
     /// <summary>This text's name matches are listed and its contents still coming: Enter needn't start it again.</summary>
     public bool AwaitingContents(string text) => _searchCts is { IsCancellationRequested: false } && IsSearch && text == SearchText && _partialSearch != null;
 
-    public void CancelLoads() { _loadCts?.Cancel(); _searchCts?.Cancel(); StopWatching(); }
-
-    // ---------------------------------------------------------------- live folder
-
-    private System.IO.FileSystemWatcher? _watcher;
-    private string? _watched;
-    private System.Windows.Threading.DispatcherTimer? _changed;
-
-    /// <summary>Keeps the shown folder current, like Windows' Explorer: files other programs add, remove, rename or
-    /// write (a browser drop, a download, a move from another window) show up without F5. Changes are gathered for
-    /// 300 ms of quiet, then the folder reloads in place.</summary>
-    private void WatchFolder(string path)
-    {
-        if (string.Equals(path, _watched, StringComparison.OrdinalIgnoreCase) && _watcher != null) return;
-        StopWatching();
-        if (IsVirtual || IsSearch || DriveState.IsAsleep(path) || !System.IO.Directory.Exists(path)) return;
-        _changed ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), System.Windows.Threading.DispatcherPriority.Background,
-            (_, _) => { _changed!.Stop(); if (_watcher != null && string.Equals(_watched, _path, StringComparison.OrdinalIgnoreCase) && !IsSearch) Refresh(); },
-            System.Windows.Threading.Dispatcher.CurrentDispatcher);
-        _changed.Stop();
-        try
-        {
-            var w = new System.IO.FileSystemWatcher(path)
-            {
-                NotifyFilter = System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.DirectoryName | System.IO.NotifyFilters.Size | System.IO.NotifyFilters.LastWrite,   // a same-size save too
-                IncludeSubdirectories = false,
-            };
-            var timer = _changed;
-            void Soon(object? s, EventArgs e) => timer.Dispatcher.BeginInvoke(() => { timer.Stop(); timer.Start(); });
-            w.Created += Soon; w.Deleted += Soon; w.Renamed += Soon; w.Changed += Soon;
-            w.Error += (_, e) => Log.Warn($"Folder watch stopped for {path}: {e.GetException().Message}");
-            w.EnableRaisingEvents = true;
-            _watcher = w; _watched = path;
-        }
-        catch (Exception e) { Log.Warn($"Can't watch {path} for changes: {e.Message}"); }
-    }
-
-    private void StopWatching()
-    {
-        _changed?.Stop();
-        if (_watcher == null) return;
-        _watcher.EnableRaisingEvents = false;
-        _watcher.Dispose();
-        _watcher = null; _watched = null;
-    }
+    public void CancelLoads() { _loadCts?.Cancel(); _searchCts?.Cancel(); _again?.Stop(); StopWatching(); }
 }
 
 /// <summary>Node of the navigation tree (left pane).</summary>

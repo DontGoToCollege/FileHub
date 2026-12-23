@@ -123,6 +123,10 @@ public partial class FileListControl : UserControl
         static bool Same(FileItem a, FileItem b) => a.Size == b.Size && a.ModifiedUtc == b.ModifiedUtc && a.Attributes == b.Attributes && string.Equals(a.Name, b.Name, StringComparison.Ordinal);
         int gone = shown.Count(s => !fresh.TryGetValue(s.FullPath, out var n) || !Same(s, n));
         if (gone + Math.Abs(next.Count - (shown.Count - gone)) > 200) return false;
+        // kept rows in another order (sorted again): moving them one by one is only for a few
+        var here = new HashSet<string>(shown.Select(s => s.FullPath), StringComparer.OrdinalIgnoreCase);
+        var order = next.Where(n => here.Contains(n.FullPath));
+        if (shown.Where(s => fresh.ContainsKey(s.FullPath)).Zip(order).Count(p => !string.Equals(p.First.FullPath, p.Second.FullPath, StringComparison.OrdinalIgnoreCase)) > 200) return false;
         for (int i = shown.Count - 1; i >= 0; i--)
             if (!fresh.TryGetValue(shown[i].FullPath, out var n) || !Same(shown[i], n)) shown.RemoveAt(i);
         for (int i = 0; i < next.Count; i++)

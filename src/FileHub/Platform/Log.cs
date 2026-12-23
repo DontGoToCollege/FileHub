@@ -37,11 +37,35 @@ public static class Log
         catch { }
     }
 
+    // written by a pool thread: with the disk kept busy by indexing, one log line held the window for 7.6 s (2026-12-22)
+    private static readonly System.Text.StringBuilder Waiting = new();
+    private static readonly object _file = new();
+
+    static Log() => AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+
     private static void Append(string line)
     {
-        System.IO.Directory.CreateDirectory(Directory);
-        System.IO.File.AppendAllText(File, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
+        bool first = Waiting.Length == 0;
+        Waiting.Append($"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
+        if (first) ThreadPool.UnsafeQueueUserWorkItem(_ => WriteOut(), null);
     }
+
+    private static void WriteOut()
+    {
+        lock (_file)   // one at a time, so lines stay in order
+        {
+            string text;
+            lock (_lock) { text = Waiting.ToString(); Waiting.Clear(); }
+            if (text.Length == 0) return;
+            for (int i = 0; i < 20; i++)
+                try { System.IO.Directory.CreateDirectory(Directory); System.IO.File.AppendAllText(File, text); return; }
+                catch (IOException) { Thread.Sleep(50); }   // a second launch is writing its own line
+                catch { return; }
+        }
+    }
+
+    /// <summary>Before the process ends or crashes: the lines still waiting are written, unless the disk takes over 2 s.</summary>
+    public static void Flush() { var t = new Thread(WriteOut) { IsBackground = true }; t.Start(); t.Join(2000); }
 }
 
 public static class Paths

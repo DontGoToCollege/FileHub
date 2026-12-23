@@ -47,6 +47,8 @@ public static class Program
             else { using var o = Console.OpenStandardOutput(); o.Write(Encoding.UTF8.GetBytes(answer)); }
             return 0;
         }
+        // a copy is running: it gets the arguments before WPF loads here (a folder opened from another program waited 150 ms for that)
+        if (!args.Contains("--restart", StringComparer.OrdinalIgnoreCase) && SingleInstance.IsRunning && SingleInstance.SendToRunningInstance(args)) return 0;
         StartupLog.Begin();
         var app = new App();
         app.InitializeComponent();

@@ -77,8 +77,7 @@ public sealed class SingleInstance : IDisposable
     {
         try
         {
-            if (!Mutex.TryOpenExisting(MutexName, out var m)) return null;   // not running: no 2 s wait for a pipe
-            m.Dispose();
+            if (!IsRunning) return null;   // no 2 s wait for a pipe
             using var client = new NamedPipeClientStream(".", QueryPipeName, PipeDirection.InOut);
             client.Connect(2000);
             var w = new StreamWriter(client, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
@@ -88,10 +87,24 @@ public sealed class SingleInstance : IDisposable
         catch { return null; }
     }
 
+    /// <summary>A copy with this name is running (asked without becoming one).</summary>
+    public static bool IsRunning
+    {
+        get
+        {
+            if (!Mutex.TryOpenExisting(MutexName, out var m)) return false;
+            m.Dispose();
+            return true;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
+
     public static bool SendToRunningInstance(string[] args)
     {
         try
         {
+            AllowSetForegroundWindow(-1);   // this launch may come to the front, so the running copy's window may
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
             client.Connect(2000);
             using var w = new StreamWriter(client);
