@@ -241,7 +241,7 @@ public partial class ExplorerPane
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
         // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
-        if (!woken && cmd is "open" or "openwith" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
+        if (!woken && cmd is "open" or "openwith" or "crop" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo"
             && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
             && !(cmd == "open" && sel.All(i => i.IsDirectory)))
         {
@@ -276,6 +276,7 @@ public partial class ExplorerPane
         switch (cmd)
         {
             case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
+            case "crop": if (sel.Count == 1) { OpenInViewer(sel[0]); if (woken) Media.ViewNow(); Media.CropWhenShown(sel[0].FullPath); } break;
             case "openwith": if (paths.Count > 0) ShellUtil.OpenWith(paths[0], Hwnd); break;
             case "newtab": if (sel.Count > 0 && sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(sel[0].FullPath); break;
             case "newwindow": if (sel.Count > 0 && sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;

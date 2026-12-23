@@ -2,6 +2,18 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.237
+
+### Added
+- **Crop is easier to find.** Videos have a Crop button in their bottom bar, and right-clicking a picture or video in a folder has Crop too: it opens the file and starts cropping.
+
+### Fixed
+- **Database upkeep no longer holds everything else up.** After a big indexing pass it could run for 20 minutes, and meanwhile reading text in pictures nearly stopped and newly saved files weren't found by content search. It now takes turns with them.
+- **Broad detail filters are faster** (`width:>0` and the like, with hundreds of thousands of matches).
+- **Hub, Index & database:** switching "Find text in pictures and scanned PDFs" off or on takes effect at once (it waited until you left the page), clicks no longer get lost while indexing runs, and the page keeps showing the status after you leave it and come back.
+
+To try by hand: crop a video while Hub, Index & database shows indexing at work. The crop should save normally, and the finished file should turn up in search.
+
 ## 0.3.236
 
 ### Added

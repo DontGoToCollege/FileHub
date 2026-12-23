@@ -143,6 +143,7 @@ public partial class ExplorerPane
             case "full": SetViewerState(IsFull(_viewerState) ? _beforeFull : ViewerState.Full); break;
             case "fullscreen": ToggleFullscreen(); break;
             case "next" or "prev": StepMedia(cmd == "next" ? 1 : -1, inSplit: true); break;
+            case "crop": Media.StartCrop(); break;
             case "showinfolder": if (MediaItem is { } s) ShowInFolder(s.FullPath); break;
             case "snapleft" or "snapright": (Window.GetWindow(this) as ExplorerWindow)?.Snap(this, cmd == "snapleft"); break;
             case "openwith" or "properties": if (MediaItem is { } i) ExecuteFor(cmd, new[] { i }); break;

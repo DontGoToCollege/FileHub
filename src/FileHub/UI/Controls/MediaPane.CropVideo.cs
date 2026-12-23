@@ -12,10 +12,12 @@ public partial class MediaPane
 {
     private bool _cropResume;   // it was playing when Crop was chosen
 
-    private bool CanCropVideo => IsVideoShown && _videoStage is "video" or "play" && Library.FFmpeg.Installed;
+    private bool VideoReady => IsVideoShown && _videoStage is "video" or "play";
+    private bool CanCropVideo => VideoReady && Library.FFmpeg.Installed;
 
     private void StartVideoCrop()
     {
+        if (VideoReady && !Library.FFmpeg.Installed) { Tell("Cropping a video needs FFmpeg: Hub → Dependencies."); return; }
         if (!CanCropVideo || _video is not { } item) return;
         var p = _videoStage == "video" ? Player : null;
         double pos = p?.Number("time-pos") ?? (_resume?.path == item.FullPath ? _resume.Value.pos : 0);

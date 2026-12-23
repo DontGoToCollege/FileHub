@@ -120,7 +120,7 @@ public partial class MediaPane
         foreach (var p in _pending.Values) p.cts.Cancel();
         _pending.Clear(); _cache.Clear();
         _view?.Clear();
-        _current = null; _reshow = null;
+        _current = null; _reshow = null; _cropWanted = null;
         if (had) Native.ReleaseMemorySoon("viewer closed");
     }
 
@@ -168,6 +168,8 @@ public partial class MediaPane
             if (_placeholderMs > 16 || _sharpMs > (d.ViaFfmpeg ? 400 : 100))
                 Log.Info($"Slow viewer: {Path.GetFileName(path)} placeholder {_placeholderMs} ms, sharp {_sharpMs} ms");
             if (d.Image == null) Log.Info($"Viewer can't open {path}: {d.Error}");
+            if (d.Image == null) _cropWanted = null;
+            CropIfWanted();
             if (_current is { } cur && KeyOf(cur) == key) Animate(cur, d);
             Prefetch();
         }

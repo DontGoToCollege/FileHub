@@ -108,6 +108,7 @@ public partial class MediaPane
 
     private void ShowVideoError(string stage, string reason, string? action, string? text = null)
     {
+        _cropWanted = null;
         _rest.Stop();
         _videoStage = stage; _videoError = reason;
         if (_host?.User == this) { _host.Player.Showing = false; _host.Visibility = Visibility.Hidden; }
@@ -226,6 +227,7 @@ public partial class MediaPane
         if (!IsCropping) h.Visibility = Visibility.Visible;
         AfterRender(() => { if (_videoStage == "video" && h.User == this && _view != null) _view.Visibility = Visibility.Collapsed; });   // under it until it's drawn
         SetVideoSpeed(true);
+        CropIfWanted();
         string name = Path.GetFileName(path);
         Log.Info($"Viewer video: {name} first frame {ms} ms ({(warm ? "warm" : "cold")}, file open at {h.Player.LoadedMs} ms)");
         // budget 250 ms: a warm load is ~60 ms of mpv plus ~100 ms opening the audio device for each file (measured 2026-12-20)

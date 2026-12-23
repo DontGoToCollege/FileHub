@@ -20,13 +20,37 @@ public partial class MediaPane
     public event Action<string>? CropSaved;
 
     private bool CanCropPicture => _current is { } i && IsPicture(i) && _video == null && _view != null
-        && (_view.Kind is "sharp" or "full" && _view.Frames <= 1 || _view.Kind == "placeholder" && PictureDecoder.IsRaw(i.Extension));
+        && (_view.Kind is "sharp" or "full" && _view.Frames <= 1 || _view.Kind is "placeholder" or "none" && PictureDecoder.IsRaw(i.Extension));
+
+    /// <summary>A file the list's right-click menu offers Crop for.</summary>
+    public static bool CanCrop(UI.Common.FileItem i) => IsPicture(i) || IsVideo(i);
+
+    private string? _cropWanted;
+
+    /// <summary>Crop chosen in the file list: it starts once the picture, or the video's first frame, is there.</summary>
+    public void CropWhenShown(string path)
+    {
+        // already shown and it can't be opened: nothing to wait for
+        if (_current?.FullPath == path && (_video != null ? _videoStage is "error" or "stopped" : _view?.Error != null)) return;
+        _cropWanted = path; CropIfWanted();
+    }
+
+    private void CropIfWanted()
+    {
+        if (_cropWanted == null || _current?.FullPath != _cropWanted) return;
+        if (!(IsVideoShown ? VideoReady : Animated || CanCropPicture)) return;
+        _cropWanted = null;
+        Dispatcher.BeginInvoke(StartCrop);   // after what's being shown now is done (it can ask or say something)
+    }
+
+    private bool Animated => _videoAnimated || _video == null && _view is { Kind: "sharp", Frames: > 1 };
 
     /// <summary>Crop: the shown picture goes to fit under the rectangle. A sleeping drive's picture is viewed first.</summary>
     public void StartCrop()
     {
         if (IsCropping || _cropOpening || _current is not { } item) return;
         if (IsVideoShown) { StartVideoCrop(); return; }
+        if (Animated) { Tell("Animated pictures can't be cropped."); return; }
         if (!CanCropPicture) return;
         var view = _view!;
         var (rot, flipX, flipY) = view.Turn;

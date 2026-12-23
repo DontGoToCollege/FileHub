@@ -201,6 +201,7 @@ public static class ContextMenuBuilder
             {
                 Add("Open", "open", "Enter", bold: true);
                 Add("Open with…", "openwith");
+                if (realFolder != null && Controls.MediaPane.CanCrop(items[0])) Add("Crop", "crop");   // folder lists only: it opens in their viewer
             }
             else Add("Open", "open", "Enter", bold: true);
 
