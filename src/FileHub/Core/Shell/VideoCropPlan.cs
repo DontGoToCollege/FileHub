@@ -26,12 +26,13 @@ public static class VideoCropPlan
 
     public static string OutExt(string path) => CopyOnly(path) == null ? Path.GetExtension(path) : ".mkv";
 
+    internal static string S(JsonElement e, string n) => e.TryGetProperty(n, out var v) ? v.ValueKind == JsonValueKind.String ? v.GetString()! : v.ToString() : "";
+    internal static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+
     public static VideoInfo? Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        static string S(JsonElement e, string n) => e.TryGetProperty(n, out var v) ? v.ValueKind == JsonValueKind.String ? v.GetString()! : v.ToString() : "";
-        static double D(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
         JsonElement? video = null;
         var covers = new List<int>();
         long others = 0; bool audio = false;
@@ -118,14 +119,22 @@ public static class VideoCropPlan
             "-map", $"0:{v.Index}", "-map", "0:a?", "-map", "0:s?" };
         if (ext == ".mkv") a.AddRange(new[] { "-map", "0:t?" });
         if (mp4) foreach (var c in v.Covers) a.AddRange(new[] { "-map", $"0:{c}" });
-        a.AddRange(new[] { "-map_metadata", "0", "-map_chapters", "0", "-c", "copy",
-            "-filter:v:0", $"crop={box.W}:{box.H}:{box.X}:{box.Y}:exact=1,format={PixelFormat(v, encoder)}", "-fps_mode:v:0", "passthrough" });
+        a.AddRange(new[] { "-map_metadata", "0", "-map_chapters", "0", "-c", "copy" });
+        a.AddRange(Picture(v, box, encoder, mp4));
+        if (ext == ".mov") a.AddRange(new[] { "-movflags", "+use_metadata_tags" });   // a phone's place and camera tags
+        a.Add(output);
+        return a.ToArray();
+    }
+
+    /// <summary>How the picture stream is cut and encoded again: filter, encoder, colours.</summary>
+    /// <param name="first">a filter that comes before the cut ("" or ending in a comma)</param>
+    internal static List<string> Picture(VideoInfo v, CropBox box, string encoder, bool mp4, string first = "")
+    {
+        var a = new List<string> { "-filter:v:0", $"{first}crop={box.W}:{box.H}:{box.X}:{box.Y}:exact=1,format={PixelFormat(v, encoder)}", "-fps_mode:v:0", "passthrough" };
         a.AddRange(EncoderArgs(encoder, Bits(v, box, encoder), v.Deep));
         foreach (var (flag, value) in new[] { ("-color_primaries:v:0", v.Primaries), ("-color_trc:v:0", v.Transfer), ("-colorspace:v:0", v.Space), ("-color_range:v:0", v.Range) })
             if (value.Length > 0 && value != "unknown" && value != "reserved") a.AddRange(new[] { flag, value });
         if (mp4 && encoder.StartsWith("hevc", StringComparison.Ordinal)) a.AddRange(new[] { "-tag:v:0", "hvc1" });
-        if (ext == ".mov") a.AddRange(new[] { "-movflags", "+use_metadata_tags" });   // a phone's place and camera tags
-        a.Add(output);
-        return a.ToArray();
+        return a;
     }
 }

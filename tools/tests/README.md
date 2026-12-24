@@ -12,6 +12,9 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `zip-kill.py`, `zip-*.sh`, `zip-t.ps1` | zip editing: killed or cancelled at every stage; `zip-env.sh` sets up the shell | this PC, a debug build |
 | `zip-guest.ps1` (helpers), `zip-safety.ps1` | moving files into a zip: killed and cancelled at every stage, full drives, FAT32, files in use, undo | inside the test PC |
 | `zip-power.ps1` | switch the test PC off at each stage of a zip edit | this PC, drives the test PC |
+| `convert.py` | "Convert to", headless: every kind of file into every format, compared by FFmpeg; names, cancels, kills | this PC, a debug build |
+| `convert-app.ps1` | "Convert to" in the running app: menu, selection, undo and redo, Cancel, Pause, closing | this PC, background test mode |
+| `convert-full.ps1` | converting on a drive that fills up | inside the test PC |
 | `joined-app.ps1` | zips, paste as a file and Redo together, every step undone and redone twice | this PC, background test mode |
 | `redo-app.ps1`, `redo-self.ps1` | undo and redo in the running app, contents compared | this PC, background test mode |
 | `compare-*.ps1` (`compare-lib.ps1` first) | paste as file, address bar programs, comparing folders | this PC, background test mode |

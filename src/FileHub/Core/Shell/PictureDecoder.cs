@@ -63,6 +63,10 @@ public static class PictureDecoder
         return d.Image == null && wicError != null ? Fail(wicError) : d;
     }
 
+    /// <summary>Every pixel, by FFmpeg whatever the kind: for what Windows' codecs can't read, or read only a piece of.</summary>
+    internal static DecodedPicture ByFfmpeg(string path, CancellationToken ct)
+        => Library.FFmpeg.MainPath is { } ffmpeg ? FromFfmpeg(ffmpeg, path, int.MaxValue, ct) : Fail("FFmpeg isn't installed: Hub → Dependencies");
+
     private static DecodedPicture Fail(string why) => new(null, 0, 0, 0, why.Trim(), false);
 
     /// <summary>The whole file, read with sharing that lets the list rename, move or delete it meanwhile; then closed.</summary>

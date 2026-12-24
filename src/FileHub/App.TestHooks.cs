@@ -174,7 +174,7 @@ public partial class App
                 }}; undo: {Core.Shell.ActionHistory.NextUndo?.Text}"));
                 break;
             }
-            case "--pane-files" when TestMode && i + 2 < args.Length:   // copy|move|rename|delete|compress <path> [file or new name]...: ExplorerPane.TestFiles, in the front window
+            case "--pane-files" when TestMode && i + 2 < args.Length:   // copy|move|rename|delete|compress|convert <path> [file or new name]...: ExplorerPane.TestFiles, in the front window
             {
                 string how = args[i + 1], onto = args[i + 2]; var with = args[(i + 3)..]; i = args.Length; any = true;
                 Dispatcher.BeginInvoke(() => UI.Explorer.ExplorerWindow.Front?.ActivePane?.TestFiles(how, onto, with));

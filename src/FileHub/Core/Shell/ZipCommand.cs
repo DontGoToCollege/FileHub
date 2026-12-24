@@ -88,5 +88,5 @@ internal static class ZipCommand
         return e.Left.Count + e.Stayed.Count == 0 ? 0 : 1;
     }
 
-    [DllImport("kernel32.dll")] private static extern uint SetErrorMode(uint mode);
+    [DllImport("kernel32.dll")] internal static extern uint SetErrorMode(uint mode);
 }

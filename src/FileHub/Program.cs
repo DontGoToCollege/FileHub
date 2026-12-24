@@ -34,6 +34,8 @@ public static class Program
         if (Core.Shell.FastCopyCommand.TryRun(args) is { } worked) return worked;
         // --test --zip ...: making and editing zips without windows
         if (Core.Shell.ZipCommand.TryRun(args) is { } zipped) return zipped;
+        // --test --convert ...: converting files without windows
+        if (Core.Shell.ConvertCommand.TryRun(args) is { } converted) return converted;
         // --pdf-check <file.pdf> <folder>: fills, saves and reads back a copy of a real form, headless (PdfSelfTest.Check)
         if (args is ["--pdf-check", var form, var into]) return Core.Pdf.PdfSelfTest.Check(form, into);
         // --test --filedelete <bin|permanent> <path>...: deletes without asking, in the temp folder only, and reports (testing by hand)

@@ -406,6 +406,8 @@ public static partial class SelfTest
         Eq("unzipping", UnzipChecks, "");
         Eq("making archives", ZipMakeChecks, "");
         Eq("changing a zip from inside", ZipEditChecks, "");
+        Eq("what can be converted to what", ConvertPlans, "");
+        Eq("converting", ConvertChecks, "");
         AddressChecks();
         CompareChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");

@@ -233,6 +233,7 @@ public static class ContextMenuBuilder
                 }
                 menu.Items.Add(CopySendMenu(owner, paths, FavouriteTargets(items, realFolder)));
                 Tools.CompressMenu.AddTo(menu, owner, items);
+                Tools.ConvertMenu.AddTo(menu, owner, items);
                 if (s.ShowCopyPath) Add("Copy as path", "copypath", "Ctrl+Shift+C");
                 Add("Show in Windows Explorer", "showinexplorer");
                 if (single)

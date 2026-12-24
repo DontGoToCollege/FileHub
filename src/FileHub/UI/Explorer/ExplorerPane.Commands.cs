@@ -98,7 +98,7 @@ public partial class ExplorerPane
 
     /// <summary>Runs an action that reads or writes files; a sleeping drive is woken first, off the window's thread, with a note
     /// in the status bar, so the window never hangs while the disk spins up.</summary>
-    private void WakeThen(IReadOnlyCollection<string> paths, string what, Action action)
+    internal void WakeThen(IReadOnlyCollection<string> paths, string what, Action action)
     {
         string waking = DriveState.WhenAwake(paths, Dispatcher, () => { if (StatusText.Text.StartsWith("Waking")) StatusText.Text = ""; action(); });
         if (waking.Length > 0) StatusText.Text = $"Waking {waking} to {what}…";

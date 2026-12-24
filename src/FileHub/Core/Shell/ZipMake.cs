@@ -71,7 +71,7 @@ internal static partial class ZipMake
     }
 
     /// <summary>Gives the finished file its name, or the first free one after it.</summary>
-    private static string Place(FileJob job, string part, string target)
+    internal static string Place(FileJob job, string part, string target)
     {
         string dir = Path.GetDirectoryName(target)!.TrimEnd('\\'), name = Path.GetFileName(target), to = dir + "\\" + name;
         while (true)
@@ -153,6 +153,6 @@ internal static partial class ZipMake
         job.Add(bytes);
     }
 
-    [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
-    [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
+    [DllImport("ntdll.dll")] internal static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] internal static extern int NtResumeProcess(IntPtr process);
 }

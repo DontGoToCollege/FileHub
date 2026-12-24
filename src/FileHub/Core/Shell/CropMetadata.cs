@@ -38,7 +38,7 @@ public static class CropMetadata
     }
 
     /// <summary>The header segments (marker to the end of its data) up to the start of the scan.</summary>
-    private static IEnumerable<(byte marker, byte[] seg)> Segments(byte[] d)
+    internal static IEnumerable<(byte marker, byte[] seg)> Segments(byte[] d)
     {
         for (int i = 2; i + 4 <= d.Length && d[i] == 0xFF && d[i + 1] != 0xDA;)
         {
@@ -49,7 +49,7 @@ public static class CropMetadata
         }
     }
 
-    private static bool Starts(byte[] d, int at, string text)
+    internal static bool Starts(byte[] d, int at, string text)
         => d.Length >= at + text.Length && Encoding.ASCII.GetString(d, at, text.Length) == text;
 
     /// <summary>In a TIFF block (EXIF): orientation 1, the pixel dimensions, no second (thumbnail) directory.</summary>
@@ -122,7 +122,7 @@ public static class CropMetadata
         return o.ToArray();
     }
 
-    private static IEnumerable<(string type, byte[] chunk)> PngChunks(byte[] d)
+    internal static IEnumerable<(string type, byte[] chunk)> PngChunks(byte[] d)
     {
         if (d.Length < 8 || d[1] != 'P') yield break;
         for (int p = 8; p + 12 <= d.Length;)
@@ -168,7 +168,12 @@ public static class CropMetadata
     {
         var from = RiffChunks(source).ToList();
         var icc = from.FirstOrDefault(c => c.type == "ICCP").data;
-        var exif = from.FirstOrDefault(c => c.type == "EXIF").data;
+        return WebP(icc, from.FirstOrDefault(c => c.type == "EXIF").data, made, w, h);
+    }
+
+    /// <summary>This profile and EXIF block (null: none) in a new WebP.</summary>
+    internal static byte[] WebP(byte[]? icc, byte[]? exif, byte[] made, int w, int h)
+    {
         if (icc == null && exif == null) return made;
         var parts = RiffChunks(made).Where(c => c.type is "VP8 " or "VP8L" or "ALPH").ToList();
         if (parts.Count == 0) return made;

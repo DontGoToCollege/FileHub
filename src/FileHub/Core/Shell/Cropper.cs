@@ -14,7 +14,7 @@ public static class Cropper
     /// <summary><paramref name="Box"/> is in the picture as shown: upright, then flipped and turned by the viewer.</summary>
     public sealed record Plan(string Path, CropBox Box, int Rot, bool FlipX, bool FlipY, bool AsCopy);
 
-    private const int JpegQuality = 95;
+    internal const int JpegQuality = 95;
 
     /// <summary>Why a crop of this file can only be a copy, or null when it can be written back. Reads a TIFF's header.</summary>
     public static string? CopyOnly(string path)
@@ -102,13 +102,17 @@ public static class Cropper
     private static (long, DateTime) Stamp(string path) { var i = new FileInfo(path); return (i.Length, i.LastWriteTimeUtc); }
 
     /// <summary>The cropped pixels, upright and as the viewer had them turned, with what goes back into the file.</summary>
-    private static (BitmapSource pixels, ColorContext? profile, BitmapMetadata? meta, bool lossless) Pixels(string path, byte[] data, string ext, Plan plan)
+    /// <param name="plan">null: the whole picture, upright</param>
+    /// <param name="srgb">converted to sRGB, for a format that can't hold the profile</param>
+    internal static (BitmapSource pixels, ColorContext? profile, BitmapMetadata? meta, bool lossless) Pixels(string path, byte[] data, string ext, Plan? plan, bool srgb = false)
     {
-        if (PictureDecoder.ViaFfmpeg(ext))
+        BitmapSource Kept(BitmapSource b, ushort turned) => plan != null ? Cut(b, plan.Box, plan.Rot, plan.FlipX, plan.FlipY, turned)
+            : Cut(b, PictureDecoder.Degrees(turned) % 180 != 0 ? new(0, 0, b.PixelHeight, b.PixelWidth) : new(0, 0, b.PixelWidth, b.PixelHeight), 0, false, false, turned);
+        if (PictureDecoder.ViaFfmpeg(ext) || ext == "ico")   // (an icon: its biggest picture, as the viewer shows it)
         {
             var d = PictureDecoder.Decode(path, int.MaxValue, default, whole: true);
             if (d.Image == null) throw new InvalidDataException("It can't be decoded: " + d.Error);
-            var cut = Cut(d.Image, plan.Box, plan.Rot, plan.FlipX, plan.FlipY, 1);
+            var cut = Kept(d.Image, 1);
             BitmapMetadata? tags = null;
             try { tags = Frame(data, BitmapCreateOptions.DelayCreation).Metadata as BitmapMetadata; } catch { }   // Windows' HEIF codec, where it's installed
             return (cut, null, tags, false);
@@ -120,17 +124,19 @@ public static class Cropper
         ColorContext? profile = null;
         try { if (frame.ColorContexts is { Count: > 0 } cc) profile = cc[0]; } catch { }
         BitmapSource source = frame;
-        if (frame.Format == PixelFormats.Cmyk32)
+        if (srgb && profile != null || frame.Format == PixelFormats.Cmyk32)
         {
             // CMYK can't go back as CMYK here: converted through its profile, which then no longer applies
-            source = new FormatConvertedBitmap(Frame(data, BitmapCreateOptions.None), PixelFormats.Bgr24, null, 0);
+            var through = new BitmapImage();   // (a frame never applies its profile, this does)
+            through.BeginInit(); through.StreamSource = new MemoryStream(data, false); through.CacheOption = BitmapCacheOption.OnLoad; through.EndInit();
+            source = new FormatConvertedBitmap(through, frame.Format == PixelFormats.Cmyk32 ? PixelFormats.Bgr24 : PixelFormats.Bgra32, null, 0);
             profile = null;
         }
         bool lossless = CropMetadata.RiffChunks(data).Any(c => c.type == "VP8L");
-        return (Cut(source, plan.Box, plan.Rot, plan.FlipX, plan.FlipY, orientation), profile, meta, lossless);
+        return (Kept(source, orientation), profile, meta, lossless);
     }
 
-    private static BitmapFrame Frame(byte[] data, BitmapCreateOptions options)
+    internal static BitmapFrame Frame(byte[] data, BitmapCreateOptions options)
         => BitmapDecoder.Create(new MemoryStream(data, false), options, BitmapCacheOption.None).Frames[0];
 
     /// <summary>The box (as shown) cut out of the stored pixels first, so a turn only moves the part that's kept.</summary>
@@ -153,7 +159,7 @@ public static class Cropper
         static BitmapSource Keep(BitmapSource x) => new CachedBitmap(x, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
     }
 
-    private static bool HasAlpha(BitmapSource b)
+    internal static bool HasAlpha(BitmapSource b)
     {
         if (b.Format.Masks.Count < 4 && b.Palette == null) return false;
         var c = new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0);
@@ -251,7 +257,7 @@ public static class Cropper
     }
 
     /// <summary>The new file opens at the expected size, or nothing is swapped.</summary>
-    private static void Check(string temp, int w, int h)
+    internal static void Check(string temp, int w, int h)
     {
         using var f = File.OpenRead(temp);
         var frame = BitmapDecoder.Create(f, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];

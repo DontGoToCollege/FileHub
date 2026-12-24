@@ -164,7 +164,7 @@ public partial class ExplorerPane
         return r;
     }
 
-    /// <summary>--pane-files: what needs a mouse, a menu or the clipboard, for tests. copy|move: a drop on a folder; rename: a listed item; delete: listed items; compress: the menu entry.</summary>
+    /// <summary>--pane-files: what needs a mouse, a menu or the clipboard, for tests. copy|move: a drop on a folder; rename: a listed item; delete: listed items; compress, convert: the menu entries.</summary>
     public void TestFiles(string how, string path, string[] what)
     {
         switch (how)
@@ -173,6 +173,15 @@ public partial class ExplorerPane
             case "rename": if (Tab.Items.FirstOrDefault(i => i.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } item) OnRename(item, what[0]); else Log.Warn("--pane-files rename: not listed: " + path); break;
             case "delete": ExecuteFor("delete", Tab.Items.Where(i => i.FullPath == path || what.Contains(i.FullPath)).ToList()); break;
             case "compress": CompressMenu.Run(Hwnd, what, path); break;
+            case "convert":   // <listed file> <format> [more listed files]: the entry of the menu itself, pressed
+            {
+                var menu = new System.Windows.Controls.ContextMenu();
+                ConvertMenu.AddTo(menu, this, Tab.Items.Where(i => i.FullPath == path || what.Contains(i.FullPath)).ToList());
+                var entries = menu.Items.OfType<System.Windows.Controls.MenuItem>().SelectMany(m => m.Items.OfType<System.Windows.Controls.MenuItem>()).ToList();
+                Log.Info("Test convert menu: " + string.Join(" | ", entries.Select(m => m.Header)));
+                entries.FirstOrDefault(m => ((string)m.Header).StartsWith(ConvertPlan.Formats.First(f => f.Ext == what[0]).Name))?.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                break;
+            }
         }
         Log.Info($"Test pane files {how} {path}: status \"{StatusText.Text}\", last action \"{ActionHistory.Entries.FirstOrDefault()?.Text}\"");
     }

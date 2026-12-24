@@ -25,7 +25,8 @@ public sealed class VideoCropJob
 /// priority, in FileHub's job object (so it never outlives FileHub).</summary>
 public static class VideoCropper
 {
-    private static readonly SemaphoreSlim One = new(1);
+    /// <summary>One video at a time, crops and conversions (ConvertMedia) together.</summary>
+    internal static readonly SemaphoreSlim One = new(1);
     private static readonly List<VideoCropJob> Running = new();
     /// <summary>--viewer crop encoder=…: only that encoder.</summary>
     internal static string? TestEncoder;
@@ -71,10 +72,13 @@ public static class VideoCropper
     }
 
     /// <summary>What ffprobe says (null: not a video it reads).</summary>
-    public static VideoInfo? Probe(string path)
+    public static VideoInfo? Probe(string path) => ProbeText(path, default) is { } json ? VideoCropPlan.Parse(json) : null;
+
+    /// <summary>ffprobe's JSON about a video or sound file (null: it can't read it).</summary>
+    internal static string? ProbeText(string path, CancellationToken ct)
     {
-        var (code, output, _) = Tool("ffprobe.exe", new[] { "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path }, default);
-        return code == 0 ? VideoCropPlan.Parse(output) : null;
+        var (code, output, _) = Tool("ffprobe.exe", new[] { "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path }, ct);
+        return code == 0 ? output : null;
     }
 
     private static CropResult Run(VideoCropJob job, Func<string, bool> withoutBin, Func<string, Action> letGo)
@@ -137,7 +141,7 @@ public static class VideoCropper
     }
 
     /// <summary>A few blank frames at the real size and format: the only sure way to know an encoder works here.</summary>
-    private static bool Works(string encoder, VideoInfo v, CropBox box, CancellationToken ct)
+    internal static bool Works(string encoder, VideoInfo v, CropBox box, CancellationToken ct)
     {
         var args = new List<string> { "-nostdin", "-v", "error", "-f", "lavfi", "-i", $"color=size={box.W}x{box.H}:rate=30", "-frames:v", "5",
             "-pix_fmt", VideoCropPlan.PixelFormat(v, encoder) };
@@ -150,7 +154,7 @@ public static class VideoCropper
     }
 
     /// <summary>The new file has the size and length asked for and its last seconds decode; else what's wrong.</summary>
-    private static string? Check(string temp, VideoInfo from, CropBox box, CancellationToken ct)
+    internal static string? Check(string temp, VideoInfo from, CropBox box, CancellationToken ct)
     {
         if (Probe(temp) is not { } made) return "it can't be read";
         if (made.Width != box.W || made.Height != box.H) return $"it came out {made.Width}×{made.Height}";
@@ -160,16 +164,26 @@ public static class VideoCropper
     }
 
     /// <summary>ffmpeg or ffprobe from the library, hidden, below normal priority, killed by a cancel.</summary>
-    private static (int code, string output, string error) Tool(string name, IEnumerable<string> args, CancellationToken ct, Action<string>? line = null)
+    /// <param name="job">held still while this job is paused</param>
+    /// <param name="input">what it reads from its standard input</param>
+    internal static (int code, string output, string error) Tool(string name, IEnumerable<string> args, CancellationToken ct, Action<string>? line = null, FileJob? job = null, byte[]? input = null)
     {
         var exe = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Library.FFmpeg.MainPath ?? throw new InvalidOperationException("FFmpeg isn't installed: Hub → Dependencies"))!, name);
-        var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = input != null, StandardOutputEncoding = System.Text.Encoding.UTF8 };
         foreach (var a in args) psi.ArgumentList.Add(a);
         ct.ThrowIfCancellationRequested();
         using var p = Process.Start(psi)!;
         MpvPlayer.KeepInJob(p.Handle);
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; Native.AllowEfficiencyMode(p.Handle, false); } catch { }
         using var kill = ct.Register(() => { try { p.Kill(true); } catch { } });
+        bool held = false;
+        using var pause = job == null ? null : new Timer(_ =>
+        {
+            if (job.Paused == held) return;
+            held = !held;
+            try { _ = held ? ZipMake.NtSuspendProcess(p.Handle) : ZipMake.NtResumeProcess(p.Handle); } catch (InvalidOperationException) { }   // it ended meanwhile
+        }, null, 200, 200);
+        if (input != null) _ = Task.Run(() => { try { using var to = p.StandardInput.BaseStream; to.Write(input); } catch (IOException) { } });   // (it stopped reading: its exit code says why)
         var err = p.StandardError.ReadToEndAsync();
         var output = new System.Text.StringBuilder();
         while (p.StandardOutput.ReadLine() is { } l)
