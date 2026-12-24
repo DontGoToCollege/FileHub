@@ -264,7 +264,7 @@ internal static partial class PdfSelfTest
             SelfTest.Eq("pdf and draws from the saved file", () => $"{Look(t2, 0, sizes[0], 150, 200).Colour} {Look(t2, 1, sizes[1], 550, 550).Colour}", "ff0000 0000ff");
             var done = new System.Collections.Concurrent.BlockingCollection<PdfSaveResult>();
             t2.Client.Flatten(flat, (r, _) => done.Add(r));
-            SelfTest.Eq("pdf flattened copy", () => done.TryTake(out var r, 30_000) ? r : PdfSaveResult.Failed, PdfSaveResult.Saved);
+            SelfTest.Eq("pdf flattened copy", () => done.TryTake(out var r, SelfTest.Stuck) ? r : PdfSaveResult.Failed, PdfSaveResult.Saved);
         }
         using (var s = new Session(flat))
         {
@@ -323,7 +323,7 @@ internal static partial class PdfSelfTest
         SelfTest.Eq("pdf the comments list goes through every page", () =>
         {
             int count = 0, last = -1;
-            while (listed.TryTake(out var a, 15_000)) { count += a.Item2; last = a.Item1; if (a.Item3) break; }
+            while (listed.TryTake(out var a, SelfTest.Stuck)) { count += a.Item2; last = a.Item1; if (a.Item3) break; }
             return $"{count > 8} {last}";
         }, "True 2");
     }

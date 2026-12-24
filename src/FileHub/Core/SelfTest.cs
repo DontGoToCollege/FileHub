@@ -14,6 +14,10 @@ namespace FileHub.Core;
 /// </summary>
 public static partial class SelfTest
 {
+    /// <summary>Milliseconds after which something a check waits for counts as never coming. Only a failure takes this long,
+    /// so it's far more than a PC busy with builds and other self-tests needs.</summary>
+    internal const int Stuck = 60_000;
+
     private static readonly List<string> Lines = new();
     private static int _failed;
 
@@ -130,11 +134,12 @@ public static partial class SelfTest
         Eq("q scope folder", () => Q("", new SearchOptions { ScopePath = @"C:\Photos\" }), "Holiday 2024.JPG,Résumé.pdf");
         Eq("q match case option", () => Q("holiday", new SearchOptions { MatchCase = true }), "");
         // names first, then contents: the final result is the single pass's, and the names stage is its head
-        var engine = new SearchEngine(() => Fx.Ix, (_, _, _) => { Thread.Sleep(300); return new() { @"C:\Photos\Résumé.pdf", @"C:\file9.txt" }; });
+        using var named = new ManualResetEventSlim();   // the contents aren't found before the names have been handed over
+        var engine = new SearchEngine(() => Fx.Ix, (_, _, _) => { named.Wait(Stuck); return new() { @"C:\Photos\Résumé.pdf", @"C:\file9.txt" }; });
         var both = new SearchOptions { IncludeContent = true };
         SearchResult? names = null, staged = null, single = null;
         string Ids(SearchResult? r) => r == null ? "none" : string.Join(",", r.Ids.Select(Fx.Ix.NameOf)) + $" from {r.ContentFrom} of {r.TotalMatches}";
-        Eq("stages end as one pass", () => { staged = engine.Search("notes", both, default, r => names = r); single = engine.Search("notes", both, default); return Ids(staged); }, "notes.txt,Résumé.pdf,file9.txt from 1 of 3");
+        Eq("stages end as one pass", () => { staged = engine.Search("notes", both, default, r => { names = r; named.Set(); }); single = engine.Search("notes", both, default); return Ids(staged); }, "notes.txt,Résumé.pdf,file9.txt from 1 of 3");
         Eq("one pass", () => Ids(single), "notes.txt,Résumé.pdf,file9.txt from 1 of 3");
         Eq("names stage is the head", () => Ids(names), "notes.txt from 1 of 1");
         // the Start menus' merge: contents get their third, and the names stage is where the final list starts

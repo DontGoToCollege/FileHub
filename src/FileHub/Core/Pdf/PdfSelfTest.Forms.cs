@@ -101,8 +101,10 @@ internal static partial class PdfSelfTest
     private static void Close(Session s, string path)
     {
         s.Dispose();
-        for (int i = 0; i < 100 && PdfDocs.Find(path)?.Owner != null; i++) Thread.Sleep(30);
+        LetGo(path);
     }
+
+    private static void LetGo(string path) => SpinWait.SpinUntil(() => PdfDocs.Find(path)?.Owner == null, SelfTest.Stuck);
 
     private static PdfFormState? Form(Session s) => s.NextForm();
 
@@ -137,7 +139,7 @@ internal static partial class PdfSelfTest
     {
         var done = new System.Collections.Concurrent.BlockingCollection<(PdfSaveResult, string)>();
         s.Client.Save(target, overwrite, (r, m) => done.Add((r, m)));
-        var answer = done.TryTake(out var a, 30_000) ? a : (PdfSaveResult.Failed, "no answer");
+        var answer = done.TryTake(out var a, SelfTest.Stuck) ? a : (PdfSaveResult.Failed, "no answer");
         s.SkipForms();
         return answer;
     }
@@ -203,7 +205,7 @@ internal static partial class PdfSelfTest
             SelfTest.Eq("pdf unsaved: the file is untouched and there's a draft", () => $"{Hash(file) == original} {PdfDocs.IsDirty(file)} {PdfDrafts.Exists(file)}", "True True True");
         }
         SelfTest.Eq("pdf unsaved changes outlive the viewer", () => { using var s = new Session(file); s.Next(); var f = Form(s); return $"{Values(f) == filled} {f?.Restored}"; }, "True True");
-        Thread.Sleep(300);
+        LetGo(file);
         // as after a restart: only the draft knows
         ForgetDocs(file);
         using (var s = new Session(file))
@@ -226,9 +228,9 @@ internal static partial class PdfSelfTest
             string flat = Path.Combine(dir, "flat.pdf"), copy = Path.Combine(dir, "copy.pdf");
             var done = new System.Collections.Concurrent.BlockingCollection<PdfSaveResult>();
             s.Client.Flatten(file, (r, _) => done.Add(r));
-            SelfTest.Eq("pdf no flattening over the original", () => done.TryTake(out var r, 30_000) ? r : PdfSaveResult.Saved, PdfSaveResult.Failed);
+            SelfTest.Eq("pdf no flattening over the original", () => done.TryTake(out var r, SelfTest.Stuck) ? r : PdfSaveResult.Saved, PdfSaveResult.Failed);
             s.Client.Flatten(flat, (r, _) => done.Add(r));
-            SelfTest.Eq("pdf flattened copy", () => done.TryTake(out var r, 30_000) ? r : PdfSaveResult.Failed, PdfSaveResult.Saved);
+            SelfTest.Eq("pdf flattened copy", () => done.TryTake(out var r, SelfTest.Stuck) ? r : PdfSaveResult.Failed, PdfSaveResult.Saved);
             using (var flattened = new Session(flat))
             {
                 flattened.Next();
@@ -348,7 +350,7 @@ internal static partial class PdfSelfTest
             var g = Type(t, Form(t)!, "name", "kept")!;
             using var helper = System.Diagnostics.Process.GetProcessById(t.Client.HelperId);
             helper.Kill();
-            helper.WaitForExit(3000);
+            helper.WaitForExit(SelfTest.Stuck);
             var w = Field(g, "count");
             t.Client.Edit(new(PdfEditKind.Text, w.Page, w.Index, "1"));
             SelfTest.Eq("pdf a change to a dead helper reports it", () => t.Next() is PdfProblem p ? p.ToString() : "no answer", "Stopped");

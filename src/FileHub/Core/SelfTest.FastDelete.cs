@@ -60,7 +60,7 @@ public static partial class SelfTest
             for (int i = 0; i < 20; i++) File.WriteAllText(Path.Combine(tree, $"{i}.txt"), "12345");
             string locked = Path.Combine(tree, "read-only.txt"), junction = Path.Combine(tree, "junction");
             File.WriteAllText(locked, "x"); File.SetAttributes(locked, FileAttributes.ReadOnly);
-            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit(5000);
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
             Must(File.Exists(Path.Combine(junction, "keep.txt")), "the junction was made");
             // "x." and "x" side by side: only the one asked for goes
             string dotted = Path.Combine(t, "x.");
@@ -96,7 +96,7 @@ public static partial class SelfTest
             for (int i = 0; i < 400; i++) File.WriteAllText(Path.Combine(many, $"{i}.txt"), "whole");
             var (ok, before) = FileJob.Run("Deleting", new[] { many }, job =>
             {
-                new Thread(() => { SpinWait.SpinUntil(() => job.DoneItems >= 5, 5000); job.Cancel(); }) { IsBackground = true }.Start();
+                new Thread(() => { SpinWait.SpinUntil(() => job.DoneItems >= 5, Stuck); job.Cancel(); }) { IsBackground = true }.Start();
                 bool all = FastDelete.Run(IntPtr.Zero, new[] { many }, job, silent: true);
                 return (all, job.DoneItems);
             });
@@ -108,7 +108,7 @@ public static partial class SelfTest
             string full = Path.Combine(t, "full"), folder = Path.Combine(full, "$RFOLDER"), linked = Path.Combine(full, "$RLINKED");
             Directory.CreateDirectory(folder);
             string P(string name, string text = "x") { string p = Path.Combine(full, name); File.WriteAllText(p, text); return p; }
-            void Link(string from) { using var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{from}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!; mk.WaitForExit(5000); }
+            void Link(string from) { using var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{from}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!; mk.WaitForExit(); }
             Link(Path.Combine(folder, "j")); Link(linked);
             File.WriteAllText(Path.Combine(folder, "ro.txt"), "x"); File.SetAttributes(Path.Combine(folder, "ro.txt"), FileAttributes.ReadOnly);
             File.SetAttributes(P("$RREADON.txt"), FileAttributes.ReadOnly); P("$RORPHAN.txt"); P("$RHELD00.txt");

@@ -4,7 +4,18 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 ## Not released
 
-- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed.
+- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed. (Merged with 0.3.247: the two only meet in test code, nothing to try by hand for that.)
+
+## 0.3.247
+
+Nothing changes in daily use: this one is about testing FileHub faster and more reliably. It carries the work of two chats, "Testing environment issues" (the shared test library) and "Swarm performance and reliability analysis" (the self-test and the start check).
+
+### Fixed
+- **The built-in self-test no longer fails now and then on a busy PC:** it waits for the thing itself instead of a few seconds.
+- **A test copy starts right away on a desktop without a taskbar.** It used to wait a minute there. FileHub itself still waits for Explorer's taskbar at sign-in.
+
+### Changed
+- The test scripts share one library (`tools\tests\lib.ps1`) and wait for results instead of fixed pauses: undo and redo take 16 to 24 s instead of 82, zips 21 to 23 s instead of 65. A start check makes sure a build really opens a window.
 
 ## 0.3.246
 

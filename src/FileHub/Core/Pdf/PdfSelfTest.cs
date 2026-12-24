@@ -103,7 +103,7 @@ internal static partial class PdfSelfTest
         public readonly PdfClient Client;
         private readonly System.Collections.Concurrent.BlockingCollection<PdfFormState> _forms = new();
 
-        public PdfFormState? NextForm(int ms = 20_000) => _forms.TryTake(out var f, ms) ? f : null;
+        public PdfFormState? NextForm(int ms = SelfTest.Stuck) => _forms.TryTake(out var f, ms) ? f : null;
         public void SkipForms() { while (_forms.TryTake(out _)) { } }
 
         public Session(string path, string? password = null)
@@ -121,7 +121,7 @@ internal static partial class PdfSelfTest
             Client.Start();
         }
 
-        public object? Next() => _events.TryTake(out var e, 15_000) ? e : null;
+        public object? Next() => _events.TryTake(out var e, SelfTest.Stuck) ? e : null;
 
         public BitmapSource? Draw(PdfJob job)
         {
@@ -170,7 +170,7 @@ internal static partial class PdfSelfTest
         using (var helper = Process.GetProcessById(closing.Client.HelperId))
         {
             closing.Dispose();
-            SelfTest.Eq("pdf closing ends the helper", () => helper.WaitForExit(3000), true);
+            SelfTest.Eq("pdf closing ends the helper", () => helper.WaitForExit(SelfTest.Stuck), true);
         }
         SelfTest.Eq("pdf file is free after closing", () => { File.Delete(good); return !File.Exists(good); }, true);
     }
