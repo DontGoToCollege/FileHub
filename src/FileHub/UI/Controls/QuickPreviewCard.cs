@@ -33,7 +33,7 @@ public sealed class QuickPreviewCard : Grid
 
     public MediaPane Media { get; } = new();
     public FileItem? Item { get; private set; }
-    private readonly TextBlock _name = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _name = new() { Name = "QuickPreviewName", FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _about = new() { TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _note = new() { Name = "QuickPreviewNote", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     private readonly Button _view = new() { Name = "QuickPreviewView", Content = "View", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 4, 16, 4), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
