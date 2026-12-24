@@ -16,6 +16,6 @@ Owner: "let's do everything except the other programs' open and save windows ...
 9. **Convert (right-click):** pictures (JPEG, PNG, WebP, GIF), sound (MP3, FLAC, WAV, AAC) and video (MP4, sound only) with the library's FFmpeg, next to the original, never over it.
 
 ## Later, its own talk first
-10. **Other programs' Open and Save windows in FileHub.** The riskiest: it reaches into other programs. Researched on 2026-12-23: [open-save.md](open-save.md), waiting for the owner's choice.
+10. **Other programs' Open and Save windows in FileHub.** Built in 0.3.244 as a strip beside Windows' own window: [open-save.md](open-save.md).
 
 Skipped: FTP/SFTP, sending files between computers, 49 languages. Already here in FileHub's own form: duplicates, space map, colour tags, bulk rename, archives as folders.

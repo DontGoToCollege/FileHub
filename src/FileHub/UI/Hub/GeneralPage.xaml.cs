@@ -15,6 +15,7 @@ public partial class GeneralPage : UserControl, ISavablePage
         foreach (ComboBoxItem ci in ThemeCombo.Items) if ((string)ci.Tag == g.Theme.ToString()) ThemeCombo.SelectedItem = ci;
         StartWithWindows.IsChecked = g.StartWithWindows; KeepRunning.IsChecked = g.KeepRunningInBackground; TrayIcon.IsChecked = g.ShowTrayIcon;
         OpenFolders.IsChecked = AppSettings.Current.Explorer.OpenFoldersInFileHub;
+        OpenSaveStrip.IsChecked = g.OpenSaveStrip; OpenSaveSkip.Text = string.Join(Environment.NewLine, g.OpenSaveSkip);
         MaxResultsBox.Text = AppSettings.Current.Search.MaxResults.ToString();
         VersionText.Text = $"FileHub {typeof(App).Assembly.GetName().Version} · .NET {Environment.Version} · {(Environment.Is64BitProcess ? "x64" : "x86")}";
         DataText.Text = "Data: " + Paths.DataDir;
@@ -26,6 +27,8 @@ public partial class GeneralPage : UserControl, ISavablePage
         if (ThemeCombo.SelectedItem is ComboBoxItem ci && Enum.TryParse<ThemeMode>((string)ci.Tag, out var t)) g.Theme = t;
         g.StartWithWindows = StartWithWindows.IsChecked == true; g.KeepRunningInBackground = KeepRunning.IsChecked == true; g.ShowTrayIcon = TrayIcon.IsChecked == true;
         AppSettings.Current.Explorer.OpenFoldersInFileHub = OpenFolders.IsChecked == true;
+        g.OpenSaveStrip = OpenSaveStrip.IsChecked == true;
+        g.OpenSaveSkip = OpenSaveSkip.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         if (int.TryParse(MaxResultsBox.Text, out int n)) AppSettings.Current.Search.MaxResults = Math.Clamp(n, 100, 1_000_000);
         AppSettings.Current.Save();
         App.ApplySettings();

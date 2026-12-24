@@ -74,6 +74,7 @@ public partial class ExplorerWindow
         { e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
         else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
+        else if (key == Key.Escape && Picking && !inText) { Close(); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
 

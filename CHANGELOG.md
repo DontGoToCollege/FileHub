@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.244
+
+### Added
+- **A FileHub strip under other programs' Open and Save windows,** in most programs: buttons for the folders open in FileHub, your favourites and recent folders (one click and the window goes there), and a search box that finds a folder by a few letters. "Pick in FileHub" opens the folder in a FileHub window, with thumbnails and quick preview; double-click a file (or Enter) and its name is filled in. FileHub never presses Open or Save. Hub, Settings: a switch, on by default, and a list of programs to leave alone.
+
 ## 0.3.243
 
 ### Added

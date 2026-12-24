@@ -29,6 +29,16 @@
 
             <Border Style="{StaticResource Card}">
                 <StackPanel>
+                    <TextBlock Text="Other programs' Open and Save windows" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="OpenSaveStrip" Content="Show a FileHub strip under them: folder search, your folders, and Pick in FileHub"
+                              ToolTip="Works while FileHub runs. FileHub never presses Open or Save for you."/>
+                    <TextBlock Text="Programs to leave alone, one per line (such as photoshop.exe):" Style="{StaticResource Caption}" Margin="0,8,0,4"/>
+                    <TextBox x:Name="OpenSaveSkip" AcceptsReturn="True" Width="320" MinHeight="60" Padding="4,2" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
                     <TextBlock Text="Search defaults" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="Maximum results shown" VerticalAlignment="Center" Margin="0,0,8,0"/>

@@ -34,6 +34,7 @@ public partial class ExplorerPane
                 if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
                 else Tab.Navigate(item.FullPath, title: item.Name);
             }
+            else if (Window.GetWindow(this) is ExplorerWindow { Picking: true }) StatusText.Text = "That file isn't on a drive, so it can't be picked.";
             else OpenDeviceFile(item);
             return;
         }
@@ -42,6 +43,8 @@ public partial class ExplorerPane
             if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
             else Tab.Navigate(item.FullPath);
         }
+        // opened to pick a file for another program: that file is the answer, nothing opens
+        else if (Window.GetWindow(this) is ExplorerWindow { Picking: true } pick) { if (!pick.Pick(item)) StatusText.Text = "That file isn't on a drive, so it can't be picked."; }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
         // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
         // PDFs too, by their own switch (only with PDFium: without it there's no viewer)

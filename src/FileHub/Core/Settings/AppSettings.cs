@@ -39,6 +39,11 @@ public sealed class GeneralSettings : SettingsBase
     public bool KeepRunningInBackground { get => _keepRunningInBackground; set => Set(ref _keepRunningInBackground, value); }
     /// <summary>Rebound keyboard shortcuts (Shortcuts.All id → gesture); ones left at their default aren't stored.</summary>
     public Dictionary<string, string> Shortcuts { get; set; } = new();
+    private bool _openSaveStrip = true;
+    /// <summary>FileHub's strip under other programs' Open and Save windows.</summary>
+    public bool OpenSaveStrip { get => _openSaveStrip; set => Set(ref _openSaveStrip, value); }
+    /// <summary>Programs whose Open and Save windows get no strip ("photoshop.exe").</summary>
+    public List<string> OpenSaveSkip { get; set; } = new();
 }
 
 public sealed class IndexSettings : SettingsBase
@@ -277,6 +282,8 @@ public sealed class ExplorerSettings : SettingsBase
     public bool UseIndexForSearch { get => _useIndexForSearch; set => Set(ref _useIndexForSearch, value); }
     public string TerminalCommand { get => _terminalCommand; set => Set(ref _terminalCommand, value); }
     public List<string> QuickAccess { get; set; } = new();
+    /// <summary>Folders last shown in FileHub, newest first (the Open/Save strip offers them).</summary>
+    public List<string> RecentFolders { get; set; } = new();
     private bool _restoreTabs = true;
     private bool _openEachFolderInNewTab;
     private bool _copyAcrossDrives = true;

@@ -58,6 +58,7 @@ public partial class App : Application
         TestMode = args.Contains("--test", StringComparer.OrdinalIgnoreCase) || Environment.GetEnvironmentVariable("FILEHUB_INSTANCE") is { Length: > 0 };
         FileHub.UI.Taskbar.TaskbarManager.TestTray = TestMode && args.Contains("--test-tray", StringComparer.OrdinalIgnoreCase);
         Platform.ExplorerTakeover.TestTakeover = TestMode && args.Contains("--test-takeover", StringComparer.OrdinalIgnoreCase);
+        TestDialogs = TestMode && args.Contains("--test-dialogs", StringComparer.OrdinalIgnoreCase);
         int asleepArg = Array.FindIndex(args, a => a.Equals("--test-asleep", StringComparison.OrdinalIgnoreCase));
         if (TestMode && asleepArg >= 0 && asleepArg + 1 < args.Length && args[asleepArg + 1].Length > 0) Platform.DriveState.TestAsleep = char.ToUpperInvariant(args[asleepArg + 1][0]);
 
@@ -204,6 +205,7 @@ public partial class App : Application
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
                 case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
                 case "--filework-report": any = true; break;   // read at start
+                case "--test-dialogs": break;   // read at start
                 case "--test-asleep" when i + 1 < args.Length: i++; break;   // read at start (DriveState.TestAsleep)
                 default:
                     if (a.StartsWith("--")) { HandleTestHook(args, ref i, ref any); break; }
@@ -255,6 +257,8 @@ public partial class App : Application
     /// while the owner keeps using the PC. See the project CLAUDE.md for the recipe.
     /// </summary>
     public static bool TestMode { get; private set; }
+    /// <summary>--test-dialogs: the Open/Save strip also in test mode, where it is otherwise off (it would sit under the owner's windows).</summary>
+    private static bool TestDialogs;
 
     /// <summary>Shows a window in front with focus, or in --test mode off-screen without focus.</summary>
     public static void Present(Window w)
@@ -311,7 +315,7 @@ public partial class App : Application
         ExplorerWindow win;
         ExplorerTab? tab = null;
         // a folder from outside never breaks into a window in the snap layout: it gets another one (only bringing a window up doesn't care)
-        var existing = app._explorers.LastOrDefault(w => w.IsLoaded && (path == null || !w.IsTiled));
+        var existing = app._explorers.LastOrDefault(w => w.IsLoaded && !w.Picking && (path == null || !w.IsTiled));
         if (existing != null && !newWindow)
         {
             win = existing;
@@ -467,6 +471,7 @@ public partial class App : Application
                 () => { ShellPaths.SetFolderHandler(verb); ShellPaths.PutOnPath(); }), TaskScheduler.Default);   // also refreshes the exe path after a move
         }
         if (!TestMode || Platform.ExplorerTakeover.TestTakeover) Platform.ExplorerTakeover.Set(s.Explorer.OpenFoldersInFileHub);   // "show in folder" from other programs
+        FileHub.UI.OpenSave.OpenSaveStrips.Set(s.General.OpenSaveStrip && (!TestMode || TestDialogs));
         // The Hub hotkey is captured by the low-level hook so it wins over apps that registered the
         // same combination (e.g. Claude desktop owns Ctrl+Alt+Space). RegisterHotKey is only a fallback.
         // Hub → Shortcuts rebinds all three; the Start menu's "Win" is a tap of the key, anything else a combination like the others.

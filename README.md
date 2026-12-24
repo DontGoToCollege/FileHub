@@ -43,6 +43,14 @@ or `dotnet build src\FileHub\FileHub.csproj` for a debug build. Building also co
 | **Sleeping hard drives** (`Platform/DriveState`) | A drive whose disk is spun down (asked without waking it; shown with a moon in the navigation pane) is browsed from the index: listings, navigation tree, address bar, icons, saved thumbnails, sorting, grouping and FileHub's own Properties window. Only a real action (opening a file, rename, move, paste, delete, new folder, undo, Windows' Properties) wakes it, in the background, so the window never hangs while it spins up. |
 | **Background** | Tray icon, single instance (second launch forwards its arguments), global hotkey for the Hub (default `Ctrl+Alt+Space`), optional start with Windows (a sign-in task, so it's up as you sign in), light/dark theme following Windows. |
 
+## Open and Save windows of other programs
+While FileHub runs, Windows' own Open and Save windows get a slim strip below them:
+- **Folder buttons** (open in FileHub, favourites, recent): one click and the window goes there.
+- **Go to folder:** type a few letters and press Enter.
+- **Pick in FileHub:** the folder opens in a FileHub window with thumbnails and quick preview. Double-click a file (or press Enter) and its name is filled in; Cancel, Esc or closing that window picks nothing.
+
+FileHub never presses Open or Save. Hub → Settings has the switch and a list of programs to leave alone. There is no strip on programs that draw their own file window, on very old windows without an address bar, or on programs running as administrator while FileHub isn't.
+
 ## Command line
 
 ```

@@ -1,4 +1,6 @@
-# Other programs' Open and Save windows (researched 2026-12-23, nothing built)
+# Other programs' Open and Save windows (researched 2026-12-23; way B built in 0.3.244)
+
+**Built as way B (2026-12-24).** The owner chose: a strip on every Open and Save window, never jumping by itself, one switch in the Hub and a list of programs to leave alone. How it works: `docs/notes/windows-integration.md`. The rest of this page is the research as it was.
 
 **Recommendation: build way B.** Windows' own window stays, and FileHub helps from beside it. You get FileHub's folders, search and previews when opening or saving in most programs, and FileHub never runs inside other programs. Way A (what RustyFiles does) looks nicer but breaks programs.
 

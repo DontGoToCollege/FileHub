@@ -77,6 +77,7 @@ public sealed partial class ExplorerTab : ObservableObject
             if (_back.Count > 100) _back.RemoveAt(0);
         }
         Path = path;
+        OpenSaveText.Remember(AppSettings.Current.Explorer.RecentFolders, path);
         Title = title ?? TitleFor(path);
         IsSearch = false; SearchText = "";
         _ = LoadAsync(navigating: true);

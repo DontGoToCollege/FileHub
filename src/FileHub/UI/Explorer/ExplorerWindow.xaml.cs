@@ -117,13 +117,13 @@ public partial class ExplorerWindow : Window
             if (_tilesFullscreen) LeaveFullscreen();
             EndFull();   // before the bounds are saved
             foreach (var t in Tabs) { t.Pane.PersistColumns(); t.Tab.CancelLoads(); }
-            if (Tabs.Count > 0)   // a window whose last tab was dragged into another one leaves the saved tabs alone
+            if (Tabs.Count > 0 && !_forPick)   // a window whose last tab was dragged into another one leaves the saved tabs alone
             {
                 ex.LastTabs = Tabs.Select(t => t.Tab.Path).ToList();
                 ex.LastActiveTab = _active == null ? 0 : Tabs.IndexOf(_active);
                 ex.LastTabsOpenAtExit = App.Exiting;
             }
-            if (!App.TestMode)   // test windows sit off-screen
+            if (!App.TestMode && !_forPick)   // test windows sit off-screen
             {
                 var b = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
                 if (!b.IsEmpty && b.Width > 0) ex.LastWindow = new SavedWindow { Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height,
