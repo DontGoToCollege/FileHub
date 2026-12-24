@@ -22,6 +22,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `preview-convert-hands.ps1` | quick preview and Convert with real keys and mouse, then a drive that fills up | this PC, drives the test PC |
 | `dialog-steer.ps1` | takes Windows' own Save and Open windows to another folder from outside | inside the test PC, on its desktop |
 | `opensave-sandbox.ps1` (runs `opensave-guest.ps1`) | the strip under Open and Save windows: save, open and folder windows, Paint, Edge, pick mode, the switch, FileHub killed | this PC, in Windows Sandbox |
+| `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.
