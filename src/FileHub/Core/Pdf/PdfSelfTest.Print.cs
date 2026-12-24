@@ -60,6 +60,7 @@ internal static partial class PdfSelfTest
         File.WriteAllBytes(sample, Sample());
         File.WriteAllBytes(forms, Forms());
         File.WriteAllText(bad, "%PDF-1.7\nnot really a PDF");
+        Pdfium.ThumbDeadline = SelfTest.Stuck;   // the helper runs below normal priority: on a busy PC a drawing can take the app's 10 s
         // 612 × 792 at 256 px: the square is around (48, 48), the form field around (113, 48)
         string Thumb() { var t = Pdfium.FirstPage(sample, 256); return t == null ? "none" : $"{t.PixelWidth}x{t.PixelHeight} {Colour(t, 48, 48)} {Colour(t, 113, 48)} {Colour(t, 10, 10)}"; }
         const string drawn = "197x256 000000 ff0000 ffffff";
@@ -72,20 +73,24 @@ internal static partial class PdfSelfTest
         SelfTest.Eq("pdf damaged file leaves the scan helper running", () => $"{Pdfium.Page(bad, 0, 256) == null} {Pdfium.ScanHelperRuns}", "True True");
         SelfTest.Eq("pdf background helper that died is replaced", () =>
         {
-            using (var p = Process.GetProcessById(Pdfium.HelperIds.Thumbs)) { p.Kill(); p.WaitForExit(3000); }
+            using (var p = Process.GetProcessById(Pdfium.HelperIds.Thumbs)) { p.Kill(); p.WaitForExit(SelfTest.Stuck); }
             return Thumb();
         }, drawn);
         SelfTest.Eq("pdf hung helper costs one file only", () =>
         {
             int usual = Pdfium.ThumbDeadline;
             using var before = Process.GetProcessById(Pdfium.HelperIds.Thumbs);
-            Pdfium.ThumbDeadline = 0;
+            // stopped for real, so it can never answer first (a deadline of 0 raced the drawing)
+            if (NtSuspendProcess(before.Handle) != 0) return "the helper can't be stopped";
+            Pdfium.ThumbDeadline = 300;
             bool skipped = Pdfium.FirstPage(sample, 2048) == null;
             Pdfium.ThumbDeadline = usual;
-            return $"{skipped} {before.WaitForExit(3000)} {Thumb()}";
+            return $"{skipped} {before.WaitForExit(SelfTest.Stuck)} {Thumb()}";
         }, $"True True {drawn}");
         PrintJobs(dir, forms, sample);
     }
+
+    [System.Runtime.InteropServices.DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
 
     private static void PrintJobs(string dir, string forms, string sample)
     {
@@ -102,11 +107,12 @@ internal static partial class PdfSelfTest
             var job = new PdfPrintJob(file, null, new PrintOptions(printer, pages, copies, Grey: grey, AsPicture: picture, Output: to));
             job.Done = (o, why) => { outcome = $"{o} {why}".Trim(); done.Set(); };
             job.Start();
-            if (!done.Wait(60_000)) job.Cancel();
+            if (!done.Wait(2 * SelfTest.Stuck)) { job.Cancel(); return "stuck"; }
             if (outcome != "Done") return outcome;
-            // the spooler writes the file after the job is handed over
-            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 20_000; Thread.Sleep(200))
+            // the spooler writes the file after the job is handed over, one job at a time for the whole PC
+            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 2 * SelfTest.Stuck; Thread.Sleep(100))
             {
+                if (new FileInfo(to) is not { Exists: true, Length: > 0 }) continue;   // not opened while the spooler still has it to make
                 using var s = new Session(to);
                 if (s.Next() is not (float W, float H)[] sizes) continue;
                 return string.Join("; ", sizes.Select((size, i) =>
@@ -139,7 +145,7 @@ internal static partial class PdfSelfTest
             job.Progress = (_, _) => job.Cancel();   // with the job under way
             job.Done = (o, _) => { outcome = o; done.Set(); };
             job.Start();
-            done.Wait(30_000);
+            done.Wait(2 * SelfTest.Stuck);
             return outcome?.ToString();
         }, "Cancelled");
     }

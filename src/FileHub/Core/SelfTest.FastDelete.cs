@@ -60,7 +60,7 @@ public static partial class SelfTest
             for (int i = 0; i < 20; i++) File.WriteAllText(Path.Combine(tree, $"{i}.txt"), "12345");
             string locked = Path.Combine(tree, "read-only.txt"), junction = Path.Combine(tree, "junction");
             File.WriteAllText(locked, "x"); File.SetAttributes(locked, FileAttributes.ReadOnly);
-            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit(5000);
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!) mk.WaitForExit();
             Must(File.Exists(Path.Combine(junction, "keep.txt")), "the junction was made");
             // "x." and "x" side by side: only the one asked for goes
             string dotted = Path.Combine(t, "x.");
@@ -96,7 +96,7 @@ public static partial class SelfTest
             for (int i = 0; i < 400; i++) File.WriteAllText(Path.Combine(many, $"{i}.txt"), "whole");
             var (ok, before) = FileJob.Run("Deleting", new[] { many }, job =>
             {
-                new Thread(() => { SpinWait.SpinUntil(() => job.DoneItems >= 5, 5000); job.Cancel(); }) { IsBackground = true }.Start();
+                new Thread(() => { SpinWait.SpinUntil(() => job.DoneItems >= 5, Stuck); job.Cancel(); }) { IsBackground = true }.Start();
                 bool all = FastDelete.Run(IntPtr.Zero, new[] { many }, job, silent: true);
                 return (all, job.DoneItems);
             });

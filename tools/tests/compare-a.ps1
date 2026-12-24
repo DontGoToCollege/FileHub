@@ -1,19 +1,21 @@
-﻿. "$PSScriptRoot\compare-lib.ps1"
+﻿. "$PSScriptRoot\lib.ps1" -Name compare
 New-Data
 Remove-Item $T -Recurse -Force; New-Item -ItemType Directory "$T\in","$T\in\sub" -Force | Out-Null
 [IO.File]::WriteAllText("$S\clip.txt","hello é")
 Add-Type -AssemblyName System.Drawing
 $b=New-Object Drawing.Bitmap 6000,4000; $g=[Drawing.Graphics]::FromImage($b); $g.Clear('Teal'); $b.Save("$S\clip.png"); $b.Dispose()
+Test-App 0 {
 Start-Copy
-Send-Copy "$T\in" 2500
-Send-Copy '--test-clipboard',"$S\clip.txt",'--pane-command','paste' 1500
-Send-Copy '--pane-command','paste' 1500
-Send-Copy '--test-clipboard',"$S\clip.png",'--pane-command','paste' 4000
+Send "$T\in"
+Send '--test-clipboard',"$S\clip.txt",'--pane-command','paste'
+Send '--pane-command','paste'
+Send '--test-clipboard',"$S\clip.png",'--pane-command','paste'
 '--- after three pastes'; Get-ChildItem "$T\in" | ForEach-Object { "$($_.Name) $($_.Length)" }
-Send-Copy '--undo' 2500
+Send '--undo'
 '--- after undo'; Get-ChildItem "$T\in" | ForEach-Object { "$($_.Name) $($_.Length)" }
-Send-Copy '--set-text','SearchBox','Pasted' 1500
-Send-Copy '--pane-command','paste' 1500
+Send '--set-text','SearchBox','Pasted'
+Send '--pane-command','paste'
 '--- after a paste in a search (nothing new)'; (Get-ChildItem "$T\in").Count
 Stop-Copy
 Show-Log 'Test |ERROR|WARN|List changed'
+}

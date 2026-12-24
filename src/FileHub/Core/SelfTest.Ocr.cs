@@ -59,7 +59,7 @@ public static partial class SelfTest
             Eq("upkeep steps aside", () =>
             {
                 int steps = 0; bool wrote = false;
-                meta.Maintain(CancellationToken.None, () => { steps++; wrote = Task.Run(() => meta.SetValue("k", "v")).Wait(5000); return false; });
+                meta.Maintain(CancellationToken.None, () => { steps++; wrote = Task.Run(() => meta.SetValue("k", "v")).Wait(Stuck); return false; });
                 return $"{steps} {wrote} {meta.SearchContent("marmot", 100, false).Count}";
             }, "1 True 12");
         }

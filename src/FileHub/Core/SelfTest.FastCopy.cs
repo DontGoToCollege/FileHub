@@ -204,7 +204,7 @@ public static partial class SelfTest
     /// <summary>Links inside a copied folder come out as Windows' engine makes them; what isn't a plain copy of a good link is left to it.</summary>
     private static void LinkChecks(CopyBox b)
     {
-        static void Cmd(string line) { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c " + line) { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!; p.WaitForExit(5000); }
+        static void Cmd(string line) { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c " + line) { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!; p.WaitForExit(); }
         string target = b.Root + "\\target", d = b.From + "\\d", j = d + "\\sub\\j", f = d + "\\f.txt";
         b.Put(target + "\\kept.txt", "kept"); b.Put(d + "\\sub\\a.txt", "a");
         var when = new DateTime(2019, 3, 4, 5, 6, 7, DateTimeKind.Utc);

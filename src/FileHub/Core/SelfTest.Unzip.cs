@@ -104,10 +104,10 @@ public static partial class SelfTest
             // cancelled halfway: what was made goes, what wasn't stays (also a file the owner changed meanwhile)
             var many = Zip("many.zip", Enumerable.Range(0, 2000).Select(i => ($"m{i % 9}/{i}.bin", big[..3000])).ToArray());
             Directory.CreateDirectory(Dir(@"stop\m1")); File.WriteAllText(Dir(@"stop\m1\mine.txt"), "mine");
-            int done = -1; bool stopped = false; string changed = "";
+            int done = -1; bool stopped = false, over = false; string changed = "";
             var hand = new Thread(() =>
             {
-                for (var sw = Stopwatch.StartNew(); sw.ElapsedMilliseconds < 8000; Thread.Yield())
+                for (; !Volatile.Read(ref over); Thread.Yield())
                     if (FileJob.Active.FirstOrDefault(j => j.Title == "Extracting many.zip") is { DoneItems: > 50 } job)
                     {
                         job.Pause(true); Thread.Sleep(60);   // files being written stop at their next step
@@ -116,7 +116,7 @@ public static partial class SelfTest
                     }
             });
             hand.Start();
-            try { To(many, Dir("stop")); } catch (OperationCanceledException) { stopped = true; }
+            try { To(many, Dir("stop")); } catch (OperationCanceledException) { stopped = true; } finally { Volatile.Write(ref over, true); }
             hand.Join();
             Must($"cancel ({done} done, stopped {stopped}): {string.Join("|", Tree(Dir("stop")).Take(5))}", stopped && done is > 50 and < 2000 && string.Join("|", Tree(Dir("stop"))) == $@"m0|m0\{changed}|m1|m1\mine.txt" && Text(Dir(@"stop\m1\mine.txt")) == "mine");
             Must("no half files", !Directory.EnumerateFiles(root, "*" + Unzip.PartExt, SearchOption.AllDirectories).Any());
@@ -142,15 +142,15 @@ public static partial class SelfTest
             {
                 string s = $"{(FileJob.BusyOn(dir) ? 1 : 0)} {(FileJob.BusyOn(@"\\none\share\x") ? 1 : 0)}";
                 reader = Task.Run(() => aside.For(dir, exit.Token));
-                SpinWait.SpinUntil(() => aside.Note.Length > 0, 5000);
+                SpinWait.SpinUntil(() => aside.Note.Length > 0, Stuck);
                 s += (reader.IsCompleted ? " | went on" : " | held") + aside.Note;
                 job.Pause(true); s += $" | paused {(FileJob.BusyOn(dir) ? 1 : 0)}"; job.Pause(false);
                 long at = job.Started; job.Started -= 301_000; s += $" | old {(FileJob.BusyOn(dir) ? 1 : 0)}"; job.Started = at;
                 return s;
             });
-            during += reader!.Wait(5000) && aside.Note == "" ? " | let go" : " | stuck";
+            during += reader!.Wait(Stuck) && aside.Note == "" ? " | let go" : " | stuck";
             exit.Cancel();
-            return during + FileJob.Run("test", new[] { dir }, _ => Task.Run(() => aside.For(dir, exit.Token)).Wait(5000) ? " | exit" : " | stuck at exit");
+            return during + FileJob.Run("test", new[] { dir }, _ => Task.Run(() => aside.For(dir, exit.Token)).Wait(Stuck) ? " | exit" : " | stuck at exit");
         }
 
         // changes a zip's bytes: at = where each entry's record in the list at the end starts

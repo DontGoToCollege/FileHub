@@ -1,6 +1,9 @@
-﻿. "$PSScriptRoot\compare-lib.ps1"
+. "$PSScriptRoot\lib.ps1" -Name compare
 New-Data; $l="$T\L"; $q="$T\R"; foreach($side in $l,$q){ [IO.Directory]::CreateDirectory($side)|Out-Null; [IO.File]::WriteAllText("$side\a.txt",'x') }
+Test-App 0 {
 Start-Copy
-Send-Copy $l 2000; Send-Copy '--window-command','newtab' 800; Send-Copy '--address',$q 1200; Send-Copy '--window-command','prevtab' 600; Send-Copy '--window-command','dual' 1200
-Send-Copy '--window-command','compare' 1000; Send-Copy '--window-command','closewindow' 1200; [IO.File]::WriteAllText("$l\later.txt",'x'); Start-Sleep 2
-Stop-Copy; Show-Log 'compared|ERROR|WARN|xception'
+Send $l; Send '--window-command','newtab'; Send '--address',$q; Send '--window-command','prevtab'; Send '--window-command','dual'
+Send '--window-command','compare'; Send '--window-command','closewindow'; [IO.File]::WriteAllText("$l\later.txt",'x'); Start-Sleep 2
+Stop-Copy
+Show-Log 'compared|ERROR|WARN|xception'
+}

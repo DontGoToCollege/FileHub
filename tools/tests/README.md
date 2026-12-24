@@ -1,9 +1,12 @@
 # Test scripts, kept for reuse
 
+**New test of the running app? Start from `lib.ps1`** (how is at its top) and put helpers that others could use in there, not in your script.
+
 They only make throwaway files and clean up after themselves or are cleaned up after. Read one before running it: some still hold the folder names of the test they were written for.
 
 | Scripts | What they do | Where |
 |---|---|---|
+| `lib.ps1` | the shared helpers: start, drive, wait for and stop a test copy on a hidden desktop, count checks, clean up; two copies at a time on this PC | used by the scripts marked *lib* |
 | `guest.ps1` | helpers for the ones below (make files, hash them, find what's lost) | inside the test PC, in `C:\Test` |
 | `stages.ps1`, `odd.ps1`, `full.ps1`, `held.ps1` | copy, move and replace: killed or cancelled at every stage, odd cases, a drive filling up, files in use | inside the test PC |
 | `power.ps1`, `power-bin.ps1` (use `launch.ps1`) | switch the test PC off in the middle of a move or a delete | this PC, drives the test PC |
@@ -13,18 +16,20 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `zip-guest.ps1` (helpers), `zip-safety.ps1` | moving files into a zip: killed and cancelled at every stage, full drives, FAT32, files in use, undo | inside the test PC |
 | `zip-power.ps1` | switch the test PC off at each stage of a zip edit | this PC, drives the test PC |
 | `convert.py` | "Convert to", headless: every kind of file into every format, compared by FFmpeg; names, cancels, kills | this PC, a debug build |
-| `convert-app.ps1` | "Convert to" in the running app: menu, selection, undo and redo, Cancel, Pause, closing | this PC, background test mode |
+| `convert-app.ps1` | "Convert to" in the running app: menu, selection, undo and redo, Cancel, Pause, closing | this PC, background test mode, *lib* |
 | `convert-full.ps1` | converting on a drive that fills up | inside the test PC |
-| `joined-app.ps1` | zips, paste as a file and Redo together, every step undone and redone twice | this PC, background test mode |
-| `redo-app.ps1`, `redo-self.ps1` | undo and redo in the running app, contents compared | this PC, background test mode |
-| `preview-run.ps1` (`preview-lib.ps1` helpers, `preview-files.py` its files) | the quick preview: every kind of file, two and three selected, side pane, closing, a sleeping drive | this PC, background test mode on a desktop of its own |
-| `compare-*.ps1` (`compare-lib.ps1` first) | paste as file, address bar programs, comparing folders | this PC, background test mode |
+| `joined-app.ps1` | zips, paste as a file and Redo together, every step undone and redone twice | this PC, background test mode, *lib* |
+| `redo-app.ps1` | undo and redo in the running app, contents compared | this PC, background test mode, *lib* |
+| `redo-self.ps1` | only the self-test, timed | this PC |
+| `preview-run.ps1` (`preview-lib.ps1` helpers, `preview-files.py` its files) | the quick preview: every kind of file, two and three selected, side pane, closing, a sleeping drive | this PC, background test mode, *lib* |
+| `compare-*.ps1` | paste as file, address bar programs, comparing folders | this PC, background test mode, *lib* |
 | `preview-convert-hands.ps1` | quick preview and Convert with real keys and mouse, then a drive that fills up | this PC, drives the test PC |
 | `dialog-steer.ps1` | takes Windows' own Save and Open windows to another folder from outside | inside the test PC, on its desktop |
 | `opensave-sandbox.ps1` (runs `opensave-guest.ps1`) | the strip under Open and Save windows: save, open and folder windows, Paint, Edge, pick mode, the switch, FileHub killed | this PC, in Windows Sandbox |
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
-| `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode |
-| `sandbox.ps1` (`sandbox-agent.ps1` inside) | starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
+| `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
+| `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
+| `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
 | `sandbox-links.ps1`, `sandbox-paste.ps1` | folders with links copied by Windows' engine and by FileHub, compared; paste timings and cancel | inside the Sandbox |
 

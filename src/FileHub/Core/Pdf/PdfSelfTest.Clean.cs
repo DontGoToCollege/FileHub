@@ -187,7 +187,7 @@ internal static partial class PdfSelfTest
             s.Next(); s.NextForm();
             var at = new Point(60, 88);
             var run = new System.Collections.Concurrent.BlockingCollection<string>();
-            string Run(Point p) { s.Client.RunAt(0, p, (t, _, why) => run.Add(t ?? why)); return run.TryTake(out var a, 20_000) ? a : "no answer"; }
+            string Run(Point p) { s.Client.RunAt(0, p, (t, _, why) => run.Add(t ?? why)); return run.TryTake(out var a, SelfTest.Stuck) ? a : "no answer"; }
             string Retype(string to)
             {
                 s.Client.Mark(new(PdfMarkOp.Change, PdfMarkKind.Retype, 0) { At = at, Key = "Teh cat", Text = to });

@@ -435,7 +435,7 @@ public partial class App : Application
     /// </summary>
     private void WhenShellReady(Action then)
     {
-        if (Native.ExplorerTray() != IntPtr.Zero) { then(); return; }
+        if (TestMode || Native.ExplorerTray() != IntPtr.Zero) { then(); return; }   // tests run on a hidden desktop, which has no taskbar
         Log.Info("Waiting for Explorer's taskbar");
         var waited = System.Diagnostics.Stopwatch.StartNew();
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };

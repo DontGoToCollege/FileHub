@@ -103,14 +103,14 @@ internal static partial class PdfSelfTest
         try
         {
             var paged = new BlockingCollection<(float W, float H)[]>();
-            string Sizes() => paged.TryTake(out var p, 15_000) ? string.Join(" ", p.Select(x => $"{x.W:0}x{x.H:0}")) : "no answer";
+            string Sizes() => paged.TryTake(out var p, SelfTest.Stuck) ? string.Join(" ", p.Select(x => $"{x.W:0}x{x.H:0}")) : "no answer";
             var (bytes, expected, _) = PdfClient.Build(new[] { tree }, new[] { P(3), P(0) }, "");
             using (var s = new Session(tree))
             {
                 s.Client.Paged = p => paged.Add(p);
                 s.Next(); s.NextForm();
                 var done = new BlockingCollection<string>();
-                string Replace(byte[] basedOn) { s.Client.Replace(basedOn, bytes!, expected, done.Add); return done.TryTake(out var a, 30_000) ? a : "no answer"; }
+                string Replace(byte[] basedOn) { s.Client.Replace(basedOn, bytes!, expected, done.Add); return done.TryTake(out var a, SelfTest.Stuck) ? a : "no answer"; }
                 SelfTest.Eq("pdf pages made from an older version are refused", () => Replace(new byte[32]).Contains("changed since"), true);
                 SelfTest.Eq("pdf new pages are applied", () => $"{Replace(SHA256.HashData(Tree()))} {Sizes()} {s.NextForm()?.Info.Widgets.Count}", " 500x500 400x300 1");
                 SelfTest.Eq("pdf and undone", () => { s.Client.Undo(); return $"{Sizes()} {s.NextForm()?.Info.Widgets.Count}"; }, "400x300 400x300 612x792 500x500 2");
