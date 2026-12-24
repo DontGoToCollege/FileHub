@@ -210,9 +210,11 @@ public partial class FileListControl : UserControl
     /// <summary>The list's scroll position (details view: rows, icon views: pixels), kept while the viewer hides the list.</summary>
     public double ListScroll { get => FindScrollViewer(List)?.VerticalOffset ?? 0; set => FindScrollViewer(List)?.ScrollToVerticalOffset(value); }
 
-    public void RevealSelected()
+    public void RevealSelected() { if (SelectedItem is { } it) Reveal(it); else FocusList(); }
+
+    /// <summary>Scrolls a file into view and gives it the keys; the selection stays as it is.</summary>
+    public void Reveal(FileItem it)
     {
-        if (SelectedItem is not { } it) { FocusList(); return; }
         List.ScrollIntoView(it);
         FocusItem(it);
     }
@@ -466,8 +468,9 @@ public partial class FileListControl : UserControl
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
         // Hub → Shortcuts bindings (Explorer's window takes its own ones first; the Hub's results list has only these)
         string? cmd = FileHub.Core.Settings.Shortcuts.Match(FileHub.UI.Common.ListEditorWindow.FormatGesture(Keyboard.Modifiers, key),
-            "properties", "open", "permanentdelete", "delete", "rename", "refresh", "uplist", "copy", "cut", "paste", "selectall", "newfolder", "up", "back", "forward");
+            "quickpreview", "properties", "open", "permanentdelete", "delete", "rename", "refresh", "uplist", "copy", "cut", "paste", "selectall", "newfolder", "up", "back", "forward");
         if (cmd == null) return;
+        if (cmd == "quickpreview") { e.Handled = e.IsRepeat ? QuickPreview != null && !TypingAhead : QuickPreviewKey(); return; }
         if (cmd == "uplist") cmd = "up";
         e.Handled = true;
         if (cmd == "open") { if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); return; }
@@ -475,6 +478,16 @@ public partial class FileListControl : UserControl
         if (cmd == "selectall") { SelectAll(); return; }
         CommandRequested?.Invoke(cmd);
     }
+
+    /// <summary>Opens the quick preview of what's selected; false (or null, in the Hub): the key keeps its usual meaning.</summary>
+    public Func<bool>? QuickPreview;
+    public bool QuickPreviewKey() => !TypingAhead && QuickPreview?.Invoke() == true;
+
+    /// <summary>The file with the keyboard focus (also while the window is in the background).</summary>
+    public FileItem? FocusedItem => Window.GetWindow(this) is { } w ? (FocusManager.GetFocusedElement(w) as ListViewItem)?.DataContext as FileItem : null;
+
+    /// <summary>Icon views: the place a row up (-1) or down (+1) from <paramref name="i"/>, -1 at the end; null in the other views.</summary>
+    public int? RowStep(int i, int dir) => ItemsHost() is VirtualizingWrapPanel p ? p.RowStep(i, dir) : null;
 
     /// <summary>The user is typing a name to jump to it (a Space now is part of the name, not play/pause).</summary>
     public bool TypingAhead => _typeAhead.Length > 0 && (DateTime.UtcNow - _typeAheadAt).TotalMilliseconds <= 900;

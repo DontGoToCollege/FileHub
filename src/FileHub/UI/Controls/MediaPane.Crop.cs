@@ -19,7 +19,7 @@ public partial class MediaPane
     /// <summary>A crop was saved (the new file, or the replaced one): the list selects it.</summary>
     public event Action<string>? CropSaved;
 
-    private bool CanCropPicture => _current is { } i && IsPicture(i) && _video == null && _view != null
+    private bool CanCropPicture => !IsPreview && _current is { } i && IsPicture(i) && _video == null && _view != null
         && (_view.Kind is "sharp" or "full" && _view.Frames <= 1 || _view.Kind is "placeholder" or "none" && PictureDecoder.IsRaw(i.Extension));
 
     /// <summary>A file the list's right-click menu offers Crop for.</summary>
@@ -48,7 +48,7 @@ public partial class MediaPane
     /// <summary>Crop: the shown picture goes to fit under the rectangle. A sleeping drive's picture is viewed first.</summary>
     public void StartCrop()
     {
-        if (IsCropping || _cropOpening || _current is not { } item) return;
+        if (IsPreview || IsCropping || _cropOpening || _current is not { } item) return;
         if (IsVideoShown) { StartVideoCrop(); return; }
         if (Animated) { Tell("Animated pictures can't be cropped."); return; }
         if (!CanCropPicture) return;

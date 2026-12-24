@@ -101,7 +101,7 @@ public sealed partial class ContentIndexer
     }
 
     /// <summary>The first <paramref name="maxBytes"/> of a text file ("" when it isn't text); never reads more than that.</summary>
-    private static string ReadText(string path, long maxBytes, bool sniff = false)
+    internal static string ReadText(string path, long maxBytes, bool sniff = false)
     {
         using var fs = Shared(path);
         long length = fs.Length;

@@ -46,9 +46,10 @@ public partial class ExplorerPane : UserControl
         FileList.RenameCommitted += OnRename;
         FileList.FilesDropped += OnFilesDropped;
         FileList.CommandRequested += Execute;
+        FileList.QuickPreview = OpenQuickPreview;
 
         Tab.PropertyChanged += Tab_PropertyChanged;
-        Tab.Navigated += () => { UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
+        Tab.Navigated += () => { CloseQuickPreview(keys: false); UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
         Tab.SelectAfterLoad += (p, also) => { _pendingSelect = p; _pendingAlso = also?.ToList(); };
 
         BuildNavTree();
@@ -228,7 +229,7 @@ public partial class ExplorerPane : UserControl
             long size = sel.Where(i => !i.IsDirectory).Sum(i => i.Size);
             SelectionText.Text = sel.Count == 1 ? $"1 item selected  {sel[0].SizeText}" : $"{sel.Count} items selected  {(size > 0 ? Core.Search.SizeRange.Format(size) : "")}";
         }
-        if (Media.Visibility != Visibility.Visible) return;
+        if (FollowQuickPreview() || Media.Visibility != Visibility.Visible) return;
         MediaItem = sel.Count == 1 ? sel[0] : null;
         Media.Show(MediaItem);
         MediaItemChanged?.Invoke(this);

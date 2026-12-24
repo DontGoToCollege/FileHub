@@ -17,6 +17,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `convert-full.ps1` | converting on a drive that fills up | inside the test PC |
 | `joined-app.ps1` | zips, paste as a file and Redo together, every step undone and redone twice | this PC, background test mode |
 | `redo-app.ps1`, `redo-self.ps1` | undo and redo in the running app, contents compared | this PC, background test mode |
+| `preview-run.ps1` (`preview-lib.ps1` helpers, `preview-files.py` its files) | the quick preview: every kind of file, two and three selected, side pane, closing, a sleeping drive | this PC, background test mode on a desktop of its own |
 | `compare-*.ps1` (`compare-lib.ps1` first) | paste as file, address bar programs, comparing folders | this PC, background test mode |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.

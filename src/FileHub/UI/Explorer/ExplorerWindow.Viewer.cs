@@ -28,7 +28,7 @@ public partial class ExplorerWindow
     public VideoHost? PlayerFor(MediaPane pane)
     {
         if (_playersClosing) return null;
-        int i = TileLayout.PickPlayer(Videos.Select(h => (h.User == pane, h.User?.Needs(h) == true, h.User?.UsedAt ?? 0)).ToList(), _tiled ? MaxPlayers : 1);
+        int i = TileLayout.PickPlayer(Videos.Select(h => (h.User == pane, h.User?.Needs(h) == true, h.User?.UsedAt ?? 0)).ToList(), _tiled ? MaxPlayers : pane.IsPreview ? 2 : 1);
         if (i >= 0) return Videos[i];
         var made = new VideoHost(this);
         Videos.Add(made);
@@ -47,6 +47,14 @@ public partial class ExplorerWindow
         _quitting.RemoveAll(t => t.IsCompleted);
         _quitting.Add(quit);
         quit.ContinueWith(_ => Dispatcher.BeginInvoke(() => { (h.Parent as Panel)?.Children.Remove(h); h.Dispose(); }), TaskScheduler.Default);
+    }
+
+    /// <summary>The quick preview has closed (it may have played two videos side by side): one player stays.</summary>
+    public void KeepOnePlayer()
+    {
+        if (_tiled || _playersClosing || Videos.Count < 2) return;
+        var keep = Videos.FirstOrDefault(h => h.User?.Needs(h) == true) ?? Videos[0];
+        foreach (var h in Videos.Where(h => h != keep).ToList()) RetirePlayer(h);
     }
 
     private void QuitPlayersBeforeClose(System.ComponentModel.CancelEventArgs e)

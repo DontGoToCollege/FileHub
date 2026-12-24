@@ -77,6 +77,22 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         return lo;
     }
 
+    public int RowStep(int i, int dir) => i < 0 || i >= _layoutCount ? -1 : RowStep(_top.AsSpan(0, _layoutCount), _left, i, dir);
+
+    /// <summary>The item in the next row (dir +1) or the one before (-1), in the same column or else the row's last;
+    /// headers are passed over. -1: there's no such row.</summary>
+    public static int RowStep(ReadOnlySpan<double> top, ReadOnlySpan<double> left, int i, int dir)
+    {
+        int best = -1;
+        for (int j = i + dir; j >= 0 && j < top.Length; j += dir)
+        {
+            if (top[j] == top[i] || left[j] < 0) { if (best >= 0) break; continue; }
+            if (best >= 0 && top[j] != top[best]) break;
+            if (best < 0 || Math.Abs(left[j] - left[i]) < Math.Abs(left[best] - left[i])) best = j;
+        }
+        return best;
+    }
+
     private bool IsHeader(int i) => _left[i] < 0;
 
     protected override Size MeasureOverride(Size availableSize)

@@ -32,7 +32,7 @@ public sealed partial class PdfView
         return false;
     }
 
-    private bool CanFill => _form is { Conflict: false, Elsewhere: false } f && f.FormType != PdfForms.XfaDynamic;
+    private bool CanFill => !_readOnly && _form is { Conflict: false, Elsewhere: false } f && f.FormType != PdfForms.XfaDynamic;
 
     private void ClearForm()
     {

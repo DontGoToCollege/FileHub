@@ -483,9 +483,9 @@ public partial class App : Application
             app._hook.ReplaceStartMenu = startTap;
             app._hook.SetChords(chords);
             // FileHub's own shortcuts beat every other program while a FileHub window is in front (owner's rule, 2026-12-14)
-            // media viewer keys stay out (plain letters must type), except bare F1-F24, which never type (F11 went to AutoHotkey)
-            var appKeys = Shortcuts.All.Where(d => d.Group != Shortcuts.Global).Select(d => (d.Group, Shortcuts.Get(d.Id)))
-                .Select(g => HotkeyManager.TryParse(g.Item2, out uint m, out uint v) && (g.Group != Shortcuts.MediaViewer || (m == 0 && v is >= 0x70 and <= 0x87)) ? (m, v) : (0u, 0u))
+            // media viewer keys and the quick preview's (Space) stay out (plain letters must type), except bare F1-F24, which never type (F11 went to AutoHotkey)
+            var appKeys = Shortcuts.All.Where(d => d.Group != Shortcuts.Global).Select(d => (d.Id == "quickpreview" ? Shortcuts.MediaViewer : d.Group, Shortcuts.Get(d.Id)))
+                .Select(g => HotkeyManager.TryParse(g.Item2, out uint m, out uint v) && (g.Item1 != Shortcuts.MediaViewer || (m == 0 && v is >= 0x70 and <= 0x87)) ? (m, v) : (0u, 0u))
                 .Concat(s.Explorer.SortHotkeys.Values.Select(g => HotkeyManager.TryParse(g, out uint m, out uint v) ? (m, v) : (0u, 0u)))
                 .Where(k => k.Item2 != 0).Distinct().ToList();
             app._hook.SetAppKeys(appKeys);

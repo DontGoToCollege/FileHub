@@ -108,11 +108,15 @@ public partial class App
                         {
                             string gesture = args[++i], focus = i + 1 < args.Length && args[i + 1] is "viewer" or "list" ? args[++i] : "";
                             var win = UI.Explorer.ExplorerWindow.Front!;
+                            if (vp.QuickPreviewKey(gesture)) { Log.Info($"Test viewer key {gesture}: the quick preview"); break; }
                             if (gesture == "Esc" && win.CancelSnapDrag()) { Log.Info("Test viewer key Esc: the drag"); break; }
                             if (win.IsTiled && gesture == "Esc") { win.TileEsc(); Log.Info("Test viewer key Esc: the tile"); break; }
-                            Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MarkupKey(vp, gesture, focus == "viewer") ? "used by the markup" : UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : "not used")}");
+                            Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MarkupKey(vp, gesture, focus == "viewer") ? "used by the markup" : UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : focus == "list" && Core.Settings.Shortcuts.Is("quickpreview", gesture) && vp.FileList.QuickPreviewKey() ? "opened the quick preview" : "not used")}");
                             break;
                         }
+                        case "select" when i + 1 < args.Length:   // files of the open folder, by name: a|b|c
+                            foreach (var (name, n) in args[++i].Split('|').Select((x, n) => (x, n))) vp.FileList.SelectPath(Path.Combine(vp.Tab.Path, name), add: n > 0);
+                            break;
                         case "listtype" when i + 1 < args.Length:   // types into the list's jump-to-name, as TextInput would
                             foreach (char ch in args[++i])
                                 vp.FileList.Inner.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
@@ -256,6 +260,7 @@ public partial class App
             ["mediaFocused"] = p.Media.IsKeyboardFocusWithin, ["listFocused"] = list.IsKeyboardFocusWithin,
         };
         AddLayout(state);
+        state["quickPreview"] = p.QuickPreviewInfo();
         foreach (var kv in p.Media.ViewerInfo()) state[kv.Key] = kv.Value;
         // the window's player whichever pane holds it (ghost-audio checks after a tab switch)
         var vh = w.Videos.FirstOrDefault(v => v.User == p.Media) ?? w.Videos.FirstOrDefault();   // the active pane's player

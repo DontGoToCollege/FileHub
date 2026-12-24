@@ -52,6 +52,7 @@ public partial class ExplorerPane
 
     public void SetViewerState(ViewerState s, bool animate = true)
     {
+        CloseQuickPreview(keys: false);
         var old = _viewerState;
         // a tile has no Split, and takes the window's fullscreen
         if (IsTile && s != ViewerState.Closed) s = !IsFull(s) ? ViewerState.Closed : (Window.GetWindow(this) as ExplorerWindow)?.TilesFullscreen == true ? ViewerState.Fullscreen : ViewerState.Full;

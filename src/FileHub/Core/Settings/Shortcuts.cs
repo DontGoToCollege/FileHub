@@ -60,6 +60,7 @@ public static class Shortcuts
         new("expandgroups", Window, "Expand all groups", "Ctrl+Shift+Down"),
         new("compare", Window, "Compare the two panes' folders", "Shift+F2"),
         new("open", List, "Open", "Enter"),
+        new("quickpreview", List, "Quick preview (Explorer)", "Space"),
         new("properties", List, "Properties", "Alt+Enter"),
         new("uplist", List, "Up one folder (in the list)", "Backspace"),
         new("rename", List, "Rename", "F2"),

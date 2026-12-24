@@ -73,9 +73,9 @@ public partial class MediaPane : UserControl
     /// picture or video runs edge to edge. Esc and I still work. Called again when T flips frameless.</summary>
     public void ApplyChrome()
     {
-        bool bare = _state == ViewerState.Fullscreen || (_state == ViewerState.Full && AppSettings.Current.Viewer.Frameless);
+        bool bare = IsPreview || _state == ViewerState.Fullscreen || (_state == ViewerState.Full && AppSettings.Current.Viewer.Frameless);
         HeaderBar.Visibility = bare ? Visibility.Collapsed : Visibility.Visible;
-        Frame.BorderThickness = IsFull(_state) ? default : new Thickness(1, 0, 0, 0);
+        Frame.BorderThickness = IsFull(_state) || IsPreview ? default : new Thickness(1, 0, 0, 0);
     }
 
     /// <summary>Shows the header button that fits the state: Back in Full window, Expand in Split.</summary>
@@ -126,6 +126,7 @@ public partial class MediaPane : UserControl
         CancelCrop();
         if (item != null && item.FullPath != _cropWanted) _cropWanted = null;
         _current = item;
+        bool plain = _plain; _plain = false;
         int v = ++_version;
         if (item == null || item.IsVirtual)
         {
@@ -138,7 +139,7 @@ public partial class MediaPane : UserControl
         NameText.Text = item.Name;
         TypeText.Text = item.IsDirectory ? "File folder" : $"{item.TypeName} · {item.SizeText}";
         TextPreview.Visibility = Visibility.Collapsed;
-        Thumb.Source = null;
+        Thumb.Source = IsPreview ? App.Imaging.Stored(item.FullPath, item.IsDirectory, 256, item.ModifiedUtc.Ticks) : null;
 
         var props = new List<KeyValuePair<string, string>>
         {
@@ -150,10 +151,10 @@ public partial class MediaPane : UserControl
         if (item.AttributesText.Length > 0) props.Add(new("Attributes", item.AttributesText));
         Props.ItemsSource = props;
 
-        bool pic = IsPicture(item), vid = !pic && IsVideo(item), aud = !pic && !vid && IsAudio(item);
+        bool pic = !plain && IsPicture(item), vid = !plain && !pic && IsVideo(item), aud = !plain && !pic && !vid && IsAudio(item);
         if (!vid) HideVideo();
         if (!aud) HideAudio();
-        bool pdf = !pic && !vid && !aud && IsPdf(item);
+        bool pdf = !plain && !pic && !vid && !aud && IsPdf(item);
         if (!pdf) HidePdf();
         if (vid) ShowVideo(item, props); else if (pic) ShowPicture(item, props); else if (aud) ShowAudio(item, props); else if (pdf) ShowPdf(item, props); else HidePicture();
         ApplyPictureHud();
@@ -167,6 +168,7 @@ public partial class MediaPane : UserControl
             Dictionary<string, string>? extra = null;
             string? text = null;
             bool asleep = DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
+            if (dir && IsPreview) extra = IndexedContents(path);
             if (!dir)
             {
                 try
@@ -175,7 +177,7 @@ public partial class MediaPane : UserControl
                     extra = json != null ? JsonSerializer.Deserialize<Dictionary<string, string>>(json) : asleep ? null : PropertyReader.Read(path);
                 }
                 catch { }
-                if (!asleep && (FileTypes.IsIn("code", ext) || FileTypes.IsIn("document", ext) && ext is "txt" or "md" or "csv" or "log"))
+                if (!asleep && !IsPreview && (FileTypes.IsIn("code", ext) || FileTypes.IsIn("document", ext) && ext is "txt" or "md" or "csv" or "log"))
                 {
                     try
                     {
@@ -192,7 +194,7 @@ public partial class MediaPane : UserControl
             Dispatcher.BeginInvoke(() =>
             {
                 if (v != _version) return;
-                Thumb.Source = img;
+                if (img != null || !IsPreview) Thumb.Source = img;
                 if (extra != null && extra.Count > 0)
                 {
                     var merged = props.ToList();

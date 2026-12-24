@@ -140,6 +140,10 @@ public sealed partial class PdfView
         ShowSidebar();
     }
 
+    private bool _readOnly;
+    /// <summary>The quick preview's: the pages alone (no toolbar, sidebar or form bar), and nothing can be changed.</summary>
+    public void SetReadOnly() { _readOnly = _chromeHidden = true; }
+
     public void ToggleToolbar() { _userHidden = !_userHidden; ShowBar(); ShowMarkBar(); }
 
     private void ShowBar() => ((FrameworkElement)_bar.Parent).Visibility = _chromeHidden || _userHidden || _sizes == null ? Visibility.Collapsed : Visibility.Visible;

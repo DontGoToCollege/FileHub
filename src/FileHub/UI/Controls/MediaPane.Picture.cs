@@ -57,7 +57,7 @@ public partial class MediaPane
         InfoRow.Height = pic ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
         PropsScroll.MaxHeight = pic ? 220 : double.PositiveInfinity;
         // in Full window and fullscreen the info overlay replaces the details below
-        PropsScroll.Visibility = pic && IsFull(_state) ? Visibility.Collapsed : Visibility.Visible;
+        PropsScroll.Visibility = pic && (IsFull(_state) || IsPreview) ? Visibility.Collapsed : Visibility.Visible;
         ThumbBox.Visibility = pic ? Visibility.Collapsed : Visibility.Visible;
         InfoBtn.Visibility = pic && !IsAudioShown && !IsPdfShown && _asleepPdf == null && _state != ViewerState.Fullscreen ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -172,6 +172,7 @@ public partial class MediaPane
             CropIfWanted();
             if (_current is { } cur && KeyOf(cur) == key) Animate(cur, d);
             Prefetch();
+            if (d.Image == null && IsPreview) CantShow?.Invoke();
         }
         Trim();
     }

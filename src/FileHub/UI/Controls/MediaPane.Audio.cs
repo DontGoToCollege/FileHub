@@ -30,8 +30,8 @@ public partial class MediaPane
         if (_view != null) _view.Visibility = Visibility.Collapsed;
         _audio.Visibility = Visibility.Visible;
         StageHost.Visibility = Visibility.Visible;
-        // Full window plays at once; the side pane waits for Play unless previous/next was pressed while one played
-        _audio.Show(item, props, play: AudioView.TakeContinue() || IsFull(_state));
+        // Full window and the quick preview play at once; the side pane waits for Play unless previous/next was pressed while one played
+        _audio.Show(item, props, play: AudioView.TakeContinue() || IsFull(_state) || IsPreview && !_quiet);
         LayoutStage();   // after Show: no picture Info button over an audio file
     }
 

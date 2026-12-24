@@ -58,6 +58,7 @@ public partial class MediaPane
 
     private void ShowLeftBar()
     {
+        if (IsPreview) return;
         var shown = IsPdfShown ? _pdf!.Path_ : null;
         // a file another viewer holds is that one's to talk about
         var left = _pdfTouched.Where(p => !string.Equals(p, shown, StringComparison.OrdinalIgnoreCase) && PdfDocs.Find(p) is { Dirty: true, Owner: null }).ToList();

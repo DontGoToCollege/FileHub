@@ -36,6 +36,7 @@ public partial class MediaPane
             _pdf.OpenWithRequested += OpenWith;
             _pdf.KeysBack += () => { if (!App.TestMode) Focus(); };   // tests drive a window that must not take focus
             _pdf.SetFullscreen(_state == ViewerState.Fullscreen);
+            if (IsPreview) _pdf.SetReadOnly();
             StageHost.Children.Add(_pdf);
             HookPdf(_pdf);
         }

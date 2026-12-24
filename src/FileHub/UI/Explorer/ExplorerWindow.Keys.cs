@@ -38,6 +38,9 @@ public partial class ExplorerWindow
         { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         if (pane != null && !InTextBox && pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false))
         { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        // the quick preview's keys, also from its own read-only text; not while its password box is typed in
+        if (pane != null && !(Keyboard.FocusedElement is TextBox { IsReadOnly: false } or PasswordBox) && pane.QuickPreviewKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), e.IsRepeat))
+        { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z and Ctrl+Y there are the typing's
         bool inText = InTextBox;
         var mods = Keyboard.Modifiers;

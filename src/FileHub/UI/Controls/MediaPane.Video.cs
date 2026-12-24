@@ -43,7 +43,7 @@ public partial class MediaPane
         bool resume = _resume?.path == item.FullPath;
         if (!Library.Mpv.Installed) { ShowVideoError("error", "the video player, mpv, isn't installed", "Install"); return; }
         bool asleep = DriveState.IsAsleep(item.FullPath);
-        bool click = !resume && !IsFull(_state) && AppSettings.Current.Viewer.Autoplay == VideoAutoplay.ClickToPlay;
+        bool click = !resume && !IsFull(_state) && !IsPreview && AppSettings.Current.Viewer.Autoplay == VideoAutoplay.ClickToPlay;
         _videoStage = asleep ? "asleep" : click ? "play" : "placeholder";
         view.Visibility = Visibility.Visible;
         // the player may still show the last video's frame: it stays until this one's frame, or mpv's, is there
@@ -78,6 +78,7 @@ public partial class MediaPane
         h.Player.Showing = true;
         h.Player.Load(item.FullPath, r.pos, r.paused, _mutedByUs, loop: _videoAnimated || AppSettings.Current.Viewer.Loop, volume: _videoAnimated ? null : AppSettings.Current.Viewer.Volume);
         h.Player.SetProperty("user-data/filehub/full", IsFull(_state));   // uosc shows Back to files by it
+        h.Player.SetProperty("user-data/filehub/preview", IsPreview);   // and no Crop
         if (!_videoAnimated) ApplyVideoHud(h.Player);
     }
 
@@ -110,6 +111,7 @@ public partial class MediaPane
     {
         _cropWanted = null;
         _rest.Stop();
+        if (IsPreview && stage == "error" && Library.Mpv.Installed) { CantShow?.Invoke(); return; }
         _videoStage = stage; _videoError = reason;
         if (_host?.User == this) { _host.Player.Showing = false; _host.Visibility = Visibility.Hidden; }
         SetVideoSpeed(false);
@@ -196,7 +198,7 @@ public partial class MediaPane
         p.SetProperty("mute", false);
     }
 
-    private bool WantMute() => StartsMuted(_videoAnimated, _silenced, AppSettings.Current.Viewer.Muted, AppSettings.Current.Viewer.Autoplay);
+    private bool WantMute() => StartsMuted(_videoAnimated, _silenced || _quiet, AppSettings.Current.Viewer.Muted, AppSettings.Current.Viewer.Autoplay);
 
     /// <summary>Animated pictures and a tile without the sound are muted; else the user's last choice; before they ever
     /// made one, muted unless the setting says with sound (Split and Full window alike, owner's call 2026-12-20).</summary>

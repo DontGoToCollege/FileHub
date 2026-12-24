@@ -13,7 +13,7 @@ public partial class MediaPane
     private bool _cropResume;   // it was playing when Crop was chosen
 
     private bool VideoReady => IsVideoShown && _videoStage is "video" or "play";
-    private bool CanCropVideo => VideoReady && Library.FFmpeg.Installed;
+    private bool CanCropVideo => !IsPreview && VideoReady && Library.FFmpeg.Installed;
 
     private void StartVideoCrop()
     {
