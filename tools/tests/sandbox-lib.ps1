@@ -34,7 +34,8 @@ function State([string]$d) {
       else { $s = (Get-Item -LiteralPath $i.FullName -Force -Stream * | ForEach-Object Stream) -join ','; $out.Add("$n [$($i.Attributes)] $($i.Length) w=$($i.LastWriteTimeUtc.Ticks) $(if (!$link) { (Get-FileHash -LiteralPath $i.FullName).Hash.Substring(0,16) }) $s") }
     }
   }
-  Walk $d ''
+  # read twice: NTFS can list a just-filled folder with an old write time until it has been opened once
+  Walk $d ''; $out.Clear(); Walk $d ''
   $out -join "`n"
 }
 function Log-Count([string]$text) { @(Get-Content C:\T\data\logs\*.log -ErrorAction SilentlyContinue | Select-String $text -SimpleMatch).Count }

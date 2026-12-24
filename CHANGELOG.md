@@ -4,7 +4,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 ## Not released
 
-- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed. (Merged with 0.3.247: the two only meet in test code, nothing to try by hand for that.)
+- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed. (Merged with 0.3.247 and checked beside another chat's test-script edits: they only meet in test code, nothing to try by hand for that.)
 
 ## 0.3.247
 
