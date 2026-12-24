@@ -37,16 +37,18 @@ function State([string]$d) {
   Walk $d ''
   $out -join "`n"
 }
+function Log-Count([string]$text) { @(Get-Content C:\T\data\logs\*.log -ErrorAction SilentlyContinue | Select-String $text -SimpleMatch).Count }
+function Wait-Until([scriptblock]$ready, [string]$what, [double]$seconds = 60) { $t = [Diagnostics.Stopwatch]::StartNew(); while (!(& $ready)) { if ($t.Elapsed.TotalSeconds -gt $seconds) { throw "Waited $seconds s in vain for: $what" }; Start-Sleep -Milliseconds 50 } }
 # a test copy of FileHub in the tray, its own data folder; Send hands a second launch's command to it
 function Start-App([string]$exe = $App) {
   $env:FILEHUB_INSTANCE = 'box'; $env:FILEHUB_DATA = 'C:\T\data'
   [void][IO.Directory]::CreateDirectory($env:FILEHUB_DATA)
   if (!(Test-Path "$env:FILEHUB_DATA\settings.json")) { '{"Index":{"IndexAllFixedDrives":false,"Roots":["C:\\T\\index"],"ContentIndexing":false},"General":{"HubHotkey":""},"StartMenu":{"ReplaceWinKey":false,"ReplaceWinE":false}}' | Set-Content "$env:FILEHUB_DATA\settings.json" }
   [void][IO.Directory]::CreateDirectory('C:\T\index')
-  Start-Process $exe -ArgumentList '--test','--tray'; Start-Sleep 8
+  $n = Log-Count 'Startup to idle'; Start-Process $exe -ArgumentList '--test','--tray'; Wait-Until { (Log-Count 'Startup to idle') -gt $n } 'FileHub to start'
 }
 function Send([string[]]$a, [string]$exe = $App) { Start-Process $exe -ArgumentList (@('--test') + ($a | ForEach-Object { "`"$_`"" })) -Wait }
-function Stop-App { Get-Process FileHub -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
+function Stop-App { Get-Process FileHub -ErrorAction SilentlyContinue | Stop-Process -Force; Wait-Until { !(Get-Process FileHub -ErrorAction SilentlyContinue) } 'FileHub to end' 20 }
 function Run-Wait([string[]]$a, [string]$exe = $App) {
   $env:FILEHUB_INSTANCE = 'work'; $env:FILEHUB_DATA = 'C:\T\work'; $env:TEMP = 'C:\T'; $env:TMP = 'C:\T'
   [void][IO.Directory]::CreateDirectory($env:FILEHUB_DATA)

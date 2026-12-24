@@ -15,7 +15,7 @@ try {
   In { Set-ExecutionPolicy Bypass -Scope Process -Force; & C:\Test\gui-setup.ps1; Expand-Archive C:\Test\fh-round2.zip C:\Work\p -Force; Expand-Archive C:\Test\fh-lib.zip C:\Test\FileHub-Library -Force }
   Remove-Item $z
   $before = Hash
-  Open 'C:\Work\p'; Start-Sleep 3
+  Open 'C:\Work\p'
   Press "'01.jpg'"
   if ($Only -match 'preview') {
     '--- quick preview'
@@ -27,8 +27,8 @@ try {
     Press "'06.cs'"; Keys $SPC 1000; Has 'text' (Open?) (Shown); Invoke-TestClick 960 500; Keys $R 1000; Has 'click in the text, then Right' (Open?) (Shown)
     $c = At '#QuickPreviewClose'; Invoke-TestClick ($c[0] + 40) ($c[1] + 200); Start-Sleep 1; Has 'click beside the card closes it' (!(Open?))
     Press "'05.pdf'"; Keys $SPC 2000; Has 'PDF' (Open?); Save-TestScreen "$Shots\p4.png"; Keys ($CTRL, $F) 900; Has 'Ctrl+F: search box or find' $true (@(Ui "Edit" | Select-Object -First 3) -join ' '); Keys $ESC 500; Keys $ESC 500
-    Press "'03.mp4'"; Keys $SPC 1800; Keys $SPC 300; Keys $F2 900; Send-TestText 'renamed'; Start-Sleep 1; Keys $ENT 1200
-    Has 'video renamed right after closing' (In { Test-Path C:\Work\p\renamed.mp4 }); In { Rename-Item C:\Work\p\renamed.mp4 03.mp4 -ErrorAction SilentlyContinue }; Start-Sleep 1
+    Press "'03.mp4'"; Keys $SPC 1800; Keys $SPC 300; Keys $F2 900; Send-TestText 'renamed'; Start-Sleep 1; Keys $ENT
+    Has 'video renamed right after closing' (Until { Test-Path C:\Work\p\renamed.mp4 }); In { Rename-Item C:\Work\p\renamed.mp4 03.mp4 -ErrorAction SilentlyContinue }; Calm
     Press "'sub'"; Keys $SPC 900; Has 'a folder' (Open?); Keys $ENT 1500; Has 'Enter opens it' ([bool](Ui "'x.txt'")); Keys 0x08 1500
     Press "'01.jpg'"; Keys ($SHIFT, $D) 500; Keys $SPC 1500; Has 'two side by side' (Open?); Save-TestScreen "$Shots\p5.png"; Keys $ESC 700
     Log 'ERR|Exception|Slow quick' 8
@@ -36,9 +36,9 @@ try {
   if ($Only -match 'convert') {
     '--- convert'
     # by position: reading the screen closes the menu (window 1180x760 where a fresh test PC opens it)
-    $p = At "'01.jpg'"; Invoke-TestClick $p[0] $p[1]; Start-Sleep 1; Invoke-TestClick $p[0] $p[1] -Button 2; Start-Sleep 2; Invoke-TestClick 746 384; Start-Sleep 1; Save-TestScreen "$Shots\menu.png"; Invoke-TestClick 988 384; Start-Sleep 3
-    Has 'Convert to PNG by mouse' (In { Test-Path C:\Work\p\01.png })
-    Keys ($CTRL, 0x5A) 2000; Has 'Ctrl+Z takes it away' (In { !(Test-Path C:\Work\p\01.png) }); Keys ($CTRL, 0x59) 3000; Has 'Ctrl+Y makes it again' (In { Test-Path C:\Work\p\01.png })
+    $p = At "'01.jpg'"; Invoke-TestClick $p[0] $p[1]; Start-Sleep 1; Invoke-TestClick $p[0] $p[1] -Button 2; Start-Sleep 2; Invoke-TestClick 746 384; Start-Sleep 1; Save-TestScreen "$Shots\menu.png"; Invoke-TestClick 988 384
+    Has 'Convert to PNG by mouse' (Until { Test-Path C:\Work\p\01.png })
+    Calm; Keys ($CTRL, 0x5A); Has 'Ctrl+Z takes it away' (Until { !(Test-Path C:\Work\p\01.png) }); Calm; Keys ($CTRL, 0x59); Has 'Ctrl+Y makes it again' (Until { Test-Path C:\Work\p\01.png })
     Invoke-TestClick $p[0] $p[1]; Keys ($SHIFT, $D) 300; Keys ($SHIFT, $D) 300; Keys $SPC 1200; Keys 0x2E 1500
     Has 'Delete in the preview with three selected deletes nothing' (In { (Test-Path C:\Work\p\01.jpg) -and (Test-Path C:\Work\p\01.png) -and (Test-Path C:\Work\p\02.png) })
     Log 'ERR|Exception|Convert' 10

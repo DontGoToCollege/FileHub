@@ -29,7 +29,7 @@ if ($w -ne $f) { '--- Windows'; $w; '--- FileHub'; $f }
 Check ((Plain (State "$c\winAs\src - Copy")) -eq $w) 'Windows makes the same under another name'
 # a copy beside itself, in the app
 Start-App
-Send '--file-op','copy',$c,"$c\src"; Start-Sleep 3
+$n = Log-Count 'Test file work:'; Send '--file-op','copy',$c,"$c\src"; Wait-Until { (Log-Count 'Test file work:') -gt $n } 'the copy'
 Check ((Plain (State "$c\src - Copy")) -eq $f) 'a copy beside itself ("- Copy") is the same'
 Stop-App
 # targets untouched
