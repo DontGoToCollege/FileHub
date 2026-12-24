@@ -15,6 +15,7 @@ public sealed partial class FastCopy
         public required string From, Dir, Name;
         public readonly List<Node> All = new();   // parents before their contents
         public bool Rename;
+        public bool Fresh;                         // a copy to a name that's free: links inside can be done here
         /// <summary>Its target takes one flush for many files; else each gets its own.</summary>
         public bool Batches;
         /// <summary>Left whole to Windows' engine.</summary>
@@ -70,7 +71,8 @@ public sealed partial class FastCopy
                 top.Batches = target.Batches;
                 // the same letter can still be two drives (one mounted in a folder), so the drives' own numbers have the last word
                 top.Rename = _move && !_o.AsOtherDrive && FileOperations.SameVolume(from, to) && Place(Path.GetDirectoryName(from)!).Serial == target.Serial;
-                if (!Visit(top, null, from, top.Name, info, mayExist: true)) { top.Windows = true; _clashes.RemoveAll(n => n.Top == top); }
+                top.Fresh = !_move && Stat(top.To) == null;
+                if (!Visit(top, null, from, top.Name, info, mayExist: true)){ top.Windows = true; _clashes.RemoveAll(n => n.Top == top); }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { top.Error = ex.Message; }
         }
@@ -88,8 +90,9 @@ public sealed partial class FastCopy
     /// <summary>Adds an item and all that's in it; false when something in there is for Windows' engine only.</summary>
     private bool Visit(Top top, Node? parent, string from, string name, Found info, bool mayExist)
     {
+        // moves, and copies that may meet something, leave links to Windows' engine; a cloud-only file always
+        if (!top.Rename && (info.Attributes & Odd) != 0 && !(top.Fresh && parent != null && Linked(ref from, ref info))) return false;
         var n = new Node { Top = top, Parent = parent, From = from, Name = name, Is = info, To = (parent?.To ?? top.Dir) + "\\" + name };
-        if (!top.Rename && (info.Attributes & Odd) != 0) return false;
         top.All.Add(n);
         parent?.Children.Add(n);
         bool claimed = !_taken.Add(n.To);   // two items of this job with one name: both are kept
@@ -109,7 +112,7 @@ public sealed partial class FastCopy
         else if (claimed) Rename(n);
 
         if (top.Rename && !n.Merge) { n.Rename = true; return true; }
-        if (!info.IsDir) return true;
+        if (!info.IsDir || (info.Attributes & FileAttributes.ReparsePoint) != 0) return true;   // a folder link is never entered
         _job.Step();
         List<(string Name, Found Is)> inside;
         try { inside = List(from); }
@@ -119,6 +122,29 @@ public sealed partial class FastCopy
         return true;
 
         void Rename(Node node) { _taken.Remove(node.To); if (claimed) _taken.Add(node.To); Rebase(node); }
+    }
+
+    /// <summary>
+    /// A link inside a folder being copied, the way Windows' engine copies one there (tried 2026-12-24): a folder link becomes an
+    /// empty folder with the link's attributes and its target's date, a file link the file it points to. False for any other odd
+    /// thing (cloud files, mounted drives, network targets) and for a link that leads nowhere: Windows' engine gets the whole item.
+    /// </summary>
+    private static bool Linked(ref string from, ref Found info)
+    {
+        if ((info.Attributes & Odd) != FileAttributes.ReparsePoint) return false;
+        // a hidden system folder link (the old "My Documents" kind) Windows leaves out altogether: left to it
+        if (info.IsDir && (info.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == (FileAttributes.Hidden | FileAttributes.System)) return false;
+        try
+        {
+            FileSystemInfo link = info.IsDir ? new DirectoryInfo(Long(from)) : new FileInfo(Long(from));
+            if (link.LinkTarget is not { } to || to.Contains("Volume{")) return false;   // null: not a symlink or junction
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        if (RealPlace(from).Real is not { Length: > 6 } real || real[5] != ':') return false;   // \\?\X:\...
+        if (SafeStat(real[4..]) is not { } end || end.IsDir != info.IsDir || (end.Attributes & Odd) != 0) return false;
+        if (info.IsDir) info = info with { Written = end.Written };
+        else (from, info) = (real[4..], end);
+        return true;
     }
 
     /// <summary>Gives an item the first free name like "name (2).ext", and moves what's in it along.</summary>

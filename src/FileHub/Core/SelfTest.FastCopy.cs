@@ -32,7 +32,7 @@ public static partial class SelfTest
             foreach (var (name, check) in new (string, Action<CopyBox>)[]
             {
                 ("plan", PlanChecks), ("copy", CopyKeeps), ("checked copy", CopyChecked), ("move", MoveProves), ("doubt", MoveDoubts), ("no bin", WithoutBin), ("in use", HeldOriginals), ("replace", ReplaceChecks),
-                ("cancel", CancelChecks), ("merge", MergeChecks), ("undo", UndoChecks), ("record", RecordChecks),
+                ("cancel", CancelChecks), ("merge", MergeChecks), ("undo", UndoChecks), ("record", RecordChecks), ("links", LinkChecks),
             })
             {
                 var box = new CopyBox(Path.Combine(root, name));
@@ -199,6 +199,37 @@ public static partial class SelfTest
         b.Must(r.Ok && verified == 0, "off: not read back");
         string c = b.Put(b.From + "\\c.txt");
         b.Must(FastFileWork.Beside(c) == b.From + "\\c - Copy.txt" && FastFileWork.Beside(b.Put(FastFileWork.Beside(c))) == b.From + "\\c - Copy - Copy.txt" && FastFileWork.Beside(c) == b.From + "\\c - Copy (2).txt" && FastFileWork.Beside(b.From) == b.Root + "\\from - Copy", "names beside");
+    }
+
+    /// <summary>Links inside a copied folder come out as Windows' engine makes them; what isn't a plain copy of a good link is left to it.</summary>
+    private static void LinkChecks(CopyBox b)
+    {
+        static void Cmd(string line) { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c " + line) { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!; p.WaitForExit(5000); }
+        string target = b.Root + "\\target", d = b.From + "\\d", j = d + "\\sub\\j", f = d + "\\f.txt";
+        b.Put(target + "\\kept.txt", "kept"); b.Put(d + "\\sub\\a.txt", "a");
+        var when = new DateTime(2019, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+        Cmd($"mklink /J \"{j}\" \"{target}\""); Cmd($"attrib +H \"{j}\" /L");
+        Directory.SetLastWriteTimeUtc(target, when);
+        Cmd($"mklink \"{f}\" \"..\\..\\target\\kept.txt\"");   // needs administrator or developer mode: checked where it could be made
+        bool fileLink = File.Exists(f);
+        var r = b.Run(false, new[] { d });
+        string made = b.To + "\\d\\sub\\j";
+        b.Must(r.Ok && File.GetAttributes(made) == (FileAttributes.Directory | FileAttributes.Hidden) && Directory.GetFileSystemEntries(made).Length == 0 && Directory.GetLastWriteTimeUtc(made) == when,
+               "a folder link: an empty folder, " + string.Join("|", FastFileWork.Lines(r, false)));
+        b.Must(!fileLink || File.ReadAllText(b.To + "\\d\\f.txt") == "kept" && (File.GetAttributes(b.To + "\\d\\f.txt") & FileAttributes.ReparsePoint) == 0, "a file link: its target's contents");
+        // onto a folder that's there: Windows' engine's (none here, so listed)
+        r = b.Run(false, new[] { d });
+        b.Must(!r.Ok && r.Made.Count == 0 && r.MadeFolders.Count == 0, "onto something: not ours");
+        // a link to nowhere: the whole item is Windows'
+        b.Put(b.From + "\\broken\\a.txt"); Cmd($"mklink /J \"{b.From}\\broken\\j\" \"{b.Root}\\nothing\"");
+        r = b.Run(false, new[] { b.From + "\\broken" });
+        b.Must(!r.Ok && !Directory.Exists(b.To + "\\broken"), "a link to nowhere");
+        // a link to the folder it's in isn't followed
+        b.Put(b.From + "\\loop\\a.txt"); Cmd($"mklink /J \"{b.From}\\loop\\j\" \"{b.From}\\loop\"");
+        r = b.Run(false, new[] { b.From + "\\loop" });
+        b.Must(r.Ok && Directory.GetFileSystemEntries(b.To + "\\loop\\j").Length == 0, "a loop");
+        b.Must(File.ReadAllText(target + "\\kept.txt") == "kept", "the target stays");
+        foreach (var link in new[] { j, f, b.From + "\\broken\\j", b.From + "\\loop\\j" }) if (Directory.Exists(link) || link.EndsWith("broken\\j")) Directory.Delete(link); else File.Delete(link);
     }
 
     /// <summary>The order undo and redo take, with actions that only write their letter down: "+a" done, "-a" undone.</summary>

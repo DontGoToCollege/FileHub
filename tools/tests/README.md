@@ -24,5 +24,8 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `opensave-sandbox.ps1` (runs `opensave-guest.ps1`) | the strip under Open and Save windows: save, open and folder windows, Paint, Edge, pick mode, the switch, FileHub killed | this PC, in Windows Sandbox |
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode |
+| `sandbox.ps1` (`sandbox-agent.ps1` inside) | starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
+| `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
+| `sandbox-links.ps1`, `sandbox-paste.ps1` | folders with links copied by Windows' engine and by FileHub, compared; paste timings and cancel | inside the Sandbox |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.

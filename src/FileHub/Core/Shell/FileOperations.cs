@@ -93,15 +93,9 @@ public static partial class FileOperations
         string what = ActionHistory.Count(list), names = ActionHistory.Names(list);
         var redo = Again(list, (h, there) => Copy(h, there, destinationFolder));
         if (FastFileWork.Takes(sources, destinationFolder))
-        {
-            // a copy of something beside itself ("- Copy") is Windows' engine's; the rest of a mixed selection isn't
-            var here = sources.Where(s => AlreadyThere(new[] { s.TrimEnd('\\') }, destinationFolder)).ToList();
-            // (with every byte checked it does those too: Windows' engine checks nothing)
-            if (here.Count == 0 || FileHub.Core.Settings.AppSettings.Current.Explorer.CheckCopies)
-                return FastFileWork.Run(hwnd, false, FastFileWork.Into(sources, destinationFolder).Select(i => string.Equals(i.From, i.To, StringComparison.OrdinalIgnoreCase) ? (i.From, FastFileWork.Beside(i.To)) : i).ToList(),
-                    $"Copying {what} to {ActionHistory.Where(destinationFolder)}", $"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}", redo);
-            if (here.Count < sources.Count) return Copy(hwnd, sources.Except(here).ToList(), destinationFolder) & Copy(hwnd, here, destinationFolder);
-        }
+            // a copy of something beside itself gets the name Windows gives it ("a - Copy.txt")
+            return FastFileWork.Run(hwnd, false, FastFileWork.Into(sources, destinationFolder).Select(i => string.Equals(i.From, i.To, StringComparison.OrdinalIgnoreCase) ? (i.From, FastFileWork.Beside(i.To)) : i).ToList(),
+                $"Copying {what} to {ActionHistory.Where(destinationFolder)}", $"Copied {what} to {ActionHistory.Where(destinationFolder)}: {names}", redo);
         var before = NamesIn(destinationFolder);   // what's new afterwards is what the copy made, whatever names it got
         var op = new Native.SHFILEOPSTRUCT
         {

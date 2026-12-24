@@ -261,7 +261,8 @@ public sealed partial class FastCopy
     // ------------------------------------------------------------------ after the files
 
     /// <summary>
-    /// What this engine leaves alone goes to Windows' own: items with links or cloud-only files in them, and single files it was
+    /// What this engine leaves alone goes to Windows' own: items with cloud-only files in them, moves (and copies onto something)
+    /// of items with links, and single files it was
     /// refused (in use, needs an administrator). A MOVE done there has no safety net of ours: Windows copies and deletes without
     /// reading back. So only these few go, each by itself, and a file that would replace another never does.
     /// </summary>

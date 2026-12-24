@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.246
+
+### Faster
+- **Pasting into the same folder** (the "- Copy" files) is done by FileHub's own copy engine now, as every other paste is. Names are the ones Windows gives; the one difference: a second copy of "x (2).txt" is "x (2) - Copy (2).txt", where Windows made "x (3) - Copy.txt".
+- **Copying a folder with folder links or file links inside** no longer goes to Windows' engine as a whole. The result is what Windows made before: a folder link becomes an empty folder (what it points to is not copied), a file link the file itself. Moving such a folder, and copying it onto one that's there, are still Windows'.
+
 ## 0.3.245
 
 ### Fixed
