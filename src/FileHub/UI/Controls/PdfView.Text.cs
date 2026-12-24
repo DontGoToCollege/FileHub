@@ -284,9 +284,9 @@ public sealed partial class PdfView
             yield return ("Strikethrough", "", true, () => MarkSelection(PdfMarkKind.Strikeout));
         }
         yield return ("Find…", "Ctrl+F", true, OpenFind);
-        yield return ("Markup tools", "E", true, ToggleMarkup);
+        if (!_readOnly) yield return ("Markup tools", "E", true, ToggleMarkup);
         if (_markOpen) yield return ("New signature…", "", CanMark, NewSignature);
-        if (_form != null && Doc != null)
+        if (_form != null && Doc != null && !_readOnly)
         {
             yield return ("Save", "Ctrl+S", Dirty, () => Command("save"));
             yield return ("Undo", "Ctrl+Z", Doc.CanUndo, () => Command("undo"));

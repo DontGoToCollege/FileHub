@@ -33,6 +33,7 @@ public partial class MediaPane
     /// frame it was at and Play.</summary>
     internal void GiveUpPlayer()
     {
+        if (_videoStage == "waking") { _videoStage = "asleep"; _current = null; return; }   // doesn't start over the card once the drive is up; Play is back after it
         if (_host is not { } h || h.User != this || _video == null) return;
         if (_videoAnimated) _current = null;   // shown again, moving, when the preview has closed
         LostVideo(h);

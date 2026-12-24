@@ -2,7 +2,7 @@
 param([string]$S = "$env:TEMP\filehub-preview", [string]$Library = "$PSScriptRoot\..\..\FileHub-Library")
 $T = "$S\t"; $D = "$S\data"
 $exe = (Get-ChildItem "$PSScriptRoot\..\..\src\FileHub\bin\Debug" -Recurse -Filter FileHub.exe | Select-Object -First 1).FullName
-$env:FILEHUB_INSTANCE = 'lanepreview'; $env:FILEHUB_DATA = $D; $env:FILEHUB_LIBRARY = $Library
+$env:FILEHUB_INSTANCE = "preview-$(Split-Path $S -Leaf)"; $env:FILEHUB_DATA = $D; $env:FILEHUB_LIBRARY = $Library
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class Desk {
@@ -23,9 +23,9 @@ function New-Data($more = @{}) {
   foreach ($k in $more.Keys) { $j[$k] = $more[$k] }
   [IO.File]::WriteAllText("$D\settings.json", ($j | ConvertTo-Json -Depth 5))
 }
-function Start-Copy { $script:fh = [Desk]::Run($exe, '--test --tray', 0); Start-Sleep 4 }
+function Start-Copy { $script:fh = [Desk]::Run($exe, '--test --tray', 0); for ($i = 0; $i -lt 100 -and !(Get-ChildItem "$D\logs" -Filter *.log -ea 0 | Get-Content | Select-String 'Startup to idle' -Quiet); $i++) { Start-Sleep -Milliseconds 200 }; Start-Sleep 1 }
 function Send($a, $ms = 500) { [void][Desk]::Run($exe, "--test $a", 15000); Start-Sleep -Milliseconds $ms }
-function State { Remove-Item "$S\state.json" -ErrorAction SilentlyContinue; Send "--viewer-state `"$S\state.json`"" 100; for ($i = 0; $i -lt 30 -and -not (Test-Path "$S\state.json"); $i++) { Start-Sleep -Milliseconds 100 }; Get-Content "$S\state.json" -Raw | ConvertFrom-Json }
+function State { Remove-Item "$S\state.json" -ErrorAction SilentlyContinue; Send "--viewer-state `"$S\state.json`"" 100; for ($i = 0; $i -lt 200 -and -not (Test-Path "$S\state.json"); $i++) { Start-Sleep -Milliseconds 100 }; Get-Content "$S\state.json" -Raw | ConvertFrom-Json }
 function Key($g, $focus = 'list', $ms = 500) { Send "--viewer key $g $focus" $ms }
 function Say($what) { $s = State; $q = $s.quickPreview
   "$what | open=$($q.open) $($q.openMs) ms sel=$(if ($s.selected) { Split-Path $s.selected -Leaf }) side=$(if ($s.shown) { Split-Path $s.shown -Leaf })"

@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.243
+
+### Added
+- **Quick preview: press Space** on a file to see it in a large card over the folder, without opening it: pictures, video, sound, PDFs, text and code, what's inside an archive, and details for everything else. The arrow keys move on through the list, Space or Esc closes, Enter opens. Two selected files show side by side. A sleeping drive isn't woken. The key can be changed in Hub → Shortcuts; Space still plays and pauses a video in the side pane.
+- **"Convert to" in the right-click menu,** for one file or many: pictures to JPEG, PNG, WebP or GIF, sound to MP3, FLAC, WAV or AAC, and video to MP4 or only its sound. The new file goes beside the original, which is never touched, and a name that's taken gets a number. Each new file is checked before it gets its name. Undo sends the new files to the Recycle Bin. A video whose picture and sound already fit in an MP4 is copied over as it is, in seconds and without losing quality.
+
 ## 0.3.242
 
 ### Added

@@ -88,7 +88,7 @@ public partial class MediaPane
         if (_video is not { } item || _videoStage is not ("asleep" or "play" or "stopped")) return;
         if (_videoStage == "asleep") _view?.Waking();
         _videoStage = "waking";
-        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () => { if (_video == item) LoadVideo(); });
+        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () => { if (_video == item && _videoStage == "waking") LoadVideo(); });
     }
 
     /// <summary>The shown video goes (another file, nothing, the viewer closing): mpv stops, the picture view is back.</summary>

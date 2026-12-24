@@ -34,12 +34,16 @@ internal static class ConvertMenu
     public static void Start(FrameworkElement owner, IReadOnlyList<string> paths, ConvertPlan.Format format)
     {
         var pane = owner as ExplorerPane;
+        List<string> Chosen() => pane?.FileList.SelectedItems.Select(i => i.FullPath).ToList() ?? new();
         void Go()
         {
             var tab = pane?.Tab; string? at = tab?.Path;
+            var chosen = Chosen();
             Run(Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero, paths, format, made =>
             {
-                if (tab is { IsSearch: false } && tab.Path == at) tab.RequestSelect(made[0], made.Skip(1).ToList());
+                // a conversion ending later never takes the list, the viewer or the keys from what's being done by then
+                if (tab is { IsSearch: false } && tab.Path == at && pane!.IsAtRest && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase
+                    && Chosen().SequenceEqual(chosen)) tab.RequestSelect(made[0], made.Skip(1).ToList());
             });
         }
         if (pane != null) pane.WakeThen(paths, "convert", Go); else DriveState.WhenAwake(paths, owner.Dispatcher, Go);
@@ -59,8 +63,10 @@ internal static class ConvertMenu
         }
         if (r.Made.Count > 0)
         {
+            (long, DateTime) Stamp(string f) { var i = new FileInfo(f); return i.Exists ? (i.Length, i.LastWriteTimeUtc) : default; }
+            var stamps = r.Made.ToDictionary(f => f, Stamp);   // undo leaves a file that was changed or replaced since
             ActionHistory.Add($"Converted {ActionHistory.Count(r.Made)} to {format.Name} in {ActionHistory.Where(Path.GetDirectoryName(r.Made[0]))}",
-                h => r.Made.Where(File.Exists).ToList() is { Count: > 0 } there && FileOperations.Delete(h, there), h => Run(h, paths, format));
+                h => r.Made.Where(f => File.Exists(f) && Stamp(f) == stamps[f]).ToList() is { Count: > 0 } there && FileOperations.Delete(h, there), h => Run(h, paths, format));
             _ = ExplorerTab.FilesTouched(r.Made, ready: () => select?.Invoke(r.Made));
         }
         var lines = new List<string>();

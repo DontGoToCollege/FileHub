@@ -6,7 +6,7 @@ import hashlib, os, re, struct, subprocess, sys, zlib, json, glob
 exe, lib, work = map(os.path.abspath, sys.argv[1:4])
 parts = sys.argv[4:] or ["pictures", "sound", "video", "names", "stop"]
 FF, PROBE = os.path.join(lib, "ffmpeg", "ffmpeg.exe"), os.path.join(lib, "ffmpeg", "ffprobe.exe")
-env = dict(os.environ, FILEHUB_INSTANCE="convert-test", FILEHUB_DATA=os.path.join(work, "data"), FILEHUB_LIBRARY=lib)
+env = dict(os.environ, FILEHUB_INSTANCE="convert-" + parts[0], FILEHUB_DATA=os.path.join(work, "data"), FILEHUB_LIBRARY=lib)
 bad = 0
 
 def ff(*a, binary=False):

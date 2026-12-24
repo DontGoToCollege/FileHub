@@ -188,7 +188,7 @@ public partial class ExplorerWindow : Window
 
     private void SetActive(TabEntry entry)
     {
-        if (_active != null && _active != entry) { _active.IsActive = false; _active.Pane.CloseQuickPreview(keys: false); }
+        if (_active != null && _active != entry) { _active.IsActive = false; _active.Pane.CloseQuickPreview(keys: false); KeepOnePlayer(); }
         _active = entry;
         entry.IsActive = true;
         UpdateTitle();

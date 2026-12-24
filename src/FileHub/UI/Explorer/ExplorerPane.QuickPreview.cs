@@ -95,6 +95,8 @@ public partial class ExplorerPane
             if (f != null && !repeat) OnItemActivated(f);
             return true;
         }
+        // of several selected only one is seen: Delete shows them all first instead of deleting what isn't on screen
+        if ((Shortcuts.Is("delete", gesture) || Shortcuts.Is("permanentdelete", gesture)) && QuickSelection().Count > 2) { CloseQuickPreview(); return true; }
         if (Shortcuts.Is("rename", gesture)) { CloseQuickPreview(); return false; }   // its box opens in the list
         if (gesture is not ("Left" or "Up" or "Right" or "Down")) return q.Scroll(gesture);
         QuickStep(gesture is "Right" or "Down" ? 1 : -1, byRow: gesture is "Up" or "Down");
@@ -141,6 +143,12 @@ public partial class ExplorerPane
             case "back": CloseQuickPreview(); break;
         }
     }
+
+    /// <summary>The pane's viewer and those of an open preview.</summary>
+    internal IEnumerable<MediaPane> Viewers => _quick == null ? new[] { Media } : _quick.Viewers.Prepend(Media);
+
+    /// <summary>Nothing is being watched: no preview, no viewer in the whole window, no video or sound beside the list.</summary>
+    internal bool IsAtRest => _quick is not { IsOpen: true } && !IsFull(_viewerState) && !(_viewerState == ViewerState.Split && (Media.IsVideoShown || Media.IsAudioShown));
 
     /// <summary>For --viewer-state.</summary>
     public Dictionary<string, object?>? QuickPreviewInfo() => _quick?.Info();

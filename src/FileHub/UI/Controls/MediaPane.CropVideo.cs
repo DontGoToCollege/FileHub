@@ -64,7 +64,7 @@ public partial class MediaPane
     private static Action LetGoEverywhere(string path, System.Windows.Threading.Dispatcher dispatcher)
     {
         var back = dispatcher.Invoke(() => Application.Current.Windows.OfType<Explorer.ExplorerWindow>()
-            .SelectMany(w => w.Tabs).Select(t => t.Pane.Media.LetGo(path)).OfType<Action>().ToList());
+            .SelectMany(w => w.Tabs).SelectMany(t => t.Pane.Viewers).Select(m => m.LetGo(path)).OfType<Action>().ToList());
         return () => dispatcher.Invoke(() => { foreach (var a in back) a(); });
     }
 

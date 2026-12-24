@@ -83,6 +83,9 @@ public sealed class QuickPreview : Grid
         _slots.Children.Add(c);
     }
 
+    /// <summary>The viewers of the cards in use.</summary>
+    internal IEnumerable<MediaPane> Viewers => _cards.Where(c => c.Item != null).Select(c => c.Media);
+
     /// <summary>Nothing is selected any more: is that because the file has gone?</summary>
     public void CheckGone() { foreach (var c in _cards) c.CheckGone(300); }
 
