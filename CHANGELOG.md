@@ -2,6 +2,10 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## Not released
+
+- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed.
+
 ## 0.3.246
 
 ### Faster

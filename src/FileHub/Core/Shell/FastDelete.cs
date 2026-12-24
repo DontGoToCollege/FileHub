@@ -13,7 +13,8 @@ namespace FileHub.Core.Shell;
 public static class FastDelete
 {
     /// <summary>True when everything is gone. Cancelled: false, and what was left stays.</summary>
-    public static bool Run(IntPtr hwnd, IReadOnlyList<string> paths, FileJob? job, bool silent)
+    /// <param name="count">false: the caller counts the job's items itself (emptying the Recycle Bin)</param>
+    public static bool Run(IntPtr hwnd, IReadOnlyList<string> paths, FileJob? job, bool silent, bool count = true)
     {
         if (paths.Any(Guard())) { Log.Warn("Fast delete refused: a drive, one of Windows' own folders or not a disk path"); return false; }
         List<string> files = new(), links = new(), dirs = new();
@@ -40,16 +41,16 @@ public static class FastDelete
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }   // can't be listed: Windows' engine gets it whole, below
                 files.AddRange(f); links.AddRange(l); dirs.AddRange(d);
             }
-            if (job != null) job.TotalItems = files.Count + links.Count + dirs.Count;
+            if (job != null && count) job.TotalItems = files.Count + links.Count + dirs.Count;
             Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = FileJob.FilesAtOnce(paths), CancellationToken = token }, f =>
             {
                 job?.Step();
                 if (job != null) job.Current = f;
                 Remove(f, dir: false);
-                job?.Add(0, 1);
+                if (count) job?.Add(0, 1);
             });
             // a folder is listed before what's in it, so backwards is deepest first; one that isn't empty won't go
-            foreach (var d in links.Concat(Enumerable.Reverse(dirs))) { job?.Step(); Remove(d, dir: true); job?.Add(0, 1); }
+            foreach (var d in links.Concat(Enumerable.Reverse(dirs))) { job?.Step(); Remove(d, dir: true); if (count) job?.Add(0, 1); }
         }
         catch (OperationCanceledException) { return false; }
 
@@ -161,7 +162,10 @@ public static class FastDelete
     internal static int Test(string how, string[] paths)
     {
         string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\') + "\\";
-        if (how is not ("bin" or "permanent") || !paths.All(p => Path.GetFullPath(p).StartsWith(temp, StringComparison.OrdinalIgnoreCase) && p.Length > temp.Length)) return 2;
+        bool Ours(string p) => Path.GetFullPath(p).StartsWith(temp, StringComparison.OrdinalIgnoreCase) && p.Length > temp.Length;
+        // purge: "Empty Recycle Bin"'s deleting on a pretend bin folder, never a real one
+        if (how == "purge") return Ours(paths[0]) ? RecycleBin.TestPurge(paths) : 2;
+        if (how is not ("bin" or "permanent") || !paths.All(Ours)) return 2;
         paths = paths.SelectMany(p => p.EndsWith("\\*") ? Directory.GetFileSystemEntries(p[..^2]) : new[] { p }).ToArray();   // "folder\*": all that's right in it
         FileHub.Core.Settings.AppSettings.Load();
         var lines = new List<string>();

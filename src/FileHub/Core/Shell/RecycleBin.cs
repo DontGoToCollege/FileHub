@@ -135,7 +135,4 @@ public static partial class RecycleBin
         foreach (var i in items) if (!File.Exists(i.DataPath) && !Directory.Exists(i.DataPath)) try { File.Delete(i.InfoPath); } catch { }
         return true;
     }
-
-    /// <summary>Empties the bin on every drive (Windows asks first).</summary>
-    public static void Empty(IntPtr hwnd) => Native.SHEmptyRecycleBinW(hwnd, null, 0);
 }

@@ -25,7 +25,9 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
-| `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
+| `sandbox-lib.ps1` | helpers for the two below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
+| `sandbox-emptybin.ps1`, `sandbox-emptybin-cut.ps1` | Empty Recycle Bin: the question, timings, another user's bin, link targets, files in use; killed and cancelled at every stage | inside the Sandbox, never on this PC |
+| `sandbox-bins.ps1` | a bin with an odd owner, a bin folder that is a link (both inconclusive on 2026-12-24: Windows' own question was left unanswered), C: nearly full while copying | inside the Sandbox, never on this PC |
 | `sandbox-links.ps1`, `sandbox-paste.ps1` | folders with links copied by Windows' engine and by FileHub, compared; paste timings and cancel | inside the Sandbox |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.

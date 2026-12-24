@@ -57,7 +57,8 @@ public static partial class FileOperations
     internal static bool AskForever(IntPtr hwnd, IReadOnlyList<string> paths)
         => Ask(hwnd, "Delete permanently", $"Permanently delete {(paths.Count == 1 ? "this" : $"these {paths.Count:N0} items")}?\n\n{Listed(paths)}\n\nThis can't be undone.", "Delete permanently");
 
-    private static bool Ask(IntPtr hwnd, string title, string text, string yes)
+    /// <summary>A question about deleting: No is the default.</summary>
+    internal static bool Ask(IntPtr hwnd, string title, string text, string yes)
         => System.Windows.Application.Current != null   // nobody to ask is a no
            && AskSaveWindow.Confirm((hwnd == IntPtr.Zero ? null : HwndSource.FromHwnd(hwnd)?.RootVisual) as System.Windows.Window, title, text, yes);
 
