@@ -20,6 +20,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `preview-run.ps1` (`preview-lib.ps1` helpers, `preview-files.py` its files) | the quick preview: every kind of file, two and three selected, side pane, closing, a sleeping drive | this PC, background test mode on a desktop of its own |
 | `compare-*.ps1` (`compare-lib.ps1` first) | paste as file, address bar programs, comparing folders | this PC, background test mode |
 | `preview-convert-hands.ps1` | quick preview and Convert with real keys and mouse, then a drive that fills up | this PC, drives the test PC |
+| `dialog-steer.ps1` | takes Windows' own Save and Open windows to another folder from outside | inside the test PC, on its desktop |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.
