@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.245
+
+### Fixed
+- The strip under Open and Save windows: the search box and folder buttons were cut off at the bottom, so their text sat off center. "Go to folder…" now goes away as soon as you click into the box.
+
 ## 0.3.244
 
 ### Added

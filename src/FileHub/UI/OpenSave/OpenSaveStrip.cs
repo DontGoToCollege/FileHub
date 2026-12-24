@@ -19,7 +19,7 @@ internal sealed class OpenSaveStrip : Window
 
     private readonly DialogInfo _dialog;
     private readonly IntPtr _hwnd;
-    private readonly TextBox _search = new() { Name = "StripSearch", Width = 190, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(6) };
+    private readonly TextBox _search = new() { Name = "StripSearch", Width = 190, MinHeight = 0, Height = 28, Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(6, 0, 6, 0) };   // MinHeight: the app's 32 is taller than this row gives, and got cut off
     private readonly TextBlock _hint = new() { Text = "Go to folder…", IsHitTestVisible = false, Opacity = 0.55, Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly WrapPanel _chips = new() { Height = 28, ClipToBounds = true };   // as many as fit on one line
     private readonly TextBlock _note = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed, Margin = new Thickness(6, 0, 6, 0) };
@@ -73,7 +73,8 @@ internal sealed class OpenSaveStrip : Window
         Content = frame;
 
         _search.PreviewMouseDown += (_, _) => TakeKeys();
-        _search.TextChanged += (_, _) => { _hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Search(); };
+        _search.TextChanged += (_, _) => { Hint(); Search(); };
+        _search.IsKeyboardFocusedChanged += (_, _) => Hint();
         _search.PreviewKeyDown += SearchKey;
         Deactivated += (_, _) => { _search.Text = ""; Collapse(); };
         MouseEnter += (_, _) => { if (!IsActive) Chips(); };
@@ -86,9 +87,12 @@ internal sealed class OpenSaveStrip : Window
         Chips();
     }
 
+    /// <summary>"Go to folder…" only while the box is neither typed in nor being typed in.</summary>
+    private void Hint() => _hint.Visibility = _search.Text.Length == 0 && !_search.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
+
     private static Button Small(string text, string tip, Action click)
     {
-        var b = new Button { Content = text, ToolTip = tip, Focusable = false, Padding = new Thickness(8, 2, 8, 2), Height = 26, Margin = new Thickness(2, 0, 2, 0) };
+        var b = new Button { Content = text, ToolTip = tip, Focusable = false, Padding = new Thickness(8, 2, 8, 2), MinHeight = 0, Height = 26, Margin = new Thickness(2, 0, 2, 0) };
         b.Click += (_, _) => click();
         return b;
     }
