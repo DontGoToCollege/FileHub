@@ -1,4 +1,4 @@
-﻿Import-Module G:\TestPC\TestPC.psm1 -WarningAction SilentlyContinue
+﻿Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
 function Ui([string]$Filter = '.', [string]$Not = '^\s+(Image|Thumb)') {
   Invoke-TestPC { Remove-Item C:\Test\ui.txt -ErrorAction SilentlyContinue }
   Start-TestApp conhost.exe '--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\Test\ui.ps1 -Match FileHub'

@@ -1,6 +1,6 @@
 ﻿# On the host: moves files into a zip inside the test PC, switches it off at a stage (FileHub waits there), starts it again and looks at every file. A number: seconds after the start instead; 'end': the moment it says it's done.
 param([object[]]$Cuts = @('carried', 'written', 'checked', 'recorded', 'before old binned', 'old binned', 'replaced', 'before originals', 'originals gone', 'end', 0.4, 0.9))
-Import-Module G:\TestPC\TestPC.psm1 -WarningAction SilentlyContinue
+Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
 $vm = 'Test PC'; $bad = 0
 function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(120); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
 Invoke-TestPC { [void](bcdedit /set '{default}' recoveryenabled No); [void](bcdedit /set '{default}' bootstatuspolicy IgnoreAllFailures) }   # see power.ps1
