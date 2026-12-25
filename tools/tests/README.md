@@ -1,5 +1,7 @@
 # Test scripts, kept for reuse
 
+**`checks.json` is the test list: which script proves which part of the code, and what it has to say.** house-rules' `Run-Tests.ps1` runs everything on it that the changes since the last release call for, in one go, and no release goes out before it has passed. A new script that can tell good from bad gets a line there; one that only prints what it saw is for reading.
+
 **New test of the running app? Start from `lib.ps1`** (how is at its top) and put helpers that others could use in there, not in your script.
 
 They only make throwaway files and clean up after themselves or are cleaned up after. Read one before running it: some still hold the folder names of the test they were written for.
@@ -7,6 +9,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | Scripts | What they do | Where |
 |---|---|---|
 | `lib.ps1` | the shared helpers: start, drive, wait for and stop a test copy on a hidden desktop, count checks, clean up; two copies at a time on this PC | used by the scripts marked *lib* |
+| `on-testpc.ps1` | copies FileHub and the named scripts into the borrowed test PC and runs them there | this PC, drives the test PC |
 | `guest.ps1` | helpers for the ones below (make files, hash them, find what's lost) | inside the test PC, in `C:\Test` |
 | `stages.ps1`, `odd.ps1`, `full.ps1`, `held.ps1` | copy, move and replace: killed or cancelled at every stage, odd cases, a drive filling up, files in use | inside the test PC |
 | `power.ps1`, `power-bin.ps1` (use `launch.ps1`) | switch the test PC off in the middle of a move or a delete | this PC, drives the test PC |

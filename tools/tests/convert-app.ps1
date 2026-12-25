@@ -1,5 +1,5 @@
 # "Convert to" in the running app, in background test mode: the menu's entries, what's selected afterwards, undo and redo, Cancel and Pause in the progress window, telling FileHub to close in mid-conversion.
-# Needs ffmpeg for its two files. Made files that Undo binned: the caller removes them from the Recycle Bin by their own record.
+# Needs ffmpeg for its two files. Made files that Undo binned are removed from the Recycle Bin at the end (Clear-TestBin).
 . "$PSScriptRoot\lib.ps1" -Name convert
 $PSDefaultParameterValues['Send:NoWait'] = $true   # most steps here act while a conversion runs
 New-Data; $box = $T

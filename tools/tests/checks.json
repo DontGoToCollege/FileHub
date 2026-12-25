@@ -1,0 +1,33 @@
+{
+  "build": "& \"$env:ProgramFiles\\dotnet\\dotnet.exe\" build src/FileHub/FileHub.csproj -v q -nologo",
+  "buildTestPC": "& \"$env:ProgramFiles\\dotnet\\dotnet.exe\" publish src/FileHub/FileHub.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -v q -nologo -o dist/test",
+  "checks": [
+    { "name": "Starts and opens a window", "general": true, "where": "here", "covers": ["src/*"],
+      "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe", "pass": "a window opened", "minutes": 4 },
+    { "name": "Undo and redo", "where": "here", "covers": ["*/Shell/ActionHistory*", "*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/FileJob*"],
+      "run": "& tools/tests/redo-app.ps1", "pass": ": 12 passed" },
+    { "name": "Zips, paste as a file and redo together", "where": "here", "covers": ["*/Shell/Zip*", "*/Shell/Unzip*", "*/Shell/PasteAsFile*", "*/Shell/VirtualDrop*", "*/Shell/ActionHistory*", "*/Shell/FastCopy*"],
+      "run": "& tools/tests/joined-app.ps1", "pass": ": 36 passed" },
+    { "name": "Convert to", "where": "here", "covers": ["*/Shell/Convert*", "*/Shell/FileJob*"],
+      "run": "& tools/tests/convert-app.ps1", "pass": ": 15 passed" },
+    { "name": "Crop", "where": "here", "covers": ["*Crop*", "*/Shell/PictureDecoder*"],
+      "run": "& tools/tests/crop-app.ps1", "pass": ": 7 passed" },
+
+    { "name": "Move and replace, killed and cancelled at every stage", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
+      "run": "& tools/tests/on-testpc.ps1 -Run stages.ps1", "pass": "STAGES: \\d+ runs, 0 bad" },
+    { "name": "Move files in use, odd names, into a drive's root", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
+      "run": "& tools/tests/on-testpc.ps1 -Run held.ps1", "pass": "HELD: 0 bad" },
+    { "name": "Move 3,000 files, FAT32, a full drive", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
+      "run": "& tools/tests/on-testpc.ps1 -Run odd.ps1, full.ps1", "pass": "(?s)ODD: 0 bad.*move: exit 1, lost 0 of.*copy: exit 1, lost 0 of" },
+    { "name": "Move into a zip at every stage, full drive, files in use", "where": "testpc", "covers": ["*/Shell/ZipEdit*", "*/Shell/ZipWrite*", "*/Shell/ZipRead*", "*/Shell/ZipSources*", "*/Shell/FastCopy*"],
+      "run": "& tools/tests/on-testpc.ps1 -Run zip-safety.ps1 -With zip-guest.ps1", "pass": "ZIP SAFETY: \\d+ runs, 0 bad" },
+    { "name": "Power cut while moving", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
+      "run": ["& tools/tests/on-testpc.ps1", "& tools/tests/power.ps1 -Moves files:1, files:900, end -Deletes @()"], "pass": "(?s)(MOVE cut[^\\n]*at the new place [1-9].*){3}POWER: 0 bad", "minutes": 25 },
+    { "name": "Power cut while deleting", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
+      "run": ["& tools/tests/on-testpc.ps1", "& tools/tests/power-bin.ps1"], "pass": "POWER BIN: 3 cuts, 0 bad", "minutes": 25 },
+    { "name": "Power cut while editing a zip", "where": "testpc", "covers": ["*/Shell/ZipEdit*", "*/Shell/ZipWrite*", "*/Shell/ZipRead*", "*/Shell/ZipSources*", "*/Shell/FastCopy*"],
+      "run": ["& tools/tests/on-testpc.ps1 -With zip-guest.ps1", "& tools/tests/zip-power.ps1 -Cuts written, 'old binned', 'originals gone'"], "pass": "(?s)(CUT at [^\\n]*\\(held\\).*){3}ZIP POWER: 0 bad", "minutes": 25 },
+    { "name": "Empty Recycle Bin (keep it last, it leaves D on FAT32)", "where": "testpc", "covers": ["*/Shell/RecycleBin*", "*/Shell/FastDelete*"],
+      "run": "& tools/tests/emptybin-testpc.ps1 -Exe (Resolve-Path dist/test/FileHub.exe) -Cuts '$R:7000', '$I:3000', 'end'", "pass": "(?s)(PURGE cut at \\$[^\\n]*left (?!8003)\\d+ of.*){2}PURGE cut at end.*EMPTYBIN: 0 bad", "clean": true, "minutes": 20 }
+  ]
+}

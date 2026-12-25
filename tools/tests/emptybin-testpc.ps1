@@ -1,6 +1,6 @@
 # On the host, with the test PC borrowed: what "Empty Recycle Bin" can't be tried on in Windows Sandbox. The test PC is
 # switched off while a pretend bin is being emptied, then emptybin-guest.ps1 runs with C:'s bin a link and D: on FAT32.
-param([Parameter(Mandatory)][string]$Exe, [switch]$NoCuts, [string[]]$Phases = @('linked', 'fat'))
+param([Parameter(Mandatory)][string]$Exe, [string[]]$Cuts = @('$R:7990', '$I:7500', '$R:5000', '$I:3000', '$R:1500', 'end'), [string[]]$Phases = @('linked', 'fat'))
 Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
 $vm = Get-TestVM; $bad = 0
 function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(120); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
@@ -35,12 +35,12 @@ $look = { Set-ExecutionPolicy -Scope Process Bypass -Force; . C:\Test\guest.ps1
   [void](Run @('--filedelete', 'purge', $fake))
   $ok = $orphans -eq 0 -and $broken -eq 0 -and $whole -and (Whole) -and !(Entries '$R*').Count -and !(Entries '$I*').Count
   "$(if ($ok) { 'ok  ' } else { 'FAIL' }) left $($data.Count) of 8003 items, $($records.Count) records; data without a record $orphans, broken records $broken, targets whole $whole; after a second go: $((Entries '$R*').Count) data, $((Entries '$I*').Count) records, targets whole $(Whole)" }
-foreach ($cut in $(if (!$NoCuts) { '$R:7990', '$I:7500', '$R:5000', '$I:3000', '$R:1500', 'end' })) {
+foreach ($cut in $Cuts) {
   Invoke-TestPC $make
   Invoke-TestPC { param($cut) [void](Invoke-CimMethod Win32_Process Create -Arguments @{ CommandLine = 'powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\Test\launch.ps1' })
     $w = [Diagnostics.Stopwatch]::StartNew(); $fake = "$([IO.Path]::GetTempPath())bin"
-    if ($cut -eq 'end') { while (!(Test-Path C:\Test\finished.txt) -and $w.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 10 } }
-    else { $kind, $n = $cut -split ':'; while ([IO.Directory]::GetFileSystemEntries($fake, "$kind*").Count -gt [int]$n -and $w.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 5 } } } (, $cut)
+    if ($cut -eq 'end') { while (!(Test-Path C:\Test\finished.txt) -and $w.Elapsed.TotalSeconds -lt 110) { Start-Sleep -Milliseconds 10 } }
+    else { $kind, $n = $cut -split ':'; while ([IO.Directory]::GetFileSystemEntries($fake, "$kind*").Count -gt [int]$n -and $w.Elapsed.TotalSeconds -lt 110) { Start-Sleep -Milliseconds 5 } } } (, $cut)
   Stop-VM $vm -TurnOff -Force -WarningAction SilentlyContinue; Up
   $r = Invoke-TestPC $look
   if ($r -notmatch '^ok') { $bad++ }; "PURGE cut at ${cut}: $r"

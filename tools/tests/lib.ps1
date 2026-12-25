@@ -77,6 +77,17 @@ function Wait-Quiet {
   }
 }
 
+# What the test deleted or undid lies in the Recycle Bin: only items whose own record says they came from the throwaway folder go
+function Clear-TestBin {
+  $bin = "$([IO.Path]::GetPathRoot($S))`$Recycle.Bin\$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
+  foreach ($i in Get-ChildItem -LiteralPath $bin -Force -File -Filter '$I*' -ErrorAction SilentlyContinue) {
+    try { $b = [IO.File]::ReadAllBytes($i.FullName); $at = if ([BitConverter]::ToInt64($b, 0) -eq 2) { 28 } else { 24 }; $from = [Text.Encoding]::Unicode.GetString($b, $at, $b.Length - $at).Split([char]0)[0] } catch { continue }
+    if (!$from.StartsWith("$S\", 'OrdinalIgnoreCase')) { continue }
+    $data = Join-Path $bin ('$R' + $i.Name.Substring(2))
+    if ([IO.Directory]::Exists($data)) { cmd /c "rd /s /q `"$data`"" } elseif ([IO.File]::Exists($data)) { [IO.File]::SetAttributes($data, 'Normal'); [IO.File]::Delete($data) }   # rd doesn't go through links
+    if (!(Test-Path -LiteralPath $data)) { [IO.File]::Delete($i.FullName) }
+  }
+}
 # deletes the throwaway folder, and refuses anything that isn't one
 function Clear-Test {
   if (!$S.StartsWith([IO.Path]::GetTempPath(), 'OrdinalIgnoreCase') -and $S -notmatch '^[A-Z]:\\Claude-Tests\\.') { throw "Not a throwaway folder: $S" }
@@ -84,6 +95,7 @@ function Clear-Test {
   # a file can stay locked for a moment after the copy closed
   $gone = { if (Test-Path -LiteralPath $S) { Remove-Item -LiteralPath $S -Recurse -Force -ErrorAction SilentlyContinue }; !(Test-Path -LiteralPath $S) }
   if (!(Wait-Until $gone 'the folder to go' 10 -Try)) { "LEFT BEHIND, delete it: $S" }
+  Clear-TestBin
 }
 # the copy's settings: only $T is indexed, no hotkeys. $More adds or replaces, one level deep: @{ Explorer = @{ HistoryLength = 50 } }
 function New-Data([hashtable]$More = @{}) {
