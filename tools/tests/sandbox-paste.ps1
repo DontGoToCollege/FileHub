@@ -1,5 +1,6 @@
 # In Windows Sandbox: a second go after a cut-off emptying (pretend bin); paste into the same folder and a folder with a
 # link, timed in the running app against an older build, and cancelled on the way.
+if (!(Test-Path C:\Share\sandbox-lib.ps1)) { throw 'Sandbox or test PC only' }   # a failed dot-source would carry on, on this PC
 . C:\Share\sandbox-lib.ps1
 Stop-App; Wipe C:\T\p; $c = 'C:\T\p'; [void][IO.Directory]::CreateDirectory("$c\outside"); Set-Content "$c\outside\keep.txt" 'kept'
 $env:TEMP = 'C:\T'

@@ -1,6 +1,6 @@
 # Helpers for the scripts run inside Windows Sandbox (sandbox.ps1): dot-source. FileHub builds are in C:\Share\after (and
 # \before, to compare); everything they make is under C:\T.
-if ($env:USERNAME -ne 'WDAGUtilityAccount') { throw 'Sandbox only' }
+if ($env:USERNAME -ne 'WDAGUtilityAccount' -and !($env:USERNAME -eq 'tester' -and (Get-CimInstance Win32_ComputerSystem).Model -eq 'Virtual Machine')) { throw 'Sandbox or test PC only' }
 $App = 'C:\Share\after\FileHub.exe'
 [void][IO.Directory]::CreateDirectory('C:\T')
 Add-Type @"

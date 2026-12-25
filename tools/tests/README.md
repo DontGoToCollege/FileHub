@@ -34,6 +34,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `sandbox-emptybin.ps1`, `sandbox-emptybin-cut.ps1` | Empty Recycle Bin: the question, timings, another user's bin, link targets, files in use; killed and cancelled at every stage | inside the Sandbox, never on this PC |
 | `sandbox-bins.ps1` | Empty Recycle Bin with a bin of an odd owner (this build and `\before`) and with a bin folder that is, or becomes, a link; every window is written down and answered | inside the Sandbox, never on this PC |
 | `sandbox-fulldrive.ps1` | C: nearly full, then filling up, while a folder with a link is copied | inside the Sandbox |
+| `emptybin-testpc.ps1` (`emptybin-guest.ps1` on its desktop) | Empty Recycle Bin: the test PC switched off while emptying a pretend bin; C:'s bin folder a link with items on D:; D: on FAT32 (Windows' per-drive call) | this PC, drives the borrowed test PC, `-Exe <FileHub.exe>` |
 | `sandbox-links.ps1`, `sandbox-paste.ps1` | folders with links copied by Windows' engine and by FileHub, compared; paste timings and cancel | inside the Sandbox |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.

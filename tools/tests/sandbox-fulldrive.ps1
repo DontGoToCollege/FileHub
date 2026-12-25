@@ -1,4 +1,5 @@
 # In Windows Sandbox: C: nearly full (and then filling up) while FileHub copies a folder with a link: no half file, nothing replaced.
+if (!(Test-Path C:\Share\sandbox-lib.ps1)) { throw 'Sandbox or test PC only' }   # a failed dot-source would carry on, on this PC
 . C:\Share\sandbox-lib.ps1
 Stop-App; Wipe C:\T\v; $c = 'C:\T\v'; [void][IO.Directory]::CreateDirectory("$c\outside"); Set-Content "$c\outside\keep.txt" 'kept'
 "--- C: nearly full (8 MB free), 20 MB to copy, a link inside"

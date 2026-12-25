@@ -1,5 +1,6 @@
 # In Windows Sandbox: "Empty Recycle Bin" in the running app, on the Sandbox's own real bin. The question and its No,
 # what goes and what stays (second user's folder, link targets, files in use), timings against Windows' own call.
+if (!(Test-Path C:\Share\sandbox-lib.ps1)) { throw 'Sandbox or test PC only' }   # a failed dot-source would carry on, on this PC
 . C:\Share\sandbox-lib.ps1
 Stop-App; [void][Sh]::SHEmptyRecycleBinW([IntPtr]::Zero, $null, 7); Wipe C:\T\e; [void][IO.Directory]::CreateDirectory('C:\T\e')
 $c = 'C:\T\e'; $log = 'C:\T\data\logs'

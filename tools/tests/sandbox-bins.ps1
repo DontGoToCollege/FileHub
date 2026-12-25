@@ -1,6 +1,7 @@
 # In Windows Sandbox only: Empty Recycle Bin when the bin folder has an odd owner (this build, and \before for comparison),
 # and when it is a link. Every window that comes up is written down (text, and a picture in C:\Share) and answered; each
 # check starts from a clean bin of its own.
+if (!(Test-Path C:\Share\sandbox-lib.ps1)) { throw 'Sandbox or test PC only' }   # a failed dot-source would carry on, on this PC
 . C:\Share\sandbox-lib.ps1
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing @'

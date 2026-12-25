@@ -1,5 +1,6 @@
 # In Windows Sandbox: emptying the bin cut off (FileHub killed or cancelled) at every stage, on a pretend bin folder, then on
 # the Sandbox's real one through the app: never data without its record, link targets untouched, a second go finishes.
+if (!(Test-Path C:\Share\sandbox-lib.ps1)) { throw 'Sandbox or test PC only' }   # a failed dot-source would carry on, on this PC
 . C:\Share\sandbox-lib.ps1
 Stop-App; Wipe C:\T\k; $c = 'C:\T\k'; $fake = "$c\bin"; $out = "$c\outside"
 [void][IO.Directory]::CreateDirectory("$out\sub"); Set-Content "$out\keep.txt" 'kept'; Set-Content "$out\sub\keep2.txt" 'kept'

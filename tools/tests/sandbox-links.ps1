@@ -1,5 +1,6 @@
 # In Windows Sandbox: a folder with every kind of link, copied by Windows' engine (as FileHub handed it over until 0.3.245)
 # and by FileHub's own, then compared. Also: copies onto something and moves still go to Windows' engine, targets survive.
+if (!(Test-Path C:\Share\sandbox-lib.ps1)) { throw 'Sandbox or test PC only' }   # a failed dot-source would carry on, on this PC
 . C:\Share\sandbox-lib.ps1
 Wipe C:\T\l; $c = 'C:\T\l'
 [void][IO.Directory]::CreateDirectory("$c\target\sub"); [void][IO.Directory]::CreateDirectory("$c\targetRO")
