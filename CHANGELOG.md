@@ -2,6 +2,10 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## Not released
+
+- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed. (Merged with 0.3.247 and checked beside another chat's test-script edits: they only meet in test code, nothing to try by hand for that.)
+
 ## 0.3.247
 
 Nothing changes in daily use: this one is about testing FileHub faster and more reliably. It carries the work of two chats, "Testing environment issues" (the shared test library) and "Swarm performance and reliability analysis" (the self-test and the start check).

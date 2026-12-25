@@ -103,6 +103,31 @@ public static partial class SelfTest
             Must(ok ? !Directory.Exists(many) : before < 401 && Directory.Exists(many) && Directory.GetFiles(many).All(f => new FileInfo(f).Length == 5), "cancelled halfway");
             Must(FileJob.Run("Deleting", new[] { target }, job => { job.Cancel(); return !FastDelete.Run(IntPtr.Zero, new[] { target }, job, true) && RecycleBin.Send(new[] { target }, job) is { Done.Count: 0, Left.Count: 1 }; })
                  && File.Exists(Path.Combine(target, "keep.txt")), "cancelled before it began");
+
+            // emptying a bin, on a stand-in folder: each item's data, then its record; nothing else, and nothing through a link
+            string full = Path.Combine(t, "full"), folder = Path.Combine(full, "$RFOLDER"), linked = Path.Combine(full, "$RLINKED");
+            Directory.CreateDirectory(folder);
+            string P(string name, string text = "x") { string p = Path.Combine(full, name); File.WriteAllText(p, text); return p; }
+            void Link(string from) { using var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{from}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!; mk.WaitForExit(); }
+            Link(Path.Combine(folder, "j")); Link(linked);
+            File.WriteAllText(Path.Combine(folder, "ro.txt"), "x"); File.SetAttributes(Path.Combine(folder, "ro.txt"), FileAttributes.ReadOnly);
+            File.SetAttributes(P("$RREADON.txt"), FileAttributes.ReadOnly); P("$RORPHAN.txt"); P("$RHELD00.txt");
+            foreach (var r in new[] { "$IFOLDER", "$ILINKED", "$IREADON.txt", "$IHELD00.txt" }) File.WriteAllBytes(Path.Combine(full, r), RecycleBin.Record(1, when, @"C:\was\here"));
+            File.SetLastWriteTimeUtc(P("$IOLD000"), DateTime.UtcNow.AddHours(-1)); P("$IFRESH0"); P("desktop.ini", "kept");
+            var seen = RecycleBin.Contents(full);
+            P("$RLATER0.txt");   // came after it was looked at
+            using (new FileStream(Path.Combine(full, "$RHELD00.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var stays = RecycleBin.Purge(IntPtr.Zero, new[] { seen }, null, silent: true);
+                string after = string.Join(" ", Directory.GetFileSystemEntries(full).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+                Must(stays.Count == 1 && stays[0].EndsWith("$RHELD00.txt") && after == "$IFRESH0 $IHELD00.txt $RHELD00.txt $RLATER0.txt desktop.ini", "emptied: " + after);
+            }
+            Must(File.ReadAllText(Path.Combine(target, "keep.txt")) == "kept", "links in the bin: their target stays");
+            // cancelled: what's left still has its record
+            P("$RCANCEL.txt"); File.WriteAllBytes(Path.Combine(full, "$ICANCEL.txt"), RecycleBin.Record(1, when, @"C:\was\here"));
+            var one = RecycleBin.Contents(full);
+            FileJob.Run("Emptying", new[] { full }, job => RecycleBin.Purge(IntPtr.Zero, new[] { one }, job, silent: true, s => { if (s == "batch") job.Cancel(); }));
+            Must(File.Exists(Path.Combine(full, "$RCANCEL.txt")) && File.Exists(Path.Combine(full, "$ICANCEL.txt")), "cancelled emptying");
         }
         catch (Exception e) { bad.Add(e.ToString()); }
         finally { try { Directory.Delete(t, true); } catch { } }

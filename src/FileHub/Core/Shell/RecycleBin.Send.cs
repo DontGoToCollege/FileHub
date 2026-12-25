@@ -96,6 +96,9 @@ public static partial class RecycleBin
            && !t.HasFlag(FileAttributes.ReparsePoint) && !f.HasFlag(FileAttributes.ReparsePoint)
            && (owner == me || owner is "S-1-5-18" or "S-1-5-32-544");   // SYSTEM, Administrators
 
+    private static FileAttributes? Attributes(string p) { try { return File.GetAttributes(p); } catch { return null; } }
+    private static string? Owner(string folder) { try { return new DirectoryInfo(folder).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier))?.Value; } catch { return null; } }
+
     /// <summary>The bin's size where none was ever set: a tenth of the first 40 GB and a twentieth of the rest, as Windows does.</summary>
     internal static long DefaultMax(long drive) => Math.Min(drive, 40L << 30) / 10 + Math.Max(0, drive - (40L << 30)) / 20;
 
@@ -112,10 +115,7 @@ public static partial class RecycleBin
         if (Policy("RecycleBinSize") is { } percent) max = Math.Min(max, drive.TotalSize / 100 * Math.Clamp(percent, 0, 100));
         bool on = Policy("NoRecycleFiles") is null or 0 && set?.GetValue("NukeOnDelete") is null or 0;
         string top = root + "$Recycle.Bin", mine = System.IO.Path.Combine(top, Sid);
-        FileAttributes? At(string p) { try { return File.GetAttributes(p); } catch { return null; } }
-        string? owner = null;
-        try { owner = new DirectoryInfo(mine).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier))?.Value; } catch { }
-        bool own = set != null && OwnBin(drive.DriveFormat == "NTFS", At(top), At(mine), owner, Sid);
+        bool own = set != null && OwnBin(drive.DriveFormat == "NTFS", Attributes(top), Attributes(mine), Owner(mine), Sid);
         return new DriveBin(none.Drive, true, on, max, own) { Held = Folders(new[] { root }).Sum(Held) };
     }
 

@@ -31,6 +31,9 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
+| `sandbox-emptybin.ps1`, `sandbox-emptybin-cut.ps1` | Empty Recycle Bin: the question, timings, another user's bin, link targets, files in use; killed and cancelled at every stage | inside the Sandbox, never on this PC |
+| `sandbox-bins.ps1` | Empty Recycle Bin with a bin of an odd owner (this build and `\before`) and with a bin folder that is, or becomes, a link; every window is written down and answered | inside the Sandbox, never on this PC |
+| `sandbox-fulldrive.ps1` | C: nearly full, then filling up, while a folder with a link is copied | inside the Sandbox |
 | `sandbox-links.ps1`, `sandbox-paste.ps1` | folders with links copied by Windows' engine and by FileHub, compared; paste timings and cancel | inside the Sandbox |
 
 Test files go in the scratchpad or `<drive>:\Claude-Tests\<task>` and are deleted when the test is done; the scripts stay.

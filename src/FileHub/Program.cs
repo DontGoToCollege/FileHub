@@ -39,6 +39,7 @@ public static class Program
         // --pdf-check <file.pdf> <folder>: fills, saves and reads back a copy of a real form, headless (PdfSelfTest.Check)
         if (args is ["--pdf-check", var form, var into]) return Core.Pdf.PdfSelfTest.Check(form, into);
         // --test --filedelete <bin|permanent> <path>...: deletes without asking, in the temp folder only, and reports (testing by hand)
+        // --test --filedelete purge <folder> [stop|cancel <stage>[:n]|ms:n]: empties a pretend bin folder in the temp folder
         if (args is ["--test", "--filedelete", var how, .. { Length: > 0 } victims]) return Core.Shell.FastDelete.Test(how, victims);
         // --selected [file]: for scripts (AutoHotkey). Prints the paths selected in the FileHub window in front (or the
         // last one used), one per line, as UTF-8, or writes them to the file (UTF-8 with BOM). Exit code 2: no window open.
