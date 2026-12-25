@@ -4,7 +4,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 ## 0.3.248
 
-- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed.
+- **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed. (Built in the chat "FileHub latest research"; tested on the test PC and released in a second chat.)
 - Testing: the test PC scripts find the test PC on G: or C: (from the chat "Incomplete request"; this release carries its change and Empty Recycle Bin).
 - To try by hand, next time you want to empty the Recycle Bin anyway: the question's count should match; Cancel first (nothing should go), then empty.
 
