@@ -1,7 +1,7 @@
 ﻿# On the host: starts work inside the test PC, switches it off, starts it again and looks at every file.
 param([string[]]$Moves = @('files:1','files:300','files:900','end'), [object[]]$Deletes = @(1.2, 2, 'end'))
 Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
-$vm = 'Test PC'; $bad = 0
+$vm = Get-TestVM; $bad = 0
 function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(120); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
 # repeated power cuts bring up Windows' Automatic Repair screen: off, in the throwaway test PC only
 Invoke-TestPC { [void](bcdedit /set '{default}' recoveryenabled No); [void](bcdedit /set '{default}' bootstatuspolicy IgnoreAllFailures) }

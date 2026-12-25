@@ -2,7 +2,7 @@
 # switched off while a pretend bin is being emptied, then emptybin-guest.ps1 runs with C:'s bin a link and D: on FAT32.
 param([Parameter(Mandatory)][string]$Exe, [switch]$NoCuts, [string[]]$Phases = @('linked', 'fat'))
 Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
-$vm = 'Test PC'; $bad = 0
+$vm = Get-TestVM; $bad = 0
 function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(120); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
 function Note([string]$m) { "$(Get-Date -Format HH:mm:ss) $m" }
 Note "copying"
