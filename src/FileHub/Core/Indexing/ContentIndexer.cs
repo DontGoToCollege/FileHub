@@ -163,7 +163,7 @@ public sealed partial class ContentIndexer : IDisposable
                     lastUpkeep = DateTime.UtcNow;
                     continue;
                 }
-                Thread.Sleep(1000);
+                if (!_changed.Reader.TryPeek(out _)) Thread.Sleep(1000);   // a batch of gone files only, and more to come: no wait between them
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) when (MetaDb.IsCorrupt(ex)) { Log.Warn("Content index damaged: " + ex.Message); _db.RecoverRequested = true; }
@@ -178,23 +178,20 @@ public sealed partial class ContentIndexer : IDisposable
         var changedBatch = new List<string>();
         while (changedBatch.Count < 200 && _changed.Reader.TryRead(out var p))
         {
-            if (_lastRead.TryGetValue(p, out var at) && now - at < Cooldown) _deferred.TryAdd(p, at + Cooldown);
-            else if (FileJob.BusyOn(p)) _deferred.TryAdd(p, now);   // a copy is using its drive: once that's done, and other drives' files meanwhile
+            if (!_times.Change(p, now)) continue;
+            if (FileJob.BusyOn(p)) _times.Hold(p, now);   // a copy is using its drive: once that's done, and other drives' files meanwhile
             else changedBatch.Add(p);
         }
-        foreach (var (p, _) in _deferred.Where(kv => kv.Value <= now && !FileJob.BusyOn(kv.Key)).Take(200 - changedBatch.Count).ToList()) { _deferred.Remove(p); changedBatch.Add(p); }
+        changedBatch.AddRange(_times.Due(now, 200 - changedBatch.Count, FileJob.BusyOn));
         if (changedBatch.Count == 0) return new HashSet<string>();
         var seen = ProcessPaths(changedBatch.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ct);
-        if (_lastRead.Count > 5000) foreach (var old in _lastRead.Where(kv => now - kv.Value >= Cooldown).Select(kv => kv.Key).ToList()) _lastRead.Remove(old);
-        foreach (var p in seen) _lastRead[p] = now;
+        _times.Done(seen, now);
         return seen;
     }
 
-    // a file that keeps changing (another program's log being appended to every few seconds) is read again at most
-    // every 5 min: re-reading and re-indexing a 9 MB log on each write kept a core busy (0.3.191). Loop thread only.
-    private static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(5);
-    private readonly Dictionary<string, DateTime> _lastRead = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, DateTime> _deferred = new(StringComparer.OrdinalIgnoreCase);   // path → when it's due
+    // a file that keeps changing (another program's log) is read again only now and then: re-reading and re-indexing a 9 MB
+    // log on each write kept a core busy (0.3.191). Loop thread only. A test copy can shorten the waits (seconds).
+    private readonly RereadTimes _times = new(App.TestMode && int.TryParse(Environment.GetEnvironmentVariable("FILEHUB_REREAD"), out int seconds) ? TimeSpan.FromSeconds(seconds) : TimeSpan.FromMinutes(5));
 
     private static readonly Dictionary<char, (int rank, bool oneAtATime)> _drives = new();
 
@@ -357,6 +354,8 @@ public sealed partial class ContentIndexer : IDisposable
         Status($"Content index up to date ({stats.contentRows:N0} documents, {stats.propsRows:N0} with metadata)");
     }
 
+    private int _batches;   // keeps the log from folding two like lines into one
+
     /// <summary>Indexes changed files (a folder: the files inside it); returns the files looked at.</summary>
     private HashSet<string> ProcessPaths(List<string> paths, CancellationToken ct)
     {
@@ -366,7 +365,8 @@ public sealed partial class ContentIndexer : IDisposable
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<ToRead>();
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        long tList = 0, tStamps = 0;
+        long tList = 0, tGone = 0, tStamps = 0;
+        var gone = new List<string>();
         foreach (var (path, size, modified, attrs) in ExpandFolders(paths, contentExts, metaExts, maxBytes))
         {
             ct.ThrowIfCancellationRequested();
@@ -376,7 +376,7 @@ public sealed partial class ContentIndexer : IDisposable
                 var attributes = attrs;
                 if (size < 0)   // not from the index's listing: ask the disk
                 {
-                    if (!File.Exists(path)) { if (!Directory.Exists(path)) _db.RemovePath(path); continue; }   // gone: drop it and, for a folder, its children
+                    if (!File.Exists(path)) { if (!Directory.Exists(path)) gone.Add(path); continue; }   // gone: drop it and, for a folder, its children
                     var fi = new FileInfo(path);
                     length = fi.Length; written = fi.LastWriteTimeUtc.Ticks; attributes = fi.Attributes;
                 }
@@ -391,6 +391,10 @@ public sealed partial class ContentIndexer : IDisposable
             catch (Exception ex) { Log.Warn("Re-index failed for " + path + ": " + ex.Message); }
         }
         tList = sw.ElapsedMilliseconds;
+        int dropped = 0;
+        try { if (gone.Count > 0) dropped = _db.RemovePaths(gone); }
+        catch (Exception ex) when (!MetaDb.IsCorrupt(ex)) { Log.Warn($"Dropping {gone.Count} gone files from the content index failed: {ex.Message}"); }
+        tGone = sw.ElapsedMilliseconds;
         // a repeated event or a folder reported again (e.g. after a rebuild) is already indexed as it is now: nothing to read
         var (haveContent, haveProps) = _db.IndexedStamps(seen);
         files = files.Select(f => f with { content = f.content && !haveContent.Contains(f.path + "|" + f.modified), meta = f.meta && !haveProps.Contains(f.path + "|" + f.modified) })
@@ -405,9 +409,10 @@ public sealed partial class ContentIndexer : IDisposable
             if (content.Count > 0) _db.UpsertContentBatch(content);
             if (props.Count > 0) _db.UpsertPropsBatch(props);
         }
+        if (App.TestMode && files.Count + gone.Count > 0) Log.Info($"Changed files, batch {++_batches}: {gone.Count} gone ({dropped} had contents), read: {string.Join(", ", files.Take(20).Select(f => Path.GetFileName(f.path)))}");
         if (sw.ElapsedMilliseconds > 500)
-            Log.Info($"Slow changed-files batch: {paths.Count} paths, {seen.Count} indexable, {files.Count} read, {sw.ElapsedMilliseconds} ms " +
-                     $"(listing {tList}, stamps {tStamps - tList}, read+write {sw.ElapsedMilliseconds - tStamps}); biggest: " +
+            Log.Info($"Slow changed-files batch: {paths.Count} paths, {seen.Count} indexable, {files.Count} read, {gone.Count} gone ({dropped} had contents), {sw.ElapsedMilliseconds} ms " +
+                     $"(listing {tList}, dropping {tGone - tList}, stamps {tStamps - tGone}, read+write {sw.ElapsedMilliseconds - tStamps}); biggest: " +
                      string.Join(", ", files.OrderByDescending(f => f.size).Take(3).Select(f => $"{f.path} {f.size / 1024:N0} KB")));
         return seen;
     }

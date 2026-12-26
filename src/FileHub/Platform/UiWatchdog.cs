@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
 namespace FileHub.Platform;
 
 /// <summary>
-/// Logs every time the UI thread is stuck for over 300 ms (clicks and double-clicks wait while it is).
+/// Logs every time the UI thread is stuck for over 300 ms (clicks and double-clicks wait while it is), and what it was doing
+/// meanwhile: its own processor time, garbage collection, or waiting (for a processor, or for something else).
 /// A stall over 1 s also saves every thread's stack with dotnet-stack, when installed, so the log says what blocked it.
 /// </summary>
 public static class UiWatchdog
@@ -27,15 +29,19 @@ public static class UiWatchdog
         {
             // attaching dotnet-stack costs FileHub seconds of CPU, so at most every 10 min, and not for the known startup freeze
             DateTime lastDump = DateTime.UtcNow - TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(30);
+            uint id = 0;
+            ui.BeginInvoke(DispatcherPriority.Send, () => id = Native.GetCurrentThreadId()).Wait();
             while (!ui.HasShutdownStarted)
             {
                 Thread.Sleep(250);
                 int drag0 = Volatile.Read(ref drags);
                 bool InDrag() => drag0 % 2 != 0 || Volatile.Read(ref drags) != drag0;   // a drag ran at some point of this measurement
+                var (cpu, gc, state) = (CpuMs(id), GC.GetTotalPauseDuration(), "");
                 var sw = Stopwatch.StartNew();
                 var op = ui.BeginInvoke(DispatcherPriority.Send, () => { });   // Send: measures only the work running now, not the queue
                 Task<string?>? dump = null;
-                if (op.Wait(TimeSpan.FromSeconds(1)) != DispatcherOperationStatus.Completed
+                if (op.Wait(TimeSpan.FromMilliseconds(300)) != DispatcherOperationStatus.Completed) state = StateOf(id);
+                if (op.Wait(TimeSpan.FromMilliseconds(700)) != DispatcherOperationStatus.Completed
                     && !InDrag() && File.Exists(StackTool) && DateTime.UtcNow - lastDump > TimeSpan.FromMinutes(10))
                 {
                     lastDump = DateTime.UtcNow;
@@ -44,11 +50,35 @@ public static class UiWatchdog
                 op.Wait();
                 long ms = sw.ElapsedMilliseconds;
                 if (ms > 300 && !InDrag())
-                    Log.Warn($"UI thread busy {ms} ms" + (dump?.Result is { } f ? $" (stacks: {f})" : ""));
+                    Log.Warn($"UI thread busy {ms} ms (running {CpuMs(id) - cpu}, GC {(GC.GetTotalPauseDuration() - gc).TotalMilliseconds:F0}{state})" + (dump?.Result is { } f ? $" (stacks: {f})" : ""));
             }
         }) { IsBackground = true, Name = "UI watchdog", Priority = ThreadPriority.AboveNormal };
         t.Start();
     }
+
+    /// <summary>Processor time a thread of ours has used, in ms.</summary>
+    private static long CpuMs(uint id)
+    {
+        var h = OpenThread(0x800 /* query limited */, false, id);
+        if (h == IntPtr.Zero) return 0;
+        try { return GetThreadTimes(h, out _, out _, out long kernel, out long user) ? (kernel + user) / 10_000 : 0; } finally { CloseHandle(h); }
+    }
+
+    /// <summary>", waiting for a processor", ", waiting: UserRequest"… or nothing while it runs.</summary>
+    private static string StateOf(uint id)
+    {
+        try
+        {
+            using var me = Process.GetCurrentProcess();
+            var t = me.Threads.Cast<ProcessThread>().First(t => t.Id == id);
+            return (int)t.ThreadState switch { 5 => ", waiting: " + t.WaitReason, 2 => "", _ => ", waiting for a processor" };   // 5 waiting, 2 running, else ready or on its way
+        }
+        catch { return ""; }
+    }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenThread(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll")] private static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
 
     private static string? DumpStacks(DispatcherOperation probe)
     {

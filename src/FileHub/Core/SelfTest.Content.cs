@@ -20,6 +20,11 @@ public static partial class SelfTest
             Eq("archive names", () => ArchiveChecks(dir), "");
             Eq("part of a big text file", () => PartialChecks(dir), "");
             Eq("which files are read", WhichFiles, "");
+            Eq("a changing file is read again after longer and longer waits", () => Reread(m => m <= 200), "0 5 15 35 75 135 195 205");
+            Eq("a file gone quiet is read 5 minutes later, and the waits start over", () => Reread(m => m <= 21 || m is >= 60 and <= 66), "0 5 15 26 60 65 71");
+            Eq("a file saved now and then is read at once", () => Reread(m => m % 30 == 0), "0 30 60 90 120 150 180 210 240");
+            Eq("a temporary file is read once it's quiet", () => Reread(m => m <= 2 || m == 40, Path.GetTempPath() + "x.log"), "7 45");
+            Eq("a file held by a copy is read right after it", Held, "a");
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
@@ -127,6 +132,28 @@ public static partial class SelfTest
         foreach (var (limit, want) in new[] { (7, "start "), (8, "start é"), (10, "start é"), (11, "start é€"), (14, "start é€"), (15, "start é€😀"), (100, "start é€😀 end") })
             if (ContentIndexer.ExtractText(file, "log", limit) is var got && got != want) bad.Append($"{limit} bytes gave \"{got}\"; ");
         return bad.ToString();
+    }
+
+    /// <summary>The minutes at which a file that changes at the given minutes gets read, over four hours.</summary>
+    private static string Reread(Func<int, bool> changes, string path = @"D:\logs\x.log")
+    {
+        var times = new RereadTimes(TimeSpan.FromMinutes(5));
+        var read = new List<int>();
+        for (int m = 0; m <= 240; m++)
+        {
+            var now = DateTime.UnixEpoch.AddMinutes(m);
+            if (!(changes(m) && times.Change(path, now)) && times.Due(now, 10, _ => false).Count == 0) continue;
+            times.Done([path], now); read.Add(m);
+        }
+        return string.Join(" ", read);
+    }
+
+    private static string Held()
+    {
+        var times = new RereadTimes(TimeSpan.FromMinutes(5));
+        var now = DateTime.UnixEpoch;
+        times.Hold("a", now);
+        return string.Join(",", times.Due(now, 10, _ => true).Concat(times.Due(now.AddSeconds(1), 10, _ => false)));
     }
 
     private static string WhichFiles()

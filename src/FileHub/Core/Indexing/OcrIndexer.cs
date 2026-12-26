@@ -202,7 +202,8 @@ public sealed class OcrIndexer : IDisposable
         {
             // gone since (and not moved: those have been matched by now); files on drives not listed now are kept
             var gone = have.Keys.Where(p => !seen.Contains(p) && roots.Any(r => p.StartsWith(r, StringComparison.OrdinalIgnoreCase))).ToList();
-            foreach (var p in gone) { _db.Remove(p); _meta.RemovePath(p); }
+            foreach (var p in gone) _db.Remove(p);
+            _meta.RemovePaths(gone);
             if (gone.Count > 0) Log.Info($"Text in pictures: dropped {gone.Count:N0} files that are gone");
         }
         if (read > 0) Log.Info($"Text in pictures: {read:N0} files read in {sw.Elapsed.TotalSeconds:F1} s ({read / Math.Max(0.1, sw.Elapsed.TotalSeconds):F1} files/s)");

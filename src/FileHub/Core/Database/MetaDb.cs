@@ -435,26 +435,35 @@ public sealed partial class MetaDb : IDisposable
         }
     }
 
-    public void RemovePath(string path)
-    {
-        lock (_writeLock)
-        {
-            using var c = Open();
-            using var cmd = c.CreateCommand();
-            // the path itself plus everything under it (a deleted/renamed folder); "\" < "]" makes the range an exact prefix match
-            const string match = "(path=$p OR (path>=$lo AND path<$hi))";
-            cmd.CommandText = $"""
-                DELETE FROM content_fts WHERE rowid IN (SELECT rowid FROM content_meta WHERE {match}); DELETE FROM content_meta WHERE {match};
-                DELETE FROM props_fts WHERE rowid IN (SELECT rowid FROM props WHERE {match}); DELETE FROM props WHERE {match};
-                """;
-            string dir = path.TrimEnd('\\');
-            cmd.Parameters.AddWithValue("$p", path);
-            cmd.Parameters.AddWithValue("$lo", dir + "\\");
-            cmd.Parameters.AddWithValue("$hi", dir + "]");
-            cmd.ExecuteNonQuery();
-        }
-    }
+    public void RemovePath(string path) => RemovePaths([path]);
 
+    /// <summary>Drops the rows of these gone paths and of everything under them; returns how many of the paths had any. The search
+    /// comes first and takes no lock: most deleted files never had a row, and each used to wait for whatever was being written.
+    /// The rest go in one transaction per 200: one each made the search tables write and merge once per file.</summary>
+    public int RemovePaths(IReadOnlyCollection<string> paths)
+    {
+        // the path itself plus everything under it (a deleted/renamed folder); "\" < "]" makes the range an exact prefix match
+        const string match = "(path=$p OR (path>=$lo AND path<$hi))";
+        using var c = Open();
+        SqliteCommand Make(string sql) { var cmd = c.CreateCommand(); cmd.CommandText = sql; foreach (var n in new[] { "$p", "$lo", "$hi" }) cmd.Parameters.Add(n, SqliteType.Text); return cmd; }
+        void Set(SqliteCommand cmd, string path) { string dir = path.TrimEnd('\\'); cmd.Parameters[0].Value = path; cmd.Parameters[1].Value = dir + "\\"; cmd.Parameters[2].Value = dir + "]"; }
+        var stored = new List<string>();
+        using (var any = Make($"SELECT EXISTS(SELECT 1 FROM content_meta WHERE {match}) OR EXISTS(SELECT 1 FROM props WHERE {match})"))
+            foreach (var path in paths) { Set(any, path); if (any.ExecuteScalar() is 1L) stored.Add(path); }
+        foreach (var some in stored.Chunk(200))
+            lock (_writeLock)
+            {
+                using var tx = c.BeginTransaction();
+                using var cmd = Make($"""
+                    DELETE FROM content_fts WHERE rowid IN (SELECT rowid FROM content_meta WHERE {match}); DELETE FROM content_meta WHERE {match};
+                    DELETE FROM props_fts WHERE rowid IN (SELECT rowid FROM props WHERE {match}); DELETE FROM props WHERE {match};
+                    """);
+                cmd.Transaction = tx;
+                foreach (var path in some) { Set(cmd, path); cmd.ExecuteNonQuery(); }
+                tx.Commit();
+            }
+        return stored.Count;
+    }
     /// <summary>Deletes every content and metadata row under a path prefix (a drive's "F:\" or parked "::key\"), 500 rows a
     /// step so the content pass's writes never wait long.</summary>
     public long RemovePrefix(string prefix)
