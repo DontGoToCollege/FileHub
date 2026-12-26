@@ -25,6 +25,8 @@ public static class Program
         }
         else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("FILEHUB_INSTANCE")))
             Environment.SetEnvironmentVariable("FILEHUB_INSTANCE", "build-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(dir.ToLowerInvariant())))[..8]);
+        // --update-swap / --update-probe: a copy of FileHub installing an update, or a new one showing that it runs (Core\Update)
+        if (Core.Update.UpdateSwap.TryRun(args) is { } updated) return updated;
         // --pdf-host <shared memory> <pdfium.dll>: the PDF viewer's helper process (PdfHost), started by FileHub only
         if (args is ["--pdf-host", var map, var pdfium]) return Core.Pdf.PdfHost.Run(map, pdfium);
         // --selftest [report]: checks on plain logic, no windows (publish.ps1 runs it). Exit code 0: every check passed.
@@ -55,6 +57,7 @@ public static class Program
         }
         // a copy is running: it gets the arguments before WPF loads here (a folder opened from another program waited 150 ms for that)
         if (!args.Contains("--restart", StringComparer.OrdinalIgnoreCase) && SingleInstance.IsRunning && SingleInstance.SendToRunningInstance(args)) return 0;
+        if (Core.Update.UpdateSwap.AtStart(args)) return 0;   // a new version is installed first; it starts with the same arguments
         StartupLog.Begin();
         Core.Settings.SettingsStore.Warm();
         var app = new App();

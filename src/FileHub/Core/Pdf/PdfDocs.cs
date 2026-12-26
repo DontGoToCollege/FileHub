@@ -18,6 +18,7 @@ public static class PdfDocs
     public static void Add(PdfDoc doc) { lock (Docs) Docs[doc.Path] = doc; }
 
     public static bool IsDirty(string path) { lock (Docs) return Docs.TryGetValue(path, out var d) && d.Dirty; }
+    public static bool AnyDirty { get { lock (Docs) return Docs.Values.Any(d => d.Dirty); } }
 
     /// <summary>A viewer let go of it: a saved one is forgotten, an unsaved one waits (with its history).</summary>
     public static void Release(PdfDoc doc, object owner)

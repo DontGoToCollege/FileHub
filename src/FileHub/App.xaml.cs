@@ -158,6 +158,7 @@ public partial class App : Application
             StartupLog.Lap("rest of settings");
             Log.Info($"Ready {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms after the process started");
             StartupLog.Report("Ready");
+            Core.Update.Updater.Started();
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
             {
                 StartupLog.Lap("first paint");

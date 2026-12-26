@@ -448,6 +448,7 @@ public static partial class SelfTest
         DetailChecks();
         ContentChecks();
         OpenSaveChecks();
+        UpdateChecks();
         Pdf.PdfSelfTest.Run();
         Ocr();
 

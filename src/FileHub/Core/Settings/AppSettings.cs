@@ -44,6 +44,9 @@ public sealed class GeneralSettings : SettingsBase
     public bool OpenSaveStrip { get => _openSaveStrip; set => Set(ref _openSaveStrip, value); }
     /// <summary>Programs whose Open and Save windows get no strip ("photoshop.exe").</summary>
     public List<string> OpenSaveSkip { get; set; } = new();
+    private bool _keepUpToDate = true;
+    /// <summary>FileHub gets its own new versions and installs them when it starts (Core\Update).</summary>
+    public bool KeepUpToDate { get => _keepUpToDate; set => Set(ref _keepUpToDate, value); }
 }
 
 public sealed class IndexSettings : SettingsBase

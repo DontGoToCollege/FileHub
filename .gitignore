@@ -16,5 +16,7 @@ __pycache__/
 FileHub-Data/
 FileHub-Data.location
 FileHub-Data.move
+FileHub.download
+FileHub.update*
 FileHub-Library/
 *_wpftmp.csproj

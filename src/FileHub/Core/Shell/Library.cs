@@ -1,8 +1,6 @@
 using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
-using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FileHub.Core.Settings;
@@ -60,9 +58,6 @@ public static class Library
     /// <summary>Per piece while it downloads: "Downloading 45%"; gone when done.</summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Busy = new();
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
-    static Library() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("FileHub");
-
     /// <summary>Gets every missing piece (startup, when "Get missing ones by themselves" is on). Errors are logged.</summary>
     public static async Task GetMissingAsync()
     {
@@ -79,9 +74,7 @@ public static class Library
         {
             Directory.CreateDirectory(Dir);
             // newest release first; an older one when the newest lacks the file (BtbN rebuilds its release daily, uploading for a while)
-            using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://api.github.com/repos/{p.Repo}/releases?per_page=5"));
-            var asset = doc.RootElement.EnumerateArray()
-                .Where(r => !r.GetProperty("prerelease").GetBoolean() && !r.GetProperty("draft").GetBoolean())
+            var asset = (await GitHubRelease.NewestAsync(p.Repo))
                 // the highest version among the files the pattern matches (FFmpeg's release carries several)
                 .Select(r => r.GetProperty("assets").EnumerateArray()
                     .Select(a => (a, m: p.Asset.Match(a.GetProperty("name").GetString() ?? "")))
@@ -91,28 +84,8 @@ public static class Library
                     .Select(x => x.a).FirstOrDefault())
                 .FirstOrDefault(a => a.ValueKind != JsonValueKind.Undefined);
             if (asset.ValueKind == JsonValueKind.Undefined) throw new InvalidOperationException($"no file matching {p.Asset} in {p.Repo}'s 5 newest releases");
-            string name = asset.GetProperty("name").GetString()!, url = asset.GetProperty("browser_download_url").GetString()!;
-            // never install what can't be checked
-            string digest = asset.TryGetProperty("digest", out var d) && d.GetString() is { } s && s.StartsWith("sha256:") ? s[7..] : throw new InvalidOperationException("GitHub gave no SHA-256 for " + name);
-
-            using (var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
-            {
-                resp.EnsureSuccessStatusCode();
-                long total = resp.Content.Headers.ContentLength ?? 0, got = 0;
-                await using var from = await resp.Content.ReadAsStreamAsync();
-                await using var to = File.Create(temp);
-                var buf = new byte[1 << 20]; int n, shown = -1;
-                while ((n = await from.ReadAsync(buf)) > 0)
-                {
-                    await to.WriteAsync(buf.AsMemory(0, n)); got += n;
-                    int pct = total > 0 ? (int)(got * 100 / total) : 0;
-                    if (pct != shown) { shown = pct; Busy[p.Id] = $"Downloading {pct}% of {total / 1048576.0:F0} MB"; Changed?.Invoke(); }
-                }
-            }
-            Busy[p.Id] = "Checking…"; Changed?.Invoke();
-            string hash;
-            await using (var f = File.OpenRead(temp)) hash = Convert.ToHexString(await SHA256.HashDataAsync(f));
-            if (!hash.Equals(digest, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException($"{name} didn't match GitHub's SHA-256: not installed");
+            string name = asset.GetProperty("name").GetString()!;
+            await GitHubRelease.DownloadAsync(asset, temp, t => { Busy[p.Id] = t; Changed?.Invoke(); });
 
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
             Directory.CreateDirectory(staging);

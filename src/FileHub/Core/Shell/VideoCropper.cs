@@ -28,6 +28,7 @@ public static class VideoCropper
     /// <summary>One video at a time, crops and conversions (ConvertMedia) together.</summary>
     internal static readonly SemaphoreSlim One = new(1);
     private static readonly List<VideoCropJob> Running = new();
+    internal static bool Working { get { lock (Running) return Running.Count > 0; } }
     /// <summary>--viewer crop encoder=…: only that encoder.</summary>
     internal static string? TestEncoder;
 
