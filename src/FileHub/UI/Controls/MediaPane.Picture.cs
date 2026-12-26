@@ -84,11 +84,10 @@ public partial class MediaPane
             Prefetch();
             return;
         }
-        bool raw = PictureDecoder.IsRaw(item.Extension), asleep = !raw && DriveState.IsAsleep(path);
-        // shortcut: camera RAW shows its stored thumbnail until RAW previews come (phase 5)
-        view.ShowPlaceholder(App.Imaging.Stored(path, false, 256, item.ModifiedUtc.Ticks), raw ? "Preview (camera RAW)" : null, asleep);
+        bool asleep = DriveState.IsAsleep(path);
+        view.ShowPlaceholder(App.Imaging.Stored(path, false, 256, item.ModifiedUtc.Ticks), null, asleep);
         _placeholderMs = _showClock.ElapsedMilliseconds;
-        if (raw || asleep)   // asleep: selecting isn't a real action, so nothing is read; View wakes it
+        if (asleep)   // selecting isn't a real action, so nothing is read; View wakes it
         {
             if (_placeholderMs > 16) Log.Info($"Slow viewer: {item.Name} placeholder {_placeholderMs} ms");
             return;
@@ -161,6 +160,14 @@ public partial class MediaPane
         if (_pending.TryGetValue(key, out var p) && p.task == task) _pending.Remove(key);
         if (d == null || ct.IsCancellationRequested) return;   // cancelled: not shown, not logged
         if (d.Image != null) _cache[key] = d;
+        else if (key == _shownKey && PictureDecoder.IsRaw(FileTypes.ExtensionOf(path)) && _view is { Kind: "placeholder" or "none" or "asleep" } && _current is { } it)   // a RAW without a JPEG in it: the stored thumbnail stays
+        {
+            Log.Info($"Viewer: no full-size picture in {path}: {d.Error}");
+            _view.ShowPlaceholder(App.Imaging.Stored(path, false, 256, it.ModifiedUtc.Ticks), "Preview (camera RAW)", asleep: false);
+            CropIfWanted();
+            Prefetch();
+            return;
+        }
         if (key == _shownKey && _view is { Kind: "placeholder" or "none" or "asleep" })
         {
             _view.ShowSharp(d);
@@ -184,7 +191,7 @@ public partial class MediaPane
         if (_state == ViewerState.Closed || Neighbor == null) return;
         foreach (int dir in new[] { 1, -1 })
         {
-            if (Neighbor(dir) is not { } f || !IsPicture(f) || PictureDecoder.IsRaw(f.Extension) || DriveState.IsAsleep(f.FullPath)) continue;
+            if (Neighbor(dir) is not { } f || !IsPicture(f) || DriveState.IsAsleep(f.FullPath)) continue;
             string key = KeyOf(f);
             if (dir > 0) _nextKey = key; else _prevKey = key;
             Decode(key, f.FullPath);

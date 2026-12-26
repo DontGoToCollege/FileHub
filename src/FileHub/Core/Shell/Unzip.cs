@@ -26,15 +26,15 @@ public static partial class Unzip
     /// <summary>
     /// Extracts what's in the zip's <paramref name="folder"/> ("" = its top; only the <paramref name="names"/> directly in it,
     /// null = all) into <paramref name="dest"/>. <paramref name="clash"/> is asked, on the window's thread, what to do about
-    /// that many files already there. Cancelled or out of room: throws, and only what was made here is removed again.
+    /// that many files already there. <paramref name="ask"/> is asked there for the zip's password (see ZipPassword.With); without it protected files are left out and named. Cancelled or out of room: throws, and only what was made here is removed again.
     /// </summary>
-    public static Result Run(string zip, string folder, IReadOnlySet<string>? names, string dest, Func<int, Clash> clash)
+    public static Result Run(string zip, string folder, IReadOnlySet<string>? names, string dest, Func<int, Clash> clash, Func<bool, string?>? ask = null)
     {
         dest = Path.GetFullPath(dest).TrimEnd('\\');
-        return FileJob.Run("Extracting " + Path.GetFileName(zip), new[] { zip, dest }, job => Work(job, zip, folder, names, dest, clash));
+        return FileJob.Run("Extracting " + Path.GetFileName(zip), new[] { zip, dest }, job => Work(job, zip, folder, names, dest, clash, ask));
     }
 
-    private static Result Work(FileJob job, string zip, string folder, IReadOnlySet<string>? names, string dest, Func<int, Clash> clash)
+    private static Result Work(FileJob job, string zip, string folder, IReadOnlySet<string>? names, string dest, Func<int, Clash> clash, Func<bool, string?>? ask)
     {
         using var archive = ZipFile.OpenRead(zip);   // open to the end: nobody can change the zip meanwhile
         var problems = new List<string>();
@@ -45,6 +45,9 @@ public static partial class Unzip
         if (GetDiskFreeSpaceExW(Directory.Exists(dest) ? dest : Path.GetDirectoryName(dest)!, out ulong free, out _, out _) && need > free)
             throw new IOException($"it needs {Search.SizeRange.Format((long)Math.Min(need, long.MaxValue))} and only {Search.SizeRange.Format((long)free)} is free");
         job.TotalBytes = (long)need; job.TotalItems = files.Count;
+        var locked = Library.SevenZip.Installed && (ask != null || ZipPassword.Of(zip) != null) ? files.Where(f => archive.Entries[f.Index].IsEncrypted).ToList() : new();
+        string? password = locked.Count > 0 ? Password(job, zip, archive, locked, ask) : null;   // before anything is made
+        var open = locked.Count > 0 ? files.Except(locked).ToList() : files;
 
         var madeDirs = new List<string>();
         var madeFiles = new List<(string Path, long Size, DateTime Written)>();
@@ -56,9 +59,9 @@ public static partial class Unzip
             void Worker(ZipArchive own)
             {
                 var buffer = new byte[256 * 1024];
-                for (int k; !Volatile.Read(ref stop) && (k = Interlocked.Increment(ref next)) < files.Count;)
+                for (int k; !Volatile.Read(ref stop) && (k = Interlocked.Increment(ref next)) < open.Count;)
                 {
-                    var f = files[k];
+                    var f = open[k];
                     job.Step();
                     job.Current = f.Name;
                     long told = 0;
@@ -73,9 +76,9 @@ public static partial class Unzip
                     job.Add(f.Size - told, 1);
                 }
             }
-            int threads = Math.Min(FileJob.FilesAtOnce(new[] { zip, dest }), files.Count);
+            int threads = Math.Min(FileJob.FilesAtOnce(new[] { zip, dest }), open.Count);
             // one from each folder in turn: threads making files in one folder wait for each other (2,000 files: 0.65 s, spread 0.3 s)
-            if (threads > 1) files = files.GroupBy(f => Path.GetDirectoryName(f.To)).SelectMany(g => g.Select((f, n) => (f, n))).OrderBy(x => x.n).Select(x => x.f).ToList();
+            if (threads > 1) open = open.GroupBy(f => Path.GetDirectoryName(f.To)).SelectMany(g => g.Select((f, n) => (f, n))).OrderBy(x => x.n).Select(x => x.f).ToList();
             var others = Enumerable.Range(1, Math.Max(0, threads - 1)).Select(_ => Task.Factory.StartNew(() =>
             {
                 try { using var own = ZipFile.OpenRead(zip); Worker(own); }
@@ -85,6 +88,11 @@ public static partial class Unzip
             catch { Volatile.Write(ref stop, true); throw; }
             finally { try { Task.WaitAll(others); } catch (AggregateException) { } }   // never tidy up while one still writes
             if (others.FirstOrDefault(t => t.IsFaulted)?.Exception?.InnerException is { } failed) throw failed;
+            if (password != null)
+            {
+                foreach (var f in locked) if (closed.TryGetValue(Path.GetDirectoryName(f.To)!, out var why)) problems.Add($"{f.Name}: {why}");
+                Locked(job, zip, archive, locked.Where(f => !closed.ContainsKey(Path.GetDirectoryName(f.To)!)).ToList(), password, (f, when) => madeFiles.Add((f.To, f.Size, when)), problems);
+            }
             job.Token.ThrowIfCancellationRequested();   // cancelled in the last file: the others gave up
         }
         catch { TakeBack(madeFiles, madeDirs); throw; }
@@ -192,11 +200,14 @@ public static partial class Unzip
     }
 
     /// <param name="told">bytes the job was told about</param>
-    private static void WriteOne(FileJob job, ZipArchiveEntry e, string to, byte[] buffer, ref long told)
+    /// <param name="unpacked">a protected entry's bytes, from 7-Zip</param>
+    /// <returns>the file still under its temporary name, when only 7-Zip can say whether it's right (nothing in the zip says so itself)</returns>
+    private static string? WriteOne(FileJob job, ZipArchiveEntry e, string to, byte[] buffer, ref long told, Stream? unpacked = null)
     {
-        if (e.IsEncrypted) throw new InvalidDataException("it's protected with a password");
+        if (unpacked == null && e.IsEncrypted) throw new InvalidDataException(Library.SevenZip.Installed ? "it's protected with a password" : ZipPassword.Needs7Zip);
+        bool unsure = unpacked != null && e.Crc32 == 0 && e.Length > 0;
         string part = Path.Combine(Path.GetDirectoryName(to)!, Guid.NewGuid().ToString("N")[..16] + PartExt);
-        using (var from = e.Open())   // before the file is made: an unreadable entry leaves nothing to drop
+        using (var from = unpacked ?? e.Open())   // before the file is made: an unreadable entry leaves nothing to drop
         try
         {
             using (var file = File.OpenHandle(part, FileMode.CreateNew, FileAccess.Write, FileShare.Read, preallocationSize: e.Length > 1 << 20 ? e.Length : 0))
@@ -210,14 +221,21 @@ public static partial class Unzip
                     crc = CropMetadata.Crc(buffer.AsSpan(0, n), crc);
                     told += n; job.Add(n);
                 }
-                if (told != e.Length || crc != e.Crc32) throw new InvalidDataException("it's damaged");
+                if (told != e.Length || !unsure && crc != e.Crc32) throw new InvalidDataException("it's damaged");
                 File.SetLastWriteTime(file, e.LastWriteTime.DateTime);
             }
-            for (int i = 0; ; i++)
-                try { File.Move(part, to); break; }   // never replaces
-                catch (Exception ex) when (i < 10 && ex is IOException or UnauthorizedAccessException && !Path.Exists(to)) { Thread.Sleep(50); }   // a virus scanner still looking at it
+            if (unsure) return part;
+            Name(part, to);
+            return null;
         }
         catch { CropFiles.Drop(part); throw; }
+    }
+
+    private static void Name(string part, string to)
+    {
+        for (int i = 0; ; i++)
+            try { File.Move(part, to); break; }   // never replaces
+            catch (Exception ex) when (i < 10 && ex is IOException or UnauthorizedAccessException && !Path.Exists(to)) { Thread.Sleep(50); }   // a virus scanner still looking at it
     }
 
     private static bool DiskFull(Exception e) => (e.HResult & 0xFFFF) is 112 or 39;

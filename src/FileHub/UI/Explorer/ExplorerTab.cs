@@ -168,6 +168,10 @@ public sealed partial class ExplorerTab : ObservableObject
 
     // ------------------------------------------------------------------ loading
 
+    private bool _namesLocked;
+    /// <summary>The archive just opened needs a password to list it (never set by a reload, so the folder watcher asks nothing): the pane asks.</summary>
+    public bool NamesLocked { get => _namesLocked; set { _namesLocked = value; OnPropertyChanged(nameof(NamesLocked)); } }
+
     /// <summary>True while <see cref="Items"/> is being replaced by a newer listing of the same folder (keep selection and scroll).</summary>
     public bool IsInPlaceUpdate { get; private set; }
 
@@ -265,7 +269,7 @@ public sealed partial class ExplorerTab : ObservableObject
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!cts.IsCancellationRequested) { Items = new List<FileItem>(); Status = ex.Message; }
+            if (!cts.IsCancellationRequested) { Items = new List<FileItem>(); Status = ex.Message; NamesLocked = navigating && ex is ZipPasswordException; }
         }
         finally { if (_loadCts == cts) IsLoading = false; }
     }

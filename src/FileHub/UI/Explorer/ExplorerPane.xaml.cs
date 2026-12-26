@@ -49,6 +49,7 @@ public partial class ExplorerPane : UserControl
         FileList.QuickPreview = OpenQuickPreview;
 
         Tab.PropertyChanged += Tab_PropertyChanged;
+        IsVisibleChanged += (_, _) => { if (Tab.NamesLocked) Dispatcher.BeginInvoke(AskPassword); };
         Tab.Navigated += () => { CloseQuickPreview(keys: false); UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
         Tab.SelectAfterLoad += (p, also) => { _pendingSelect = p; _pendingAlso = also?.ToList(); };
 
@@ -147,6 +148,8 @@ public partial class ExplorerPane : UserControl
                     }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 }
                 break;
+            case nameof(ExplorerTab.NamesLocked):
+                if (Tab.NamesLocked) Dispatcher.BeginInvoke(AskPassword); break;
             case nameof(ExplorerTab.Status):
                 StatusText.Text = Tab.Status; break;
             case nameof(ExplorerTab.View):

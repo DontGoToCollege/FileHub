@@ -13,6 +13,7 @@ namespace FileHub.Core.Shell;
 /// Before it: --undo takes the edit back at once, --replace-for-good says yes where the bin can't take the old zip, --stop-at &lt;stage&gt;[:n] ends FileHub on the spot the nth time that stage comes, --cancel-at the same as a press on Cancel,
 /// --hold-at waits there for ever, for a power cut (FileHub-Data\zip-held.txt says it does),
 /// --keep says yes to an archive without the files that couldn't be read.
+/// With a password in FILEHUB_TEST_PASSWORD "make" makes a protected archive, and "extract &lt;zip&gt; &lt;folder&gt;" opens one.
 /// Stages of make: planned, recorded, added, written, checked, placed. Of an edit: planned, zip recorded, carried, added, written, checked, recorded,
 /// before old binned, old binned, replaced, before originals, originals gone.
 /// </summary>
@@ -54,17 +55,25 @@ internal static class ZipCommand
             if (stage == hold.Stage && --hold.Nth == 0) { File.WriteAllText(Path.Combine(Paths.DataDir, "zip-held.txt"), stage); Thread.Sleep(Timeout.Infinite); }
         };
         void Times() => lines.Add("ms: " + string.Join(", ", last.OrderBy(l => l.Value).Select(l => $"{l.Key} {l.Value}")));
+        string? password = Environment.GetEnvironmentVariable("FILEHUB_TEST_PASSWORD");
         ZipChange change;
         switch (a)
         {
             case ["make", _, .. { Length: > 0 }]:
             {
                 string target = Path.GetFullPath(a[1]); var items = a[2..].Select(Path.GetFullPath).ToArray();
-                var r = FileJob.Run("--zip", items.Append(target), job => ZipMake.Run(job, items, target, _ => options.Contains("--keep"), Stages(job)));
+                var r = FileJob.Run("--zip", items.Append(target), job => ZipMake.Run(job, items, target, _ => options.Contains("--keep"), Stages(job), password: password));
                 lines.Add($"{(r.Left.Count == 0 ? "OK" : r.Path == null ? "NOT KEPT" : "NOT ALL")} {r.Path} in {watch.ElapsedMilliseconds} ms, {r.Files} files");
                 lines.AddRange(r.Left); lines.AddRange(r.Links.Select(l => "link left out: " + l));
                 Times();
                 return r.Left.Count == 0 ? 0 : 1;
+            }
+            case ["extract", _, _]:
+            {
+                var r = Unzip.Run(Path.GetFullPath(a[1]), "", null, Path.GetFullPath(a[2]), _ => Unzip.Clash.KeepBoth, wrong => wrong ? null : password);
+                lines.Add($"{(r.Problems.Count == 0 ? "OK" : "NOT ALL")} {r.Files} files");
+                lines.AddRange(r.Problems);
+                return r.Problems.Count == 0 ? 0 : 1;
             }
             case ["add" or "move", _, var into, "replace" or "skip" or "both", .. { Length: > 0 } sources]: change = new() { Add = (into == "-" ? "" : into, sources.Select(Path.GetFullPath).ToList(), a[0] == "move") }; break;
             case ["delete", _, .. { Length: > 0 } entries]: change = new() { Delete = entries }; break;

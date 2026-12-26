@@ -416,7 +416,10 @@ public partial class FileListControl : UserControl
         if (paths.Length == 0) return;
         var effects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
         // shortcut: extracts before the drag starts, so a big entry holds the window for a moment; a delayed-render IDataObject would avoid that
-        try { if (Core.Shell.ZipFolder.Extract(paths) is { } extracted) { paths = extracted; effects = DragDropEffects.Copy; } } catch (Exception ex) { Platform.Log.Warn("Zip drag: " + ex.Message); return; }
+        bool asked = false;
+        string? Password(string zip, bool wrong) { asked = true; return UI.Tools.ZipPasswordWindow.Ask(Window.GetWindow(this) is { } w ? new System.Windows.Interop.WindowInteropHelper(w).Handle : IntPtr.Zero, zip, wrong, "Then drag again."); }
+        try { if (Core.Shell.ZipFolder.Extract(paths, Password) is { } extracted) { paths = extracted; effects = DragDropEffects.Copy; } } catch (OperationCanceledException) { return; } catch (Exception ex) { Platform.Log.Warn("Zip drag: " + ex.Message); return; }
+        if (asked) return;   // the button was let go of to type it: a drag begun now would drop at once, wherever the pointer is
         var picture = Platform.ShellDrag.Picture(SelectedItems.Where(i => !i.IsVirtual).Select(i => (i.FullPath, i.IsDirectory, i.ModifiedUtc.Ticks)).ToList());
         if (Platform.ShellDrag.DoDragDrop(List, paths, effects, picture)) return;   // a picture like Explorer's, from saved thumbnails
         var data = new DataObject(DataFormats.FileDrop, paths);

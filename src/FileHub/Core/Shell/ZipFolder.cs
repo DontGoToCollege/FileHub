@@ -88,25 +88,26 @@ public static class ZipFolder
         return dirs.Select(d => new Item(d.Key, Path.Combine(zip, (prefix + d.Key).Replace('/', '\\')), true, d.Value.Size, d.Value.Modified)).Concat(files).ToList();
     }
 
-    internal readonly record struct Entry(string Name, long Size, DateTime Modified, bool IsFolder);
+    internal readonly record struct Entry(string Name, long Size, DateTime Modified, bool IsFolder, bool Locked = false);
 
     private static readonly Dictionary<string, (DateTime Stamp, List<Entry> Entries)> Listings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every entry of the archive, names with '/'; 7-Zip's listing is kept until the archive changes, so moving
-    /// between its folders doesn't run 7z.exe again.</summary>
-    internal static List<Entry> Entries(string archive)
+    /// between its folders doesn't run 7z.exe again. Throws ZipPasswordException when the names are encrypted and the password isn't known.</summary>
+    internal static List<Entry> Entries(string archive, string? password = null)
     {
         if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             using var z = ZipFile.OpenRead(archive);
-            return z.Entries.Select(e => new Entry(e.FullName.Replace('\\', '/'), e.Length, e.LastWriteTime.UtcDateTime, e.FullName.EndsWith('/'))).ToList();
+            return z.Entries.Select(e => new Entry(e.FullName.Replace('\\', '/'), e.Length, e.LastWriteTime.UtcDateTime, e.FullName.EndsWith('/'), e.IsEncrypted)).ToList();
         }
         var stamp = File.GetLastWriteTimeUtc(archive);
         lock (Listings) if (Listings.TryGetValue(archive, out var c) && c.Stamp == stamp) return c.Entries;
         var list = new List<Entry>();
-        string? name = null; long size = 0; DateTime mod = default; bool folder = false;
-        void Flush() { if (name != null) list.Add(new Entry(name.Replace('\\', '/'), size, mod, folder)); name = null; size = 0; mod = default; folder = false; }
-        foreach (var line in SevenZip($"l -slt -ba -sccUTF-8 -p- \"{archive}\"", 60_000).Split('\n'))
+        string? name = null; long size = 0; DateTime mod = default; bool folder = false, locked = false;
+        void Flush() { if (name != null) list.Add(new Entry(name.Replace('\\', '/'), size, mod, folder, locked)); name = null; size = 0; mod = default; folder = locked = false; }
+        password ??= ZipPassword.Of(archive);
+        foreach (var line in SevenZip($"l -slt -ba -sccUTF-8 {ZipPassword.Switch(password)}\"{archive}\"", 60_000, password).Split('\n'))
         {
             string l = line.TrimEnd('\r');
             if (l.StartsWith("Path = ")) { Flush(); name = l[7..]; }
@@ -114,27 +115,21 @@ public static class ZipFolder
             else if (l.StartsWith("Modified = ") && DateTime.TryParse(l[11..], out var m)) mod = m.ToUniversalTime();
             else if (l.StartsWith("Folder = ")) folder = l.EndsWith('+');
             else if (l.StartsWith("Attributes = ") && l.Contains('D')) folder = true;
+            else if (l == "Encrypted = +") locked = true;
         }
         Flush();
         lock (Listings) Listings[archive] = (stamp, list);
         return list;
     }
 
-    /// <summary>Runs 7z.exe from the library and returns what it printed; throws with its message when it fails.</summary>
-    internal static string SevenZip(string args, int timeoutMs)
+    /// <summary>Runs 7z.exe from the library and returns what it printed; throws with its message when it fails (ZipPasswordException: it needs a password, or another one).</summary>
+    internal static string SevenZip(string args, int timeoutMs, string? password = null)
     {
-        var exe = Library.SevenZip.MainPath ?? throw new InvalidOperationException("7-Zip isn't in FileHub's library (Hub → Dependencies)");
-        var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-            StandardOutputEncoding = System.Text.Encoding.UTF8,
-        };
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        p.StandardInput.Close();   // a password prompt reads nothing and fails instead of waiting
+        using var p = ZipPassword.Start(args, password);
         var err = p.StandardError.ReadToEndAsync();
         string output = p.StandardOutput.ReadToEnd();
         if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } throw new TimeoutException("7-Zip took too long"); }
-        if (p.ExitCode > 1) throw new IOException("7-Zip: " + (err.Result.Trim() is { Length: > 0 } e ? e.Split('\n').Last().Trim() : "error " + p.ExitCode));
+        if (p.ExitCode > 1) throw ZipPassword.Failed(err.Result, p.ExitCode);
         return output;
     }
 
@@ -155,18 +150,26 @@ public static class ZipFolder
 
     /// <summary>
     /// Extracts entries (files, or folders with everything in them) into a new temporary folder and returns their paths
-    /// there, in the same order; null when none of the paths is inside a zip.
+    /// there, in the same order; null when none of the paths is inside a zip. <paramref name="ask"/> (the archive, whether the last
+    /// answer was wrong) is asked for a password when one is needed.
     /// </summary>
-    public static string[]? Extract(IReadOnlyList<string> paths)
+    public static string[]? Extract(IReadOnlyList<string> paths, Func<string, bool, string?>? ask = null)
     {
         if (paths.Count == 0 || !IsInside(paths[0])) return null;
         CleanOldTemp();
         string temp = Path.Combine(Path.GetTempPath(), "FileHub-zip", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(temp);
+        try { return ExtractTo(temp, paths, ask); }
+        catch { try { Directory.Delete(temp, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }
+    }
+
+    private static string[] ExtractTo(string temp, IReadOnlyList<string> paths, Func<string, bool, string?>? ask)
+    {
         var result = new List<string>();
         foreach (var group in paths.GroupBy(p => TrySplit(p, out var z, out _) ? z : ""))
         {
             if (group.Key.Length == 0) continue;
+            Func<bool, string?>? askThis = ask == null ? null : wrong => ask(group.Key, wrong);
             if (!group.Key.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 // 7-Zip keeps each entry's path below its own folder: temp\1\sub\x.jpg, handed back as that
@@ -175,30 +178,42 @@ public static class ZipFolder
                 {
                     TrySplit(path, out _, out string inner);
                     string into = Path.Combine(temp, (++k).ToString());
-                    SevenZip($"x -y -sccUTF-8 -p- -o\"{into}\" \"{group.Key}\" -- \"{inner.Replace('/', '\\')}\"", 30 * 60_000);
+                    ZipPassword.With(group.Key, askThis, password =>
+                    {
+                        if (Directory.Exists(into)) Directory.Delete(into, true);   // what a wrong password made
+                        return SevenZip($"x -y -sccUTF-8 {ZipPassword.Switch(password)}-o\"{into}\" \"{group.Key}\" -- \"{inner.Replace('/', '\\')}\"", 30 * 60_000, password);
+                    });
                     string top = Path.Combine(into, inner.Replace('/', '\\'));
                     if (File.Exists(top) || Directory.Exists(top)) result.Add(top);
                 }
                 continue;
             }
             using var archive = ZipFile.OpenRead(group.Key);
+            var locked = new List<(int Index, string To)>();
+            var tops = new List<string>();
             foreach (var path in group)
             {
                 TrySplit(path, out _, out string inner);
                 string top = Path.GetFullPath(Path.Combine(temp, Path.GetFileName(path.TrimEnd('\\'))));
                 string parentInZip = inner.Contains('/') ? inner[..(inner.LastIndexOf('/') + 1)] : "";
-                foreach (var e in archive.Entries)
+                for (int i = 0; i < archive.Entries.Count; i++)
                 {
+                    var e = archive.Entries[i];
                     string name = e.FullName.Replace('\\', '/');
                     if (!(name.Equals(inner, StringComparison.OrdinalIgnoreCase) || name.StartsWith(inner + "/", StringComparison.OrdinalIgnoreCase))) continue;
                     string dest = Path.GetFullPath(Path.Combine(temp, name[parentInZip.Length..].Replace('/', '\\')));
                     if (!dest.StartsWith(temp + "\\", StringComparison.OrdinalIgnoreCase)) continue;   // "..\" in an entry name: never write outside the temp folder
                     if (name.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    e.ExtractToFile(dest, true);
+                    if (!e.IsEncrypted) e.ExtractToFile(dest, true);
+                    else if (!Library.SevenZip.Installed) throw new IOException(ZipPassword.Needs7Zip);
+                    else if (locked.FindIndex(l => l.To.Equals(dest, StringComparison.OrdinalIgnoreCase)) is var twice and >= 0) locked[twice] = (i, dest);   // the same name again: the last one counts, as above
+                    else locked.Add((i, dest));
                 }
-                if (File.Exists(top) || Directory.Exists(top)) result.Add(top);
+                tops.Add(top);
             }
+            if (locked.Count > 0) Unzip.Locked(group.Key, locked, askThis);
+            result.AddRange(tops.Where(Path.Exists));
         }
         return result.ToArray();
     }

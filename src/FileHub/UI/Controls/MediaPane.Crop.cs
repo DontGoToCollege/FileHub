@@ -20,7 +20,7 @@ public partial class MediaPane
     public event Action<string>? CropSaved;
 
     private bool CanCropPicture => !IsPreview && _current is { } i && IsPicture(i) && _video == null && _view != null
-        && (_view.Kind is "sharp" or "full" && _view.Frames <= 1 || _view.Kind is "placeholder" or "none" && PictureDecoder.IsRaw(i.Extension));
+        && (_view.Kind is "sharp" or "full" && _view.Frames <= 1 || _view.Kind is "placeholder" or "none" && PictureDecoder.IsRaw(i.Extension) && (_shownKey == null || !_pending.ContainsKey(_shownKey)));
 
     /// <summary>A file the list's right-click menu offers Crop for.</summary>
     public static bool CanCrop(UI.Common.FileItem i) => IsPicture(i) || IsVideo(i);
@@ -54,13 +54,13 @@ public partial class MediaPane
         if (!CanCropPicture) return;
         var view = _view!;
         var (rot, flipX, flipY) = view.Turn;
-        if (view.Kind is "sharp" or "full")
+        if (view.Kind is "sharp" or "full" && !PictureDecoder.IsRaw(item.Extension))
         {
             var (w, h) = view.TrueSize;
             OpenCrop(item, view.Source!, w, h, rot, flipX, flipY, Cropper.CopyOnly(item.FullPath), even: false);
             return;
         }
-        // camera RAW shows its thumbnail: Windows' codec for it, where there is one, gives the real pixels
+        // camera RAW shows the JPEG stored in it: a crop is of the real pixels, from Windows' codec for it, where there is one
         _cropOpening = true;
         string path = item.FullPath; int side = TargetSide();
         Task.Run(() => Cropper.Preview(path, side)).ContinueWith(t => Dispatcher.BeginInvoke(() =>

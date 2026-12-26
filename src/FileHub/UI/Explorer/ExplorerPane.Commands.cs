@@ -49,7 +49,7 @@ public partial class ExplorerPane
         // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
         // PDFs too, by their own switch (only with PDFium: without it there's no viewer)
         else if ((AppSettings.Current.Explorer.OpenPdfInFileHub && MediaPane.IsPdf(item)
-            || (AppSettings.Current.Explorer.OpenMediaInFileHub || IsTile) && (PictureDecoder.Decodes(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1)
+            || (AppSettings.Current.Explorer.OpenMediaInFileHub || IsTile) && (PictureDecoder.Handles(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1)
         {
             if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
             else OpenInViewer(item);
@@ -250,12 +250,12 @@ public partial class ExplorerPane
     private void ExtractZip(string zip, string inner, IReadOnlyList<FileItem> sel)
     {
         var names = sel.Count > 0 ? sel.Select(i => Path.GetFileName(i.FullPath)).ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
-        if (ExtractZip(zip, inner, names, s => StatusText.Text = s) && Directory.Exists(ZipExtractFolder(zip)) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(ZipExtractFolder(zip));
+        if (ExtractZip(Hwnd, zip, inner, names, s => StatusText.Text = s) && Directory.Exists(ZipExtractFolder(zip)) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(ZipExtractFolder(zip));
     }
 
     /// <summary>"Extract to" for a .zip: straight into the folder beside it (which then opens in a tab, but not for a redo). Nothing there is replaced.
     /// Static, so the history doesn't hold on to a closed tab. False when it was cancelled or failed as a whole.</summary>
-    private static bool ExtractZip(string zip, string inner, HashSet<string>? names, Action<string> tell)
+    private static bool ExtractZip(IntPtr hwnd, string zip, string inner, HashSet<string>? names, Action<string> tell)
     {
         string dest = ZipExtractFolder(zip), name = Path.GetFileName(dest);
         Unzip.Result r;
@@ -269,14 +269,14 @@ public partial class ExplorerPane
                 {
                     MessageBoxResult.Yes => Unzip.Clash.KeepBoth, MessageBoxResult.No => Unzip.Clash.Skip, _ => Unzip.Clash.Cancel,
                 };
-            });
+            }, wrong => UI.Tools.ZipPasswordWindow.Ask(hwnd, zip, wrong));
         }
         catch (OperationCanceledException) { tell("Extracting was cancelled."); return false; }
         catch (Exception e) { tell("Couldn't extract: " + e.Message); return false; }
         if (r.Made.Count > 0)
             ActionHistory.Add($"Extracted {(r.Files == 1 ? "a file" : $"{r.Files:N0} files")} from {Path.GetFileName(zip)} to {name}",
                 h => { var left = r.Made.Where(Path.Exists).ToList(); return left.Count > 0 && FileOperations.Delete(h, left); },
-                _ => ExtractZip(zip, inner, names, s => FastFileWork.Report("Redo", [Path.GetFileName(zip) + ": " + s])));
+                h => ExtractZip(h, zip, inner, names, s => FastFileWork.Report("Redo", [Path.GetFileName(zip) + ": " + s])));
         if (r.Problems.Count > 0)
         {
             foreach (var p in r.Problems.Take(500)) Log.Warn($"Unzip {zip}: {p}");
@@ -290,7 +290,8 @@ public partial class ExplorerPane
 
     private string[]? ExtractOrSay(IReadOnlyList<FileItem> items)
     {
-        try { return ZipFolder.Extract(items.Select(i => i.FullPath).ToList()); }
+        try { return ZipFolder.Extract(items.Select(i => i.FullPath).ToList(), (zip, wrong) => UI.Tools.ZipPasswordWindow.Ask(Hwnd, zip, wrong)); }
+        catch (OperationCanceledException) { StatusText.Text = "Cancelled."; return null; }
         catch (Exception e) { StatusText.Text = "Couldn't extract: " + e.Message; return null; }
     }
 

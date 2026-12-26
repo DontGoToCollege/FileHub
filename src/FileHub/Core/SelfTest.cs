@@ -410,12 +410,14 @@ public static partial class SelfTest
         FolderChecks();
         Eq("unzipping", UnzipChecks, "");
         Eq("making archives", ZipMakeChecks, "");
+        Eq("archives with passwords", ZipPasswordChecks, "");
         Eq("changing a zip from inside", ZipEditChecks, "");
         Eq("what can be converted to what", ConvertPlans, "");
         Eq("converting", ConvertChecks, "");
         AddressChecks();
         CompareChecks();
         QuickPreviewChecks();
+        RawChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");
         Eq("what a paste takes first", () => $"{Core.Shell.PasteAsFile.Choose(true, true, true)}{Core.Shell.PasteAsFile.Choose(false, true, true)}{Core.Shell.PasteAsFile.Choose(false, false, true)}{Core.Shell.PasteAsFile.Choose(false, false, false)}", "ftp-");
 

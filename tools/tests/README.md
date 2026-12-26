@@ -21,6 +21,8 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `convert.py` | "Convert to", headless: every kind of file into every format, compared by FFmpeg; names, cancels, kills | this PC, a debug build |
 | `convert-app.ps1` | "Convert to" in the running app: menu, selection, undo and redo, Cancel, Pause, closing | this PC, background test mode, *lib* |
 | `convert-full.ps1` | converting on a drive that fills up | inside the test PC |
+| `zip-password-app.ps1` | archives with passwords in the running app: made, wrong and right password, Cancel, refused edits; the password searched for on command lines, in the log and in the data | this PC, background test mode, *lib* |
+| `zip-password-full.ps1` | making and opening protected archives on a drive that fills up | inside the test PC |
 | `joined-app.ps1` | zips, paste as a file and Redo together, every step undone and redone twice | this PC, background test mode, *lib* |
 | `redo-app.ps1` | undo and redo in the running app, contents compared | this PC, background test mode, *lib* |
 | `redo-self.ps1` | only the self-test, timed | this PC |
@@ -31,6 +33,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `opensave-sandbox.ps1` (runs `opensave-guest.ps1`) | the strip under Open and Save windows: save, open and folder windows, Paint, Edge, pick mode, the switch, FileHub killed | this PC, in Windows Sandbox |
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
+| `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; crop and convert leave them alone | this PC, background test mode, *lib* |
 | `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |

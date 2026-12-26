@@ -31,7 +31,7 @@ public static class PictureDecoder
     /// <summary>Opening it (Enter, double-click) shows it in the viewer even when another app is its default: the everyday photo
     /// formats. The rest (psd, exr, tga, dds…) are mostly edited, so they go to their default app and only preview here (owner, 2026-12-21).</summary>
     public static bool ViewerFirst(string ext) => WicExts.Contains(ext) || ext.ToLowerInvariant() is "heic" or "heif" or "avif" or "jxl";
-    /// <summary>Camera RAW: shown as its stored thumbnail (a preview) until RAW previews come.</summary>
+    /// <summary>Camera RAW: shown as the largest JPEG the camera stored in it (RawPreview); the RAW itself is never developed.</summary>
     public static bool IsRaw(string ext) => RawExts.Contains(ext);
     public static bool Handles(string ext) => Decodes(ext) || IsRaw(ext);
     public static bool ViaFfmpeg(string ext) => FfmpegExts.Contains(ext);
@@ -54,6 +54,11 @@ public static class PictureDecoder
             catch (UnauthorizedAccessException) { return Fail("access denied"); }
             catch (Exception e) { wicError = e.Message; }   // Windows' WebP extension can be missing: FFmpeg reads it anyway
         }
+        else if (IsRaw(ext))
+        {
+            try { return FromRaw(path, max, ct); }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { return Fail(e.Message); }
+        }
         else if (!FfmpegExts.Contains(ext)) return Fail("not a picture FileHub decodes");
         ct.ThrowIfCancellationRequested();
         if (Library.FFmpeg.MainPath is not { } ffmpeg) return Fail(wicError ?? "FFmpeg isn't installed: Hub → Dependencies");
@@ -67,6 +72,23 @@ public static class PictureDecoder
     internal static DecodedPicture ByFfmpeg(string path, CancellationToken ct)
         => Library.FFmpeg.MainPath is { } ffmpeg ? FromFfmpeg(ffmpeg, path, int.MaxValue, ct) : Fail("FFmpeg isn't installed: Hub → Dependencies");
 
+    /// <summary>A RAW's stored JPEG, turned as the RAW says; the next smaller one when it's damaged.</summary>
+    private static DecodedPicture FromRaw(string path, int max, CancellationToken ct)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        string why = "no picture is stored in it";
+        foreach (var j in RawPreview.Find(fs, ct).Take(3))
+            try
+            {
+                var data = new byte[j.Length];
+                fs.Position = j.At;
+                for (int n = 0; n < data.Length; n += 4 << 20) { ct.ThrowIfCancellationRequested(); fs.ReadExactly(data, n, Math.Min(4 << 20, data.Length - n)); }
+                return FromWic(data, "jpg", max, ct, turn: j.Turn);
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { why = e.Message; }
+        return Fail(why);
+    }
+
     private static DecodedPicture Fail(string why) => new(null, 0, 0, 0, why.Trim(), false);
 
     /// <summary>The whole file, read with sharing that lets the list rename, move or delete it meanwhile; then closed.</summary>
@@ -79,7 +101,7 @@ public static class PictureDecoder
         return n == buf.Length ? buf : buf[..n];   // shorter: written to meanwhile
     }
 
-    private static DecodedPicture FromWic(byte[] data, string ext, int max, CancellationToken ct, bool viaFfmpeg = false)
+    private static DecodedPicture FromWic(byte[] data, string ext, int max, CancellationToken ct, bool viaFfmpeg = false, ushort turn = 0)
     {
         var ms = new MemoryStream(data, writable: false);
         var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);   // not IgnoreColorProfile: that hides ColorContexts (the pixels below are decoded with it)
@@ -89,6 +111,7 @@ public static class PictureDecoder
         int frames = ext.ToLowerInvariant() switch { "gif" or "webp" => dec.Frames.Count, "png" or "apng" => ApngFrames(data), _ => 1 };
         ushort orientation = 1;
         try { if (frame.Metadata is BitmapMetadata m && m.GetQuery("System.Photo.Orientation") is ushort o) orientation = o; } catch { }
+        if (turn > 0) orientation = turn;
         ColorContext? profile = null;
         if (!ext.Equals("ico", StringComparison.OrdinalIgnoreCase)) try { if (frame.ColorContexts is { Count: > 0 } cc) profile = cc.First(); } catch { }
         ct.ThrowIfCancellationRequested();

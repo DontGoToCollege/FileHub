@@ -29,9 +29,11 @@ internal static partial class ZipMake
     /// <summary>Makes <paramref name="target"/> out of the items. <paramref name="keep"/> is asked, on the window's thread, whether to
     /// keep it without the files that couldn't be read. Cancelled or failed: throws, and nothing is left behind.</summary>
     /// <param name="stage">called at planned, recorded, added (each file), written, checked and placed: the headless command's stop</param>
-    public static Result Run(FileJob job, IReadOnlyList<string> items, string target, Func<List<string>, bool> keep, Action<string>? stage = null, string? recordDir = null)
+    /// <param name="password">locks it, names and all in a .7z: 7-Zip makes it then, a .zip too</param>
+    public static Result Run(FileJob job, IReadOnlyList<string> items, string target, Func<List<string>, bool> keep, Action<string>? stage = null, string? recordDir = null, string? password = null)
     {
         bool seven = target.EndsWith(".7z", StringComparison.OrdinalIgnoreCase);
+        if (password?.Length == 0) throw new ArgumentException("the password is empty");   // 7-Zip would lock it all the same
         var plan = new ZipSources(job, "", _ => null);
         foreach (var i in items.Distinct(StringComparer.OrdinalIgnoreCase)) plan.Add(i);
         var files = plan.All.Where(s => !s.Is.IsDir).ToList();
@@ -45,7 +47,7 @@ internal static partial class ZipMake
         try
         {
             stage?.Invoke("recorded");
-            if (seven) Seven(job, plan, items, part, bytes);
+            if (seven || password != null) Seven(job, plan, part, bytes, seven, password);
             else
             {
                 using var w = new ZipWriter(job, part, proven: false);
@@ -90,11 +92,10 @@ internal static partial class ZipMake
 
     [GeneratedRegex(@"(\d+)%")] private static partial Regex Percent();
 
-    private static void Seven(FileJob job, ZipSources plan, IReadOnlyList<string> items, string part, long bytes)
+    private static void Seven(FileJob job, ZipSources plan, string part, long bytes, bool seven, string? password)
     {
-        string exe = Library.SevenZip.MainPath ?? throw new InvalidOperationException("7-Zip isn't in FileHub's library (Hub → Dependencies)");
         var tops = plan.All.Where(s => s.Parent == null).ToList();
-        if (tops.Any(t => t.Leaf != Path.GetFileName(t.From))) throw new IOException("two of the items have the same name; a .zip can take them");
+        if (tops.Any(t => t.Leaf != Path.GetFileName(t.From))) throw new IOException("two of the items have the same name; " + (password == null ? "a .zip can take them" : "with a password only one of them can go in"));
         string lists = Path.Combine(Path.GetTempPath(), "FileHub-7z-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
@@ -102,14 +103,9 @@ internal static partial class ZipMake
             string LinkName(string link) { var top = tops.First(t => FastCopy.Inside(link, t.From)); return top.Leaf + link[top.From.Length..]; }
             File.WriteAllLines(lists + ".in", tops.Select(t => t.From));
             File.WriteAllLines(lists + ".out", plan.Links.Where(l => tops.Any(t => FastCopy.Inside(l, t.From))).Select(LinkName));
-            var psi = new ProcessStartInfo(exe, $"a -t7z -y -spd -scsUTF-8 -sccUTF-8 -bsp1 -bso0 \"-x@{lists}.out\" \"{part}\" \"@{lists}.in\"")
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
-                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-            };
-            using var p = Process.Start(psi)!;
-            MpvPlayer.KeepInJob(p.Handle);   // ends with FileHub, however that ends
-            p.StandardInput.Close();
+            // "-p" alone asks for the password; AES-256 is 7z's only cipher; -mx1: packing a .zip harder took minutes a GB for a few percent
+            string kind = (seven ? "-t7z" : "-tzip -mcu=on -mx1") + (password == null ? "" : seven ? " -mhe=on -p" : " -mem=AES256 -p");
+            using var p = ZipPassword.Start($"a {kind} -y -spd -scsUTF-8 -sccUTF-8 -bsp1 -bso0 \"-x@{lists}.out\" \"{part}\" \"@{lists}.in\"", password);
             var errors = p.StandardError.ReadToEndAsync();
             var output = p.StandardOutput;
             long told = 0;
@@ -128,14 +124,23 @@ internal static partial class ZipMake
                 _ = held ? NtSuspendProcess(p.Handle) : NtResumeProcess(p.Handle);
             }
             progress.Wait();
-            if (p.ExitCode > 1) throw new IOException("7-Zip: " + (errors.Result.Trim() is { Length: > 0 } e ? e.Split('\n').Last().Trim() : "error " + p.ExitCode));
+            if (p.ExitCode > 1) throw ZipPassword.Failed(errors.Result, p.ExitCode);
             job.Add(bytes - told);
         }
         finally { foreach (var end in new[] { ".in", ".out" }) File.Delete(lists + end); }
 
-        ZipFolder.SevenZip($"t -y -p- -bso0 -- \"{part}\"", int.MaxValue);
+        ZipFolder.SevenZip($"t -y -sccUTF-8 {ZipPassword.Switch(password)}-bso0 -- \"{part}\"", int.MaxValue, password);
         var made = new Dictionary<string, long>(StringComparer.Ordinal);
-        foreach (var e in ZipFolder.Entries(part)) made[e.Name.TrimEnd('/')] = e.IsFolder ? -1 : e.Size;
+        if (password != null) ZipPassword.Remember(part, password);
+        try
+        {
+            foreach (var e in ZipFolder.Entries(part))
+            {
+                if (password != null && !e.Locked && !e.IsFolder && e.Size > 0) throw new InvalidDataException("the new archive isn't protected, so it wasn't used");
+                made[e.Name.TrimEnd('/')] = e.IsFolder ? -1 : e.Size;
+            }
+        }
+        finally { ZipPassword.Forget(part); }
         foreach (var s in plan.All)
         {
             if (made.Remove(s.Name, out long size))

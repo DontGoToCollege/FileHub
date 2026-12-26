@@ -29,7 +29,7 @@ public sealed class QuickPreviewCard : Grid
         .Except(new[] { "docx", "xlsx", "pptx", "pdf", "rtf", "zip", "cbz", "7z", "rar" }), StringComparer.OrdinalIgnoreCase);
 
     private sealed record Row(string Name, string Size, string Modified);
-    private sealed record Content(string? Text = null, List<Row>? Rows = null, string? Note = null, bool Gone = false);
+    private sealed record Content(string? Text = null, List<Row>? Rows = null, string? Note = null, bool Gone = false, bool Locked = false);
 
     public MediaPane Media { get; } = new();
     public FileItem? Item { get; private set; }
@@ -45,7 +45,7 @@ public sealed class QuickPreviewCard : Grid
     private readonly ListView _list = new() { Name = "QuickPreviewList", BorderThickness = default, Visibility = Visibility.Collapsed };
     private Shows _shows;
     private int _version;
-    private bool _gone;
+    private bool _gone, _locked;
     private long _contentMs = -1;
 
     public QuickPreviewCard(bool second)
@@ -88,6 +88,7 @@ public sealed class QuickPreviewCard : Grid
         _about.Text = string.Join(" · ", new[] { item.TypeName, item.IsDrive ? "" : item.SizeText, item.ModifiedText }.Where(s => s.Length > 0));
         Say(null);
         _view.Visibility = Visibility.Collapsed;
+        _locked = false;
         _shows = ShownAs(item);
         Media.Show(item);   // also behind a text: its details, should it turn out not to be readable
         if (_shows is Shows.Details or Shows.Media) { ShowPart(Media); CheckGone(0); return; }
@@ -106,6 +107,18 @@ public sealed class QuickPreviewCard : Grid
     {
         if (Item is not { } item) return;
         int v = _version;
+        if (_locked)
+        {
+            try
+            {
+                FileJob.Run("Opening " + item.Name, new[] { item.FullPath }, job => ZipPassword.With(item.FullPath,
+                    wrong => job.Ask(() => Tools.ZipPasswordWindow.Ask(Window.GetWindow(this) is { } w ? new System.Windows.Interop.WindowInteropHelper(w).Handle : IntPtr.Zero, item.FullPath, wrong)), password => ZipFolder.Entries(item.FullPath, password)));
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception e) { if (v == _version) Say(WhyNot(e, archive: true)); return; }
+            if (v == _version) { _view.Visibility = Visibility.Collapsed; Load(); }
+            return;
+        }
         _view.Content = "Waking the drive…"; _view.IsEnabled = false;
         DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () => { if (v != _version) return; _view.Visibility = Visibility.Collapsed; Load(); });
     }
@@ -123,6 +136,8 @@ public sealed class QuickPreviewCard : Grid
         if (v != _version) return;
         if (got.Gone) { Gone(); return; }
         Say(got.Note);
+        if (got.Locked) { _view.Content = "Enter password…"; _view.IsEnabled = true; _view.Visibility = Visibility.Visible; }   // only a press asks: stepping through files never does
+        _locked = got.Locked;
         if (got.Text is { } text)
         {
             _text.Text = text;
@@ -154,13 +169,14 @@ public sealed class QuickPreviewCard : Grid
         catch (Exception e)
         {
             Log.Info($"Quick preview can't read {path}: {e.Message}");
-            return new(Note: WhyNot(e, shows == Shows.Archive));
+            return new(Note: WhyNot(e, shows == Shows.Archive), Locked: e is ZipPasswordException);
         }
     }
 
     /// <summary>Why a file can't be read, in a plain sentence.</summary>
     public static string WhyNot(Exception e, bool archive) => e switch
     {
+        ZipPasswordException => "This archive hides its file names behind a password.",
         UnauthorizedAccessException => "Windows doesn't let you read this file.",
         IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) } => "Another program is using this file.",
         _ => archive ? "This archive can't be read. It may be damaged, unfinished or locked with a password." : "This file can't be read.",

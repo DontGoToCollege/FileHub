@@ -23,6 +23,18 @@ public partial class ExplorerPane
         return true;
     }
 
+    /// <summary>The open archive hides its names: asks for its password once it's on screen, then lists it. Cancel goes back to where the tab was.</summary>
+    private void AskPassword()
+    {
+        if (!Tab.NamesLocked || !IsVisible || !ZipFolder.TrySplit(Tab.Path, out string zip, out _)) return;
+        Tab.NamesLocked = false;
+        string path = Tab.Path;
+        try { FileJob.Run("Opening " + Path.GetFileName(zip), new[] { zip }, job => ZipPassword.With(zip, wrong => job.Ask(() => ZipPasswordWindow.Ask(Hwnd, zip, wrong)), password => ZipFolder.Entries(zip, password))); }
+        catch (OperationCanceledException) { if (Tab.Path == path && Tab.CanGoBack) Tab.Back(); return; }
+        catch (Exception ex) { StatusText.Text = ex.Message; return; }
+        if (Tab.Path == path) Tab.Navigate(path, record: false);
+    }
+
     /// <summary>The right-click entries that change a zip; none in the other archives.</summary>
     private void AddZipEntries(IReadOnlyList<FileItem> sel, Action<string, string> add)
     {
@@ -125,8 +137,8 @@ public partial class ExplorerPane
         ZipEdit.Result r;
         try
         {
-            r = FileJob.Run(title, (files ?? Array.Empty<string>()).Append(zip), job => ZipEdit.Run(job, zip, seen, change, left => FileReportWindow.Confirm(hwnd, title,
-                left.Count == 1 ? "This couldn't be read, so it can't go into the zip:" : $"These {left.Count:N0} couldn't be read, so they can't go into the zip:", left, "Go on without " + (left.Count == 1 ? "it" : "them"), "Leave the zip as it is"), Options(job)));
+            r = FileJob.Run(title, (files ?? Array.Empty<string>()).Append(zip), job => { ZipPassword.RefuseEdit(zip); return ZipEdit.Run(job, zip, seen, change, left => FileReportWindow.Confirm(hwnd, title,
+                left.Count == 1 ? "This couldn't be read, so it can't go into the zip:" : $"These {left.Count:N0} couldn't be read, so they can't go into the zip:", left, "Go on without " + (left.Count == 1 ? "it" : "them"), "Leave the zip as it is"), Options(job)); });
         }
         catch (OperationCanceledException) { tell($"Cancelled. {name} is as it was."); return null; }
         catch (Exception ex)
@@ -173,6 +185,8 @@ public partial class ExplorerPane
             case "rename": if (Tab.Items.FirstOrDefault(i => i.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } item) OnRename(item, what[0]); else Log.Warn("--pane-files rename: not listed: " + path); break;
             case "delete": ExecuteFor("delete", Tab.Items.Where(i => i.FullPath == path || what.Contains(i.FullPath)).ToList()); break;
             case "compress": CompressMenu.Run(Hwnd, what, path); break;
+            case "lock": CompressMenu.RunLocked(Hwnd, what, path); break;   // path: without its ending
+            case "take": Log.Info($"Test taken out: {string.Join(" | ", ExtractOrSay(Tab.Items.Where(i => i.FullPath == path || what.Contains(i.FullPath)).ToList()) ?? Array.Empty<string>())}"); break;   // what Copy, a drag and opening a file do first
             case "convert":   // <listed file> <format> [more listed files]: the entry of the menu itself, pressed
             {
                 var menu = new System.Windows.Controls.ContextMenu();
