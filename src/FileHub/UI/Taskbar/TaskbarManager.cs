@@ -35,11 +35,45 @@ internal static class TaskbarManager
     public static void Apply()
     {
         var s = AppSettings.Current.Taskbar;
-        if (s.Enabled && !_running) Start();
+        bool first = s.Enabled && !_running;
+        if (first) { Start(); FirstBars = ShowFirstBars(); }
         else if (!s.Enabled && _running) Stop();
         else if (!s.Enabled && !App.TestMode) GiveBackIfHidden();
-        if (_running) SyncBars();
+        if (_running && !first) SyncBars();
         if (_running) foreach (var w in TaskbarSettingsPanel.Live) w.Refresh();
+    }
+
+    /// <summary>Done when the bars are up.</summary>
+    public static Task FirstBars { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The first bar costs 300 to 600 ms (it's the first window FileHub draws): made, shown and filled in steps, so
+    /// keys and clicks get through in between. It's off-screen until <see cref="SyncBars"/> places it.</summary>
+    private static async Task ShowFirstBars()
+    {
+        var s = AppSettings.Current.Taskbar;
+        foreach (var sc in Screen.AllScreens.Where(sc => s.For(sc.DeviceName).Show))
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (!_running) return;
+            if (_bars.Exists(b => b.Device == sc.DeviceName)) continue;   // the displays changed meanwhile: SyncBars made it
+            StartupLog.Lap("waiting its turn");
+            var bar = new TaskbarWindow(sc.DeviceName);
+            StartupLog.Lap("taskbar made");
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (!_running || _bars.Exists(b => b.Device == sc.DeviceName)) { bar.Close(); continue; }
+            Show(bar);
+            StartupLog.Lap("taskbar shown");
+        }
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (_running) SyncBars();
+        StartupLog.Lap("taskbar filled");
+    }
+
+    private static void Show(TaskbarWindow bar)
+    {
+        _bars.Add(bar);
+        if (App.TestMode) bar.Topmost = false;
+        bar.Show();
     }
 
     private static void Start()
@@ -67,7 +101,8 @@ internal static class TaskbarManager
         System.Windows.Application.Current.Dispatcher.BeginInvoke(() => StartupLog.Timed("volume, network, battery", SystemStatus.Start), DispatcherPriority.Background);
         if (!App.TestMode) HideExplorer();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
-        System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { if (_running) { Flyout.Warm<CalendarFlyout>(); Flyout.Warm<TrayOverflowFlyout>(); } }, DispatcherPriority.ApplicationIdle);
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { if (_running) Flyout.Warm<CalendarFlyout>(); }, DispatcherPriority.ApplicationIdle);
+        System.Windows.Application.Current.Dispatcher.BeginInvoke(() => { if (_running) Flyout.Warm<TrayOverflowFlyout>(); }, DispatcherPriority.ApplicationIdle);
     }
 
     public static void Stop()
@@ -107,13 +142,7 @@ internal static class TaskbarManager
         {
             if (!s.For(sc.DeviceName).Show) continue;
             var bar = _bars.Find(b => b.Device == sc.DeviceName);
-            if (bar == null)
-            {
-                bar = new TaskbarWindow(sc.DeviceName);
-                _bars.Add(bar);
-                if (App.TestMode) bar.Topmost = false;
-                bar.Show();
-            }
+            if (bar == null) Show(bar = new TaskbarWindow(sc.DeviceName));
             bar.ApplySettings(sc, sc.Primary);
         }
         SyncTasks();
@@ -326,6 +355,7 @@ internal static class TaskbarManager
         if (!_running) return;
         HookExplorerShow();
         _guard?.Start();
+        await FirstBars;   // not placed half made
         // only now does FileHub's bar reserve its space: Explorer's has let go of the edge
         ReserveSpace = true;
         StartupLog.Timed("reserving the taskbar's space", () => { foreach (var b in _bars) b.Place(); });

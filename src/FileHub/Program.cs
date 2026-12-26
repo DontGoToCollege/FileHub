@@ -9,7 +9,8 @@ public static class Program
 {
     /// <summary>A copy running from a build folder or an agent's copy of the project: never the one the owner uses.</summary>
     internal static bool IsBuildCopy(string dir) =>
-        dir.Contains(@"\.claude\worktrees\", StringComparison.OrdinalIgnoreCase) || System.Text.RegularExpressions.Regex.IsMatch(dir, @"\\bin\\(Debug|Release)\\", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        dir.Contains(@"\.claude\worktrees\", StringComparison.OrdinalIgnoreCase) || dir.Contains(@"\bin\Debug\", StringComparison.OrdinalIgnoreCase)
+        || dir.Contains(@"\bin\Release\", StringComparison.OrdinalIgnoreCase);   // no Regex: loading it cost every start reads from a cold disk
 
     [STAThread]
     public static int Main(string[] args)
@@ -55,6 +56,7 @@ public static class Program
         // a copy is running: it gets the arguments before WPF loads here (a folder opened from another program waited 150 ms for that)
         if (!args.Contains("--restart", StringComparer.OrdinalIgnoreCase) && SingleInstance.IsRunning && SingleInstance.SendToRunningInstance(args)) return 0;
         StartupLog.Begin();
+        Core.Settings.SettingsStore.Warm();
         var app = new App();
         app.InitializeComponent();
         StartupLog.Lap("app resources");

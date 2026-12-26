@@ -29,6 +29,10 @@ public static class SettingsStore
         return s;
     }
 
+    /// <summary>At start, beside loading WPF: reading settings for the first time compiles about 1,300 small methods (300 ms or
+    /// more on the window's thread), whatever is read. Reads and writes defaults in memory only, never a file.</summary>
+    public static void Warm() => Task.Run(() => SettingsFile.Parse(SettingsFile.Text(new AppSettings())));
+
     public static bool Save(AppSettings s) => (_file ??= new SettingsFile(Paths.SettingsFile)).Save(s);
 
     /// <summary>A setting changed: save shortly (each further change puts it off again).</summary>
@@ -62,10 +66,12 @@ public sealed class SettingsFile(string path)
         int was = s.Version;
         SettingsMigrations.Run(s);
         rewrite |= was != s.Version;
-        _last = rewrite ? null : JsonSerializer.Serialize(s, Options);
+        _last = rewrite ? null : Text(s);
         if (rewrite && File.Exists(path)) Save(s);
         return s;
     }
+
+    internal static string Text(AppSettings s) => JsonSerializer.Serialize(s, Options);
 
     /// <summary>Writes the file when something changed; true if it did.</summary>
     public bool Save(AppSettings s)
@@ -75,7 +81,7 @@ public sealed class SettingsFile(string path)
         {
             try
             {
-                var json = JsonSerializer.Serialize(s, Options);
+                var json = Text(s);
                 if (json == _last && File.Exists(path)) return false;
                 SafeJsonFile.Write(path, json);
                 _last = json;

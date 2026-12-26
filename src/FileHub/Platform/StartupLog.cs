@@ -9,7 +9,7 @@ internal static class StartupLog
     private static readonly List<string> Steps = new();
     private static long _last;
 
-    /// <summary>First thing in Main. Much wall time but little CPU before it: Windows was busy (disk, antivirus), not FileHub.</summary>
+    /// <summary>First thing in Main. Much wall time but little CPU before it: it waited for the disk, for its own exe in 32 KB pieces.</summary>
     public static void Begin()
     {
         var p = Process.GetCurrentProcess();

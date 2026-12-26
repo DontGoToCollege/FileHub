@@ -145,16 +145,20 @@ public partial class App : Application
         _hotkeys = new HotkeyManager();
         StartupLog.Lap("index, images and hooks");
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) ShellPaths.RefreshEnvironment(); };   // WM_SETTINGCHANGE "Environment"
-        WhenShellReady(() =>
+        WhenShellReady(async () =>
         {
+            await Dispatcher.Yield(DispatcherPriority.Background);   // a step of its own: in one go the start held the window's thread for a second
+            if (_exiting) return;
             StartupLog.Lap("until Explorer's taskbar is there");
             _tray = new TrayIcon();
             StartupLog.Lap("tray icon");
             ApplySettings();
+            await FileHub.UI.Taskbar.TaskbarManager.FirstBars;
+            if (_exiting) return;
             StartupLog.Lap("rest of settings");
             Log.Info($"Ready {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms after the process started");
             StartupLog.Report("Ready");
-            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
             {
                 StartupLog.Lap("first paint");
                 PrewarmStartMenu();
@@ -521,7 +525,6 @@ public partial class App : Application
         app._classic?.ApplyTheme(StartTheme.Find(s.StartMenu.ClassicTheme));
         StartupLog.Lap("shortcuts and shell");
         FileHub.UI.Taskbar.TaskbarManager.Apply();
-        StartupLog.Lap("taskbar");
         if (StartButton != null)
         {
             // never in test mode: the hook would swallow the owner's real clicks on Start; not needed while FileHub's taskbar replaces Windows'
