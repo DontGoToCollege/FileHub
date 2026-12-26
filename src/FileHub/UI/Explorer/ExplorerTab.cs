@@ -51,7 +51,7 @@ public sealed partial class ExplorerTab : ObservableObject
     public bool IsVirtual => _path.StartsWith("::");
 
     /// <summary>The window's real title (taskbar, AutoHotkey): the folder's name, or its full path when that option is on.
-    /// The window shows "FileHub - ver. x - " before it.</summary>
+    /// The window shows "FileHub x - " before it.</summary>
     public string WindowTitle => AppSettings.Current.Explorer.FullPathInTitle && !IsVirtual && !IsSearch ? _path : Title;
     public bool CanGoBack => _back.Count > 0;
     public bool CanGoForward => _forward.Count > 0;

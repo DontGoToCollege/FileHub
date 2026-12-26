@@ -18,8 +18,8 @@ namespace FileHub;
 public partial class App : Application
 {
     public static readonly string Version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?";
-    /// <summary>Shown before the folder's name at the top of Explorer windows: "FileHub - ver. 0.3.68 - Downloads".</summary>
-    public static readonly string TitlePrefix = "FileHub - ver. " + Version + " - ";
+    /// <summary>Shown before the folder's name at the top of Explorer windows: "FileHub 0.3.68 - Downloads".</summary>
+    public static readonly string TitlePrefix = "FileHub " + Version + " - ";
     public static AppSettings Settings { get; private set; } = null!;
     public static IndexService Index { get; private set; } = null!;
     public static MetaDb Db { get; private set; } = null!;
