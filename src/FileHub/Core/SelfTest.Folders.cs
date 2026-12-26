@@ -70,6 +70,7 @@ public static partial class SelfTest
         Eq("list after a rename of only the case", () => Merged(@"Q:\f", @"Q:\f\a Q:\f\b", @"Q:\f\A"), @"Q:\f\A Q:\f\b*");
         Eq("list after a paste elsewhere", () => Merged(@"Q:\f", @"Q:\f\a", @"Q:\g\a Q:\f\sub\b"), "-");
         Eq("list of a drive's root", () => Merged(@"Q:\", @"Q:\a", @"Q:\b"), @"Q:\a Q:\b*");
+        Eq("a changed folder reloads", () => string.Join(" ", ExplorerTab.ReloadIn(1000, 1000, 1000), ExplorerTab.ReloadIn(1200, 1000, 1100), ExplorerTab.ReloadIn(1400, 1000, 1100), ExplorerTab.ReloadIn(1900, 1000, 1890), ExplorerTab.ReloadIn(2000, 1000, 1999)), "300 200 0 100 0");   // after 300 ms of quiet, or a second of changes that never stop
         Eq("search results after a folder's delete", () => Merged(null, @"Q:\f\a Q:\g\b Q:\f\s\c", @"!Q:\f Q:\new"), @"Q:\g\b");
         Eq("search results after a rename", () => Merged(null, @"Q:\f\a Q:\g\b", @"!Q:\f\a Q:\f\z", @"Q:\f\a>Q:\f\z"), @"Q:\f\z Q:\g\b");
     }

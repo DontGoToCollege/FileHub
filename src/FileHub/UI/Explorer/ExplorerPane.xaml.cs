@@ -101,7 +101,7 @@ public partial class ExplorerPane : UserControl
 
     private void OnIndexStatus()
     {
-        Dispatcher.BeginInvoke(() => IndexStatusText.Text = IndexingStatus.Compact);
+        Dispatcher.Post(() => IndexStatusText.Text = IndexingStatus.Compact);
     }
 
     private void SyncIndexToggles()

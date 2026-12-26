@@ -26,7 +26,7 @@ public partial class HubWindow : Window
         Navigate("search");
     }
 
-    private void OnStatus() => Dispatcher.BeginInvoke(() =>
+    private void OnStatus() => FileHub.Platform.UiWatchdog.Post(Dispatcher, () =>
     {
         IndexStatus.Text = IndexingStatus.IndexLine;
         ContentStatus.Text = IndexingStatus.PassLines;

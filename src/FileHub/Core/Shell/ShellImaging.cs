@@ -550,7 +550,7 @@ public sealed class ImageLoader : IDisposable
     private static void Deliver(Action<BitmapSource?>? cb, BitmapSource? img)
     {
         if (cb == null) return;
-        try { Application.Current?.Dispatcher.BeginInvoke(() => cb(img), System.Windows.Threading.DispatcherPriority.Background); } catch { }
+        try { Application.Current?.Dispatcher.Post(() => cb(img), System.Windows.Threading.DispatcherPriority.Background); } catch { }
     }
 
     public void Dispose() => _cts.Cancel();

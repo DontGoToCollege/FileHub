@@ -248,12 +248,18 @@ public sealed partial class ExplorerTab : ObservableObject
                     return;
                 }
             }
-            bool firstLate = late, inOrder = true;
-            var items = await Task.Run(() => { var l = Enumerate(path, cts.Token, refresh: !navigating); inOrder = Prepare(l, sortBy, desc, hurry: navigating); return l; }, cts.Token);
+            bool firstLate = late, inOrder = true, same = false;
+            var before = _items;
+            var items = await Task.Run(() =>
+            {
+                var l = Enumerate(path, cts.Token, refresh: !navigating); inOrder = Prepare(l, sortBy, desc, hurry: navigating);
+                same = (shownQuick || !navigating) && SameListing(before, l);
+                return l;
+            }, cts.Token);
             if (cts.IsCancellationRequested) return;
             long diskMs = sw.ElapsedMilliseconds;
             // a reload that finds the same files (the folder watcher after FileHub's own delete) leaves the list alone
-            if (!((shownQuick || !navigating) && SameListing(_items, items)) || firstLate && inOrder)
+            if (!(same && ReferenceEquals(_items, before)) || firstLate && inOrder)
             {
                 IsInPlaceUpdate = shownQuick || !navigating;
                 try { Items = items; } finally { IsInPlaceUpdate = false; }

@@ -15,18 +15,19 @@ public sealed partial class ExplorerTab
     private System.IO.FileSystemWatcher? _watcher;
     private string? _watched;
     private System.Windows.Threading.DispatcherTimer? _changed;
+    private int _told;   // 1: the timer runs, so further changes only note their time
+    private long _firstChange, _lastChange;
 
     /// <summary>Keeps the shown folder current, like Windows' Explorer: files other programs add, remove, rename or
     /// write (a browser drop, a download, a move from another window) show up without F5. Changes are gathered for
-    /// 300 ms of quiet, then the folder reloads in place.</summary>
+    /// 300 ms of quiet, or a second when they never stop, then the folder reloads in place.</summary>
     private void WatchFolder(string path)
     {
         if (string.Equals(path, _watched, StringComparison.OrdinalIgnoreCase) && _watcher != null) return;
         StopWatching();
         if (IsVirtual || IsSearch || DriveState.IsAsleep(path) || !System.IO.Directory.Exists(path)) return;
         _changed ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), System.Windows.Threading.DispatcherPriority.Background,
-            (_, _) => { _changed!.Stop(); if (_watcher != null && string.Equals(_watched, _path, StringComparison.OrdinalIgnoreCase) && !IsSearch) Refresh(); },
-            System.Windows.Threading.Dispatcher.CurrentDispatcher);
+            (_, _) => ReloadWhenDue(), System.Windows.Threading.Dispatcher.CurrentDispatcher);
         _changed.Stop();
         try
         {
@@ -36,18 +37,44 @@ public sealed partial class ExplorerTab
                 IncludeSubdirectories = false,
             };
             var timer = _changed;
-            void Soon(object? s, EventArgs e) => timer.Dispatcher.BeginInvoke(() => { timer.Stop(); timer.Start(); });
+            // only the first change of a run goes to the window's thread: a call for each held the lock of its message queue
+            // so often that on a busy PC the window waited for it, up to 0.8 s at a time (2026-12-26)
+            void Soon(object? s, EventArgs e)
+            {
+                long now = Environment.TickCount64;
+                Volatile.Write(ref _lastChange, now);
+                if (Interlocked.Exchange(ref _told, 1) == 0) timer.Dispatcher.Post(() => { _firstChange = now; timer.Interval = TimeSpan.FromMilliseconds(300); timer.Start(); });
+            }
             w.Created += Soon; w.Deleted += Soon; w.Renamed += Soon; w.Changed += Soon;
-            w.Error += (_, e) => Log.Warn($"Folder watch stopped for {path}: {e.GetException().Message}");
+            w.Error += (_, e) =>
+            {
+                if (e.GetException() is InternalBufferOverflowException) Soon(null, e);   // more changes than Windows could tell: it goes on watching
+                else Log.Warn($"Folder watch stopped for {path}: {e.GetException().Message}");
+            };
             w.EnableRaisingEvents = true;
             _watcher = w; _watched = path;
         }
         catch (Exception e) { Log.Warn($"Can't watch {path} for changes: {e.Message}"); }
     }
 
+    private void ReloadWhenDue()
+    {
+        long now = Environment.TickCount64;
+        if (IsLoading) _firstChange = now;   // a new reload would cancel this one: a slow folder would never show
+        long wait = IsLoading ? 300 : ReloadIn(now, _firstChange, Volatile.Read(ref _lastChange));
+        if (wait > 0) { _changed!.Interval = TimeSpan.FromMilliseconds(wait); return; }
+        _changed!.Stop();
+        Volatile.Write(ref _told, 0);   // before the reload, so a change during it brings the next one
+        if (_watcher != null && string.Equals(_watched, _path, StringComparison.OrdinalIgnoreCase) && !IsSearch) Refresh();
+    }
+
+    /// <summary>How many ms until a changed folder reloads: 300 after its last change, but at most a second after the first.</summary>
+    internal static long ReloadIn(long now, long first, long last) => Math.Max(0, Math.Min(last + 300, first + 1000) - now);
+
     private void StopWatching()
     {
         _changed?.Stop();
+        Volatile.Write(ref _told, 0);
         if (_watcher == null) return;
         _watcher.EnableRaisingEvents = false;
         _watcher.Dispose();

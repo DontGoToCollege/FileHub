@@ -23,6 +23,15 @@ public static class UiWatchdog
         try { loop(); } finally { Interlocked.Increment(ref drags); }
     }
 
+    /// <summary>BeginInvoke for threads of low priority. It holds the lock of the window's message queue for a moment, and on a PC whose
+    /// processors are all full such a thread can lose its own right then, for seconds: the window would wait as long.</summary>
+    public static void Post(this Dispatcher ui, Action what, DispatcherPriority at = DispatcherPriority.Normal)
+    {
+        var me = Thread.CurrentThread; var usual = me.Priority;
+        me.Priority = ThreadPriority.Highest;
+        try { ui.BeginInvoke(at, what); } finally { me.Priority = usual; }
+    }
+
     public static void Start(Dispatcher ui)
     {
         var t = new Thread(() =>
@@ -30,7 +39,8 @@ public static class UiWatchdog
             // attaching dotnet-stack costs FileHub seconds of CPU, so at most every 10 min, and not for the known startup freeze
             DateTime lastDump = DateTime.UtcNow - TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(30);
             uint id = 0;
-            ui.BeginInvoke(DispatcherPriority.Send, () => id = Native.GetCurrentThreadId()).Wait();
+            // above the usual: on a PC whose processors are all busy (a build, an install) the window still gets its turn
+            ui.BeginInvoke(DispatcherPriority.Send, () => { id = Native.GetCurrentThreadId(); Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; }).Wait();
             while (!ui.HasShutdownStarted)
             {
                 Thread.Sleep(250);
@@ -39,6 +49,7 @@ public static class UiWatchdog
                 var (cpu, gc, state) = (CpuMs(id), GC.GetTotalPauseDuration(), "");
                 var sw = Stopwatch.StartNew();
                 var op = ui.BeginInvoke(DispatcherPriority.Send, () => { });   // Send: measures only the work running now, not the queue
+                long queued = sw.ElapsedMilliseconds;   // over a few ms: another thread held the message queue's lock
                 Task<string?>? dump = null;
                 if (op.Wait(TimeSpan.FromMilliseconds(300)) != DispatcherOperationStatus.Completed) state = StateOf(id);
                 if (op.Wait(TimeSpan.FromMilliseconds(700)) != DispatcherOperationStatus.Completed
@@ -50,7 +61,7 @@ public static class UiWatchdog
                 op.Wait();
                 long ms = sw.ElapsedMilliseconds;
                 if (ms > 300 && !InDrag())
-                    Log.Warn($"UI thread busy {ms} ms (running {CpuMs(id) - cpu}, GC {(GC.GetTotalPauseDuration() - gc).TotalMilliseconds:F0}{state})" + (dump?.Result is { } f ? $" (stacks: {f})" : ""));
+                    Log.Warn($"UI thread busy {ms} ms (running {CpuMs(id) - cpu}, GC {(GC.GetTotalPauseDuration() - gc).TotalMilliseconds:F0}{(queued > 30 ? $", message queue held {queued}" : "")}{state})" + (dump?.Result is { } f ? $" (stacks: {f})" : ""));
             }
         }) { IsBackground = true, Name = "UI watchdog", Priority = ThreadPriority.AboveNormal };
         t.Start();
