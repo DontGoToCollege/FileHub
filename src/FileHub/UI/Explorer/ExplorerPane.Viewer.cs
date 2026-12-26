@@ -159,8 +159,9 @@ public partial class ExplorerPane
         int i = FileList.SelectedItem is { } cur ? shown.IndexOf(cur) : -1;
         // from a picture or video, the next picture or video: the .srt beside a video isn't something to view
         bool media = FileList.SelectedItem is FileItem c && MediaPane.IsMedia(c);
-        int next = NextFile(shown.Count, i, dir, AppSettings.Current.Viewer.LoopFiles,
-            j => shown[j] is FileItem { IsDirectory: false } f && (!media || MediaPane.IsMedia(f)));
+        bool slides = Media.IsSlideshow;   // pictures only, round and round
+        int next = NextFile(shown.Count, i, dir, slides || AppSettings.Current.Viewer.LoopFiles,
+            j => shown[j] is FileItem { IsDirectory: false } f && (slides ? MediaPane.IsPicture(f) : !media || MediaPane.IsMedia(f)));
         return next < 0 ? null : (FileItem)shown[next];
     }
 

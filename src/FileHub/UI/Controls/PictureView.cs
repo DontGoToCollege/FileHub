@@ -175,6 +175,7 @@ public sealed class PictureView : Grid
         _stage.ContextMenuOpening += (_, e) =>
         {
             if (!HasPicture) e.Handled = true;
+            Pane?.SlideshowMenu(menu);
             crop.Visibility = CanCrop?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
             snapLine.Visibility = snapLeft.Visibility = snapRight.Visibility = CanSnap?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
             snapLeft.InputGestureText = Shortcuts.Get("snapleft"); snapRight.InputGestureText = Shortcuts.Get("snapright");

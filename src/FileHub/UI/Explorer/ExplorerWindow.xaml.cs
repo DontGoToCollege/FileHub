@@ -283,6 +283,6 @@ public partial class ExplorerWindow : Window
         "viewernextaudio", "viewershot",
         "snapleft", "snapright", "viewerfull", "viewerfullscreen", "viewerframeless", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewerfitpage", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerprint", "viewerhud",
         "viewerzoomin", "viewerzoomin2", "viewerzoomout", "viewerzoomout2", "viewerfliph", "viewerflipv",
-        "viewersave", "viewersaveas", "viewerredo", "viewermarkup",
+        "viewersave", "viewersaveas", "viewerredo", "viewermarkup", "viewerslideshow",
     };
 }

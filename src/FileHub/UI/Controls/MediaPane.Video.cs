@@ -349,6 +349,7 @@ public partial class MediaPane
         }
         Item(menu, "Screenshot", () => VideoCommand("screenshot"), keys: Key("viewershot"));
         if (CanCropVideo) Item(menu, "Crop", StartCrop);
+        if (_videoAnimated) SlideshowMenu(menu);
         menu.Items.Add(new Separator());
         Item(menu, "Show in folder", () => Send("showinfolder"));
         Item(menu, "Open with…", () => Send("openwith"));

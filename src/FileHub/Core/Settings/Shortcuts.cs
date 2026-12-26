@@ -97,6 +97,7 @@ public static class Shortcuts
         new("viewerredo", MediaViewer, "PDF form: redo (undo is Ctrl+Z)", "Ctrl+Y"),
         new("viewermarkup", MediaViewer, "PDF: markup tools", "E"),
         new("viewerdelete", MediaViewer, "PDF: delete the selected markup, or pages in the page manager", "Delete"),
+        new("viewerslideshow", MediaViewer, "Pictures: slideshow (Space pauses it, Esc ends it)", "P"),
         new("viewerinfo", MediaViewer, "Picture info (PDF: properties)", "I"),
         new("viewerhud", MediaViewer, "Show or hide the on-screen controls (videos and pictures each remember their own)", "H"),
         new("viewercopy", MediaViewer, "Copy image (PDF: selected text)", "Ctrl+C"),

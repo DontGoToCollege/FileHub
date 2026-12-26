@@ -36,7 +36,7 @@ public partial class ExplorerWindow
         // any key ends a snap drag; Esc does only that
         if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt) && CancelSnapDrag() && key == Key.Escape)
         { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        if (pane != null && !InTextBox && pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false))
+        if (pane != null && !InTextBox && (pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false) || pane.Media.SlideKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key))))
         { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // the quick preview's keys, also from its own read-only text; not while its password box is typed in
         if (pane != null && !(Keyboard.FocusedElement is TextBox { IsReadOnly: false } or PasswordBox) && pane.QuickPreviewKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), e.IsRepeat))
@@ -88,7 +88,7 @@ public partial class ExplorerWindow
     /// True when it was used.</summary>
     public static bool MediaKey(ExplorerPane pane, string gesture, bool viewerFocused, bool listFocused)
     {
-        if (pane.Media.CropKey(gesture, viewerFocused)) return true;
+        if (pane.Media.CropKey(gesture, viewerFocused) || pane.Media.SlideKey(gesture)) return true;
         if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
         {
             if (viewerFocused && pane.Media.PdfSidebarKey(gesture)) return false;
@@ -160,6 +160,7 @@ public partial class ExplorerWindow
             case "viewerinfo": return pane.Media.PictureCommand("info");
             case "viewercopy": return pane.Media.PictureCommand("copy");
             case "viewerhud": return pane.Media.ToggleHud();
+            case "viewerslideshow": return pane.Media.ToggleSlideshow();
             case "viewerprint": return pane.Media.IsPdfShown && pane.Media.PictureCommand("print");
             case "viewersave": return pane.Media.IsPdfShown && pane.Media.PictureCommand("save");
             case "viewersaveas": return pane.Media.IsPdfShown && pane.Media.PictureCommand("saveas");

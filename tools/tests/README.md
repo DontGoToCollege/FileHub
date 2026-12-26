@@ -33,6 +33,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `opensave-sandbox.ps1` (runs `opensave-guest.ps1`) | the strip under Open and Save windows: save, open and folder windows, Paint, Edge, pick mode, the switch, FileHub killed | this PC, in Windows Sandbox |
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
+| `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
 | `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; crop and convert leave them alone | this PC, background test mode, *lib* |
 | `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |

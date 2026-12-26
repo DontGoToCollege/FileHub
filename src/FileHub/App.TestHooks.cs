@@ -91,6 +91,9 @@ public partial class App
                         case "crop" when i + 1 < args.Length:   // MediaPane.CropTest
                             vp.Media.CropTest(args[++i]);
                             break;
+                        case "slideshow" when i + 1 < args.Length:   // MediaPane.SlideshowTest
+                            vp.Media.SlideshowTest(args[++i]);
+                            break;
                         case "pdfretry":
                             if (!vp.Media.PictureCommand("retry")) Log.Warn("--viewer pdfretry: no PDF shown");
                             break;

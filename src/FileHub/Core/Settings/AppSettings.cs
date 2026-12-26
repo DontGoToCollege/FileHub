@@ -210,6 +210,9 @@ public sealed class ViewerSettings : SettingsBase
     private bool _cropSaveAsCopy = true;
     /// <summary>Crop's "Save as copy" tick: ticked the first time, then the last choice.</summary>
     public bool CropSaveAsCopy { get => _cropSaveAsCopy; set => Set(ref _cropSaveAsCopy, value); }
+    private int _slideshowSeconds = 5;
+    /// <summary>The slideshow's time per picture (its menu: 3, 5, 10 or 30).</summary>
+    public int SlideshowSeconds { get => _slideshowSeconds; set => Set(ref _slideshowSeconds, value); }
     private bool _loopFiles = true;
     /// <summary>Stepping past the last file goes back to the first, and before the first to the last.</summary>
     public bool LoopFiles { get => _loopFiles; set => Set(ref _loopFiles, value); }

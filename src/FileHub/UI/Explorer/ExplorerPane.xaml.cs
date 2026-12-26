@@ -49,8 +49,8 @@ public partial class ExplorerPane : UserControl
         FileList.QuickPreview = OpenQuickPreview;
 
         Tab.PropertyChanged += Tab_PropertyChanged;
+        Tab.Navigated += () => { Media.StopSlideshow(); CloseQuickPreview(keys: false); UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
         IsVisibleChanged += (_, _) => { if (Tab.NamesLocked) Dispatcher.BeginInvoke(AskPassword); };
-        Tab.Navigated += () => { CloseQuickPreview(keys: false); UpdateCrumbs(); UpdateNavSelection(); FileList.SetCollapsedGroups(CollapsedHere()); (Window.GetWindow(this) as ExplorerWindow)?.PaneNavigated(this); };
         Tab.SelectAfterLoad += (p, also) => { _pendingSelect = p; _pendingAlso = also?.ToList(); };
 
         BuildNavTree();

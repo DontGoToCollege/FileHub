@@ -111,6 +111,7 @@ public partial class MediaPane
     private bool _shownSince;   // a picture was shown since the last Release: its memory goes back to Windows soon after
     private void Release()
     {
+        StopSlideshow();
         CancelCrop();
         SnapCancel();
         bool had = _shownSince; _shownSince = false;
