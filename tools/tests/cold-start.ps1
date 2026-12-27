@@ -43,3 +43,4 @@ Test-App 2 {
   Check ($held -le $HeldLimit) "cold: the window's thread is never held over $HeldLimit ms" "best of ${Runs}: $held ms"
   "COLD START: $($script:failed.Count) bad (best of $Runs cold: Ready $ready ms, held $held ms)"
 }
+exit 0   # Test-App has already left with 1 if a check failed; without this the exit code is robocopy's own, 1 for "copied"

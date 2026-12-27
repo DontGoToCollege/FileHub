@@ -1,7 +1,7 @@
 # Helpers for the scripts about FileHub's updates, on top of lib.ps1: two small real builds of this source (900.0.1 and 900.0.2), a pretend GitHub
 # on this PC, the program folder in any state an update leaves it, and kills at a stage of the swap. Dot-source it, then Test-Update 5 { ... }.
-# The two builds stay in dist\update-test (git ignores it) and are made again when the source is newer (a folder's date counts too, for a deleted file): they take three minutes, and three scripts use them.
 param([string]$Name = 'update', [string]$Library = "$PSScriptRoot\..\..\FileHub-Library")
+. "$PSScriptRoot\update-build.ps1"
 . "$PSScriptRoot\lib.ps1" -Name $Name -Library $Library -Exe "$env:TEMP\filehub-tests\$Name-$PID\app\FileHub.exe"
 $A = "$S\app"; $web = "$S\web"; $OldV = '900.0.1'; $NewV = '900.0.2'; $NoStart = '900.0.3'; $NoRun = '900.0.4'
 $script:runs = 0
@@ -53,17 +53,7 @@ function Check-Clean([string]$Version, [string]$What) {
 
 $make = {
   foreach ($dir in $A, $web, "$S\v") { [void][IO.Directory]::CreateDirectory($dir) }
-  $root = (Resolve-Path "$PSScriptRoot\..\..").ProviderPath; $kept = "$root\dist\update-test"; $source = Get-ChildItem "$root\src" -Recurse | Where-Object FullName -notmatch '\\(bin|obj)(\\|$)' | Sort-Object LastWriteTimeUtc | Select-Object -Last 1
-  $one = New-Object Threading.Mutex $false, 'Local\FileHubUpdateBuilds'; try { [void]$one.WaitOne() } catch [Threading.AbandonedMutexException] { }
-  try { foreach ($v in $OldV, $NewV) {
-    $at = [DateTime]::UtcNow; $file = Get-Item "$kept\$v.exe" -ErrorAction SilentlyContinue
-    if (!$file -or $file.LastWriteTimeUtc -lt $source.LastWriteTimeUtc) {
-      & "$env:ProgramFiles\dotnet\dotnet.exe" publish "$root\src\FileHub\FileHub.csproj" -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:PublishReadyToRun=false "-p:Version=$v" --artifacts-path "$S\b" -o "$S\out" -v q -nologo | Out-Null
-      if ($LASTEXITCODE) { throw "the build of $v failed" }
-      [void][IO.Directory]::CreateDirectory($kept); Copy-Item "$S\out\FileHub.exe" "$kept\$v.exe"; [IO.File]::SetLastWriteTimeUtc("$kept\$v.exe", $at)   # as old as its source: a change made while building counts
-    }
-    Copy-Item "$kept\$v.exe" "$S\v"
-  } } finally { $one.ReleaseMutex() }
+  foreach ($v in $OldV, $NewV) { Copy-Item (Get-Build $v '-p:SelfContained=false', '-p:PublishReadyToRun=false' $S) "$S\v" }
   # a version that runs when asked (the probe) and closes at once as FileHub, and one that doesn't run at all
   foreach ($v in $NoStart, $NoRun) {
     $src = "[assembly: System.Reflection.AssemblyFileVersion(`"$v.0`")] class P$($v[-1]) { static int Main(string[] a) { return a.Length == 1 && a[0] == `"--update-probe`" && $(($v -eq $NoStart).ToString().ToLower()) ? 0 : 5; } }"

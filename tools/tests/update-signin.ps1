@@ -5,19 +5,19 @@
 #   update-signin.ps1 [-Only signin,full]
 param([string[]]$Only = @('signin', 'full'))
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\host.ps1"
+. "$PSScriptRoot\host.ps1"; . "$PSScriptRoot\update-build.ps1"
 $script:bad = 0
 function Must([string]$What, $Ok, [string]$More = '') { if (!$Ok) { $script:bad++ }; Has $What ([bool]$Ok) $(if ($Ok) { '' } else { $More }) }
 function Restart-Guest { $vm = Get-TestVM; Stop-VM $vm -Force -WarningAction SilentlyContinue; Start-VM $vm; $until = (Get-Date).AddSeconds(300)
   while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
 # what stands in C:\Fh and what runs, as text
 function State { Invoke-TestPC {
-  $hash = (Get-FileHash C:\Fh\FileHub.exe).Hash; $is = foreach ($n in 'FileHub', 'old', 'bad') { if ($hash -eq (Get-FileHash "C:\Test\$n.exe").Hash) { $n } }
+  $hash = (Get-FileHash C:\Fh\FileHub.exe).Hash; $log = @(Get-ChildItem C:\Fh\FileHub-Data\logs -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Encoding UTF8); $is = foreach ($n in 'FileHub', 'old', 'bad') { if ($hash -eq (Get-FileHash "C:\Test\$n.exe").Hash) { $n } }
   $shell = Get-Item HKCU:\Software\Classes\Directory\shell -ErrorAction SilentlyContinue; $verb = if ($shell) { $shell.GetValue('') }
   $command = if (Test-Path HKCU:\Software\Classes\Directory\shell\openinfilehub\command) { (Get-Item HKCU:\Software\Classes\Directory\shell\openinfilehub\command).GetValue('') }
   [pscustomobject]@{ Exe = "$is"; Runs = @(Get-Process FileHub* -ErrorAction SilentlyContinue).Count; Note = "$(Get-Content C:\Fh\FileHub.update -ErrorAction SilentlyContinue)"
     Left = @(Get-ChildItem C:\Fh -File | Where-Object Name -ne 'FileHub.exe' | ForEach-Object Name) -join ' '; Verb = $verb -eq 'openinfilehub' -and $command -match '^"C:\\Fh\\FileHub\.exe"'
-    Started = "$(@(Get-Content C:\Fh\FileHub-Data\logs\*.log -Encoding UTF8 | Select-String 'FileHub \S+ starting')[-1])"; Last = @(Get-Content C:\Fh\FileHub-Data\logs\*.log -Encoding UTF8 | Select-String 'Update:|Ready \d' | Select-Object -Last 5 | ForEach-Object Line) -join ' | ' } } }
+    Started = "$($log | Select-String 'FileHub \S+ starting' | Select-Object -Last 1)"; Last = @($log | Select-String 'Update:|Ready \d' | Select-Object -Last 5 | ForEach-Object Line) -join ' | ' } } }
 # the taskbars as they are now, seen from the desktop
 function Taskbars { Invoke-TestPC { Remove-Item C:\Test\bars.txt -ErrorAction SilentlyContinue }; Start-TestApp conhost.exe '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Test\hands-guest.ps1'
   $b = Until { "$(Get-Content C:\Test\bars.txt -ErrorAction SilentlyContinue | Select-String ' bars ' | Select-Object -Last 1)" -match 'windows=0 filehub=1$' } 120; $last = Invoke-TestPC { "$(Get-Content C:\Test\bars.txt | Select-Object -Last 1)"; Set-Content C:\Test\bars.stop 1 }; if ($b) { 'right' } else { "$last" } }
@@ -28,6 +28,10 @@ function Sign-In([string]$New, [string]$Version) {
   Restart-Guest
 }
 
+# an older FileHub: this source under a lower number, built like a release. Made here (minutes) before anything runs
+$work = "$env:TEMP\filehub-tests\update-signin-$PID"
+try { $old = Copy-ToTestPC (Get-Build '0.3.100' '--self-contained', 'true', '-p:IncludeNativeLibrariesForSelfExtract=true' $work) } finally { if (Test-Path $work) { Remove-Item $work -Recurse -Force } }
+Invoke-TestPC { param($old) Move-Item $old C:\Test\old.exe -Force } $old
 Invoke-TestPC { Set-ExecutionPolicy Bypass -Scope Process -Force; & C:\Test\update-signin-guest.ps1 make }
 $version = Invoke-TestPC { ([version](Get-Item C:\Test\FileHub.exe).VersionInfo.FileVersion).ToString(3) }
 
@@ -37,6 +41,7 @@ if ($Only -contains 'signin') {
     '{"Index":{"IndexAllFixedDrives":false,"Roots":["C:\\Work"],"ContentIndexing":false,"MetadataIndexing":false,"ThumbnailCaching":false,"PictureText":false,"GetLibrary":false},"General":{"HubHotkey":"","StartWithWindows":true,"KeepUpToDate":false},"StartMenu":{"ReplaceWinKey":false,"ReplaceWinE":false},"Taskbar":{"Enabled":true},"Explorer":{"OpenFoldersInFileHub":true}}' | Set-Content C:\Fh\FileHub-Data\settings.json -Encoding ascii }
   Start-TestApp C:\Fh\FileHub.exe '--tray'
   Must 'the old version makes its logon task' (Until { (Get-ScheduledTask | Where-Object { $_.TaskName -like 'FileHub (*' -and $_.Actions.Execute -eq 'C:\Fh\FileHub.exe' }) -and (Get-Content C:\Fh\FileHub-Data\logs\*.log -ErrorAction SilentlyContinue | Select-String 'Ready \d+ ms') } 90) (State | Out-String)
+  if ($script:bad) { 'NEVER RAN: the rest, as the old version did not start'; 'UPDATE SIGN-IN: 1 bad'; exit 1 }
   Start-TestApp C:\Fh\FileHub.exe '--exit'
 
   Sign-In 'FileHub' $version
