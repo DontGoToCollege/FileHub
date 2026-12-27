@@ -13,8 +13,14 @@
 
         <!-- navigation rail -->
         <Border Background="{DynamicResource PaneBackgroundBrush}" Padding="4,12">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Top">
+            <!-- on a low screen the page list scrolls, so the buttons and status lines below it are never cut off -->
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="16,0,0,16">
                         <TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" FontSize="20" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
                         <TextBlock x:Name="HubName" Text="File Hub" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -25,18 +31,9 @@
                                  AutomationProperties.Name="Find a setting" ToolTip="Find a setting: type words from its name"/>
                         <TextBlock x:Name="SettingsSearchHint" Text="Find a setting" Margin="9,0,0,0" VerticalAlignment="Center" Opacity="0.55" IsHitTestVisible="False"/>
                     </Grid>
-                    <ListBox x:Name="SettingsResults" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="4,0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="520" MouseUp="SettingsResults_MouseUp" KeyDown="SettingsResults_KeyDown">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="2,3">
-                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding Where}" Style="{StaticResource Caption}"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock x:Name="SettingsNone" Text="No setting matches." Style="{StaticResource Caption}" Margin="16,4" Visibility="Collapsed"/>
+                </StackPanel>
+                <Grid Grid.Row="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                     <StackPanel x:Name="NavButtons">
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="search" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Search"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="index" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Index &amp; database"/></StackPanel></ToggleButton>
@@ -52,8 +49,21 @@
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="help" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE897;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Search syntax"/></StackPanel></ToggleButton>
                     <ToggleButton Style="{StaticResource NavRailButton}" Tag="shortcuts" Click="Nav_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE765;" Style="{StaticResource Glyph}" Margin="0,0,12,0"/><TextBlock Text="Shortcuts"/></StackPanel></ToggleButton>
                     </StackPanel>
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom" Margin="12,0,12,4">
+                </ScrollViewer>
+                    <ListBox x:Name="SettingsResults" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="4,0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Top" MouseUp="SettingsResults_MouseUp" KeyDown="SettingsResults_KeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,3">
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Where}" Style="{StaticResource Caption}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="SettingsNone" VerticalAlignment="Top" Text="No setting matches." Style="{StaticResource Caption}" Margin="16,4" Visibility="Collapsed"/>
+                </Grid>
+                <StackPanel Grid.Row="2" Margin="12,8,12,4">
                     <Button Content="Open Explorer" Click="OpenExplorer_Click" Margin="0,0,0,8"/>
                     <ToggleButton x:Name="RealTimeToggle" Style="{StaticResource Chip}" HorizontalAlignment="Stretch" Margin="0,0,0,6" Click="RealTimeToggle_Click"
                                   ToolTip="Real-time indexing: new, changed and deleted files are added to the index as they happen. Off = the index only changes on a rebuild.">
@@ -66,8 +76,7 @@
                     <TextBlock x:Name="IndexStatus" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="ContentStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
-                <Border/>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <Border Grid.Column="1" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">

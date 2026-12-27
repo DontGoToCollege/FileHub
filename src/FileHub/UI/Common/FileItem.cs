@@ -161,7 +161,7 @@ public sealed class FileItem : ObservableObject
         return new SharpRequest(FullPath, IsDirectory, ModifiedUtc.Ticks, img =>
         {
             if (!_sharpWanted) return;
-            if (img == null) { _noSharp = true; return; }
+            if (img == null) { _noSharp = !Platform.DriveState.IsAsleep(FullPath); return; }   // asleep: not read, so ask again once awake
             _sharp = img;
             OnPropertyChanged(nameof(Icon));
         });

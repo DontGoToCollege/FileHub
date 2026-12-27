@@ -37,8 +37,16 @@
         </Grid>
 
         <!-- filter chips + view controls -->
-        <Grid Grid.Row="1" Margin="16,4,16,8">
-            <StackPanel Orientation="Horizontal" x:Name="Chips">
+        <!-- the chips wrap to a second row where they and the view controls don't fit side by side -->
+        <Grid Grid.Row="1" Margin="16,2,16,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <WrapPanel x:Name="Chips">
+                <WrapPanel.Resources>
+                    <Style x:Key="Chip" TargetType="ToggleButton" BasedOn="{StaticResource Chip}"><Setter Property="Margin" Value="0,2,6,2"/></Style>
+                </WrapPanel.Resources>
                 <ToggleButton Style="{StaticResource Chip}" Content="All" Tag="" IsChecked="True" Click="Chip_Click"/>
                 <ToggleButton Style="{StaticResource Chip}" Content="Folders" Tag="folder" Click="Chip_Click"/>
                 <ToggleButton Style="{StaticResource Chip}" Content="Pictures" Tag="picture" Click="Chip_Click"/>
@@ -48,8 +56,8 @@
                 <ToggleButton Style="{StaticResource Chip}" Content="Code" Tag="code" Click="Chip_Click"/>
                 <ToggleButton Style="{StaticResource Chip}" Content="Archives" Tag="archive" Click="Chip_Click"/>
                 <ToggleButton Style="{StaticResource Chip}" Content="Apps" Tag="executable" Click="Chip_Click"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            </WrapPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="2,2,0,2">
                 <TextBlock Text="Sort" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <ComboBox x:Name="SortCombo" Width="120" SelectionChanged="Sort_Changed" MinHeight="28">
                     <ComboBoxItem Content="Relevance" Tag="None"/>

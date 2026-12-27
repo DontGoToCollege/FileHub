@@ -4,7 +4,7 @@
   "checks": [
     { "name": "Starts and opens a window", "general": true, "where": "here", "covers": ["src/*"],
       "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe", "pass": "a window opened", "minutes": 4 },
-    { "name": "Self-test: plain logic", "where": "here", "covers": ["src/FileHub/Core/SelfTest*", "*/Core/Pdf/*", "*/Core/Settings/*", "*/Core/Shell/Library*", "*/Core/Shell/RawPreview*", "*/Core/Update/UpdatePlan*", "*/Core/Indexing/RereadTimes*", "*/Core/Shell/ZipPassword*"],
+    { "name": "Self-test: plain logic", "where": "here", "covers": ["src/FileHub/Core/SelfTest*", "*/Core/Pdf/*", "*/Core/Settings/*", "*/Core/Shell/Library*", "*/Core/Shell/RawPreview*", "*/Core/Update/UpdatePlan*", "*/Core/Indexing/RereadTimes*", "*/Core/Shell/ZipPassword*", "*/UI/Common/Sizing*"],
       "run": "& tools/tests/redo-self.ps1", "pass": "SELF-TEST: exit 0", "minutes": 10 },
     { "name": "The version by the name: folder windows and the Hub", "where": "here", "covers": ["src/FileHub/FileHub.csproj", "src/FileHub/app.manifest", "src/FileHub/App.xaml.cs", "*/UI/Hub/HubWindow*", "*/UI/Explorer/ExplorerWindow*"],
       "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe -Names", "pass": "the version stands by every name", "minutes": 4 },
@@ -36,8 +36,14 @@
       "run": "& tools/tests/raw-app.ps1", "pass": "RAW: 0 bad" },
     { "name": "Slideshow", "where": "here", "covers": ["*Slideshow*", "*/UI/Controls/MediaPane.Picture*"],
       "run": "& tools/tests/slideshow-app.ps1", "pass": "SLIDESHOW: 0 bad" },
+    { "name": "The video controls still hear the mouse after many videos", "where": "here", "covers": ["*/Core/Shell/Mpv*"],
+      "run": "& tools/tests/video-hud-app.ps1", "pass": "VIDEO HUD: 0 bad", "minutes": 4 },
+    { "name": "Subtitle search: helper found, typed search, nothing replaced, Esc", "where": "here", "covers": ["*/Core/Shell/Mpv*", "*/uosc/lib/menus.lua", "*/UI/Explorer/ExplorerWindow.Keys*"],
+      "run": "& tools/tests/subtitles-app.ps1", "pass": "SUBTITLES: 0 bad" },
     { "name": "Zips with passwords: open, make, wrong password, cancelled", "where": "here", "covers": ["*/Core/Shell/Zip*", "*/Core/Shell/Unzip*", "*/UI/Tools/CompressMenu*"],
       "run": "& tools/tests/zip-password-app.ps1", "pass": "ZIP PASSWORD: 0 bad" },
+    { "name": "Any scaling: 6 across, windows inside the screen, no overlapping buttons", "where": "testpc", "covers": ["*/UI/Common/Sizing*", "*/UI/Common/ScreenFit*", "*/UI/Explorer/ExplorerWindow.xaml*", "*/UI/Explorer/ExplorerPane.xaml*", "*/UI/Hub/HubWindow*", "*/UI/Controls/VirtualizingWrapPanel*", "*/UI/Controls/FileListControl*", "*/UI/Themes/Styles.xaml"],
+      "run": "& tools/tests/scale-testpc.ps1", "pass": "SCALE: 0 bad", "minutes": 12 },
     { "name": "Zips with passwords on a full drive", "where": "testpc", "covers": ["*/Core/Shell/ZipPassword*", "*/Core/Shell/ZipMake*", "*/Core/Shell/Unzip*"],
       "run": "& tools/tests/on-testpc.ps1 -Run zip-password-full.ps1", "pass": "ZIP PASSWORD FULL: 0 bad" },
 

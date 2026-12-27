@@ -2,6 +2,24 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.251
+
+From two chats: "Filehub video player bugs" (video controls, subtitle search) and the any screen size and scaling work.
+
+### Fixed
+- **The video player's controls no longer stop appearing** after going in and out of videos for a while (about 20). Moving or clicking the mouse on the video shows them again, without restarting FileHub.
+- **Subtitles → Search online works.** It shows results for the file's name; click one and it's downloaded, saved beside the video and turned on. While the search is open you can type another name (Enter searches), and Esc closes the search, not the video. With the video beside the file list, the keys go to the search only while the video has them (click it); in the list, Enter opens the file as usual. A subtitle already beside the video is never replaced: the new one gets "(2)" after its name. FileHub fetches the small search helper it needs by itself (Hub → Dependencies, "uosc subtitle helper"). OpenSubtitles allows only a few downloads a day (5 when tried).
+- **Extra large icons stay 6 across on smaller screens;** icons and thumbnails are sharp above 100% scaling.
+- **Explorer fits narrow windows:** long navigation names end in …, the navigation pane can't be crushed or crowd out the files, and toolbar and status bar no longer overlap.
+- **Fits any screen and scaling:** windows, saved places, menus and taskbar pop-ups stay on their monitor; bigger battery icon.
+- **A maximized folder window no longer has a black strip above its tabs.** On low screens the Hub's page list scrolls, its search filters wrap to a second line, and tall dialogs scroll instead of running off the screen.
+
+### Known issues
+- While thousands of files change at once, the window can stall for about a third of a second. 0.3.250 does the same.
+- Right after Windows starts, the Start menu or the first folder window can take a few seconds to open (1.8 to 4.3 seconds seen on a freshly booted test PC; 0.3.250 passed that check the one time it ran there). Once the PC has been up a while, both versions open equally fast.
+
+**Worth trying by hand:** open a video in a narrow window and in the side view beside the file list, use Subtitles → Search online, then move the window to a screen with another scaling and check that the search and the video controls still fit and respond.
+
 ## 0.3.250
 
 From the chat "Find why FileHub's memory grows to gigabytes".

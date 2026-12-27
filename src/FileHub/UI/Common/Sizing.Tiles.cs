@@ -5,11 +5,11 @@ namespace FileHub.UI.Common;
 /// <summary>Sizes of the icon views' tiles and pictures, and the physical pixels a picture is asked for.</summary>
 public static partial class Sizing
 {
-    public const double ExtraLargeTile = 272, ExtraLargeTileMin = 168, ExtraLargePicture = 256;
+    public const double ExtraLargeTile = 272, ExtraLargeTileMin = 160, ExtraLargePicture = 256;
 
     /// <summary>
     /// Extra large icons in a list <paramref name="width"/> DIPs wide (scrollbar excluded): full size where 6 or more fit
-    /// across, else smaller so 6 still do, but never under 168 (a narrow split view shows fewer).
+    /// across, else smaller so 6 still do, but never under 160 (a narrow split view shows fewer).
     /// </summary>
     public static (double Tile, double Picture) ExtraLarge(double width)
     {

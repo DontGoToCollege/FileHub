@@ -46,6 +46,17 @@ public static class ScreenFit
             var fit = Sizing.Fit(now, Sizing.WithFrame(work, frame));
             if (fit.TopLeft != now.TopLeft) Native.MoveWindowTo(hwnd, fit.X, fit.Y);
         }
+        // a resizable dialog sized by its content (a MaxHeight would stop maximizing it too): past the screen's height it
+        // gets the screen's, and scrolls
+        void Cap()
+        {
+            if (w.SizeToContent == SizeToContent.Manual || w.WindowState != WindowState.Normal) return;
+            var (_, work, scale) = MonitorOf(new WindowInteropHelper(w).Handle);
+            if (w.ActualHeight <= work.Height / scale) return;
+            double width = Math.Min(w.ActualWidth, work.Width / scale);
+            w.SizeToContent = SizeToContent.Manual;
+            w.Width = width; w.Height = work.Height / scale;
+        }
         void MoveSoon() => w.Dispatcher.BeginInvoke(Move, DispatcherPriority.Loaded);
         w.SourceInitialized += (_, _) =>
         {
@@ -59,8 +70,8 @@ public static class ScreenFit
             Shown[w] = () => { Size(); Move(); };
             Watch();
         };
-        w.Loaded += (_, _) => MoveSoon();
-        w.SizeChanged += (_, _) => { if (w.SizeToContent != SizeToContent.Manual && w.IsLoaded) MoveSoon(); };   // a list of jobs growing
+        w.Loaded += (_, _) => { Cap(); MoveSoon(); };
+        w.SizeChanged += (_, _) => { if (w.SizeToContent != SizeToContent.Manual && w.IsLoaded) { Cap(); MoveSoon(); } };   // a list of jobs growing
         w.Closed += (_, _) => Shown.Remove(w);
     }
 

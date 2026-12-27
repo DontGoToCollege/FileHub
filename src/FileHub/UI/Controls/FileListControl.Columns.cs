@@ -96,6 +96,7 @@ public partial class FileListControl
             ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Disabled);
         }
         ApplyIconSize();
+        ItemsHost()?.InvalidateMeasure();   // Extra large: the same view set again put PictureSize back to 256; the panel refits it
         QueueSharpen();
     }
 

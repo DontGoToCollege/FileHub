@@ -34,7 +34,10 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
 | `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
+| `video-hud-app.ps1` | the video controls still hear the mouse after 36 videos in a row | this PC, background test mode, *lib* |
+| `subtitles-app.ps1` | Search online with a stand-in helper and made-up answers: typing, keys kept out while the list has them, a hostile file name, a file never replaced, a failed download, Esc | this PC, background test mode, *lib* |
 | `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; a slideshow over them; crop and convert leave them alone | this PC, background test mode, *lib* |
+| `scale-testpc.ps1` | 100, 150 and 175% scaling (200% only looked at): Extra large 6 across (5 at 175%), folder window and Hub inside the work area, no buttons on top of each other in the narrowest window; a picture per scaling | this PC, drives the test PC, `-Exe <FileHub.exe>` |
 | `update-build.ps1` | this source as a FileHub.exe of any version number, kept in `dist\update-test` until the source changes | used by `update-lib.ps1` and `update-signin.ps1` |
 | `update-lib.ps1` | helpers for the ones below, on top of `lib.ps1`: two small builds, a pretend GitHub, the program folder in any state of an update | used by `update-*.ps1` |
 | `update-app.ps1` | FileHub updates itself: good and bad releases from a pretend GitHub on this PC, killed at every stage of the swap | this PC, background test mode, *lib* |

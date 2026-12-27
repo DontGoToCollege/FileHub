@@ -19,6 +19,14 @@
         "*/Core/Database/MetaDb.cs"
       ],
       "why": "No thread of FileHub's own runs at the lowest priority, only MetaDb.Low inside SQLite: when it loses its processor while .NET hands out memory, the window waits for it, for seconds on a full PC (docs/notes/diagnostics.md)."
+    },
+    {
+      "find": "SystemParameters\\.(PrimaryScreen|VirtualScreen)",
+      "in": [
+        "src/FileHub/*.cs",
+        "src/FileHub/*.xaml"
+      ],
+      "why": "Size for the window's own monitor (ScreenFit.MonitorOf)."
     }
   ]
 }

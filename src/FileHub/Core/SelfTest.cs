@@ -421,6 +421,7 @@ public static partial class SelfTest
         Eq("converting", ConvertChecks, "");
         AddressChecks();
         CompareChecks();
+        SizingPaneChecks();
         QuickPreviewChecks();
         RawChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");
@@ -454,6 +455,7 @@ public static partial class SelfTest
         ContentChecks();
         OpenSaveChecks();
         UpdateChecks();
+        ScreenSizingChecks();
         Pdf.PdfSelfTest.Run();
         Ocr();
 
