@@ -191,6 +191,7 @@ public sealed class ThumbIndexer : IDisposable
             while (_content.IsRunning && files.Any(f => ContentIndexer.DriveOf(f.path).oneAtATime) && !_paused && !_fullPassRequested && !ct.IsCancellationRequested)
             { WaitingForContent = true; Status($"Thumbnails {Processed:N0} / {Candidates:N0}: hard drives {hardDrives} wait for content indexing ({_content.Processed:N0} / {_content.Candidates:N0})"); Thread.Sleep(2000); }
             WaitingForContent = false;
+            if (_index.Index != index) _fullPassRequested = true;   // made again without deleted entries: this one no longer hears of renamed folders
             if (_paused || _fullPassRequested) break;
             ct.ThrowIfCancellationRequested();
             DrainChanged(ct);

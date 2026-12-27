@@ -163,6 +163,8 @@ public partial class App
             }
             case "--test-overflow" when TestMode && i + 2 < args.Length && int.TryParse(args[i + 2], out int overflowSecs):   // <folder> <seconds>: watchers miss that long, then an overflow (IndexService.TestOverflowAsync)
                 _ = Index.TestOverflowAsync(args[i + 1], overflowSecs); i += 2; any = true; break;
+            case "--test-relist" when TestMode && i + 1 < args.Length && int.TryParse(args[i + 1], out int relists):   // <times>: every root listed again that often, as after overflows no journal can make up for
+                _ = Index.TestRelistAsync(relists); i++; any = true; break;
             case "--find" when TestMode && i + 1 < args.Length:   // <words>: logs the files whose indexed contents have them
                 string findWords = args[++i];
                 _ = Task.Run(() => { var r = Db.SearchContent(findWords, 5000); Log.Info($"Test find '{findWords}': {r.Count} files: {string.Join(", ", r.Take(20).Select(System.IO.Path.GetFileName))}"); });

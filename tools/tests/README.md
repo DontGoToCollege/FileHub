@@ -48,6 +48,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `boot-trace.ps1` | what FileHub waited for at the last sign-in, from Windows' own boot trace; for reading | this PC, elevated, only reads |
 | `flood-app.ps1` | no freeze while thousands of files change, and the open folder keeps up | this PC, background test mode, *lib* |
 | `reread-app.ps1` | files that keep changing are read again only now and then, and still found; deleted ones leave content search | this PC, background test mode, *lib* |
+| `memory-app.ps1` | memory and dead places in the index after a flood of files, a big tree moved about and 60 re-listings | this PC, background test mode, *lib* |
 | `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? `-Names`: does the version stand by the name in its windows? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |

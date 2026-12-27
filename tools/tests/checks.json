@@ -28,6 +28,8 @@
       "run": "& tools/tests/cold-start.ps1", "pass": "COLD START: 0 bad", "minutes": 10 },
     { "name": "No freeze while thousands of files change", "where": "here", "covers": ["*/Core/Indexing/*", "*/UI/Explorer/ExplorerTab*", "*/UI/Common/IndexingStatus*", "*/Platform/UiWatchdog*"],
       "run": "& tools/tests/flood-app.ps1", "pass": "FLOOD: 0 bad", "minutes": 8 },
+    { "name": "Memory comes back after a flood of files and many re-listings", "where": "here", "covers": ["*/Core/Indexing/*", "*/Platform/NativeMethods*", "src/FileHub/App.TestHooks.cs"],
+      "run": "& tools/tests/memory-app.ps1", "pass": "MEMORY: 0 bad", "minutes": 5 },
     { "name": "Busy files are read again only now and then, and still found", "where": "here", "covers": ["*/Core/Indexing/ContentIndexer*", "*/Core/Database/MetaDb*"],
       "run": "& tools/tests/reread-app.ps1", "pass": "REREAD: 0 bad", "minutes": 8 },
     { "name": "Camera RAW at full size, and in a slideshow", "where": "here", "covers": ["*/Core/Shell/Raw*", "*/Core/Shell/PictureDecoder*", "*/UI/Controls/MediaPane.Picture*", "*Slideshow*", "*/UI/Controls/QuickPreviewCard*", "*/Core/Shell/ShellImaging*"], "minutes": 8,

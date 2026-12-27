@@ -160,6 +160,7 @@ public static partial class SelfTest
                 .Select(p => IndexBuilder.InExcluded(p, ex, Array.Empty<string>()) ? "out" : "in")), "in,out,in,out,in,in");
         Eq("a root added inside an excluded folder still updates", () => IndexBuilder.InExcluded(@"C:\Skip\proj\a.txt", ex, new[] { @"C:\skip\proj\" }), false);
         Eq("folder sizes follow changes", () => FolderSizesFollow(), "");
+        Eq("a drive listed again leaves no dead entries", () => ListedAgainStaysSmall(), "");
         Eq("only drives without a usable journal are listed again", () => string.Join(",", IndexService.SplitCatchUp(new[] { "C:", "F:", "G:" }, r => r != "F:")!), "F:");
         Eq("a folder root inside an indexed drive needs no listing of its own", () => string.Join(",", IndexService.Outermost(new[] { @"C:\", @"C:\x\", @"D:\y\" })), @"C:\,D:\y\");
         Eq("no journal rights: the timed rebuild", () => IndexService.SplitCatchUp(new[] { "C:" }, _ => throw new UnauthorizedAccessException()) == null, true);
@@ -455,6 +456,24 @@ public static partial class SelfTest
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
         if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));
         return _failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>A drive listed again and again leaves no dead entries, and the other drive's entries stay as they were.</summary>
+    private static string ListedAgainStaysSmall()
+    {
+        static FileIndex Drive(string root, int files)
+        {
+            var ix = new FileIndex(16);
+            int sub = ix.Add("sub", ix.AddRoot(root), 0, 0, 0, FileAttributes.Directory);
+            for (int i = 0; i < files; i++) ix.Add($"file {i}.txt", sub, 1, 0, 0, FileAttributes.Normal);
+            return ix;
+        }
+        var ix = Drive("C:\\", 1000); ix.Merge(Drive("D:\\", 50));
+        ix.Remove(ix.FindByPath("D:\\sub\\file 7.txt"));
+        for (int n = 1; n <= 5; n++) { ix = ix.Compacted(leaveOut: ix.FindDirectory("C:\\")); ix.Merge(Drive("C:\\", 1000 + n)); }
+        string got = $"{ix.Count} {ix.LiveCount} {ix.Roots.Count} {ix.FolderSize(ix.FindDirectory("C:\\"))} {ix.FolderSize(ix.FindDirectory("D:\\"))} "
+            + $"{ix.FindByPath("D:\\sub\\file 7.txt")} {ix.PathOf(ix.FindByPath("D:\\sub\\file 8.txt"))} {ix.Children(ix.FindDirectory("C:\\sub")).Length} {ix.MostlyDead}";
+        return got == "1058 1058 2 1005 49 -1 D:\\sub\\file 8.txt 1005 False" ? "" : got;
     }
 
     /// <summary>Folder totals made once must stay right through adds, size changes, removes and renames.</summary>

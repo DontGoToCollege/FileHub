@@ -34,7 +34,7 @@ public sealed partial class IndexService : IDisposable
     public bool RealTime => _settings.Index.RealTimeIndexing;
     public long ProgressCount { get; private set; }
 
-    public event Action? IndexChanged;          // index instance swapped (rebuild)
+    public event Action? IndexChanged;          // a rebuild, or a drive listed again, added or gone (Index alone can also be swapped for a compacted copy: keep the instance ids came from)
     public event Action? StatusChanged;         // state / progress text
     public event Action<string, bool>? FileChanged; // path, isDirectory (for content indexer)
 
@@ -179,13 +179,13 @@ public sealed partial class IndexService : IDisposable
     {
         try { await _buildGate.WaitAsync(_lifetime.Token); } catch (OperationCanceledException) { return; }
         _syncQueued = false;
-        _building = true;   // live changes queue up meanwhile and are applied after
+        HoldChanges();
         try { SyncDrives(crawl); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Log.Error("Drive check failed", ex); }
         finally
         {
-            _building = false;
+            lock (_applying) _building = false;
             ReplayPending();
             if (State != IndexState.Ready && State != IndexState.Loading) SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
             _buildGate.Release();
@@ -307,6 +307,7 @@ public sealed partial class IndexService : IDisposable
 
         Drives.Save();
         if (!changed) return;
+        if (index.MostlyDead) Index = index = index.Compacted();
         _goodCount = index.LiveCount;   // an unplugged drive is no reason to think the index broke (see SaveAsync)
         _dirty = true;
         IndexChanged?.Invoke();
@@ -344,7 +345,7 @@ public sealed partial class IndexService : IDisposable
 
     public async Task RebuildAsync()
     {
-        if (!await _buildGate.WaitAsync(0)) return; // already building
+        if (!await _buildGate.WaitAsync(2000)) return; // already building (DropDead holds this too, but for under a second)
         try
         {
             _buildCts?.Cancel();
@@ -364,7 +365,7 @@ public sealed partial class IndexService : IDisposable
             catch (OperationCanceledException)
             {
                 // the old index stays: apply what changed meanwhile instead of dropping it
-                _building = false;
+                lock (_applying) _building = false;
                 ReplayPending();
                 SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
                 return;
@@ -374,7 +375,7 @@ public sealed partial class IndexService : IDisposable
             _goodCount = built.LiveCount;
             foreach (var d in Drives.Drives.Where(d => d.Online)) d.IndexAt = built.FindDirectory(d.Letter + ":\\") >= 0 ? d.Letter : null;
             Drives.Save();
-            _building = false;
+            lock (_applying) _building = false;
             ReplayPending();
             SetState(IndexState.Ready, $"{built.LiveCount:N0} items");
             IndexChanged?.Invoke();
@@ -386,7 +387,30 @@ public sealed partial class IndexService : IDisposable
             if (_settings.Index.UseChangeJournal) await Task.Run(CatchUpFromJournal);
             await SaveAsync();
         }
-        finally { _building = false; _buildGate.Release(); }
+        finally { lock (_applying) _building = false; _buildGate.Release(); }
+    }
+
+    private readonly object _applying = new();
+
+    /// <summary>From here on live changes queue up (ReplayPending applies them once _building is off again); one being applied is
+    /// finished first, so none lands in an index that is about to be replaced.</summary>
+    private void HoldChanges() { lock (_applying) _building = true; }
+
+    /// <summary>Swaps in a copy without the deleted entries once there are many. The change thread calls it between two batches,
+    /// so it costs nothing until some 350,000 of 1.2M files have gone, and then ~0.5 s off the window's thread.</summary>
+    private void DropDead()
+    {
+        if (!Index.MostlyDead || _building || !_buildGate.Wait(0)) return;   // a listing is at work: after a later batch
+        try
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int places = Index.Count;
+            Index = Index.Compacted();
+            Log.Info($"Index made again without deleted entries: {places:N0} → {Index.Count:N0} places in {sw.ElapsedMilliseconds} ms");
+            Native.ReleaseMemorySoon("clearing out deleted entries");
+        }
+        catch (Exception e) { Log.Warn("Index not made again without deleted entries: " + e.Message); }   // no memory for a second copy: thrown on, it would end the change thread
+        finally { _buildGate.Release(); }
     }
 
     private void ReplayPending()
@@ -461,9 +485,13 @@ public sealed partial class IndexService : IDisposable
                 while (n++ < 5000 && reader.TryRead(out var change))
                 {
                     if (change.Kind == FsChangeKind.Changed && !changedSeen.Add(change.Path)) continue;
-                    if (_building) { lock (_pendingDuringBuild) _pendingDuringBuild.Add(change); continue; }
-                    try { Apply(change); } catch (Exception ex) { Log.Warn("Apply change failed: " + ex.Message); }
+                    lock (_applying)
+                    {
+                        if (_building) { lock (_pendingDuringBuild) _pendingDuringBuild.Add(change); continue; }
+                        try { Apply(change); } catch (Exception ex) { Log.Warn("Apply change failed: " + ex.Message); }
+                    }
                 }
+                DropDead();
                 // opportunistic snapshot save after activity, hourly: each one rewrites the whole snapshot (155 MB at 2.6M entries); exit saves too (0.3.131)
                 if ((DateTime.UtcNow - _lastSave).TotalMinutes > 60 && State == IndexState.Ready) _ = SaveAsync();
             }
@@ -550,7 +578,7 @@ public sealed partial class IndexService : IDisposable
             }
             case FsChangeKind.Overflow:
                 // the changes Windows dropped are in the drive's change journal: replay them from where it was (no rebuild)
-                if (_liveMarks.ContainsKey(c.Path))
+                if (_liveMarks.ContainsKey(c.Path) && !ListingFailed(c.Path))
                 {
                     lock (_overflowed) { _overflowed.Add(c.Path); if (_replayRunning) break; _replayRunning = true; }
                     _ = Task.Run(ReplayOverflowsAsync);
@@ -590,8 +618,10 @@ public sealed partial class IndexService : IDisposable
                 {
                     // the position now, read before the journal: a change in between is replayed twice, never missed
                     if (!_liveMarks.TryGetValue(root, out var since) || !UsnJournal.Read(new[] { root }).TryGetValue(root, out var now)) { OverflowRelist(root); continue; }
-                    var changed = UsnJournal.ChangedSince(root, since, _lifetime.Token);
+                    // moved on first: when the old position is gone from the journal the drive is listed again, which makes up for everything
+                    // until now. Left behind, no later overflow could be replayed either: all of C: again every half hour until the next start.
                     _liveMarks[root] = now;
+                    var changed = UsnJournal.ChangedSince(root, since, _lifetime.Token);
                     if (changed == null) { OverflowRelist(root); continue; }
                     foreach (var p in changed.Value.Paths) _monitor.Inject(new FsChange(ExistsOnDisk(p) ? FsChangeKind.Changed : FsChangeKind.Deleted, p));
                     if (changed.Value.Moves.Count > 0) Core.Shell.Tags.Moved(changed.Value.Moves);

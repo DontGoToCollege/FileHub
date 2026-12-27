@@ -43,6 +43,7 @@ FileHub lives at `%USERPROFILE%\Music\Claude\Projects\FileHub` (solution root; p
 | `devices.md` | iPhone / WPD browsing, import, drag-out, search |
 | `media-viewer.md` | picture viewer, mpv video player, uosc patch |
 | `pdf.md` | PDF viewer, its `--pdf-host` helper, PDFium calls |
+| `memory.md` | FileHub using too much memory; anything that keeps an index or its ids, or replaces the index |
 | `diagnostics.md` | logs, freeze records, dotnet-stack, job object |
 | `settings.md` | adding a setting or a migration, how settings are saved and backed up |
 | `updating.md` | updates, the swap, the `--update-*` switches |

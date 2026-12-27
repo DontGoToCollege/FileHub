@@ -2,6 +2,16 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.250
+
+From the chat "Find why FileHub's memory grows to gigabytes".
+
+### Fixed
+- **FileHub no longer grows to gigabytes** when many files are made and deleted, as builds do (3.5 GB after one night, from 0.45 GB). Deleted files stayed in the list of names until the next start, and all of C: was added to it again every half hour. Now their places are cleared out.
+- **C: is no longer listed again every half hour** after one very big burst of changes. That went on until the next start, and each time its files were checked again for contents and thumbnails.
+- While a drive is listed again, searches keep finding its files.
+- The space map keeps the right folder when it's resized after a drive was listed again.
+
 ## 0.3.249
 
 From the chat "Filehub improvements".

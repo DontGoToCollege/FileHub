@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using FileHub.Core.Indexing;
 using FileHub.Core.Search;
 using FileHub.UI.Common;
 
@@ -77,10 +78,10 @@ public sealed class SpaceMapWindow : Window
         _root = folder;
         _where.Text = $"{folder}   ·   {SizeRange.Format(index.FolderSize(id))}   ·   reading…";
         _up.IsEnabled = Path.GetDirectoryName(folder.TrimEnd('\\')) != null;
-        var node = await Task.Run(() => TreemapView.Build(id, 4));
+        var node = await Task.Run(() => TreemapView.Build(index, id, 4));
         if (!string.Equals(folder, _root, StringComparison.OrdinalIgnoreCase)) return;   // a newer click won
         _where.Text = $"{folder}   ·   {SizeRange.Format(node.Size)}";
-        _map.Root = node;
+        _map.Show(node, index.PathOf(id));
     }
 }
 
@@ -115,14 +116,15 @@ public sealed class TreemapView : FrameworkElement
     public event Action<Cell?>? Hovered;
     public event Action<Cell>? Clicked;
 
-    public Node? Root { get => _root; set { _root = value; Relayout(); } }
+    private string _rootPath = "";
+    /// <summary>The path too: an id is only good in the index it came from, and that one can be replaced while the map is open.</summary>
+    public void Show(Node root, string path) { _root = root; _rootPath = path; Relayout(); }
 
     public TreemapView() { SizeChanged += (_, _) => Relayout(); Cursor = Cursors.Hand; }
 
     /// <summary>The folder's tree <paramref name="depth"/> levels down, one pass over the index per level.</summary>
-    public static Node Build(int rootId, int depth)
+    public static Node Build(FileIndex index, int rootId, int depth)
     {
-        var index = App.Index.Index;
         var root = new Node { Id = rootId, Name = index.NameOf(rootId), Size = index.FolderSize(rootId), IsDir = true };
         var level = new Dictionary<int, Node> { [rootId] = root };
         Span<char> buf = stackalloc char[256];
@@ -152,8 +154,7 @@ public sealed class TreemapView : FrameworkElement
         _hot = null;
         if (_root?.Children != null && ActualWidth > 4 && ActualHeight > 4)
         {
-            string rootPath = App.Index.Index.PathOf(_root.Id);
-            Lay(_root.Children, rootPath, new Rect(0, 0, ActualWidth, ActualHeight), 0);
+            Lay(_root.Children, _rootPath, new Rect(0, 0, ActualWidth, ActualHeight), 0);
         }
         InvalidateVisual();
     }

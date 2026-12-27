@@ -58,26 +58,30 @@ public sealed partial class IndexService
     private async Task RelistAsync(IReadOnlyList<string> roots)
     {
         if (roots.Count == 0) return;
+        lock (_relistDue) _unlisted.UnionWith(roots);
         try { await _buildGate.WaitAsync(_lifetime.Token); } catch (OperationCanceledException) { return; }
         bool changed = false;
-        _building = true;   // live changes queue up meanwhile and are applied after
+        HoldChanges();
         try
         {
             var index = Index;
             var wanted = GetRoots();
             foreach (var root in roots)
             {
-                if (!wanted.Contains(root, StringComparer.OrdinalIgnoreCase) || !Directory.Exists(root)) { Log.Info($"Not listing {root} again: it is gone or no longer indexed"); continue; }
+                if (!wanted.Contains(root, StringComparer.OrdinalIgnoreCase) || !Directory.Exists(root)) { Log.Info($"Not listing {root} again: it is gone or no longer indexed"); Listed(root); continue; }
                 int old = index.FindDirectory(root);
                 // a folder root inside an indexed drive: re-read it in place
-                if (old >= 0 && index[old].Parent >= 0) { AddPath(index, root.TrimEnd('\\')); changed = true; continue; }
+                if (old >= 0 && index[old].Parent >= 0) { AddPath(index, root.TrimEnd('\\')); Listed(root); changed = true; continue; }
                 SetState(IndexState.Building, $"Indexing {root}…");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var built = IndexBuilder.Build(new[] { root }, _settings.Index.Excludes, CrawlProgress(), _lifetime.Token, _runGate);
                 // a listing that came back empty is a failed read, not an emptied drive: keep what there is
                 if (built.LiveCount <= 1 && old >= 0 && index.Children(old).Length > 0) { Log.Warn($"Listing {root} again found nothing; keeping the old listing"); continue; }
-                if (old >= 0) index.RemoveRoot(old);
-                index.Merge(built);
+                // beside the old one and swapped in: searches never find the drive empty, and no dead entries stay behind
+                var next = old >= 0 ? index.Compacted(leaveOut: old) : index;
+                next.Merge(built);
+                Index = index = next;
+                Listed(root);
                 changed = true;
                 Log.Info($"Listed {root} again: {built.LiveCount:N0} entries in {sw.Elapsed.TotalSeconds:F1}s");
             }
@@ -87,18 +91,24 @@ public sealed partial class IndexService
         catch (Exception ex) { Log.Error("Listing a drive again failed", ex); }
         finally
         {
-            _building = false;
+            lock (_applying) _building = false;
             ReplayPending();
             if (State == IndexState.Building) SetState(IndexState.Ready, $"{Index.LiveCount:N0} items");
             _buildGate.Release();
         }
         if (changed) await SaveAsync();
+
+        void Listed(string root) { lock (_relistDue) _unlisted.Remove(root); }
     }
 
     // ------------------------------------------------------------------ overflows on drives without a journal
 
     private readonly Dictionary<string, DateTime> _relisted = new(StringComparer.OrdinalIgnoreCase);   // under _relistDue: last re-listing per root
     private readonly HashSet<string> _relistDue = new(StringComparer.OrdinalIgnoreCase);
+    // under _relistDue: roots whose listing began and hasn't succeeded. The journal can't make up for what they missed, so the next
+    // overflow lists them again, or the next start does
+    private readonly HashSet<string> _unlisted = new(StringComparer.OrdinalIgnoreCase);
+    private bool ListingFailed(string root) { lock (_relistDue) return _unlisted.Contains(root); }
 
     /// <summary>How long after an overflow its drive is listed again: once the burst is over, and never within 30 minutes of
     /// the last time.</summary>
@@ -113,7 +123,7 @@ public sealed partial class IndexService
     /// <summary>Roots still waiting to be listed again get no saved journal position, so the next start lists them if this run doesn't.</summary>
     private void DropDueMarks(Dictionary<string, UsnJournal.Mark> marks)
     {
-        lock (_relistDue) foreach (var root in _relistDue) marks.Remove(root);
+        lock (_relistDue) foreach (var root in _relistDue.Concat(_unlisted)) marks.Remove(root);
     }
 
     /// <summary>Missed changes that no journal can make up for (an overflow): that drive is
@@ -138,6 +148,13 @@ public sealed partial class IndexService
             }
             catch (OperationCanceledException) { }
         });
+    }
+
+    /// <summary>Test mode (--test-relist): lists every root again so many times (0: none), then releases memory at once, which writes the memory line.</summary>
+    public async Task TestRelistAsync(int times)
+    {
+        for (int i = 0; i < times; i++) await RelistAsync(GetRoots());
+        Native.ReleaseMemory($"listing again {times} times");
     }
 
     // ------------------------------------------------------------------ mounted disk images

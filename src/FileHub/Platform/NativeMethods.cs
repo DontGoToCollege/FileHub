@@ -482,10 +482,10 @@ internal static class Native
     public static void ReleaseMemorySoon(string after)
     {
         _releaseAfter = after;
-        (_release ??= new Timer(_ => ReleaseMemory(), null, Timeout.Infinite, Timeout.Infinite)).Change(10_000, Timeout.Infinite);
+        (_release ??= new Timer(_ => ReleaseMemory(_releaseAfter), null, Timeout.Infinite, Timeout.Infinite)).Change(10_000, Timeout.Infinite);
     }
 
-    private static void ReleaseMemory()
+    internal static void ReleaseMemory(string after)
     {
         using var me = System.Diagnostics.Process.GetCurrentProcess();
         long before = me.PrivateMemorySize64;
@@ -493,7 +493,7 @@ internal static class Native
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);   // Aggressive: decommit what's free now
         long pause = sw.ElapsedMilliseconds;
         me.Refresh();
-        Log.Info($"Memory released after {_releaseAfter}: private {before >> 20:N0} → {me.PrivateMemorySize64 >> 20:N0} MB, GC {pause} ms");
+        Log.Info($"Memory released after {after}: private {before >> 20:N0} → {me.PrivateMemorySize64 >> 20:N0} MB, GC {pause} ms; .NET holds {GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20:N0} MB, index {App.Index.Index.LiveCount:N0} entries in {App.Index.Index.Count:N0} places");
     }
 
     public static void FullSpeed(bool on)

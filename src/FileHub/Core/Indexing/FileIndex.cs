@@ -41,8 +41,8 @@ public sealed class FileIndex
     // Names, Everything-style: one pool of 4 MB chunks instead of a string per entry (2.6M strings were ~300 MB of the heap
     // and 2.6M objects for the GC to walk). A name whose characters all fit in a byte (Latin-1: nearly all) takes 1 byte
     // a character, any other 2 (UTF-16, kept at an even offset). Chunks are only ever added, never moved, so a reader holding
-    // an old chunk array still finds every name it can see. Renamed and deleted names stay in the pool until the next
-    // rebuild or start (a few MB a day).
+    // an old chunk array still finds every name it can see. Renamed and deleted names stay in the pool, and deleted entries
+    // in their place, until the index is made again without them (Compacted).
     private const int ChunkBits = 22, ChunkSize = 1 << ChunkBits;
     private const int MaxNameLength = 0xFFFF;
     private byte[][] _chunks;
@@ -334,9 +334,22 @@ public sealed class FileIndex
         }
     }
 
+    /// <summary>Enough deleted entries to make the index again without them. They, their names and their folder sizes cost ~100
+    /// bytes each: 12 re-listings of a 1.2M-file drive took 0.3.248 from 0.45 to 3.5 GB in a night.</summary>
+    public bool MostlyDead => DeletedCount > 50_000 + LiveCount / 4;
+
+    /// <summary>A new index of what is still listed, without <paramref name="leaveOut"/>'s tree (its root's id). No lock is
+    /// taken, so readers never wait: only for whoever makes all the changes (IndexService), while it makes none.</summary>
+    public FileIndex Compacted(int leaveOut = -1)
+    {
+        var fresh = new FileIndex(LiveCount + 1024) { BuiltUtc = BuiltUtc };
+        fresh.Merge(this, leaveOut: leaveOut);
+        return fresh;
+    }
+
     /// <summary>Adds another index's trees; <paramref name="rootName"/> renames its root (a drive back under another letter).</summary>
     [SkipLocalsInit]
-    public void Merge(FileIndex part, string? rootName = null)
+    public void Merge(FileIndex part, string? rootName = null, int leaveOut = -1)
     {
         var map = new int[part.Count];
         var entries = part.Entries;
@@ -344,7 +357,7 @@ public sealed class FileIndex
         for (int i = 0; i < part.Count; i++)
         {
             ref var e = ref entries[i];
-            if (e.IsDeleted || (e.Parent >= 0 && map[e.Parent] < 0)) { map[i] = -1; continue; }
+            if (e.IsDeleted || i == leaveOut || (e.Parent >= 0 && map[e.Parent] < 0)) { map[i] = -1; continue; }
             if (e.Parent < 0) map[i] = AddRoot(rootName ?? part.NameOf(i));
             else
             {

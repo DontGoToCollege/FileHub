@@ -3,6 +3,8 @@
 # FileHub's own watchdog does the measuring: it logs every freeze of the window's thread over 300 ms.
 param([int]$Seconds = 15)
 . "$PSScriptRoot\lib.ps1" -Name flood
+# one flood at a time on this PC: beside another, the window of 0.3.249 froze too (433 ms), so the timing would say nothing
+$oneFlood = New-Object Threading.Mutex $false, "Local\ClaudeFloodTest"; try { if (!$oneFlood.WaitOne(240000)) { throw "Another flood test kept running: this one never ran." } } catch [Threading.AbandonedMutexException] { }   # Windows gives it back when the script ends
 Clear-Test
 New-Data @{ Index = @{ ContentIndexing = $true; ThumbnailCaching = $true; PictureText = $false } }
 $shown = "$T\shown"; $else = "$T\else"
