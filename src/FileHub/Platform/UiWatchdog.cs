@@ -45,7 +45,7 @@ public static class UiWatchdog
             while (!ui.HasShutdownStarted)
             {
                 Thread.Sleep(250);
-                if (!raised) raised = RaiseRenderer();
+                if (!raised) try { raised = RaiseRenderer(); } catch { }   // Windows short of memory: at the next look
                 int drag0 = Volatile.Read(ref drags);
                 bool InDrag() => drag0 % 2 != 0 || Volatile.Read(ref drags) != drag0;   // a drag ran at some point of this measurement
                 var (cpu, gc, state) = (CpuMs(id), GC.GetTotalPauseDuration(), "");

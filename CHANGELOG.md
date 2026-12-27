@@ -18,7 +18,7 @@ From the chat "Filehub improvements".
 - **Many deleted files** leave content search at once.
 
 ### Fixed
-- **No more freezes while thousands of files change,** and an open folder keeps up with them.
+- **Far fewer and shorter freezes while thousands of files change,** also when everything else keeps the processor full, and an open folder keeps up with the changes. A short one can still happen on a completely full PC.
 
 ### Changed
 - The version stands by the name: "FileHub 0.3.249" on folder windows, "File Hub 0.3.249" on the Hub.

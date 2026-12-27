@@ -3,6 +3,7 @@
 $env:FILEHUB_LIBRARY = 'C:\Test\FileHub-Library'; $env:FILEHUB_TEST_PASSWORD = 'full "drive" 7'
 if (!(Test-Path "$env:FILEHUB_LIBRARY\7zip\7z.exe")) { 'ZIP PASSWORD FULL: never ran, there is no 7-Zip in C:\Test\FileHub-Library'; exit 1 }
 if (!(Test-Path N:\)) {
+    $made = $true
     'create vdisk file=C:\Test\np.vhdx maximum=100 type=expandable', 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=N' | Set-Content C:\Test\dpp.txt -Encoding ascii
     $said = diskpart /s C:\Test\dpp.txt; for ($i = 0; $i -lt 100 -and !(Test-Path N:\); $i++) { Start-Sleep -Milliseconds 100; [void](Get-PSDrive -PSProvider FileSystem) }
     if (!(Test-Path N:\)) { "ZIP PASSWORD FULL: never ran, no small drive N: | $($said -join ' ')"; exit 1 }
@@ -35,5 +36,6 @@ for ($i = 0; $i -lt 600 -and !(Test-Path C:\Test\eat.ready); $i++) { Start-Sleep
 $code = Run @('--zip', 'extract', $zip, "$dir\out"); [void](Wait-Job $eat -Timeout 20); Remove-Job $eat -Force
 Say 'extract' $code ($code -eq 1 -and !(Test-Path "$dir\out") -and !@(Get-ChildItem N:\ -Recurse -Force -Filter *.fhpart -ErrorAction SilentlyContinue).Count)
 Remove-Item N:\late.tmp, C:\Test\eat.ready, $zip, $src, $dir -Recurse -Force -ErrorAction SilentlyContinue
+if ($made) { 'select vdisk file=C:\Test\np.vhdx', 'detach vdisk' | Set-Content C:\Test\dpp.txt -Encoding ascii; [void](diskpart /s C:\Test\dpp.txt) }   # another check on this test PC makes its own N:
 "ZIP PASSWORD FULL: $bad bad"
 if ($bad) { exit 1 }

@@ -52,14 +52,15 @@ public partial class FolderDefaultsPage : UserControl, ISavablePage, IRefreshabl
         if (dlg.ShowDialog(Window.GetWindow(this)) == true) StartBox.Text = dlg.FolderName;
     }
 
-    private void ResetOne_Click(object sender, RoutedEventArgs e)
+    // off the window's thread: the database may be busy with a whole batch of the content pass
+    private async void ResetOne_Click(object sender, RoutedEventArgs e)
     {
-        if (SavedList.SelectedItem is string p) { App.Db.SetFolderView(p, null); RefreshPage(); }
+        if (SavedList.SelectedItem is string p) { await Task.Run(() => App.Db.SetFolderView(p, null)); RefreshPage(); }
     }
 
-    private void ResetAll_Click(object sender, RoutedEventArgs e)
+    private async void ResetAll_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Forget all per-folder views?", "FileHub", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { App.Db.ClearFolderViews(); RefreshPage(); }
+        if (MessageBox.Show("Forget all per-folder views?", "FileHub", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) { await Task.Run(() => App.Db.ClearFolderViews()); RefreshPage(); }
     }
 
     private void RefreshList_Click(object sender, RoutedEventArgs e) => RefreshPage();
