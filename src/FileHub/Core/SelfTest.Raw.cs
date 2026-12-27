@@ -87,5 +87,25 @@ public static partial class SelfTest
                 }
             return "";
         }, "");
+
+        // Windows' TIFF codec sees a 16x16 picture in this one, and the camera's JPEG in it is 600x400
+        Eq("raw: a crop is of the stored JPEG, not of the small preview", () =>
+        {
+            var enc = new System.Windows.Media.Imaging.JpegBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(600, 400, 96, 96, System.Windows.Media.PixelFormats.Gray8, null, new byte[600 * 400], 600)));
+            using var jpg = new MemoryStream(); enc.Save(jpg);
+            string file = Path.Combine(Path.GetTempPath(), "FileHub-raw-" + Guid.NewGuid().ToString("N")[..8] + ".nef");
+            try
+            {
+                File.WriteAllBytes(file, Put((0, Head(false)), (8, Folder(false, 0, (0x100, 3, 1, 16), (0x101, 3, 1, 16), (0x102, 3, 1, 8), (0x103, 3, 1, 1), (0x106, 3, 1, 1), (0x111, 4, 1, 400), (0x112, 3, 1, 6), (0x115, 3, 1, 1), (0x116, 3, 1, 16), (0x117, 4, 1, 256), (0x14A, 4, 1, 300))),
+                    (300, Folder(false, 0, (0x201, 4, 1, 1000), (0x202, 4, 1, (uint)jpg.Length))), (400, new byte[256]), (1000, jpg.ToArray())));
+                var data = File.ReadAllBytes(file);
+                var small = Cropper.Frame(data, System.Windows.Media.Imaging.BitmapCreateOptions.None);
+                var (_, w, h) = Cropper.Preview(file, 300);
+                var cut = Cropper.Pixels(file, data, "nef", new(file, new(100, 200, 300, 350), 0, false, false, true)).pixels;
+                return $"{small.PixelWidth} {w}x{h} {cut.PixelWidth}x{cut.PixelHeight} {Cropper.CopyOnly(file) != null}";
+            }
+            finally { File.Delete(file); }
+        }, "16 400x600 300x350 True");
     }
 }

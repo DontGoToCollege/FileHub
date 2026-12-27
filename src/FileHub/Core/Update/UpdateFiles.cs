@@ -15,7 +15,8 @@ internal static class UpdateFiles
     public static readonly string Exe = Path.Combine(Dir, "FileHub.exe"), New = Path.Combine(Dir, "FileHub.new.exe"),
         Previous = Path.Combine(Dir, "FileHub.previous.exe"), Download = Path.Combine(Dir, "FileHub.download"), NoteFile = Path.Combine(Dir, "FileHub.update");
 
-    private static readonly bool Testing = Environment.GetEnvironmentVariable("FILEHUB_INSTANCE") is { Length: > 0 };
+    private static readonly bool Testing = Environment.GetEnvironmentVariable("FILEHUB_INSTANCE") is { Length: > 0 },
+        TestMode = Testing || Environment.GetCommandLineArgs().Contains("--test", StringComparer.OrdinalIgnoreCase);   // (App.TestMode isn't set yet at the first look)
 
     /// <summary>FILEHUB_UPDATE_FROM, test copies only: an address on this PC that answers in place of GitHub.</summary>
     public static readonly string? TestSource = Testing && Uri.TryCreate(Environment.GetEnvironmentVariable("FILEHUB_UPDATE_FROM"), UriKind.Absolute, out var u) && u.IsLoopback && !u.IsFile
@@ -23,8 +24,12 @@ internal static class UpdateFiles
 
     /// <summary>Only FileHub.exe updates itself: never a test copy or a build folder (but for the test switch), an archived
     /// FileHub-0.3.200.exe, or the update's own copies.</summary>
-    public static readonly bool Enabled = (Testing ? TestSource != null : !Program.IsBuildCopy(Dir))
+    public static readonly bool Enabled = (TestMode ? TestSource != null : !IsBuildOutput(Dir))
         && string.Equals(Environment.ProcessPath, Exe, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Where a build puts its result. (Program.IsBuildCopy, which makes a copy a test copy, leaves dist out: publish.ps1 runs that one.)</summary>
+    internal static bool IsBuildOutput(string dir) => Program.IsBuildCopy(dir)
+        || new[] { @"\dist\", @"\publish\", @"\obj\", @"\artifacts\" }.Any(p => dir.Contains(p, StringComparison.OrdinalIgnoreCase));
 
     public static Version? VersionOf(string file)
     {
@@ -34,18 +39,48 @@ internal static class UpdateFiles
 
     public static UpdateNote? Note
     {
-        get { try { return File.Exists(NoteFile) ? UpdateNote.Parse(File.ReadAllText(NoteFile)) : null; } catch (IOException) { return null; } }
+        get { try { return ReadNote(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } }
         set
         {
-            if (value == null) { File.Delete(NoteFile); return; }
+            if (value == null) { Insist(() => File.Delete(NoteFile)); return; }
             string temp = NoteFile + ".tmp";
-            using (var f = new FileStream(temp, FileMode.Create)) { f.Write(Encoding.UTF8.GetBytes(value.ToString())); f.Flush(true); }
-            File.Move(temp, NoteFile, true);
+            try
+            {
+                using (var f = new FileStream(temp, FileMode.Create)) { f.Write(Encoding.UTF8.GetBytes(value.ToString())); f.Flush(true); }
+                Insist(() => File.Move(temp, NoteFile, true));
+            }
+            finally { File.Delete(temp); }   // a full drive
         }
     }
 
+    /// <summary>The new version hasn't settled in yet. A note that can't be read just now (being written or deleted) says nothing else.</summary>
+    public static bool StillTrying
+    {
+        get { try { return ReadNote() is { Mark: UpdateMark.Trying }; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; } }
+    }
+
+    /// <summary>Read so that it can be replaced or deleted meanwhile: the watcher looks ten times a second.</summary>
+    private static UpdateNote? ReadNote()
+    {
+        if (!File.Exists(NoteFile)) return null;
+        try
+        {
+            using var r = new StreamReader(new FileStream(NoteFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return UpdateNote.Parse(r.ReadToEnd());
+        }
+        catch (FileNotFoundException) { return null; }
+    }
+
+    /// <summary>Tries for a few seconds: whoever has the note open (the watcher, a virus scanner) lets go soon.</summary>
+    private static void Insist(Action work)
+    {
+        for (long until = Environment.TickCount64 + 5000; ; Thread.Sleep(50))
+            try { work(); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && Environment.TickCount64 < until) { }
+    }
+
     /// <summary>What the files say, asked of FileHub.exe as it is on disk now.</summary>
-    public static UpdateStep Step() => VersionOf(Exe) is { } own ? UpdatePlan.Decide(own, VersionOf(New), File.Exists(Previous), Note) : UpdateStep.None;
+    public static UpdateStep Step() => VersionOf(Exe) is { } own ? UpdatePlan.Decide(own, VersionOf(New), File.Exists(Previous), Note, UpdateSwap.Watched, Platform.Paths.MovePending) : UpdateStep.None;
 
     /// <summary>A copy of FileHub.exe as it is now, whole and on the disk before it gets its name.</summary>
     public static void KeepPrevious()
@@ -85,7 +120,7 @@ internal static class UpdateFiles
     {
         if (note) Note = null;
         Stage("settled");
-        foreach (var file in new[] { New, Previous, Download })
+        foreach (var file in new[] { New, Previous, Download, NoteFile + ".tmp" })
             for (int i = 0; File.Exists(file); i++)
                 try { File.Delete(file); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)

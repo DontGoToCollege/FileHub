@@ -262,6 +262,7 @@ public sealed partial class ContentIndexer : IDisposable
             if (!wantContent && !wantMeta) continue;
             string path;
             try { path = index.PathOf(i); } catch { continue; }
+            if (ZipFolder.IsTemp(path)) continue;
             string stamp = path + "|" + e.Modified;
             char letter = DriveLetter(path);
             totals[letter] = totals.GetValueOrDefault(letter) + 1;
@@ -380,6 +381,7 @@ public sealed partial class ContentIndexer : IDisposable
                     var fi = new FileInfo(path);
                     length = fi.Length; written = fi.LastWriteTimeUtc.Ticks; attributes = fi.Attributes;
                 }
+                if (ZipFolder.IsTemp(path)) continue;
                 string ext = FileTypes.ExtensionOf(Path.GetFileName(path));
                 var reading = _settings.Index.ContentIndexing ? WhatToRead(contentExts, ext, length, attributes, maxBytes) : Reading.No;
                 if (reading == Reading.Sniffed && InSkippedPlace(path)) reading = Reading.No;

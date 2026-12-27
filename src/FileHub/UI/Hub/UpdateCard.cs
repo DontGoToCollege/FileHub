@@ -23,7 +23,7 @@ public sealed class UpdateCard : UserControl
         var auto = new CheckBox { Name = "KeepUpToDate", Content = "Keep FileHub up to date (new versions come from its GitHub page and are installed when it next starts)", IsChecked = AppSettings.Current.General.KeepUpToDate, Margin = new Thickness(0, 10, 0, 0) };
         auto.Click += (_, _) => Updater.SetAutomatic(auto.IsChecked == true);
         _check.Click += (_, _) => { _refused = null; _ = Task.Run(() => Updater.CheckAsync(asked: true)); };
-        _restart.Click += (_, _) => { _refused = Updater.RestartNow(); Show(); };
+        _restart.Click += async (_, _) => { _refused = await Updater.RestartNow(); Show(); };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         buttons.Children.Add(_check); buttons.Children.Add(_restart);
         var all = new StackPanel();

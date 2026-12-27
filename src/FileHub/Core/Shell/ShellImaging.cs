@@ -184,7 +184,7 @@ public sealed partial class ShellImaging
             var big = MakeThumb(path, isDirectory);
             if (big != null) result = Fit(big, size);
             retryLater = big == null && !isDirectory && WrittenJustNow(path);
-            if (DiskCacheEnabled && !retryLater)
+            if (DiskCacheEnabled && !retryLater && !ZipFolder.IsTemp(path + "\\"))   // out of an archive, maybe one with a password: in memory only
             {
                 // stored after the image is handed back, so the encode (~3 ms) doesn't delay it showing
                 long modified = modifiedTicks;

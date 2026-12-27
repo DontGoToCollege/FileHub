@@ -13,6 +13,9 @@ internal sealed record UpdateNote(UpdateMark Mark, Version Version, int Starts =
 {
     public override string ToString() => $"{Mark.ToString().ToLowerInvariant()} {Version} {Starts} {Why}".TrimEnd();
 
+    /// <summary>The start that was closed on purpose doesn't count.</summary>
+    public UpdateNote Closed() => this with { Starts = Math.Max(0, Starts - 1) };
+
     public static UpdateNote? Parse(string text) =>
         text.Trim().Split(' ', 4) is [var mark, var version, var starts, .. var why] && Enum.TryParse(mark, true, out UpdateMark m) && m != UpdateMark.None
         && UpdatePlan.ToVersion(version) is { } v && int.TryParse(starts, NumberStyles.None, CultureInfo.InvariantCulture, out int n)
@@ -36,16 +39,19 @@ internal static class UpdatePlan
     /// <param name="own">The version of FileHub.exe.</param>
     /// <param name="fresh">The version of the checked new exe beside it, null when there is none.</param>
     /// <param name="previous">The copy of the version before is there.</param>
-    public static UpdateStep Decide(Version own, Version? fresh, bool previous, UpdateNote? note)
+    /// <param name="watched">The copy that installed it is watching its first start: it judges that, and what's started meanwhile (a
+    /// folder opened) doesn't count.</param>
+    /// <param name="moving">The data folder is to be moved at this start, which can take longer than a new version gets to be ready.</param>
+    public static UpdateStep Decide(Version own, Version? fresh, bool previous, UpdateNote? note, bool watched = false, bool moving = false)
     {
         if (note != null && note.Version == own && previous)
         {
             if (note.Mark == UpdateMark.Bad) return UpdateStep.PutBack;   // stopped between saying so and putting it back
-            if (note.Mark == UpdateMark.Trying) return note.Starts >= Tries ? UpdateStep.PutBack : UpdateStep.Trial;
+            if (note.Mark == UpdateMark.Trying) return watched && note.Starts > 0 ? UpdateStep.None : note.Starts >= Tries ? UpdateStep.PutBack : UpdateStep.Trial;
         }
         if (note != null && fresh != null && fresh > own && fresh == note.Version)
         {
-            if (note.Mark is UpdateMark.Ready or UpdateMark.Trying) return UpdateStep.Install;   // trying: stopped before the swap
+            if (note.Mark is UpdateMark.Ready or UpdateMark.Trying) return moving ? UpdateStep.None : UpdateStep.Install;   // trying: stopped before the swap
             if (note.Mark == UpdateMark.Held) return UpdateStep.None;
         }
         return fresh != null || previous || note is { Mark: not UpdateMark.Bad } ? UpdateStep.CleanUp : UpdateStep.None;

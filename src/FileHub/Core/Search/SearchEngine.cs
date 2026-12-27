@@ -58,7 +58,7 @@ public sealed class SearchEngine
     /// <summary>0 = your folders (Desktop, Documents…), 1 = elsewhere, 2 = Windows / programs / app data / code libraries.</summary>
     internal static int PlaceTier(string path)
     {
-        if (CodeLibraryParts.Any(s => path.Contains(s, StringComparison.OrdinalIgnoreCase))) return 2;
+        if (CodeLibraryParts.Any(s => path.Contains(s, StringComparison.OrdinalIgnoreCase)) || Shell.ZipFolder.IsTemp(path)) return 2;
         if (SystemPlaces.Any(s => path.StartsWith(s, StringComparison.OrdinalIgnoreCase))) return 2;
         if (UserPlaces.Any(s => path.StartsWith(s, StringComparison.OrdinalIgnoreCase))) return 0;
         return 1;

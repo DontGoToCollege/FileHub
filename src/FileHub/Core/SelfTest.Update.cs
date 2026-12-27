@@ -1,4 +1,9 @@
-/// <summary>Self-checks for FileHub's updates: comparing versions, the note beside FileHub.exe, and what a start does with the files it finds.</summary>
+/// <summary>Self-checks for FileHub's updates: comparing versions, the note beside FileHub.exe, what a start does with the files it finds, and a download that stops coming.</summary>
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using FileHub.Core.Shell;
 using FileHub.Core.Update;
 
 namespace FileHub.Core;
@@ -14,7 +19,7 @@ public static partial class SelfTest
             "trying 0.3.250 1|bad 0.3.250 0 it stopped with code 3|-|-|-|-");
 
         // the starting FileHub.exe is 2; 3 is the new one, 1 an old one
-        string D(string note, string? fresh, bool previous) => UpdatePlan.Decide(V("0.0.2"), fresh == null ? null : V("0.0." + fresh), previous, UpdateNote.Parse(note)).ToString();
+        string D(string note, string? fresh, bool previous, bool watched = false, bool moving = false) => UpdatePlan.Decide(V("0.0.2"), fresh == null ? null : V("0.0." + fresh), previous, UpdateNote.Parse(note), watched, moving).ToString();
         Eq("update nothing there", () => D("", null, false), "None");
         Eq("update ready", () => D("ready 0.0.3 0", "3", true), "Install");
         Eq("update ready, the copy is gone", () => D("ready 0.0.3 0", "3", false), "Install");
@@ -27,5 +32,39 @@ public static partial class SelfTest
         Eq("update never downgrades", () => D("ready 0.0.1 0", "1", true) + "," + D("ready 0.0.2 0", "2", true) + "," + D("trying 0.0.1 0", "1", false), "CleanUp,CleanUp,CleanUp");
         Eq("update file that isn't the one in the note", () => D("ready 0.0.3 0", "4", true) + "," + D("", "3", false) + "," + D("bad 0.0.3 0", "3", true), "CleanUp,CleanUp,CleanUp");
         Eq("update a newer version put there by hand", () => D("trying 0.0.1 1", null, true) + "," + D("ready 0.0.1 0", null, true), "CleanUp,CleanUp");
+        Eq("update starts while the first one is watched don't count", () => string.Join(",", Enumerable.Range(0, 4).Select(n => D($"trying 0.0.2 {n}", null, true, watched: true))) + "," + D("bad 0.0.2 0", null, true, watched: true), "Trial,None,None,None,PutBack");
+        Eq("update waits for a move of the data folder", () => D("ready 0.0.3 0", "3", true, moving: true) + "," + D("trying 0.0.3 0", "3", true, moving: true) + "," + D("trying 0.0.2 2", null, true, moving: true), "None,None,PutBack");
+        Eq("update closed on purpose doesn't count", () => string.Join(",", new[] { "trying 0.0.2 2", "trying 0.0.2 1", "trying 0.0.2 0" }.Select(t => UpdateNote.Parse(t)!.Closed())), "trying 0.0.2 1,trying 0.0.2 0,trying 0.0.2 0");
+        Eq("update build folders", () => string.Join(",", new[] { @"C:\FileHub\", @"C:\FileHub\dist\", @"C:\x\Bin\Release\net10\", @"C:\x\obj\y\", @"C:\distant\" }.Where(UpdateFiles.IsBuildOutput)), @"C:\FileHub\dist\,C:\x\Bin\Release\net10\,C:\x\obj\y\");
+        Eq("update settled: the copy watching can't judge any more", () =>
+        {
+            using var verdict = UpdateSwap.NewVerdict();
+            bool before = UpdateSwap.Watched && verdict.WaitOne(0) && verdict.Set();
+            return $"{before} {UpdateSwap.Settle()} {verdict.WaitOne(0)}";
+        }, "True True False");
+        Eq("download that stops coming", () =>
+        {
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            var usual = GitHubRelease.Stalled;
+            string file = Path.Combine(Path.GetTempPath(), "FileHub-stall-" + Guid.NewGuid().ToString("N")[..8]);
+            using var done = new ManualResetEventSlim();
+            var answer = Task.Run(() =>
+            {
+                using var c = server.AcceptTcpClient();
+                var s = c.GetStream();
+                s.ReadAtLeast(new byte[4096], 1);
+                s.Write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nhalf of it"u8);
+                done.Wait(Stuck);
+            });
+            try
+            {
+                GitHubRelease.Stalled = TimeSpan.FromSeconds(1);
+                using var asset = JsonDocument.Parse($"{{\"name\":\"x\",\"digest\":\"sha256:0\",\"browser_download_url\":\"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/x\"}}");
+                var get = Task.Run(() => GitHubRelease.DownloadAsync(asset.RootElement, file, _ => { }));
+                return Task.WaitAny([get], Stuck) < 0 ? "still waiting" : get.Exception?.InnerException?.GetType().Name;
+            }
+            finally { GitHubRelease.Stalled = usual; done.Set(); answer.Wait(Stuck); File.Delete(file); }
+        }, "TimeoutException");
     }
 }

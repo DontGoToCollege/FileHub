@@ -1,7 +1,8 @@
 # An update waits for unfinished work. With a new version ready and a copy, a conversion, a video crop or an unsaved PDF form under way, neither
 # "Restart to update" nor starting FileHub again may install it; the work ends whole. Told to close, FileHub finishes the copy and keeps the
 # form's changes, and only then does the next start install.
-. "$PSScriptRoot\update-lib.ps1" -Name updatebusy
+param([string]$Library = "$PSScriptRoot\..\..\FileHub-Library")   # an agent's copy of the project has none: the owner's
+. "$PSScriptRoot\update-lib.ps1" -Name updatebusy -Library $Library
 $ffmpeg = "$Library\ffmpeg\ffmpeg.exe"
 function State { Remove-Item "$S\state.json" -ErrorAction SilentlyContinue; Send "--viewer-state `"$S\state.json`"" -NoWait; if (Wait-Until { Test-Path "$S\state.json" } 'its answer' 15 -Try) { Start-Sleep -Milliseconds 100; Get-Content "$S\state.json" -Raw | ConvertFrom-Json } }
 # files being written: a conversion (.fhpart) or a crop (~name.cropping-)
@@ -63,7 +64,8 @@ Test-Update 16 {
   $crop = @(Get-ChildItem $T -File -Filter *.mp4 | Where-Object Name -notmatch "^[vw]\.mp4$")
   Check ($crop.Count -eq 1 -and "$(& "$Library\ffmpeg\ffprobe.exe" -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 $crop[0].FullName)" -eq '1600,800') 'the crop: finished' "$($crop.Name)"
 
-  # (b) a form being filled in: typed, and not even left yet
+  # (b) a form being filled in: typed, and not even left yet. The list goes to the finished crop first: a file picked before that wouldn't stay
+  Wait-Until { (State).shown -eq $crop[0].FullName } 'the crop to be selected' 30
   Send '--viewer select form.pdf'
   Wait-Until { Send '--viewer pdf field name' -NoWait; [bool]((State).pdf.form.editor) } 'the field to open' 30
   Send '--viewer pdf type hello' -NoWait

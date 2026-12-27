@@ -79,6 +79,9 @@ public static class Paths
     private static readonly string LocationFile = Path.Combine(AppContext.BaseDirectory, "FileHub-Data.location");
     private static readonly string MoveFile = Path.Combine(AppContext.BaseDirectory, "FileHub-Data.move");   // pending move, done at next start
 
+    /// <summary>The next start moves the data folder (<see cref="PrepareDataDir"/>), which can take minutes.</summary>
+    public static bool MovePending => Override == null && ReadLine(MoveFile) != null;
+
     public static string DataDir { get; private set; } = Override ?? ReadLine(LocationFile) ?? (Directory.Exists(Portable) || !Directory.Exists(Legacy) ? Portable : Legacy);
 
     private static string? ReadLine(string file)

@@ -35,7 +35,7 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add("Settings", null, (_, _) => App.ShowHub(null, "general"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => App.ExitApp());
-        var update = new ToolStripMenuItem("", null, (_, _) => { if (Core.Update.Updater.RestartNow() != null) App.ShowHub(null, "general"); });   // the card says why not
+        var update = new ToolStripMenuItem("", null, async (_, _) => { if (await Core.Update.Updater.RestartNow() != null) App.ShowHub(null, "general"); });   // the card says why not
         menu.Items.Insert(menu.Items.Count - 1, update);
         menu.Opening += (_, _) => { update.Visible = Core.Update.Updater.ReadyVersion != null; update.Text = $"Restart to update to {Core.Update.Updater.ReadyVersion}"; };
         return menu;

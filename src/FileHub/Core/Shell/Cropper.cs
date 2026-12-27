@@ -35,10 +35,25 @@ public static class Cropper
         return $"FileHub can't write .{ext} files, so the crop is saved as a JPEG or PNG copy.";
     }
 
-    /// <summary>What Windows' codec makes of a camera RAW file, upright and no bigger than <paramref name="side"/>, with its real size.</summary>
+    /// <summary>A camera RAW's largest stored JPEG, upright, as the viewer shows it; null when Windows has a codec for the RAW itself. Without
+    /// one, Windows' TIFF codec takes a RAW's small preview for the picture (0.3.249).</summary>
+    private static BitmapSource? StoredJpeg(string path, byte[] data)
+    {
+        try { if (Frame(data, BitmapCreateOptions.DelayCreation).Decoder is not (null or TiffBitmapDecoder)) return null; } catch (Exception e) when (e is not OutOfMemoryException) { }
+        return Whole(path);
+    }
+
+    private static BitmapSource Whole(string path)
+    {
+        var d = PictureDecoder.Decode(path, int.MaxValue, default, whole: true);
+        return d.Image ?? throw new InvalidDataException("It can't be decoded: " + d.Error);
+    }
+
+    /// <summary>A camera RAW file's picture (<see cref="StoredJpeg"/>, or Windows' codec's), upright and no bigger than <paramref name="side"/>, with its real size.</summary>
     public static (BitmapSource frame, int w, int h) Preview(string path, int side)
     {
-        var frame = Frame(File.ReadAllBytes(path), BitmapCreateOptions.PreservePixelFormat);
+        var data = File.ReadAllBytes(path);
+        BitmapSource frame = StoredJpeg(path, data) ?? Frame(data, BitmapCreateOptions.PreservePixelFormat);
         ushort orientation = 1;
         try { if ((frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation") is ushort o) orientation = o; } catch { }
         bool turned = PictureDecoder.Degrees(orientation) % 180 != 0;
@@ -108,11 +123,10 @@ public static class Cropper
     {
         BitmapSource Kept(BitmapSource b, ushort turned) => plan != null ? Cut(b, plan.Box, plan.Rot, plan.FlipX, plan.FlipY, turned)
             : Cut(b, PictureDecoder.Degrees(turned) % 180 != 0 ? new(0, 0, b.PixelHeight, b.PixelWidth) : new(0, 0, b.PixelWidth, b.PixelHeight), 0, false, false, turned);
-        if (PictureDecoder.ViaFfmpeg(ext) || ext == "ico")   // (an icon: its biggest picture, as the viewer shows it)
+        if ((PictureDecoder.ViaFfmpeg(ext) || ext == "ico" ? Whole(path)   // (an icon: its biggest picture, as the viewer shows it)
+            : plan != null && PictureDecoder.IsRaw(ext) ? StoredJpeg(path, data) : null) is { } whole)
         {
-            var d = PictureDecoder.Decode(path, int.MaxValue, default, whole: true);
-            if (d.Image == null) throw new InvalidDataException("It can't be decoded: " + d.Error);
-            var cut = Kept(d.Image, 1);
+            var cut = Kept(whole, 1);
             BitmapMetadata? tags = null;
             try { tags = Frame(data, BitmapCreateOptions.DelayCreation).Metadata as BitmapMetadata; } catch { }   // Windows' HEIF codec, where it's installed
             return (cut, null, tags, false);

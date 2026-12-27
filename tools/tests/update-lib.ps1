@@ -1,8 +1,8 @@
 # Helpers for the scripts about FileHub's updates, on top of lib.ps1: two small real builds of this source (900.0.1 and 900.0.2), a pretend GitHub
 # on this PC, the program folder in any state an update leaves it, and kills at a stage of the swap. Dot-source it, then Test-Update 5 { ... }.
 # The two builds stay in dist\update-test (git ignores it) and are made again when the source is newer (a folder's date counts too, for a deleted file): they take three minutes, and three scripts use them.
-param([string]$Name = 'update')
-. "$PSScriptRoot\lib.ps1" -Name $Name -Exe "$env:TEMP\filehub-tests\$Name-$PID\app\FileHub.exe"
+param([string]$Name = 'update', [string]$Library = "$PSScriptRoot\..\..\FileHub-Library")
+. "$PSScriptRoot\lib.ps1" -Name $Name -Library $Library -Exe "$env:TEMP\filehub-tests\$Name-$PID\app\FileHub.exe"
 $A = "$S\app"; $web = "$S\web"; $OldV = '900.0.1'; $NewV = '900.0.2'; $NoStart = '900.0.3'; $NoRun = '900.0.4'
 $script:runs = 0
 function Hash($f) { (Get-FileHash -LiteralPath $f).Hash }

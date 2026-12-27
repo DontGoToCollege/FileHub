@@ -35,10 +35,11 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
 | `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
 | `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; a slideshow over them; crop and convert leave them alone | this PC, background test mode, *lib* |
-| `update-lib.ps1` | helpers for the three below, on top of `lib.ps1`: two small builds (kept in `dist\update-test` until the source changes), a pretend GitHub, the program folder in any state of an update | used by `update-*.ps1` |
+| `update-lib.ps1` | helpers for the ones below, on top of `lib.ps1`: two small builds (kept in `dist\update-test` until the source changes), a pretend GitHub, the program folder in any state of an update | used by `update-*.ps1` |
 | `update-app.ps1` | FileHub updates itself: good and bad releases from a pretend GitHub on this PC, killed at every stage of the swap | this PC, background test mode, *lib* |
 | `update-busy.ps1` | an update waits for a copy, a conversion, a video crop and an unsaved PDF form | this PC, background test mode, *lib* |
 | `update-first.ps1` | the first start of a new version: closed before it is ready, opened several times, a data folder that has to move; `-Only closed`, `launches` or `move` | this PC, background test mode, *lib* |
+| `update-left.ps1` | a version that can't be kept after its download goes altogether; text still being typed in a PDF form survives closing at once; no stored thumbnail of a picture out of an archive | this PC, background test mode, *lib* |
 | `update-signin.ps1` (`update-signin-guest.ps1` inside) | an update installed by the real logon task at a real sign-in; one that can't start; a drive that fills up around the download | this PC, drives the test PC |
 | `hands.ps1` (`hands-guest.ps1` inside) | real mouse and keyboard: the taskbars at start and end, Start menu and window right after the start, slideshow, screen kept awake, P in the list, a drag out of a protected zip | this PC, drives the test PC |
 | `cold-start.ps1` | how long a start takes with the program read from the disk, and whether it holds the window's thread | this PC, background test mode |

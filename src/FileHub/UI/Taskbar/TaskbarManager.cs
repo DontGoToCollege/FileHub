@@ -57,16 +57,29 @@ internal static class TaskbarManager
             if (!_running) return;
             if (_bars.Exists(b => b.Device == sc.DeviceName)) continue;   // the displays changed meanwhile: SyncBars made it
             StartupLog.Lap("waiting its turn");
-            var bar = new TaskbarWindow(sc.DeviceName);
-            StartupLog.Lap("taskbar made");
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            if (!_running || _bars.Exists(b => b.Device == sc.DeviceName)) { bar.Close(); continue; }
-            Show(bar);
+            try
+            {
+                var bar = new TaskbarWindow(sc.DeviceName);
+                StartupLog.Lap("taskbar made");
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (!_running || _bars.Exists(b => b.Device == sc.DeviceName)) { bar.Close(); continue; }
+                Show(bar);
+            }
+            catch (Exception e) { Failed(sc.DeviceName, e); }
             StartupLog.Lap("taskbar shown");
         }
         await Dispatcher.Yield(DispatcherPriority.Background);
-        if (_running) SyncBars();
+        try { if (_running) SyncBars(); } catch (Exception e) { Log.Error("Taskbar: filling the bars", e); }   // FileHub's start waits for this task
         StartupLog.Lap("taskbar filled");
+    }
+
+    /// <summary>One monitor's bar failed: the other bars, and FileHub's start, go on without it. One that has had its place stays.</summary>
+    private static void Failed(string device, Exception e)
+    {
+        Log.Error($"Taskbar: the bar on {device} failed", e);
+        if (_bars.Find(b => b.Device == device && b.Monitor == IntPtr.Zero) is not { } bar) return;
+        _bars.Remove(bar);
+        try { bar.Close(); } catch { }
     }
 
     private static void Show(TaskbarWindow bar)
@@ -141,10 +154,15 @@ internal static class TaskbarManager
         foreach (var sc in screens)
         {
             if (!s.For(sc.DeviceName).Show) continue;
-            var bar = _bars.Find(b => b.Device == sc.DeviceName);
-            if (bar == null) Show(bar = new TaskbarWindow(sc.DeviceName));
-            bar.ApplySettings(sc, sc.Primary);
+            try
+            {
+                var bar = _bars.Find(b => b.Device == sc.DeviceName);
+                if (bar == null) Show(bar = new TaskbarWindow(sc.DeviceName));
+                bar.ApplySettings(sc, sc.Primary);
+            }
+            catch (Exception e) { Failed(sc.DeviceName, e); }
         }
+        if (_bars.Count == 0 && screens.Any(sc => s.For(sc.DeviceName).Show)) { Log.Warn("Taskbar: no bar could be made, so Windows' own comes back"); Stop(); return; }
         SyncTasks();
     }
 

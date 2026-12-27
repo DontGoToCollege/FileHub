@@ -15,7 +15,7 @@ namespace FileHub.Core.Update;
 internal static class Updater
 {
     private const string Repo = "DontGoToCollege/FileHub";
-    private static readonly Version Own = UpdatePlan.ToVersion(App.Version)!;
+    internal static readonly Version Own = UpdatePlan.ToVersion(App.Version)!;
     private static readonly SemaphoreSlim One = new(1);
     private static string? _busy, _problem;
     private static DateTime _checked;
@@ -37,7 +37,7 @@ internal static class Updater
     /// <summary>This version has started: an update being tried has proved itself. Then the checks begin.</summary>
     public static void Started()
     {
-        if (!UpdateFiles.Enabled) return;
+        if (!UpdateSwap.Settle() || !UpdateFiles.Enabled) return;
         _ = Task.Run(async () =>
         {
             try
@@ -120,27 +120,39 @@ internal static class Updater
         UpdateFiles.Flush(UpdateFiles.Download);
         // from here on nothing says that a version is ready, until this one is
         if (UpdateFiles.Note is { Mark: not UpdateMark.Bad }) UpdateFiles.Note = null;
-        File.Move(UpdateFiles.Download, UpdateFiles.New, true);
-        UpdateFiles.Stage("checked");
-        if (UpdateSwap.Probe(UpdateFiles.New) is { } why)
+        try
         {
-            File.Delete(UpdateFiles.New);
-            UpdateFiles.Note = new(UpdateMark.Bad, version, 0, why);
-            throw new InvalidOperationException($"version {version} doesn't run on this PC: {why}");
+            File.Move(UpdateFiles.Download, UpdateFiles.New, true);
+            UpdateFiles.Stage("checked");
+            if (UpdateSwap.Probe(UpdateFiles.New) is { } why)
+            {
+                UpdateFiles.Note = new(UpdateMark.Bad, version, 0, why);
+                throw new InvalidOperationException($"version {version} doesn't run on this PC: {why}");
+            }
+            UpdateFiles.KeepPrevious();
+            UpdateFiles.Note = new(AppSettings.Current.General.KeepUpToDate ? UpdateMark.Ready : UpdateMark.Held, version);
         }
-        UpdateFiles.KeepPrevious();
-        UpdateFiles.Note = new(AppSettings.Current.General.KeepUpToDate ? UpdateMark.Ready : UpdateMark.Held, version);
+        catch { UpdateFiles.CleanUp(note: false); throw; }   // e.g. the drive is full: nothing of it stays
         Log.Info($"Update: {version} is ready");
         UpdateFiles.Stage("ready");
     }
 
     /// <summary>"Restart to update" (UI thread): null when FileHub is closing for it, else why it can't now.</summary>
-    public static string? RestartNow()
+    public static async Task<string?> RestartNow()
     {
+        static List<UI.Explorer.ExplorerWindow> Windows() => App.Current.Windows.OfType<UI.Explorer.ExplorerWindow>().Where(w => w.IsLoaded && !w.IsSpare).ToList();
+        // a field being typed in counts too; it's applied on the viewer's own thread, and only then is the PDF unsaved
+        for (long until = Environment.TickCount64 + 5000; ; await Task.Delay(50))
+        {
+            foreach (var w in Windows()) w.CommitPdfs();
+            if (!PdfDocs.Applying) break;
+            if (Environment.TickCount64 > until) return "A change to a PDF is still being made. Try again when that's done.";
+        }
+        if (App.Exiting) return null;   // pressed twice, or closed meanwhile
         if (ReadyVersion is not { } version) return "There's no newer version ready.";
+        if (Busy) return "FileHub is still looking for a newer version or getting it. Try again when that's done.";
         if (FileJob.Active.Count > 0 || VideoCropper.Working) return "FileHub is still working on files. Try again when that's done.";
-        var windows = App.Current.Windows.OfType<UI.Explorer.ExplorerWindow>().Where(w => w.IsLoaded && !w.IsSpare).ToList();
-        foreach (var w in windows) w.CommitPdfs();   // a field being typed in counts too
+        var windows = Windows();
         if (PdfDocs.AnyDirty) return "A PDF has changes that aren't saved. Save or discard them first.";
         try
         {

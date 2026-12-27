@@ -608,6 +608,7 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         WindowsClosing = true;
+        Core.Update.UpdateSwap.Closing();
         FileJob.CancelAll(3000);   // stops between two safe steps; its record tells the next start
         Core.Shell.VideoCropper.CancelAll();
         Core.Shell.Cropper.WaitForSaves();
@@ -627,6 +628,7 @@ public partial class App : Application
         if (app._exiting) return;
         if (WaitForFileWork()) return;
         app._exiting = true;
+        Core.Update.UpdateSwap.Closing();
         // Exit always ends the process: if something holds it up (a long database write), stop anyway after 15 s.
         // Safe: meta.db and thumbs.db use a write-ahead log, so an unfinished write is simply rolled back
         new Thread(() => { Thread.Sleep(15000); Log.Warn("Exit took over 15 s; ending the process"); Log.Flush(); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();

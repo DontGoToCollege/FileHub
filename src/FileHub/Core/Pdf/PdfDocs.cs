@@ -91,6 +91,9 @@ public static class PdfDocs
     internal static void Busy(Thread t) { lock (Working) { if (!Working.Contains(t)) Working.Add(t); } }
     internal static void Idle(Thread t) { lock (Working) Working.Remove(t); }
 
+    /// <summary>A change is on its way to a document, which says nothing about it yet (<see cref="AnyDirty"/>).</summary>
+    public static bool Applying { get { lock (Working) return Working.Count > 0; } }
+
     /// <summary>Waits for changes still being applied, so their drafts are on disk before FileHub ends.</summary>
     public static void Drain(int ms)
     {

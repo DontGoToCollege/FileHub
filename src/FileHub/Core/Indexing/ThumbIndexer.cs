@@ -268,7 +268,7 @@ public sealed class ThumbIndexer : IDisposable
     }
 
     /// <summary>Settings are saved on the UI thread (their Saved handlers touch windows).</summary>
-    private void SaveSettings() => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => _settings.Save());
+    private void SaveSettings() => System.Windows.Application.Current?.Dispatcher.Post(() => _settings.Save());
 
     /// <summary>"C:" (or a network stand-in) from a to-do entry's drive sort key, for the drive helpers that read a path's start.</summary>
     private static string RootOf(int drive) => drive % 32 == 31 ? "\\\\" : (char)('A' + drive % 32) + ":";

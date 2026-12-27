@@ -172,8 +172,11 @@ public static partial class SelfTest
         Is("log", 10, no);   // a default type taken off the list stays off
         Is("", 10, no, FileAttributes.Offline); Is("zip", 10, no, FileAttributes.Offline); Is("txt", 10, yes, FileAttributes.Offline);
         foreach (var (path, skipped) in new[] { (@"D:\stuff\notes\README", false), (@"D:\code\app\.git\HEAD", true), (@"D:\code\app\node_modules\x\LICENSE", true),
-                     (Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\x", true), (Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\x\y", true) })
+                     (Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\x", true), (Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\x\y", true),
+                     (@"D:\Temp\FileHub-zip\ab12cd34\secret.jpg", true), (@"D:\Temp\FileHub-zipped\x", false) })
             if (ContentIndexer.InSkippedPlace(path) != skipped) bad.Append(path + "; ");
+        // taken out of an archive, maybe one with a password: types on the list aren't read there either
+        if (!Shell.ZipFolder.IsTemp(@"C:\Users\LONGNA~1\AppData\Local\Temp\filehub-ZIP\ab12cd34\1\secret.txt") || Shell.ZipFolder.IsTemp(@"D:\FileHub-zip.txt")) bad.Append("archive temp; ");
         string binary = "MZ\u0001\u0002\u0003\u0004 text", text = "#!/bin/sh\r\n\techo héllo\f";
         if (ContentIndexer.LooksLikeText(Encoding.UTF8.GetBytes(binary), true) || !ContentIndexer.LooksLikeText(Encoding.UTF8.GetBytes(text), true)
             || ContentIndexer.LooksLikeText(new byte[] { 65, 0, 66 }, true) || !ContentIndexer.LooksLikeText(new byte[] { 0xFF, 0xFE, 65, 0 }, true)) bad.Append("sniff; ");

@@ -133,6 +133,13 @@ public static class ZipFolder
         return output;
     }
 
+    private const string TempName = "FileHub-zip";
+    private static readonly string Temp = Path.Combine(Path.GetTempPath(), TempName);
+
+    /// <summary>Something taken out of an archive for a moment, maybe one with a password: no indexing pass reads it. (By name: the
+    /// temp folder's path can be a short one, C:\Users\LONGNA~1.)</summary>
+    internal static bool IsTemp(string path) => path.Contains("\\" + TempName + "\\", StringComparison.OrdinalIgnoreCase);
+
     private static bool _cleaned;
 
     /// <summary>Once a run: removes extraction folders over a day old (a program may still have today's open).</summary>
@@ -142,7 +149,7 @@ public static class ZipFolder
         _cleaned = true;
         try
         {
-            foreach (var d in new DirectoryInfo(Path.Combine(Path.GetTempPath(), "FileHub-zip")).EnumerateDirectories())
+            foreach (var d in new DirectoryInfo(Temp).EnumerateDirectories())
                 if (d.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)) try { d.Delete(true); } catch { }
         }
         catch { }
@@ -157,7 +164,7 @@ public static class ZipFolder
     {
         if (paths.Count == 0 || !IsInside(paths[0])) return null;
         CleanOldTemp();
-        string temp = Path.Combine(Path.GetTempPath(), "FileHub-zip", Guid.NewGuid().ToString("N")[..8]);
+        string temp = Path.Combine(Temp, Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(temp);
         try { return ExtractTo(temp, paths, ask); }
         catch { try { Directory.Delete(temp, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } throw; }

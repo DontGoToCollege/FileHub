@@ -39,7 +39,7 @@ function Shown([string]$name) { $script:st = $null; [void](Wait-Until { $now = S
 
 function Shows { @(Log | Select-String 'Slideshow: shows ' -SimpleMatch | ForEach-Object { $_.Line -replace '^.*Slideshow: shows ', '' }) }
 
-Test-App 19 {
+Test-App 20 {
   Start-Copy; Send "`"$T`""
   foreach ($c in @('a.nef', '3000x2000'), @('b turned.cr2', '2000x3000'), @('c.cr3', '2000x3000'), @('d.raf', '3000x2000'), @('e.rw2', '3000x2000')) {
     Send "--viewer select `"$($c[0])`""; $st = Shown $c[0]
@@ -78,15 +78,18 @@ Test-App 19 {
   Check ($seen -eq 'a.nef,b turned.cr2,c.cr3,d.raf,e.rw2,f broken.nef,g loop.dng,h.jpg,a.nef') 'one after another and round again, past the RAWs without a picture' $seen
   Send '--viewer key Esc viewer' -Log 'Test viewer key Esc' | Out-Null
   Check (!(Log | Select-String 'ERR|Exception')) 'no errors in the log' (Show-Log 'ERR|Exception' 2)
-  # crop and convert, on one that Windows can read by itself (a TIFF under a RAW's name: it has no codec for the made-up ones); the RAW stays as it is
+  # crop takes the large JPEG's pixels (900x900 don't fit in the small one). Convert gets one that Windows reads as a TIFF: without a RAW codec
+  # that could be a small preview, so it's refused. The RAWs stay as they are
   $enc = New-Object Windows.Media.Imaging.TiffBitmapEncoder; $m = New-Object IO.MemoryStream (, $small); $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($m, 'None', 'OnLoad')); $o = [IO.File]::Create("$T\i.dng"); $enc.Save($o); $o.Dispose()
   $raws = Get-ChildItem $T -File; $hash['i.dng'] = (Get-FileHash -LiteralPath "$T\i.dng").Hash
-  [void](Wait-Until { Send '--viewer select i.dng'; (State).shown -like '*i.dng' } 'i.dng' 20 -Try); [void](Shown 'i.dng')
+  Send '--viewer select a.nef'; [void](Shown 'a.nef')
   Send '--viewer crop start'; $opened = Wait-Until { (State).crop } 'a crop to open' 10 -Try
-  Send '--viewer crop box=20,20,120,100'; Send '--viewer crop copy=0'; Send '--viewer crop save'; Send '--viewer crop cancel'
+  Send '--viewer crop box=1000,500,900,900'; Send '--viewer crop copy=0'; Send '--viewer crop save'; Send '--viewer crop cancel'
+  [void](Wait-Until { $script:made = @(Get-ChildItem $T -File | Where-Object { $_.Name -notin $raws.Name -and $_.Name -notlike '*.cropping-*' }); $script:made } 'the copy' 20 -Try)
+  $size = if ($made.Count -eq 1) { $f = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]$made[0].FullName, 'None', 'OnLoad'); "$($f.PixelWidth)x$($f.PixelHeight)" }
+  Check ($opened -and $size -eq '900x900') 'a crop opened and was saved as a copy, at full size' "$size $(Show-Log 'crop' 4)"; "    crop opened: $opened, new files: $($made.Name) $size"
   Send "--pane-files convert `"$T\i.dng`" jpg" 'Test pane files convert' -Seconds 60
-  [void](Wait-Until { $script:made = @(Get-ChildItem $T -File | Where-Object { $_.Name -notin $raws.Name -and $_.Name -notlike '*.fhpart*' }).Name; $script:made } 'the copy' 20 -Try)
-  Check ($opened -and $made) 'a crop opened and was saved as a copy' "$(Show-Log 'crop|onvert' 4)"; "    crop opened: $opened, new files: $made"
+  Check ((Log | Select-String "i.dng: Windows can't read this camera's RAW files" -SimpleMatch) -and @(Get-ChildItem $T -File).Count -eq $raws.Count + 1) 'converting one without a RAW codec is refused, not made from a small preview' (Show-Log 'onvert' 3)
   Check (!@($raws | Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -ne $hash[$_.Name] })) 'crop and convert leave the RAW as it is'
   Stop-Copy
   # a sleeping drive: only looked at when asked
