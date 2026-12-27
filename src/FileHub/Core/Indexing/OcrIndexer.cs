@@ -10,7 +10,7 @@ namespace FileHub.Core.Indexing;
 
 /// <summary>
 /// Text in pictures and scanned PDFs: recognises it in the background (Windows' OCR) and puts it in the content index, one
-/// file at a time at lowest priority, only while the content and thumbnail passes are idle. One full pass per start and on
+/// file at a time, only while the content and thumbnail passes are idle. One full pass per start and on
 /// IndexChanged; live changes as they come. Screenshots first, then pictures, then scanned PDFs. A sleeping
 /// drive wakes when its turn comes; cloud files that aren't on the PC are never fetched.
 /// </summary>
@@ -53,7 +53,7 @@ public sealed class OcrIndexer : IDisposable
     public void Start()
     {
         if (_thread != null) return;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "FileHub.OcrIndexer", Priority = ThreadPriority.Lowest };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "FileHub.OcrIndexer" };
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
     }

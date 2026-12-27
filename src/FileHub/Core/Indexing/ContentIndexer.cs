@@ -88,7 +88,7 @@ public sealed partial class ContentIndexer : IDisposable
     public void Start()
     {
         if (_thread != null) return;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "FileHub.ContentIndexer", Priority = ThreadPriority.Lowest };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "FileHub.ContentIndexer" };
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
     }

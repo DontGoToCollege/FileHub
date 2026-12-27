@@ -9,6 +9,16 @@
         "*/UI/Common/IndexingStatus.cs"
       ],
       "why": "Indexing status looks the same on every screen: subscribe through IndexingStatus.Subscribe, never to one pass's StatusChanged."
+    },
+    {
+      "find": "ThreadPriority\\.Lowest",
+      "in": [
+        "src/FileHub/*.cs"
+      ],
+      "except": [
+        "*/Core/Database/MetaDb.cs"
+      ],
+      "why": "No thread of FileHub's own runs at the lowest priority, only MetaDb.Low inside SQLite: when it loses its processor while .NET hands out memory, the window waits for it, for seconds on a full PC (docs/notes/diagnostics.md)."
     }
   ]
 }

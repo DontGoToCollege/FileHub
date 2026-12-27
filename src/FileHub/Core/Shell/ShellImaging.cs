@@ -480,7 +480,7 @@ public sealed class ImageLoader : IDisposable
         if (workers <= 0) workers = Math.Clamp(Environment.ProcessorCount / 2, 3, 8);   // picture thumbnails decode in parallel
         for (int i = 0; i < workers; i++)
         {
-            var t = new Thread(Worker) { IsBackground = true, Name = "FileHub.ImageLoader" + i, Priority = ThreadPriority.BelowNormal };
+            var t = new Thread(Worker) { IsBackground = true, Name = "FileHub.ImageLoader" + i };
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
             _threads.Add(t);

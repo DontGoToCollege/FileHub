@@ -23,8 +23,8 @@ public static class UiWatchdog
         try { loop(); } finally { Interlocked.Increment(ref drags); }
     }
 
-    /// <summary>BeginInvoke for threads of low priority. It holds the lock of the window's message queue for a moment, and on a PC whose
-    /// processors are all full such a thread can lose its own right then, for seconds: the window would wait as long.</summary>
+    /// <summary>BeginInvoke for background threads. It holds the lock of the window's message queue for a moment, and on a PC whose
+    /// processors are all full a thread can lose its own right then: the window would wait as long.</summary>
     public static void Post(this Dispatcher ui, Action what, DispatcherPriority at = DispatcherPriority.Normal)
     {
         var me = Thread.CurrentThread; var usual = me.Priority;
@@ -41,9 +41,11 @@ public static class UiWatchdog
             uint id = 0;
             // above the usual: on a PC whose processors are all busy (a build, an install) the window still gets its turn
             ui.BeginInvoke(DispatcherPriority.Send, () => { id = Native.GetCurrentThreadId(); Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; }).Wait();
+            bool raised = false;
             while (!ui.HasShutdownStarted)
             {
                 Thread.Sleep(250);
+                if (!raised) raised = RaiseRenderer();
                 int drag0 = Volatile.Read(ref drags);
                 bool InDrag() => drag0 % 2 != 0 || Volatile.Read(ref drags) != drag0;   // a drag ran at some point of this measurement
                 var (cpu, gc, state) = (CpuMs(id), GC.GetTotalPauseDuration(), "");
@@ -67,6 +69,26 @@ public static class UiWatchdog
         t.Start();
     }
 
+    /// <summary>WPF draws on a thread of its own and the window's thread often waits for it: it gets the same priority, or on a PC
+    /// whose processors are all full the window waits until it has one (0.2 to 0.7 s, again and again). False while there's none yet.</summary>
+    private static bool RaiseRenderer()
+    {
+        var wpf = GetModuleHandleW("wpfgfx_cor3.dll");
+        if (wpf == IntPtr.Zero) return false;
+        bool found = false;
+        using var me = Process.GetCurrentProcess();
+        foreach (ProcessThread t in me.Threads)
+        {
+            var h = OpenThread(0x60 /* query, set */, false, (uint)t.Id);
+            if (h == IntPtr.Zero) continue;
+            if (NtQueryInformationThread(h, 9 /* start address */, out var start, IntPtr.Size, IntPtr.Zero) == 0
+                && GetModuleHandleExW(6 /* by address, not counted */, start, out var module) && module == wpf)
+                found |= SetThreadPriority(h, 1 /* above normal */);
+            CloseHandle(h);
+        }
+        return found;
+    }
+
     /// <summary>Processor time a thread of ours has used, in ms.</summary>
     private static long CpuMs(uint id)
     {
@@ -88,6 +110,10 @@ public static class UiWatchdog
     }
 
     [DllImport("kernel32.dll")] private static extern IntPtr OpenThread(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll")] private static extern bool SetThreadPriority(IntPtr thread, int priority);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string name);
+    [DllImport("kernel32.dll")] private static extern bool GetModuleHandleExW(uint flags, IntPtr address, out IntPtr module);
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationThread(IntPtr thread, int what, out IntPtr value, int size, IntPtr got);
     [DllImport("kernel32.dll")] private static extern bool GetThreadTimes(IntPtr thread, out long created, out long exited, out long kernel, out long user);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
 

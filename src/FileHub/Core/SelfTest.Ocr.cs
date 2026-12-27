@@ -62,6 +62,16 @@ public static partial class SelfTest
                 meta.Maintain(CancellationToken.None, () => { steps++; wrote = Task.Run(() => meta.SetValue("k", "v")).Wait(Stuck); return false; });
                 return $"{steps} {wrote} {meta.SearchContent("marmot", 100, false).Count}";
             }, "1 True 12");
+
+            // one insert serves a whole batch: every row its own text, whatever is in it; one that stops halfway leaves nothing and the priority as it was
+            Eq("contents written in a batch", () =>
+            {
+                static IEnumerable<(string, long, long, string)> Stops() { yield return (@"C:\nowhere\half.txt", 1, 1, "ibex"); throw new IOException("stop"); }
+                string stopped = "no";
+                try { meta.UpsertContentBatch(Stops()); } catch (IOException) { stopped = "yes"; }
+                meta.UpsertContentBatch([(@"C:\nowhere\a.txt", 1, 1, "émeu before\0quokka \uD800 after"), (@"C:\nowhere\none.txt", 1, 1, ""), (@"C:\nowhere\b.txt", 1, 1, "tapir"), (@"C:\nowhere\a.txt", 2, 1, "émeu before\0quokka \uD800 numbat")]);
+                return $"{stopped} {Thread.CurrentThread.Priority} {Found("ibex")}|{Found("émeu")}|{Found("quokka")}|{Found("numbat")}|{Found("after")}|{Found("tapir")}";
+            }, "yes Normal |a.txt|a.txt|a.txt||b.txt");
         }
         finally
         {

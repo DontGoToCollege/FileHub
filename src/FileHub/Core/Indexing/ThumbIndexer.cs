@@ -62,7 +62,7 @@ public sealed class ThumbIndexer : IDisposable
     public void Start()
     {
         if (_thread != null) return;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "FileHub.ThumbIndexer", Priority = ThreadPriority.Lowest };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "FileHub.ThumbIndexer" };
         _thread.Start();
     }
 

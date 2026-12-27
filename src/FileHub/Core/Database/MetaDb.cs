@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using FileHub.Platform;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace FileHub.Core.Database;
 
@@ -223,7 +224,7 @@ public sealed partial class MetaDb : IDisposable
             lock (_writeLock)
             {
                 long before = Scalar(c, "SELECT total_changes()");
-                Exec(c, sql);
+                Low(() => { Exec(c, sql); return 0; });
                 changed = Scalar(c, "SELECT total_changes()") - before;
             }
             ct.WaitHandle.WaitOne((int)Math.Clamp(step.ElapsedMilliseconds, 15, 2000));
@@ -308,6 +309,18 @@ public sealed partial class MetaDb : IDisposable
         c.Open();
         return c;
     }
+
+    /// <summary>The search tables' heavy work (nearly a whole processor during a content pass) at the lowest priority, so other programs
+    /// keep theirs. Only ever around SQLite itself: a thread that loses its processor while .NET hands it memory holds up the window.</summary>
+    private static T Low<T>(Func<T> native)
+    {
+        var me = Thread.CurrentThread; var usual = me.Priority;
+        me.Priority = ThreadPriority.Lowest;
+        try { return native(); } finally { me.Priority = usual; }
+    }
+
+    private static sqlite3_stmt Prepare(SqliteConnection c, string sql) { Check(c, raw.sqlite3_prepare_v2(c.Handle!, sql, out var s)); return s; }
+    private static void Check(SqliteConnection c, int rc) => SqliteException.ThrowExceptionForRC(rc, c.Handle);
 
     private static void Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null)
     {
@@ -396,7 +409,7 @@ public sealed partial class MetaDb : IDisposable
             var mp = meta.Parameters.Add("$p", SqliteType.Text); var mm = meta.Parameters.Add("$m", SqliteType.Integer); var ms = meta.Parameters.Add("$s", SqliteType.Integer); var mi = meta.Parameters.Add("$i", SqliteType.Integer);
             using var del = c.CreateCommand(); del.Transaction = tx; del.CommandText = "DELETE FROM content_fts WHERE rowid=$r"; var dr = del.Parameters.Add("$r", SqliteType.Integer);
             // no path column: works on both the schema-1 table (path left empty) and the schema-2 contentless one
-            using var ins = c.CreateCommand(); ins.Transaction = tx; ins.CommandText = "INSERT INTO content_fts(rowid, body) VALUES($r,$b)"; var ir = ins.Parameters.Add("$r", SqliteType.Integer); var ib = ins.Parameters.Add("$b", SqliteType.Text);
+            using var ins = Prepare(c, "INSERT INTO content_fts(rowid, body) VALUES(?1,?2)");
             long now = DateTime.UtcNow.Ticks;
             foreach (var (path, modified, size, body) in rows)
             {
@@ -405,9 +418,12 @@ public sealed partial class MetaDb : IDisposable
                 dr.Value = rowid; del.ExecuteNonQuery();
                 // a scanned PDF has no text of its own: what was recognised in it goes in instead
                 var words = string.IsNullOrWhiteSpace(body) && path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? KeptText?.Invoke(path, modified) ?? body : body;
-                if (words.Length > 0) { ir.Value = rowid; ib.Value = words; ins.ExecuteNonQuery(); }
+                if (words.Length == 0) continue;
+                Check(c, raw.sqlite3_bind_int64(ins, 1, rowid)); Check(c, raw.sqlite3_bind_text(ins, 2, words));
+                int done = Low(() => raw.sqlite3_step(ins)); raw.sqlite3_reset(ins);
+                if (done != raw.SQLITE_DONE) Check(c, done);
             }
-            tx.Commit();
+            Low(() => { tx.Commit(); return 0; });
         }
     }
 
