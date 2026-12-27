@@ -966,16 +966,12 @@ function open_subtitle_downloader()
 			end
 		end)
 
-		local args = itable_join({'download-subtitles'}, credentials, {
-			'--file-id', tostring(data.id),
-			'--destination', destination_directory,
-		})
-
-		call_ziggy_async(args, function(error, data)
+		-- FileHub: FileHub downloads it, not ziggy (ziggy writes to whatever path the server's file name makes), and
+		-- answers with what the menu shows
+		mp.register_script_message('filehub-subtitle', function(json)
+			local data = utils.parse_json(json)
 			if not menu:is_alive() then return end
-			if should_abort(error, data, function(data) return type(data.file) == 'string' end) then return end
-
-			load_track('sub', data.file)
+			if should_abort(data and data.error, data, function(data) return data.remaining ~= nil end) then return end
 
 			menu:update_items({
 				{
@@ -1000,6 +996,8 @@ function open_subtitle_downloader()
 				},
 			})
 		end)
+		mp.commandv('script-message', 'filehub', 'subtitle', tostring(data.id), config.open_subtitles_api_key,
+			config.open_subtitles_agent, file_path or '')
 	end
 
 	---@param query string

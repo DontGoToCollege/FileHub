@@ -28,6 +28,17 @@ public partial class ExplorerWindow
     /// <summary>A box that's being typed in (a password box isn't a TextBoxBase).</summary>
     private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || PdfView.IsFieldEditor(Keyboard.FocusedElement);
 
+    /// <summary>The viewer with uosc's subtitle search open, when the keys are meant for it: it has them, or it fills the
+    /// window. Beside the list with the list in use, Enter opens the file as ever.</summary>
+    private MediaPane? SearchWithKeys => !InTextBox && _active?.Pane is { } p && p.SubtitleSearch is { } s
+        && (s.IsKeyboardFocusWithin || p.ViewerState is ViewerState.Full or ViewerState.Fullscreen) ? s : null;
+
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        if (SearchWithKeys is { } search) { search.SubtitleType(e.Text); e.Handled = true; }
+        base.OnPreviewTextInput(e);
+    }
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
@@ -36,6 +47,14 @@ public partial class ExplorerWindow
         // any key ends a snap drag; Esc does only that
         if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt) && CancelSnapDrag() && key == Key.Escape)
         { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
+        // uosc's subtitle search is open over a video: the keys are its until it closes
+        if (SearchWithKeys is { } search)
+        {
+            if (search.SubtitleKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key))) { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
+            // a character (AltGr's too) is no shortcut: left alone, it arrives in OnPreviewTextInput
+            if ((Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift || ctrl && alt) && key is not (>= Key.F1 and <= Key.F24 or >= Key.BrowserBack and <= Key.LaunchApplication2))
+            { base.OnPreviewKeyDown(e); return; }
+        }
         if (pane != null && !InTextBox && (pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false) || pane.Media.SlideKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key))))
         { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
         // the quick preview's keys, also from its own read-only text; not while its password box is typed in

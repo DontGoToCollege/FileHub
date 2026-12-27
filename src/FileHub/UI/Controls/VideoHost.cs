@@ -198,6 +198,7 @@ public sealed class VideoHost : HwndHost
     private void CenterClick(int x, int y)
     {
         var z = Edge();
+        if (User?.IsSearchingSubtitles == true) return;   // picking a result doesn't pause
         if (x <= Math.Max(_w * 0.1, z.ArrowLeftEnd) || x >= Math.Min(_w * 0.9, z.ArrowRightStart) || y <= _h * 0.15 || y >= _h * 0.75) return;
         _pausedByClickAt = Environment.TickCount64; User?.OnVideoCenterClick();
     }

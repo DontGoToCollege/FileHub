@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
 using FileHub.Platform;
 
 namespace FileHub.Core.Shell;
@@ -15,12 +18,67 @@ public static class Mpv
     /// <summary>Where the viewer's Screenshot saves: Windows' own screenshots folder.</summary>
     public static string ScreenshotDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
 
+    /// <summary>Where a subtitle from uosc's "Search online" is downloaded, before it's moved beside its video.</summary>
+    public static string SubtitleDir => Path.GetFullPath(Path.Combine(ConfigDir, "subtitle-downloads"));
+
+    /// <summary>Where a subtitle the server calls <paramref name="name"/> is saved: in <see cref="SubtitleDir"/> whatever that
+    /// says (the name is an uploader's), or null when it isn't a subtitle's name.</summary>
+    internal static string? SubtitlePath(string name)
+    {
+        name = string.Concat(Path.GetFileName(name).Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+        return Path.GetExtension(name).ToLowerInvariant() is ".srt" or ".ass" or ".ssa" or ".sub" or ".vtt" or ".smi" ? Path.Combine(SubtitleDir, name) : null;
+    }
+
+    // a subtitle is small: more than this is refused (the test hook swaps in made-up answers)
+    internal static HttpClient SubtitleWeb = NewSubtitleWeb(new HttpClientHandler());
+    internal static HttpClient NewSubtitleWeb(HttpMessageHandler h) => new(h) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 5 * 1024 * 1024 };
+
+    /// <summary>Downloads an OpenSubtitles file into <see cref="SubtitleDir"/>. FileHub does this itself: uosc's helper writes
+    /// to whatever path the server's file name makes, anywhere on the PC.</summary>
+    public static async Task<(string File, int Remaining, int Total, string? ResetTime)> DownloadSubtitleAsync(int id, string apiKey, string agent)
+    {
+        using var ask = new HttpRequestMessage(HttpMethod.Post, "https://api.opensubtitles.com/api/v1/download") { Content = JsonContent.Create(new { file_id = id }) };
+        ask.Headers.Add("Api-Key", apiKey);
+        ask.Headers.Add("Accept", "application/json");
+        ask.Headers.TryAddWithoutValidation("User-Agent", agent);
+        using var answer = await SubtitleWeb.SendAsync(ask);
+        answer.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync());
+        var d = json.RootElement;
+        var link = new Uri(d.GetProperty("link").GetString()!);
+        if (link.Scheme != Uri.UriSchemeHttps) throw new IOException("the download link isn't https");
+        string name = d.GetProperty("file_name").GetString()!, to = SubtitlePath(name) ?? throw new IOException("not a subtitle's name: " + name);
+        using var get = new HttpRequestMessage(HttpMethod.Get, link);
+        get.Headers.TryAddWithoutValidation("User-Agent", agent);
+        using var file = await SubtitleWeb.SendAsync(get);
+        file.EnsureSuccessStatusCode();
+        Directory.CreateDirectory(SubtitleDir);
+        await System.IO.File.WriteAllBytesAsync(to, await file.Content.ReadAsByteArrayAsync());
+        int left = d.GetProperty("remaining").GetInt32();
+        return (to, left, left + d.GetProperty("requests").GetInt32(), d.GetProperty("reset_time").GetString());
+    }
+
+    /// <summary>Moves a downloaded subtitle beside its video, under a free name, and says where it is now: the download itself
+    /// when it can't be moved there (a read-only folder).</summary>
+    public static string KeepSubtitle(string from, string video)
+    {
+        string name = Path.GetFileName(from);
+        try
+        {
+            string dir = Path.GetDirectoryName(Path.GetFullPath(video))!;
+            if (Path.Exists(Path.Combine(dir, name))) name = FastCopy.FreeName(name, false, n => Path.Exists(Path.Combine(dir, n)));
+            File.Move(from, Path.Combine(dir, name));   // never replaces
+            return Path.Combine(dir, name);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn("Subtitle not saved beside the video: " + e.Message); return from; }
+    }
+
     /// <summary>uosc's <c>color</c> option from FileHub's theme, set on the UI thread (VideoHost) and written at each mpv start.</summary>
     public static volatile string UoscColors = "";
 
     /// <summary>uosc's options: FileHub's colours, its own buttons in the controls bar (they send <c>script-message filehub
     /// &lt;cmd&gt;</c>; Back and the Full window toggle follow <c>user-data/filehub/full</c>), exact seeks, and nothing
-    /// that needs mpv's own window (top bar, window border, its fullscreen) or helpers FileHub doesn't ship (open-file, menu).</summary>
+    /// that needs mpv's own window (top bar, window border, its fullscreen) or uosc's open-file and main menus.</summary>
     public static string UoscConf => $"""
         # Written by FileHub before each mpv start (changes here are replaced). Your own uosc options go in mpv.conf as
         # script-opts-append=uosc-<option>=<value>, which win over this file.

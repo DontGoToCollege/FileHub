@@ -145,6 +145,9 @@ public partial class ExplorerPane
     }
 
     /// <summary>The pane's viewer and those of an open preview.</summary>
+    /// <summary>The viewer (side pane or preview) with uosc's subtitle search open, or null.</summary>
+    internal MediaPane? SubtitleSearch => Viewers.FirstOrDefault(m => m.IsSearchingSubtitles);
+
     internal IEnumerable<MediaPane> Viewers => _quick == null ? new[] { Media } : _quick.Viewers.Prepend(Media);
 
     /// <summary>Nothing is being watched: no preview, no viewer in the whole window, no video or sound beside the list.</summary>

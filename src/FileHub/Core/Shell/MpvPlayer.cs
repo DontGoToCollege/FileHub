@@ -226,7 +226,9 @@ public sealed class MpvPlayer : IDisposable
         lock (_life)
         {
             if (_dead) return;
-            p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! })!;
+            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            psi.Environment["MPV_UOSC_ZIGGY"] = Path.Combine(Library.Ziggy.Folder, Library.Ziggy.Main);   // uosc's "Search online" helper
+            p = Process.Start(psi)!;
             _proc = p; _expectedExit = false;
         }
         AssignProcessToJobObject(Job.Value, p.Handle);
@@ -237,6 +239,8 @@ public sealed class MpvPlayer : IDisposable
 
         _pipe = Connect(pipe, p);
         _inputPipe = Connect(pipe, p);
+        // mpv sends its events to every connection: unread, this one's 4 KB fill and mpv stops hearing the mouse
+        _ = _inputPipe.CopyToAsync(Stream.Null).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         long ipcMs = sw.ElapsedMilliseconds;
         var main = _pipe;
         new Thread(() => Read(main, p)) { IsBackground = true, Name = "mpv reader" }.Start();
@@ -427,9 +431,34 @@ public sealed class MpvPlayer : IDisposable
                 break;
             case "client-message":
                 if (root.TryGetProperty("args", out var a) && a.ValueKind == JsonValueKind.Array)
-                    ClientMessage?.Invoke(a.EnumerateArray().Select(x => x.GetString() ?? "").ToArray());
+                {
+                    var args = a.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
+                    if (args is ["filehub", "subtitle", var id, var key, var agent, var video]) _ = Task.Run(() => AddSubtitle(id, key, agent, video));
+                    else ClientMessage?.Invoke(args);
+                }
                 break;
         }
+    }
+
+    /// <summary>A result picked in uosc's "Search online" (our patch in menus.lua): downloaded, saved beside the video, turned
+    /// on, and the menu told how it went.</summary>
+    private async Task AddSubtitle(string id, string apiKey, string agent, string video)
+    {
+        object answer;
+        try
+        {
+            if (!File.Exists(video)) throw new FileNotFoundException("the video isn't there any more");   // before a download is used up
+            var got = await Mpv.DownloadSubtitleAsync(int.Parse(id), apiKey, agent);
+            string at = Mpv.KeepSubtitle(got.File, video);
+            if (string.Equals(Path.GetFullPath(video), Path.GetFullPath(_loadPath), StringComparison.OrdinalIgnoreCase))   // not another video by now
+            {
+                Command("sub-add", at, "select");
+                Command("show-text", (at == got.File ? "Couldn't save it beside the video: " : "Saved beside the video: ") + Path.GetFileName(at), 4000);
+            }
+            answer = new { remaining = got.Remaining, total = got.Total, reset_time = got.ResetTime };
+        }
+        catch (Exception e) { Log.Warn("Subtitle download: " + e.Message); answer = new { error = e.Message }; }
+        Command("script-message-to", "uosc", "filehub-subtitle", JsonSerializer.Serialize(answer));
     }
 
     // ------------------------------------------------------------------ resizing mpv's child window, off the UI thread

@@ -26,6 +26,10 @@ public static partial class SelfTest
         Lines.Clear(); _failed = 0;
 
         // calculator
+        // a subtitle's file name comes from whoever uploaded it: it never leads out of the download folder
+        Eq("subtitle names stay in their folder", () => string.Join(" | ", new[] { @"..\..\evil.srt", "../a/b.vtt", @"C:\x\y.ass", "..", @"..\run.bat", "a.srt:x.exe", "ok.srt. " }
+            .Select(n => Mpv.SubtitlePath(n) is { } p ? System.IO.Path.GetRelativePath(Mpv.SubtitleDir, p) : "no")), "evil.srt | b.vtt | y.ass | no | no | no | ok.srt");
+
         Eq("calc precedence", () => C("2+3*4"), 14.0);
         Eq("calc brackets", () => C("(1+2)*3"), 9.0);
         Eq("calc power before minus", () => C("-2^2"), -4.0);

@@ -117,6 +117,15 @@ public partial class App
                             Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MarkupKey(vp, gesture, focus == "viewer") ? "used by the markup" : UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : focus == "list" && Core.Settings.Shortcuts.Is("quickpreview", gesture) && vp.FileList.QuickPreviewKey() ? "opened the quick preview" : "not used")}");
                             break;
                         }
+                        case "press" when i + 1 < args.Length && Enum.TryParse(args[i + 1], out System.Windows.Input.Key pressed):   // a real key event through the window: press <Key>
+                            i++;
+                            vp.Media.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(vp)!, 0, pressed) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+                            break;
+                        case "type" when i + 1 < args.Length:   // characters typed in the viewer, as TextInput gives them
+                            foreach (char ch in args[++i])
+                                vp.Media.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                                    new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, vp.Media, ch.ToString())) { RoutedEvent = System.Windows.Input.TextCompositionManager.PreviewTextInputEvent });
+                            break;
                         case "select" when i + 1 < args.Length:   // files of the open folder, by name: a|b|c
                             foreach (var (name, n) in args[++i].Split('|').Select((x, n) => (x, n))) vp.FileList.SelectPath(Path.Combine(vp.Tab.Path, name), add: n > 0);
                             break;
@@ -140,6 +149,8 @@ public partial class App
                 Dispatcher.BeginInvoke(() => Log.Info($"Test viewer {vCmd}: {sw.ElapsedMilliseconds} ms"), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 any = true; break;
             }
+            case "--subtitle-answers" when TestMode && i + 1 < args.Length:   // <folder>: OpenSubtitles' answers come from its files, no request goes out
+                Core.Shell.Mpv.SubtitleWeb = Core.Shell.Mpv.NewSubtitleWeb(new MadeUpAnswers(args[++i])); any = true; break;
             case "--window-command" when TestMode && i + 1 < args.Length:
                 UI.Explorer.ExplorerWindow.Front?.TestCommand(args[++i]); any = true; break;
             case "--open-bench" when TestMode && i + 2 < args.Length && int.TryParse(args[i + 2], out int opens):   // <folder> <times>: opens a window on it and closes it again; each open's steps are in the log
@@ -205,6 +216,13 @@ public partial class App
                 var sources = Core.Shell.ShellMenuSources.Resolve(new[] { args[++i] }, null);
                 Log.Info("Menu sources: " + string.Join("; ", sources.Select(kv => kv.Key + " = " + kv.Value))); any = true; break;
         }
+    }
+
+    /// <summary>Each request is answered with the file named like its last part.</summary>
+    private sealed class MadeUpAnswers(string folder) : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage ask, CancellationToken stop) =>
+            Task.FromResult(new System.Net.Http.HttpResponseMessage { Content = new System.Net.Http.ByteArrayContent(File.ReadAllBytes(Path.Combine(folder, Path.GetFileName(ask.RequestUri!.AbsolutePath)))) });
     }
 
     /// <summary>--open-bench: opens and closes a window on a folder, one after another, a moment apart.</summary>

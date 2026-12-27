@@ -28,6 +28,8 @@ public static class Library
         public string[] FromSystem { get; init; } = Array.Empty<string>();
         /// <summary>Run on the unpacked folder before it replaces the old one: null = passed, else why not.</summary>
         public Func<string, string?>? SelfTest { get; init; }
+        /// <summary>This release's file with this SHA-256 instead of the newest one.</summary>
+        public (string Tag, string File, string Sha256)? Pin { get; init; }
     }
 
     public static string Dir { get; } = Environment.GetEnvironmentVariable("FILEHUB_LIBRARY") is { Length: > 0 } o ? o : Path.Combine(AppContext.BaseDirectory, "FileHub-Library");
@@ -50,7 +52,14 @@ public static class Library
         SelfTest = Shell.Mpv.SelfTest,
     };
 
-    public static readonly Piece[] All = { FFmpeg, Pdfium, SevenZip, Mpv };
+    // the helper of the uosc built into FileHub (its "Search online" for subtitles), so the same release, pinned
+    public static readonly Piece Ziggy = new("ziggy", "uosc subtitle helper", "Finding subtitles online: Search online in the video player's subtitle menu",
+        "tomasklaen/uosc", new(@"^uosc\.zip$"), new[] { "ziggy-windows.exe" }, "ziggy-windows.exe")
+    {
+        Pin = ("5.13.0", "uosc.zip", "4be9da3289285300fa374496c3f1bfd7bb20ac08e890d25bd5a06b28eebe4882"),
+    };
+
+    public static readonly Piece[] All = { FFmpeg, Pdfium, SevenZip, Mpv, Ziggy };
 
     /// <summary>Raised (on any thread) when a piece is added, removed or its download moves on.</summary>
     public static event Action? Changed;
@@ -74,7 +83,9 @@ public static class Library
         {
             Directory.CreateDirectory(Dir);
             // newest release first; an older one when the newest lacks the file (BtbN rebuilds its release daily, uploading for a while)
-            var asset = (await GitHubRelease.NewestAsync(p.Repo))
+            var asset = p.Pin is { } pin
+                ? JsonSerializer.SerializeToElement(new { name = pin.File, browser_download_url = $"https://github.com/{p.Repo}/releases/download/{pin.Tag}/{pin.File}", digest = "sha256:" + pin.Sha256 })
+                : (await GitHubRelease.NewestAsync(p.Repo))
                 // the highest version among the files the pattern matches (FFmpeg's release carries several)
                 .Select(r => r.GetProperty("assets").EnumerateArray()
                     .Select(a => (a, m: p.Asset.Match(a.GetProperty("name").GetString() ?? "")))
@@ -90,7 +101,7 @@ public static class Library
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
             Directory.CreateDirectory(staging);
             Extract(temp, name, staging, p.Keep);
-            File.WriteAllText(Path.Combine(staging, "version.txt"), name);
+            File.WriteAllText(Path.Combine(staging, "version.txt"), p.Pin is { } at ? $"{name} {at.Tag}" : name);
             if (!File.Exists(Path.Combine(staging, p.Main))) throw new InvalidOperationException($"{name} has no {p.Main}");
             foreach (var dll in p.FromSystem)
                 if (File.Exists(Path.Combine(Environment.SystemDirectory, dll))) File.Copy(Path.Combine(Environment.SystemDirectory, dll), Path.Combine(staging, dll), true);

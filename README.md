@@ -87,6 +87,7 @@ FileHub makes thumbnails with its own decoders, so it doesn't depend on what Win
 - **FFmpeg** (from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), LGPL build): every video, including MPEG-2 DVD rips, HEVC and AV1, and pictures Windows can't open, such as HEIC and AVIF.
 - **PDFium** (from [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries)): the PDF viewer, the first page of PDFs as their thumbnail, and their text for content search.
 - **7-Zip** (from [ip7z/7zip](https://github.com/ip7z/7zip), its x64 .msi unpacked, not installed): opening .7z, .rar, .tar, .iso and .cab like folders, making .7z files, and everything with archive passwords.
+- **uosc's subtitle helper** (ziggy, from [tomasklaen/uosc](https://github.com/tomasklaen/uosc), the version that matches the video controls): finding subtitles for **Search online** in the video player's subtitle menu.
 
 FileHub downloads any that are missing when it starts (about 80 MB) and checks each download against the SHA-256 GitHub publishes for it. **Hub → Dependencies** shows what's there and what's missing, with buttons to get, update or remove each one, and a switch to stop the automatic downloads.
 

@@ -296,8 +296,34 @@ public partial class MediaPane
         OnVideoDoubleClick();
         return true;
     }
+    /// <summary>uosc's "Search online" for subtitles (or its download) is open: it gets the keys and the wheel, since mpv
+    /// takes none of them itself.</summary>
+    internal bool IsSearchingSubtitles => IsVideoShown && Player?.Prop("user-data/uosc/menu/type") is { ValueKind: JsonValueKind.String } m
+                                          && m.GetString()!.StartsWith("download-subtitles", StringComparison.Ordinal);
+
+    /// <summary>A key that isn't a character, sent to the search; false = not one it takes.</summary>
+    internal bool SubtitleKey(string gesture)
+    {
+        string? key = gesture switch
+        {
+            "Esc" => "ESC", "Enter" => "ENTER", "Tab" => "TAB", "Space" or "Shift+Space" => "SPACE",
+            "Backspace" => "BS", "Ctrl+Backspace" => "Ctrl+BS", "Shift+Backspace" => "Shift+BS", "Delete" => "DEL", "Ctrl+Delete" => "Ctrl+DEL",
+            "Left" => "LEFT", "Right" => "RIGHT", "Ctrl+Left" => "Ctrl+LEFT", "Ctrl+Right" => "Ctrl+RIGHT", "Up" => "UP", "Down" => "DOWN",
+            "Home" => "HOME", "End" => "END", "PageUp" => "PGUP", "PageDown" => "PGDWN", "Ctrl+V" => "Ctrl+v", _ => null,
+        };
+        if (key != null) Player?.Command("keypress", key);
+        return key != null;
+    }
+
+    internal void SubtitleType(string text)
+    {
+        foreach (var c in text.EnumerateRunes())
+            if (!System.Text.Rune.IsControl(c)) Player?.Command("keypress", c.Value == ' ' ? "SPACE" : c.ToString());
+    }
+
     internal void OnVideoWheel(int delta, bool overVolume)
     {
+        if (IsSearchingSubtitles) { Player?.Command("keypress", delta > 0 ? "WHEEL_UP" : "WHEEL_DOWN"); return; }
         if (AppSettings.Current.Viewer.WheelSeeks && !overVolume) Player?.Command("seek", delta > 0 ? 5 : -5, "relative+exact");
         else if (Player is { } p) { Unmute(p); p.Command("add", "volume", delta > 0 ? 5 : -5); }
     }
@@ -428,7 +454,7 @@ public partial class MediaPane
             ["firstFrameMs"] = _firstFrameMs, ["warm"] = _firstWarm, ["silenced"] = _silenced, ["chosenMute"] = AppSettings.Current.Viewer.Muted,
             ["time-pos"] = P("time-pos"), ["duration"] = P("duration"), ["pause"] = P("pause"), ["mute"] = P("mute"), ["volume"] = P("volume"), ["speed"] = P("speed"),
             ["video-params"] = P("video-params"), ["video-target-params"] = P("video-target-params"), ["hwdec-current"] = P("hwdec-current"),
-            ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,
+            ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["menu"] = P("user-data/uosc/menu/type"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,
         };
     }
 }
