@@ -2,6 +2,28 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.249
+
+From the chat "Filehub improvements".
+
+### Added
+- **FileHub keeps itself up to date.** About once a day it looks at its GitHub page for a newer version, downloads it and checks that the download is exactly what GitHub published. The new version is installed the next time FileHub starts, or right away with "Restart to update" (Hub → General, or the tray icon's menu). If a new version doesn't start, the one before it is put back by itself. The switch is in Hub → General, on by default.
+- **Archives with passwords.** Open them like any other archive: FileHub asks for the password and remembers it until it closes. Make them with "Compress with a password…", right below "Compress to" in the right-click menu. A protected .zip takes only plain letters, digits and signs, without accents; a .7z takes any password and hides the file names too. Both need 7-Zip from Hub → Dependencies.
+- **Camera RAW at full size** in the viewer and the quick preview: the full picture the camera stored in the file, instead of a small thumbnail. A RAW without one still shows its thumbnail.
+- **Slideshow:** press P, or right-click a picture. Fullscreen, pictures only, round and round, 3, 5, 10 or 30 seconds each (right-click while it runs). Space pauses, the arrow keys step, Esc ends it. The screen stays on meanwhile.
+
+### Faster
+- **Starting:** the window is held for about 0.15 s at a time instead of 0.7 s, so keys and clicks get through while FileHub starts.
+- **Files that other programs keep rewriting** (logs) are read again 5 minutes to an hour apart, instead of every 5 minutes. Their last state is always read.
+- **Many deleted files** leave content search at once.
+
+### Fixed
+- **No more freezes while thousands of files change,** and an open folder keeps up with them.
+
+### Changed
+- The version stands by the name: "FileHub 0.3.249" on folder windows, "File Hub 0.3.249" on the Hub.
+- A zip with a password can't be changed from inside. FileHub says so instead of trying.
+
 ## 0.3.248
 
 - **Empty Recycle Bin** is FileHub's own. It asks first, saying how many items and how much, with Cancel as the default, and shows progress with Cancel if it takes a while. Only your own bin on each local drive is touched; other bins are still emptied by Windows. An item in use stays and is listed. (Built in the chat "FileHub latest research"; tested on the test PC and released in a second chat.)

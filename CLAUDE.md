@@ -45,6 +45,7 @@ FileHub lives at `%USERPROFILE%\Music\Claude\Projects\FileHub` (solution root; p
 | `pdf.md` | PDF viewer, its `--pdf-host` helper, PDFium calls |
 | `diagnostics.md` | logs, freeze records, dotnet-stack, job object |
 | `settings.md` | adding a setting or a migration, how settings are saved and backed up |
+| `updating.md` | updates, the swap, the `--update-*` switches |
 | `history.md` | loose ends and open questions |
 
 New notes go in the area's file (one entry per feature, newest last), not here. Add a rule here only if every chat must know it.

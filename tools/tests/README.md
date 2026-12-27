@@ -35,6 +35,11 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
 | `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
 | `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; crop and convert leave them alone | this PC, background test mode, *lib* |
+| `update-app.ps1` | FileHub updates itself: good and bad releases from a pretend GitHub on this PC, killed at every stage of the swap | this PC, background test mode, *lib* |
+| `cold-start.ps1` | how long a start takes with the program read from the disk, and whether it holds the window's thread | this PC, background test mode |
+| `boot-trace.ps1` | what FileHub waited for at the last sign-in, from Windows' own boot trace; for reading | this PC, elevated, only reads |
+| `flood-app.ps1` | no freeze while thousands of files change, and the open folder keeps up | this PC, background test mode, *lib* |
+| `reread-app.ps1` | files that keep changing are read again only now and then, and still found; deleted ones leave content search | this PC, background test mode, *lib* |
 | `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
