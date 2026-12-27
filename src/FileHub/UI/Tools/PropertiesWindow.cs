@@ -38,7 +38,7 @@ public sealed class PropertiesWindow : Window
         string Count(int f, int d) => $"{f:N0} file{(f == 1 ? "" : "s")}, {d:N0} folder{(d == 1 ? "" : "s")}";
 
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        head.Children.Add(new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), Source = Core.Shell.ShellImaging.TypeIcon(path, dir, 0) });   // the type's icon: no file read
+        head.Children.Add(new Image { Width = 32, Height = 32, Margin = new Thickness(0, 0, 10, 0), Source = Core.Shell.ShellImaging.TypeIcon(path, dir, 48) });   // the type's icon: no file read
         head.Children.Add(new TextBlock { Text = many ? Count(files.Count, dirs.Count) : name, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380 });
 
         string letter = path.Length > 1 && path[1] == ':' ? path[..2] : "The drive";

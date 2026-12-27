@@ -16,7 +16,7 @@ public sealed partial class ShellImaging
     /// Windows makes a folder's preview at 256 px at most, with a small, soft picture inside; this draws its folder with
     /// the folder's first picture or video decoded at full sharpness. Null when it has none: Windows' own preview then.
     /// </summary>
-    private static BitmapSource? FolderPreview(string folder)
+    private static BitmapSource? FolderPreview(string folder, int size)
     {
         string? child = null;
         try
@@ -27,7 +27,7 @@ public sealed partial class ShellImaging
         catch { return null; }
         if (child == null) return null;
         var pic = FileThumb(child, 512);   // the same decoders as the file's own thumbnail (a .psd through FFmpeg, not Photoshop's icon)
-        return pic == null || pic.PixelWidth == 0 || pic.PixelHeight == 0 ? null : DrawFolder(pic);
+        return pic == null || pic.PixelWidth == 0 || pic.PixelHeight == 0 ? null : DrawFolder(pic, size);
     }
 
     /// <summary>FolderPreview for a folder on a sleeping drive: its files come from the index and the picture from its
@@ -47,7 +47,7 @@ public sealed partial class ShellImaging
             string name = index.NameOf(c);
             if (!FileTypes.HasThumbnail(FileTypes.ExtensionOf(name))) continue;
             if (_thumbs.Get(Path.Combine(folder, name), e.Modified) is { Length: > 1 } b && FromStream(new MemoryStream(b), ThumbDb.Size, upright: false) is { } pic)
-                return DrawFolder(pic);
+                return DrawFolder(pic, ThumbDb.Size);
         }
         return children.Length > 0 ? ContentFolder() : null;
     }
@@ -75,10 +75,9 @@ public sealed partial class ShellImaging
         }
     }
 
-    /// <summary>Windows 11's folder with <paramref name="pic"/> in its window, at thumbs.db's size.</summary>
-    private static BitmapSource DrawFolder(BitmapSource pic)
+    /// <summary>Windows 11's folder with <paramref name="pic"/> in its window, <paramref name="s"/> px square.</summary>
+    private static BitmapSource DrawFolder(BitmapSource pic, int s)
     {
-        int s = ThumbDb.Size;
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {

@@ -62,12 +62,13 @@ public sealed class PinTile : ObservableObject
     public double TileHeight { get; init; } = 84;
     public int IconSize { get; init; } = 32;
     public double GlyphSize => IconSize * 0.8;
+    public static double Scale = 1;   // the Start menu window's (there is one)
     public ImageSource? Icon
     {
         get
         {
             if (_icon == null && Glyph == null && KnownKind(Path) is bool dir)
-                _icon = App.Images.Request(Path, dir, Math.Max(32, IconSize), false, 0, img => { _icon = img; OnPropertyChanged(nameof(Icon)); });
+                _icon = App.Images.Request(Path, dir, Sizing.Pixels(Math.Max(32, IconSize), Scale), false, 0, img => { _icon = img; OnPropertyChanged(nameof(Icon)); });
             return _icon;
         }
     }
@@ -98,8 +99,15 @@ public partial class StartMenuWindow : Window
         BuildPinned();
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        BuildPinned();
+    }
+
     public void BuildPinned()
     {
+        PinTile.Scale = Sizing.ScaleOf(this);
         var s = AppSettings.Current.StartMenu;
         var (tw, th, icon) = s.TileSize switch { StartTileSize.Small => (80.0, 70.0, 24), StartTileSize.Large => (120.0, 104.0, 48), _ => (96.0, 84.0, 32) };
         var pins = s.Pinned.Select(p => new PinTile { Label = p.Label, Path = p.Path, Arguments = p.Arguments, Glyph = GlyphFor(p.Path), TileWidth = tw, TileHeight = th, IconSize = icon }).ToList();
@@ -344,7 +352,7 @@ public partial class StartMenuWindow : Window
                 Dispatcher.BeginInvoke(() => { if (!cts.IsCancellationRequested) ResultsHeader.Text = "No name matches, searching file contents…"; });
                 return;
             }
-            foreach (var it in items) it.SetIconSize(32, false);
+            foreach (var it in items) it.SetIconSize(32, false, PinTile.Scale);
             if (Calc.TryEval(text, out double sum))
                 items.Insert(0, FileItem.Virtual("= " + Calc.Format(sum), CalcPrefix + Calc.Format(sum), "Calculator · Enter copies the result", glyph: "\uE8EF"));
             if (s.WebSearchUrl.Contains("%s"))

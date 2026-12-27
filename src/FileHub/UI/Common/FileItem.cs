@@ -40,7 +40,8 @@ public sealed class FileItem : ObservableObject
     private string? _typeName;
     private ImageSource? _icon;
     private bool _requested;
-    private int _iconPx = 20;
+    private int _iconPx = 20, _iconDip = 20;   // the physical pixels asked for, and the size shown
+    private double _scale = 1;
     private bool _thumb;
 
     /// <summary>Where a Recycle Bin item came from (its FullPath is the recycled data).</summary>
@@ -68,7 +69,6 @@ public sealed class FileItem : ObservableObject
     public string AttributesText => IsVirtual ? "" : AttrString(Attributes);
     public bool IsHidden => (Attributes & FileAttributes.Hidden) != 0;
     public double Opacity => IsHidden ? 0.55 : 1.0;
-    public int IconPx => _iconPx;
 
     private static readonly Dictionary<string, Brush> TagBrushes = new(StringComparer.OrdinalIgnoreCase);
     private bool _tagRead;
@@ -99,6 +99,7 @@ public sealed class FileItem : ObservableObject
     {
         get
         {
+            if (_sharp != null) return _sharp;
             if (_icon == null && !_requested && !IsVirtual)
             {
                 _requested = true;
@@ -125,22 +126,49 @@ public sealed class FileItem : ObservableObject
         get
         {
             if (!AppSettings.Current.Explorer.ShowTypeBadges) return null;
-            if (_badgeRequested || !_thumb || _iconPx < 48 || IsDirectory || IsVirtual || !FileTypes.HasThumbnail(Extension) || !ShellImaging.ShowsTypeOverlay(Extension)) return _badge;
+            if (_badgeRequested || !_thumb || _iconDip < 48 || IsDirectory || IsVirtual || !FileTypes.HasThumbnail(Extension) || !ShellImaging.ShowsTypeOverlay(Extension)) return _badge;
             _badgeRequested = true;
             int px = _iconPx;
             // a non-thumbnail request is the type's icon, cached once per extension
-            _badge = App.Images.Request(FullPath, false, 32, false, ModifiedUtc.Ticks, img => { if (_iconPx != px) return; _badge = img; OnPropertyChanged(nameof(Badge)); });
+            _badge = App.Images.Request(FullPath, false, Math.Max(32, Sizing.Pixels(BadgePx, _scale)), false, ModifiedUtc.Ticks, img => { if (_iconPx != px) return; _badge = img; OnPropertyChanged(nameof(Badge)); });
             return _badge;
         }
     }
-    public double BadgePx => Math.Clamp(_iconPx / 7.0, 16, 32);
+    public double BadgePx => Math.Clamp(_iconDip / 7.0, 16, 32);
 
-    public void SetIconSize(int px, bool thumbnail)
+    /// <param name="dip">The size shown; the picture is asked for in the window's physical pixels, a thumbnail never
+    /// past the stored 256 (<see cref="AskSharp"/> does that for tiles on screen).</param>
+    public void SetIconSize(int dip, bool thumbnail, double scale)
     {
-        if (_iconPx == px && _thumb == thumbnail) return;
-        _iconPx = px; _thumb = thumbnail; _icon = null; _requested = false; _badge = null; _badgeRequested = false;
-        OnPropertyChanged(nameof(Icon)); OnPropertyChanged(nameof(IconPx)); OnPropertyChanged(nameof(Badge)); OnPropertyChanged(nameof(BadgePx));
+        int px = Sizing.Pixels(dip, scale);
+        if (thumbnail) px = Math.Min(px, Core.Database.ThumbDb.Size);
+        if (_iconPx == px && _iconDip == dip && _scale == scale && _thumb == thumbnail) return;
+        _iconPx = px; _iconDip = dip; _scale = scale; _thumb = thumbnail; _icon = null; _requested = false; _badge = null; _badgeRequested = false;
+        _noSharp = false; DropSharp();
+        OnPropertyChanged(nameof(Icon)); OnPropertyChanged(nameof(Badge)); OnPropertyChanged(nameof(BadgePx));
     }
+
+    private ImageSource? _sharp;
+    private bool _sharpWanted, _noSharp;
+    public bool HasSharp => _sharp != null;
+    /// <summary>Whether there may be a 512 px picture to be had: a folder's preview or a file's thumbnail.</summary>
+    public bool CanSharpen => !_noSharp && !IsVirtual && !IsDevice && !InArchive && (IsDirectory || FileTypes.HasThumbnail(Extension));
+
+    /// <summary>The request for it; its picture is taken only while the tile is still wanted.</summary>
+    public SharpRequest AskSharp()
+    {
+        _sharpWanted = true;
+        return new SharpRequest(FullPath, IsDirectory, ModifiedUtc.Ticks, img =>
+        {
+            if (!_sharpWanted) return;
+            if (img == null) { _noSharp = true; return; }
+            _sharp = img;
+            OnPropertyChanged(nameof(Icon));
+        });
+    }
+
+    /// <summary>Scrolled away: the big picture is left to the memory cache, which counts it and lets it go.</summary>
+    public void DropSharp() { _sharpWanted = false; _sharp = null; }
 
     public void SetIcon(ImageSource? icon) { _icon = icon; _requested = true; OnPropertyChanged(nameof(Icon)); }
 

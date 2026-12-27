@@ -657,7 +657,8 @@ public sealed class NavNode : ObservableObject
         get
         {
             if (_icon == null && Glyph == null && !Path.StartsWith("::"))
-                _icon = App.Images.Request(Path, true, 20, false, 0, img => { _icon = img; OnPropertyChanged(nameof(Icon)); });
+                // 40 px for the 18 DIP the tree shows: scaled down, never stretched, at any scale up to 200%
+                _icon = App.Images.Request(Path, true, 40, false, 0, img => { _icon = img; OnPropertyChanged(nameof(Icon)); });
             return _icon;
         }
     }

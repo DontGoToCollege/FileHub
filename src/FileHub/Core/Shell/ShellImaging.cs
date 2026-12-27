@@ -202,6 +202,27 @@ public sealed partial class ShellImaging
         return result;
     }
 
+    public const int SharpSize = 512;
+    private static string SharpKey(SharpRequest r) => KeyFor(r.Path, r.IsDirectory, SharpSize, true, r.Modified);
+    public BitmapSource? CachedSharp(SharpRequest r) => TryGetCached(SharpKey(r));
+
+    /// <summary>Blocking: a 512 px picture for a tile shown bigger than the stored 256. Kept in memory only, never in
+    /// thumbs.db; null on a sleeping drive (nothing is read) or when there's none.</summary>
+    public BitmapSource? GetSharp(SharpRequest r)
+    {
+        if (CachedSharp(r) is { } cached) return cached;
+        string path = r.Path;
+        if (DriveState.IsAsleep(path) || WpdService.IsWpd(path)) return null;
+        // known to have none (tried and failed before): the file isn't read again
+        if (DiskCacheEnabled && _thumbs.Get(path, r.IsDirectory ? r.Modified ^ 2 : r.Modified) is { Length: <= 1 }) return null;
+        if (path.Length > 1 && path[1] == ':' && char.ToUpperInvariant(path[0]) is >= 'A' and <= 'Z' and var d) Volatile.Write(ref _viewedAt[d - 'A'], Environment.TickCount64);
+        var b = r.IsDirectory ? FolderPreview(path, SharpSize) : FileThumb(path, SharpSize);
+        if (b == null) return null;
+        b = Fit(b, SharpSize);
+        Put(SharpKey(r), b);
+        return b;
+    }
+
     /// <summary>What is already made for this item: the memory cache, else thumbs.db, else its type's icon. Nothing is read
     /// from the file (drag pictures: instant, and a sleeping drive stays asleep).</summary>
     public BitmapSource? Stored(string path, bool isDirectory, int size, long modifiedTicks)
@@ -264,7 +285,7 @@ public sealed partial class ShellImaging
 
     public static BitmapSource? MakeThumb(string path, bool isDirectory)
     {
-        BitmapSource? b = isDirectory ? FolderPreview(path) : null;
+        BitmapSource? b = isDirectory ? FolderPreview(path, ThumbDb.Size) : null;
         if (b != null) return b;
         b = isDirectory ? FromShell(path, ThumbDb.Size, Native.SIIGBF_THUMBNAILONLY | Native.SIIGBF_BIGGERSIZEOK) : FileThumb(path, ThumbDb.Size);
         return b == null ? null : Fit(b, ThumbDb.Size);
@@ -451,6 +472,9 @@ public sealed partial class ShellImaging
     }
 }
 
+/// <summary>A tile on screen wanting its 512 px picture; the callback gets it (or null) on the UI thread.</summary>
+public sealed record SharpRequest(string Path, bool IsDirectory, long Modified, Action<BitmapSource?> Callback);
+
 /// <summary>
 /// Background icon/thumbnail loader. LIFO so the most recently requested (= currently visible) items
 /// load first. Completed images are delivered on the UI dispatcher.
@@ -467,6 +491,11 @@ public sealed class ImageLoader : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly List<Thread> _threads = new();
 
+    // what each view's tiles on screen want sharper, replaced whole each time: what scrolled away is never made
+    private readonly Dictionary<object, Queue<SharpRequest>> _sharp = new();
+    private readonly HashSet<string> _sharpRunning = new(StringComparer.OrdinalIgnoreCase);
+    private int _sharpMax;
+
     private sealed record LoadRequest(string Key, string Path, bool IsDirectory, int Size, bool Thumbnail, long Modified)
     {
         public int Attempt { get; init; }
@@ -478,6 +507,7 @@ public sealed class ImageLoader : IDisposable
     {
         _imaging = imaging;
         if (workers <= 0) workers = Math.Clamp(Environment.ProcessorCount / 2, 3, 8);   // picture thumbnails decode in parallel
+        _sharpMax = Math.Max(1, workers / 2);   // the rest stay free for the tiles scrolled to next
         for (int i = 0; i < workers; i++)
         {
             var t = new Thread(Worker) { IsBackground = true, Name = "FileHub.ImageLoader" + i };
@@ -513,6 +543,33 @@ public sealed class ImageLoader : IDisposable
         return null;
     }
 
+    /// <summary>The 512 px pictures <paramref name="view"/> wants now, in place of what it wanted before. Loaded after
+    /// every ordinary picture waiting; ones in memory are handed over at once.</summary>
+    public void Sharpen(object view, IReadOnlyList<SharpRequest> wanted)
+    {
+        var queue = new Queue<SharpRequest>();
+        foreach (var r in wanted)
+            if (_imaging.CachedSharp(r) is { } hit) r.Callback(hit); else queue.Enqueue(r);
+        lock (_lock)
+        {
+            if (queue.Count == 0) { _sharp.Remove(view); return; }
+            _sharp[view] = queue;
+            _signal.Release(queue.Count);
+        }
+    }
+
+    private SharpRequest? NextSharpNoLock()
+    {
+        while (_sharp.Count > 0 && _sharpRunning.Count < _sharpMax)
+        {
+            var (view, queue) = _sharp.First();
+            var r = queue.Dequeue();
+            if (queue.Count == 0) _sharp.Remove(view);
+            if (_sharpRunning.Add(r.Path)) return r;   // already being made: that one answers it
+        }
+        return null;
+    }
+
     private void Worker()
     {
         var ct = _cts.Token;
@@ -520,10 +577,22 @@ public sealed class ImageLoader : IDisposable
         {
             try { _signal.Wait(ct); } catch (OperationCanceledException) { return; }
             LoadRequest? req = null;
+            SharpRequest? sharp = null;
             lock (_lock)
             {
                 // the same request can be on the stack twice (asked again): only its first pop loads it
                 if (_stack.Count > 0) { req = _stack.Pop(); if (!(_pending.TryGetValue(req.Id, out var cur) && cur == req && _pending.Remove(req.Id))) req = null; }
+                else sharp = NextSharpNoLock();
+            }
+            if (sharp != null)
+            {
+                BitmapSource? big = null;
+                try { big = _imaging.GetSharp(sharp); }
+                catch (Exception ex) { Log.Warn("Image load failed: " + ex.Message); }
+                Deliver(sharp.Callback, big);
+                // one that had to wait for a free turn gave up its signal
+                lock (_lock) { _sharpRunning.Remove(sharp.Path); if (_sharp.Count > 0) _signal.Release(); }
+                continue;
             }
             if (req == null) continue;
             BitmapSource? img = null; bool retry = false;

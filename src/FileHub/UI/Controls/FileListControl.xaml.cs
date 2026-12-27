@@ -44,7 +44,7 @@ public partial class FileListControl : UserControl
     private long _selectedAt;   // when the selection last changed (Environment.TickCount64)
     private readonly System.Text.StringBuilder _typeAhead = new();
     private DateTime _typeAheadAt;
-    private int _iconPx = 20;
+    private int _iconDip = 20;
 
     public event Action<FileItem>? ItemActivated;
     public event Action<IReadOnlyList<FileItem>, bool>? ContextMenuRequested;
@@ -61,6 +61,8 @@ public partial class FileListControl : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => ApplyView();
+        Unloaded += (_, _) => QueueSharpen();
+        AddHandler(VirtualizingWrapPanel.RealizedEvent, new RoutedEventHandler((_, _) => QueueSharpen()));
         _marqueeScroll.Tick += (_, _) => MarqueeAutoScroll();
         List.LostMouseCapture += (_, _) => EndMarquee();
         List.IsKeyboardFocusWithinChanged += (_, e) => { if (e.NewValue is false) KeepKeyboardFocus(); };

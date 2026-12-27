@@ -18,5 +18,6 @@ public static partial class SelfTest
         int Row(int i, int dir) => VirtualizingWrapPanel.RowStep(top, left, i, dir);
         Eq("tiles: down and up a row", () => $"{Row(1, 1)} {Row(3, 1)} {Row(4, -1)} {Row(4, 1)} {Row(7, -1)}", "4 4 1 6 4");
         Eq("tiles: no row above the first or below the last", () => $"{Row(2, -1)} {Row(6, 1)}", "-1 -1");
+        SizingTileChecks();
     }
 }

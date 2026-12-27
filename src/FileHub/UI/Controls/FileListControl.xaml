@@ -81,7 +81,7 @@
 
         <DataTemplate x:Key="TileTemplate" DataType="{x:Type common:FileItem}">
             <StackPanel>
-                <Grid Width="{Binding IconPx}" Height="{Binding IconPx}" Margin="0,6,0,4" HorizontalAlignment="Center">
+                <Grid Width="{Binding Path=(controls:VirtualizingWrapPanel.PictureSize), RelativeSource={RelativeSource Self}}" Height="{Binding Path=(controls:VirtualizingWrapPanel.PictureSize), RelativeSource={RelativeSource Self}}" Margin="0,6,0,4" HorizontalAlignment="Center">
                     <!-- inner grid hugs the picture, so the badge sits on the thumbnail's own corner, not the square's -->
                     <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>

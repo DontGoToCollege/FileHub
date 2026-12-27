@@ -19,13 +19,16 @@ public sealed class DupRow : ObservableObject
     private bool _delete;
     private System.Windows.Media.ImageSource? _thumb;
     private bool _asked;
+    private double _scale = 1;
+    /// <summary>The window's scale: the picture is asked for in physical pixels, again when it changes.</summary>
+    public double Scale { get => _scale; set { if (_scale == value) return; _scale = value; _asked = false; OnPropertyChanged(nameof(Thumb)); } }
 
     /// <summary>A small picture of the file (thumbnail or icon), asked for when the row is first shown.</summary>
     public System.Windows.Media.ImageSource? Thumb
     {
         get
         {
-            if (!_asked) { _asked = true; _thumb = App.Images.Request(Path, false, 48, true, Modified.Ticks, img => { _thumb = img; OnPropertyChanged(nameof(Thumb)); }); }
+            if (!_asked) { _asked = true; _thumb = App.Images.Request(Path, false, Sizing.Pixels(48, Scale), true, Modified.Ticks, img => { _thumb = img; OnPropertyChanged(nameof(Thumb)); }); }
             return _thumb;
         }
     }
@@ -294,6 +297,12 @@ public sealed class DuplicatesWindow : Window
 
     private int _nextGroup;
 
+    protected override void OnDpiChanged(System.Windows.DpiScale oldDpi, System.Windows.DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        foreach (var row in _rows) row.Scale = Sizing.ScaleOf(this);
+    }
+
     private void AddSet(List<(string Path, long Size, DateTime Modified)> set)
     {
         int g = ++_nextGroup;
@@ -303,7 +312,7 @@ public sealed class DuplicatesWindow : Window
             : $"{set.Count} copies of {Path.GetFileName(set[0].Path)} · {SizeRange.Format(size)} each · {SizeRange.Format(size * (set.Count - 1))} extra  (set {g})";
         foreach (var f in set)
         {
-            var row = new DupRow { Path = f.Path, Size = f.Size, Modified = f.Modified, Group = label, GroupId = g };
+            var row = new DupRow { Path = f.Path, Size = f.Size, Modified = f.Modified, Group = label, GroupId = g, Scale = Sizing.ScaleOf(this) };
             row.Ticked += UpdateTicked;
             _rows.Add(row);
         }

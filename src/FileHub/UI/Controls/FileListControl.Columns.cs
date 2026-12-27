@@ -60,7 +60,7 @@ public partial class FileListControl
     {
         bool details = _viewMode is ViewMode.Details or ViewMode.List;
         int lines;
-        (_iconPx, TileWidth, lines) = _viewMode switch
+        (_iconDip, TileWidth, lines) = _viewMode switch
         {
             ViewMode.SmallIcons => (32, 96.0, 2),
             ViewMode.MediumIcons => (64, 116.0, 3),
@@ -71,7 +71,13 @@ public partial class FileListControl
         // the tile fits the icon (+10 margin), whole lines of name (17 px each) and its own 12 px margin and padding, so a
         // name is never cut through a line: it ends in "…" instead (the tooltip has the whole path)
         NameHeight = lines * 17;
-        TileHeight = _iconPx + 10 + NameHeight + 14;
+        TileHeight = _iconDip + 10 + NameHeight + 14;
+        // Extra large: the panel fits the tile to its width; its scrollbar always has its room (unseen with nothing to
+        // scroll), so the bar coming and going can't change the tile and back again
+        bool fit = _viewMode == ViewMode.ExtraLargeIcons;
+        VirtualizingWrapPanel.SetPictureSize(List, _iconDip);
+        List.SetValue(VirtualizingWrapPanel.FitWidthProperty, fit);
+        ScrollViewer.SetVerticalScrollBarVisibility(List, fit ? ScrollBarVisibility.Visible : ScrollBarVisibility.Auto);
         if (details)
         {
             List.View = Grid;
@@ -90,13 +96,15 @@ public partial class FileListControl
             ScrollViewer.SetHorizontalScrollBarVisibility(List, ScrollBarVisibility.Disabled);
         }
         ApplyIconSize();
+        QueueSharpen();
     }
 
     private void ApplyIconSize()
     {
         if (_items == null) return;
         bool thumb = _viewMode is ViewMode.SmallIcons or ViewMode.MediumIcons or ViewMode.LargeIcons or ViewMode.ExtraLargeIcons;
-        foreach (var it in _items) it.SetIconSize(_iconPx, thumb);
+        double scale = Sizing.ScaleOf(this);
+        foreach (var it in _items) it.SetIconSize(_iconDip, thumb, scale);
     }
 
     private void BuildColumns()
