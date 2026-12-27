@@ -2,7 +2,9 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\tests\start-check.ps1 -Exe src\FileHub\bin\Debug\net10.0-windows\win-x64\FileHub.exe
 # Starts a test copy of its own (own instance name and data, off-screen, never focused), opens one folder window, closes it.
 # Exit code 0: it did; 1: it didn't, with one line saying why. Windows PowerShell 5.1; stands alone, no lib.ps1.
-param([Parameter(Mandatory)][string]$Exe)
+#   -Names: also that the version stands by the name: "FileHub 1.2.3 - <folder>" in the folder window's own header, its Windows title only the
+#   folder's name (AutoHotkey scripts match it), and "File Hub 1.2.3" as the Hub's title and header.
+param([Parameter(Mandatory)][string]$Exe, [switch]$Names)
 $ErrorActionPreference = 'Stop'
 $name = "start-check-$PID"; $work = Join-Path ([IO.Path]::GetTempPath()) "filehub-$name"; $folder = "$work\$name"; $data = "$work\data"
 $app = $null; $why = $null; $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -51,6 +53,22 @@ function Get-Trouble {
   if ($box) { "it shows a message: $($box[2])" }
 }
 
+# the texts a window shows, read through UI Automation (nothing is pressed or focused)
+function Get-Texts([string]$Handle) {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $a = [Windows.Automation.AutomationElement]; $text = New-Object Windows.Automation.PropertyCondition $a::ControlTypeProperty, ([Windows.Automation.ControlType]::Text)
+  @($a::FromHandle([IntPtr][long]$Handle).FindAll('Descendants', $text) | ForEach-Object { $_.Current.Name })
+}
+function Get-WrongName {
+  $v = ([version](Get-Item -LiteralPath $Exe).VersionInfo.FileVersion).ToString(3)
+  if ((Get-Texts $window[0]) -notcontains "FileHub $v - $name") { return "the folder window's header isn't 'FileHub $v - $name'" }
+  [void](Start-Own '--hub').WaitForExit(20000)
+  for ($i = 0; $i -lt 200 -and !$hub; $i++) { $hub = [StartCheck]::Windows($app.Id) | Where-Object { $_[2] -like 'File Hub*' } | Select-Object -First 1; Start-Sleep -Milliseconds 100 }
+  if (!$hub) { return 'the Hub never opened, or its title has no File Hub in it' }
+  if ($hub[2] -cne "File Hub $v") { return "the Hub's title is '$($hub[2])', not 'File Hub $v'" }
+  if ((Get-Texts $hub[0]) -notcontains "File Hub $v") { return "the Hub's header isn't 'File Hub $v'" }
+}
+
 try {
   $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
   [void][IO.Directory]::CreateDirectory($folder); [void][IO.Directory]::CreateDirectory($data)
@@ -69,6 +87,7 @@ try {
   $opened = $clock.Elapsed.TotalSeconds
   if (!$why -and ![StartCheck]::Answers($window[0], 20000)) { $why = 'its window opened but never answered' }
   if (!$why) { $why = Get-Trouble }
+  if (!$why -and $Names) { $why = Get-WrongName }
   if (!$why) {
     $bye = Start-Own '--exit'
     if (!$bye.WaitForExit(20000)) { $bye.Kill() }
@@ -86,4 +105,5 @@ finally {
 }
 if ($why) { "start-check FAILED: $why"; exit 1 }
 'start-check: a window opened in {0:N1} s, closed after {1:N1} s' -f $opened, $clock.Elapsed.TotalSeconds
+if ($Names) { 'the version stands by every name' }
 exit 0

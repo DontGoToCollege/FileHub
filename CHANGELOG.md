@@ -23,6 +23,7 @@ From the chat "Filehub improvements".
 ### Changed
 - The version stands by the name: "FileHub 0.3.249" on folder windows, "File Hub 0.3.249" on the Hub.
 - A zip with a password can't be changed from inside. FileHub says so instead of trying.
+- Testing: new checks for updates, real mouse and keyboard, and the version by the name. The test PC gets 5 minutes to come up on a busy PC (from the chat "Make three Hyper-V test PCs"; this release carries its change). The two meet only in the test scripts, so there's nothing to try by hand.
 
 ## 0.3.248
 

@@ -1,5 +1,5 @@
 ﻿# Camera RAW in the picture viewer (background test mode): made-up files of each shape with a small and a large JPEG inside, one turned, one broken,
-# one looping. Sizes, orientation, 100%, stepping, the quick preview, a sleeping drive; crop and convert never touch the RAW.
+# one looping. Sizes, orientation, 100%, stepping, the quick preview, a slideshow over them, a sleeping drive; crop and convert never touch the RAW.
 param([string]$Library = "$PSScriptRoot\..\..\FileHub-Library")
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib.ps1" -Name raw -Library (Resolve-Path -LiteralPath $Library).ProviderPath   # (a path that leads nowhere would make the copy download its tools)
@@ -35,9 +35,11 @@ Put 'g loop.dng' 5000 @(@(0, (Tif 42)), @(8, (Ifd 8 @(@(0x14A, 4, 1, 8), @(0x876
 $raws = Get-ChildItem $T -File; $hash = @{}; $raws | ForEach-Object { $hash[$_.Name] = (Get-FileHash -LiteralPath $_.FullName).Hash }
 function State { Remove-Item "$S\state.json" -ErrorAction SilentlyContinue; Send "--viewer-state `"$S\state.json`""; Wait-Until { Test-Path "$S\state.json" } 'the viewer state'; Get-Content "$S\state.json" -Raw | ConvertFrom-Json }
 # the state once the file is on show and nothing is being decoded any more
-function Shown([string]$name) { $script:st = $null; [void](Wait-Until { $script:st = State; $st.shown -and (Split-Path $st.shown -Leaf) -eq $name -and $st.pendingDecodes -eq 0 -and $st.stage -in 'sharp', 'full', 'placeholder', 'none', 'asleep' } $name 20 -Try); $script:st }
+function Shown([string]$name) { $script:st = $null; [void](Wait-Until { $now = State; $script:st = $now; $now.shown -and (Split-Path $now.shown -Leaf) -eq $name -and $now.pendingDecodes -eq 0 -and $now.stage -in 'sharp', 'full', 'placeholder', 'none', 'asleep' } $name 20 -Try); $script:st }
 
-Test-App 14 {
+function Shows { @(Log | Select-String 'Slideshow: shows ' -SimpleMatch | ForEach-Object { $_.Line -replace '^.*Slideshow: shows ', '' }) }
+
+Test-App 19 {
   Start-Copy; Send "`"$T`""
   foreach ($c in @('a.nef', '3000x2000'), @('b turned.cr2', '2000x3000'), @('c.cr3', '2000x3000'), @('d.raf', '3000x2000'), @('e.rw2', '3000x2000')) {
     Send "--viewer select `"$($c[0])`""; $st = Shown $c[0]
@@ -61,11 +63,30 @@ Test-App 14 {
   [void](Wait-Until { $script:q = (State).quickPreview.cards[0]; $q.stage -eq 'sharp' } 'the quick preview' 15 -Try)
   Check ($q.stage -eq 'sharp' -and $q.trueSize -eq '2000x3000') 'the quick preview shows it too' "$($q.stage) $($q.trueSize)"
   Send '--viewer key Esc list'
-  # crop and convert: whatever Windows' codecs make of these, the RAW stays as it is
-  Send '--viewer select a.nef'; [void](Shown 'a.nef')
-  Send '--viewer crop start'; [void](Wait-Until { (State).crop } 'a crop to open' 5 -Try)
+  # the slideshow over them: each at full size, the two without a picture don't stop it
+  Send '--viewer split'; Send '--viewer select h.jpg'; [void](Shown 'h.jpg')
+  Send '--viewer slideshow time=1.5'; Send '--viewer slideshow start'
+  [void](Wait-Until { @(Shows).Count -ge 1 } 'a.nef' 20 -Try)
+  Send '--viewer key Space viewer' -Log 'Test viewer key Space' | Out-Null
+  $st = State
+  Check ((Split-Path $st.shown -Leaf) -eq 'a.nef' -and $st.stage -eq 'sharp' -and $st.trueSize -eq '3000x2000' -and $st.state -eq 'Fullscreen') 'the slideshow shows a RAW at full size' "$($st.shown) $($st.stage) $($st.trueSize) $($st.state)"
+  Send '--viewer key Right viewer' -Log 'Test viewer key Right' | Out-Null; $st = Shown 'b turned.cr2'
+  Check ($st.stage -eq 'sharp' -and $st.trueSize -eq '2000x3000') 'and a turned one' "$($st.shown) $($st.stage) $($st.trueSize)"
+  Send '--viewer slideshow time=0.5'; Send '--viewer key Space viewer' -Log 'Test viewer key Space' | Out-Null
+  [void](Wait-Until { @(Shows).Count -ge 9 } 'round again' 40 -Try)
+  $seen = (@(Shows) | Select-Object -First 9) -join ','
+  Check ($seen -eq 'a.nef,b turned.cr2,c.cr3,d.raf,e.rw2,f broken.nef,g loop.dng,h.jpg,a.nef') 'one after another and round again, past the RAWs without a picture' $seen
+  Send '--viewer key Esc viewer' -Log 'Test viewer key Esc' | Out-Null
+  Check (!(Log | Select-String 'ERR|Exception')) 'no errors in the log' (Show-Log 'ERR|Exception' 2)
+  # crop and convert, on one that Windows can read by itself (a TIFF under a RAW's name: it has no codec for the made-up ones); the RAW stays as it is
+  $enc = New-Object Windows.Media.Imaging.TiffBitmapEncoder; $m = New-Object IO.MemoryStream (, $small); $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($m, 'None', 'OnLoad')); $o = [IO.File]::Create("$T\i.dng"); $enc.Save($o); $o.Dispose()
+  $raws = Get-ChildItem $T -File; $hash['i.dng'] = (Get-FileHash -LiteralPath "$T\i.dng").Hash
+  [void](Wait-Until { Send '--viewer select i.dng'; (State).shown -like '*i.dng' } 'i.dng' 20 -Try); [void](Shown 'i.dng')
+  Send '--viewer crop start'; $opened = Wait-Until { (State).crop } 'a crop to open' 10 -Try
   Send '--viewer crop box=20,20,120,100'; Send '--viewer crop copy=0'; Send '--viewer crop save'; Send '--viewer crop cancel'
-  Send "--pane-files convert `"$T\a.nef`" jpg" 'Test pane files convert' -Seconds 60
+  Send "--pane-files convert `"$T\i.dng`" jpg" 'Test pane files convert' -Seconds 60
+  [void](Wait-Until { $script:made = @(Get-ChildItem $T -File | Where-Object { $_.Name -notin $raws.Name -and $_.Name -notlike '*.fhpart*' }).Name; $script:made } 'the copy' 20 -Try)
+  Check ($opened -and $made) 'a crop opened and was saved as a copy' "$(Show-Log 'crop|onvert' 4)"; "    crop opened: $opened, new files: $made"
   Check (!@($raws | Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -ne $hash[$_.Name] })) 'crop and convert leave the RAW as it is'
   Stop-Copy
   # a sleeping drive: only looked at when asked

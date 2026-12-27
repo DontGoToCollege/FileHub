@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Exe, [string[]]$Cuts = @('$R:7990', '$I:7500', '$R:5000', '$I:3000', '$R:1500', 'end'), [string[]]$Phases = @('linked', 'fat'))
 Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
 $vm = Get-TestVM; $bad = 0
-function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(120); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
+function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(300); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
 function Note([string]$m) { "$(Get-Date -Format HH:mm:ss) $m" }
 Note "copying"
 [void](Copy-ToTestPC $Exe)

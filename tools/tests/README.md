@@ -25,7 +25,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `zip-password-full.ps1` | making and opening protected archives on a drive that fills up | inside the test PC |
 | `joined-app.ps1` | zips, paste as a file and Redo together, every step undone and redone twice | this PC, background test mode, *lib* |
 | `redo-app.ps1` | undo and redo in the running app, contents compared | this PC, background test mode, *lib* |
-| `redo-self.ps1` | only the self-test, timed | this PC |
+| `redo-self.ps1` | only the self-test, timed; exit code 1 when a check in it failed | this PC |
 | `preview-run.ps1` (`preview-lib.ps1` helpers, `preview-files.py` its files) | the quick preview: every kind of file, two and three selected, side pane, closing, a sleeping drive | this PC, background test mode, *lib* |
 | `compare-*.ps1` | paste as file, address bar programs, comparing folders | this PC, background test mode, *lib* |
 | `preview-convert-hands.ps1` | quick preview and Convert with real keys and mouse, then a drive that fills up | this PC, drives the test PC |
@@ -34,13 +34,18 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
 | `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
-| `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; crop and convert leave them alone | this PC, background test mode, *lib* |
+| `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; a slideshow over them; crop and convert leave them alone | this PC, background test mode, *lib* |
+| `update-lib.ps1` | helpers for the three below, on top of `lib.ps1`: two small builds (kept in `dist\update-test` until the source changes), a pretend GitHub, the program folder in any state of an update | used by `update-*.ps1` |
 | `update-app.ps1` | FileHub updates itself: good and bad releases from a pretend GitHub on this PC, killed at every stage of the swap | this PC, background test mode, *lib* |
+| `update-busy.ps1` | an update waits for a copy, a conversion, a video crop and an unsaved PDF form | this PC, background test mode, *lib* |
+| `update-first.ps1` | the first start of a new version: closed before it is ready, opened several times, a data folder that has to move; `-Only closed`, `launches` or `move` | this PC, background test mode, *lib* |
+| `update-signin.ps1` (`update-signin-guest.ps1` inside) | an update installed by the real logon task at a real sign-in; one that can't start; a drive that fills up around the download | this PC, drives the test PC |
+| `hands.ps1` (`hands-guest.ps1` inside) | real mouse and keyboard: the taskbars at start and end, Start menu and window right after the start, slideshow, screen kept awake, P in the list, a drag out of a protected zip | this PC, drives the test PC |
 | `cold-start.ps1` | how long a start takes with the program read from the disk, and whether it holds the window's thread | this PC, background test mode |
 | `boot-trace.ps1` | what FileHub waited for at the last sign-in, from Windows' own boot trace; for reading | this PC, elevated, only reads |
 | `flood-app.ps1` | no freeze while thousands of files change, and the open folder keeps up | this PC, background test mode, *lib* |
 | `reread-app.ps1` | files that keep changing are read again only now and then, and still found; deleted ones leave content search | this PC, background test mode, *lib* |
-| `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
+| `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? `-Names`: does the version stand by the name in its windows? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
 | `sandbox-emptybin.ps1`, `sandbox-emptybin-cut.ps1` | Empty Recycle Bin: the question, timings, another user's bin, link targets, files in use; killed and cancelled at every stage | inside the Sandbox, never on this PC |

@@ -2,7 +2,7 @@
 param([object[]]$Cuts = @('carried', 'written', 'checked', 'recorded', 'before old binned', 'old binned', 'replaced', 'before originals', 'originals gone', 'end', 0.4, 0.9))
 Import-Module ('G:', 'C:' | ForEach-Object { "$_\TestPC\TestPC.psm1" } | Where-Object { Test-Path $_ } | Select-Object -First 1) -WarningAction SilentlyContinue
 $vm = Get-TestVM; $bad = 0
-function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(120); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
+function Up { Start-VM $vm; $until = (Get-Date).AddSeconds(300); while ($true) { try { Invoke-TestPC { [void](Get-Process explorer -ErrorAction Stop) } -ErrorAction Stop; break } catch { if ((Get-Date) -gt $until) { throw "didn't come up: $_" }; Start-Sleep 2 } } }
 Invoke-TestPC { [void](bcdedit /set '{default}' recoveryenabled No); [void](bcdedit /set '{default}' bootstatuspolicy IgnoreAllFailures) }   # see power.ps1
 Stop-VM $vm -Force -WarningAction SilentlyContinue; Up
 foreach ($cut in $Cuts) {

@@ -4,23 +4,31 @@
   "checks": [
     { "name": "Starts and opens a window", "general": true, "where": "here", "covers": ["src/*"],
       "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe", "pass": "a window opened", "minutes": 4 },
+    { "name": "Self-test: plain logic", "where": "here", "covers": ["src/FileHub/Core/SelfTest*", "*/Core/Pdf/*", "*/Core/Settings/*", "*/Core/Shell/Library*", "*/Core/Shell/RawPreview*", "*/Core/Update/UpdatePlan*", "*/Core/Indexing/RereadTimes*", "*/Core/Shell/ZipPassword*"],
+      "run": "& tools/tests/redo-self.ps1", "pass": "SELF-TEST: exit 0", "minutes": 10 },
+    { "name": "The version by the name: folder windows and the Hub", "where": "here", "covers": ["src/FileHub/FileHub.csproj", "src/FileHub/app.manifest", "src/FileHub/App.xaml.cs", "*/UI/Hub/HubWindow*", "*/UI/Explorer/ExplorerWindow*"],
+      "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe -Names", "pass": "the version stands by every name", "minutes": 4 },
     { "name": "Undo and redo", "where": "here", "covers": ["*/Shell/ActionHistory*", "*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/FileJob*"],
       "run": "& tools/tests/redo-app.ps1", "pass": ": 12 passed" },
     { "name": "Zips, paste as a file and redo together", "where": "here", "covers": ["*/Shell/Zip*", "*/Shell/Unzip*", "*/Shell/PasteAsFile*", "*/Shell/VirtualDrop*", "*/Shell/ActionHistory*", "*/Shell/FastCopy*"],
       "run": "& tools/tests/joined-app.ps1", "pass": ": 36 passed" },
     { "name": "Convert to", "where": "here", "covers": ["*/Shell/Convert*", "*/Shell/FileJob*"],
       "run": "& tools/tests/convert-app.ps1", "pass": ": 15 passed" },
-    { "name": "Crop", "where": "here", "covers": ["*Crop*", "*/Shell/PictureDecoder*"],
+    { "name": "Crop", "where": "here", "covers": ["*Crop*", "*/UI/Controls/MediaPane.Video*", "*/Shell/PictureDecoder*"],
       "run": "& tools/tests/crop-app.ps1", "pass": ": 7 passed" },
-    { "name": "Update itself: swapped, refused and killed at every stage", "where": "here", "covers": ["*/Core/Update/*", "*/Core/Shell/GitHubRelease*"],
+    { "name": "Update itself: swapped, refused and killed at every stage", "where": "here", "covers": ["*/Core/Update/*", "*/Core/Shell/GitHubRelease*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Platform/Log.cs", "*/UI/Hub/UpdateCard*", "*/UI/Hub/GeneralPage*"],
       "run": "& tools/tests/update-app.ps1", "pass": "UPDATE: \\d+ runs, 0 bad", "minutes": 20 },
+    { "name": "An update waits for unfinished work: a copy, a conversion, a crop, an unsaved PDF", "where": "here", "covers": ["*/Core/Update/*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Core/Shell/FileJob*", "*/Core/Shell/VideoCropper*", "*/Core/Pdf/PdfDocs*", "*/UI/Hub/UpdateCard*", "*/UI/TrayIcon*"],
+      "run": "& tools/tests/update-busy.ps1", "pass": "UPDATE BUSY: 0 bad", "minutes": 20 },
+    { "name": "A new version's first start: closed, opened several times, or with a data folder to move", "where": "here", "covers": ["*/Core/Update/*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Platform/Log.cs", "*/Platform/SingleInstance*"],
+      "run": "& tools/tests/update-first.ps1", "pass": "UPDATE FIRST: 0 bad", "minutes": 20 },
     { "name": "Cold start: the program read from the disk, not from memory", "where": "here", "covers": ["src/FileHub/FileHub.csproj", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Platform/StartupLog*", "*/UI/Taskbar/TaskbarManager*"],
       "run": "& tools/tests/cold-start.ps1", "pass": "COLD START: 0 bad", "minutes": 10 },
     { "name": "No freeze while thousands of files change", "where": "here", "covers": ["*/Core/Indexing/*", "*/UI/Explorer/ExplorerTab*", "*/UI/Common/IndexingStatus*", "*/Platform/UiWatchdog*"],
       "run": "& tools/tests/flood-app.ps1", "pass": "FLOOD: 0 bad", "minutes": 8 },
     { "name": "Busy files are read again only now and then, and still found", "where": "here", "covers": ["*/Core/Indexing/ContentIndexer*", "*/Core/Database/MetaDb*"],
       "run": "& tools/tests/reread-app.ps1", "pass": "REREAD: 0 bad", "minutes": 8 },
-    { "name": "Camera RAW at full size", "where": "here", "covers": ["*/Core/Shell/Raw*", "*/Core/Shell/PictureDecoder*", "*/UI/Controls/MediaPane.Picture*"],
+    { "name": "Camera RAW at full size, and in a slideshow", "where": "here", "covers": ["*/Core/Shell/Raw*", "*/Core/Shell/PictureDecoder*", "*/UI/Controls/MediaPane.Picture*", "*Slideshow*", "*/UI/Controls/QuickPreviewCard*", "*/Core/Shell/ShellImaging*"], "minutes": 8,
       "run": "& tools/tests/raw-app.ps1", "pass": "RAW: 0 bad" },
     { "name": "Slideshow", "where": "here", "covers": ["*Slideshow*", "*/UI/Controls/MediaPane.Picture*"],
       "run": "& tools/tests/slideshow-app.ps1", "pass": "SLIDESHOW: 0 bad" },
@@ -30,6 +38,10 @@
       "run": "& tools/tests/on-testpc.ps1 -Run zip-password-full.ps1", "pass": "ZIP PASSWORD FULL: 0 bad" },
 
 
+    { "name": "Real mouse and keyboard: taskbars, Start menu, slideshow, P in the list, a drag out of a protected zip", "where": "testpc", "clean": true, "covers": ["*Slideshow*", "*/UI/Controls/PictureView*", "*/UI/Controls/FileListControl*", "*/UI/Explorer/ExplorerWindow.Keys*", "*/UI/Explorer/ExplorerPane.Viewer*", "*/UI/Explorer/ExplorerPane.xaml*", "*/Core/Settings/Shortcuts*", "*/UI/Taskbar/TaskbarManager*", "*/UI/Tools/ZipPasswordWindow*", "*/UI/Explorer/ExplorerPane.Zip*", "*/UI/Explorer/ExplorerPane.Commands*", "src/FileHub/App.xaml.cs", "src/FileHub/Program.cs"],
+      "run": ["& tools/tests/on-testpc.ps1 -With ui.ps1, hands-guest.ps1", "& tools/tests/hands.ps1"], "pass": "HANDS: 0 bad", "minutes": 25 },
+    { "name": "An update at sign-in: installed, one that can't start, and a full drive", "where": "testpc", "clean": true, "covers": ["*/Core/Update/*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Platform/Log.cs", "*/Core/Shell/GitHubRelease*"],
+      "run": ["& tools/tests/on-testpc.ps1 -With hands-guest.ps1, update-signin-guest.ps1", "& tools/tests/update-signin.ps1"], "pass": "UPDATE SIGN-IN: 0 bad", "minutes": 30 },
     { "name": "Move and replace, killed and cancelled at every stage", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
       "run": "& tools/tests/on-testpc.ps1 -Run stages.ps1", "pass": "STAGES: \\d+ runs, 0 bad" },
     { "name": "Move files in use, odd names, into a drive's root", "where": "testpc", "covers": ["*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/DiskFlush*", "*/Shell/FileRecord*"],
@@ -45,6 +57,6 @@
     { "name": "Power cut while editing a zip", "where": "testpc", "covers": ["*/Shell/ZipEdit*", "*/Shell/ZipWrite*", "*/Shell/ZipRead*", "*/Shell/ZipSources*", "*/Shell/FastCopy*"],
       "run": ["& tools/tests/on-testpc.ps1 -With zip-guest.ps1", "& tools/tests/zip-power.ps1 -Cuts written, 'old binned', 'originals gone'"], "pass": "(?s)(CUT at [^\\n]*\\(held\\).*){3}ZIP POWER: 0 bad", "minutes": 25 },
     { "name": "Empty Recycle Bin (keep it last, it leaves D on FAT32)", "where": "testpc", "covers": ["*/Shell/RecycleBin*", "*/Shell/FastDelete*"],
-      "run": "& tools/tests/emptybin-testpc.ps1 -Exe (Resolve-Path dist/test/FileHub.exe) -Cuts '$R:7000', '$I:3000', 'end'", "pass": "(?s)(PURGE cut at \\$[^\\n]*left (?!8003)\\d+ of.*){2}PURGE cut at end.*EMPTYBIN: 0 bad", "clean": true, "minutes": 20 }
+      "run": "& tools/tests/emptybin-testpc.ps1 -Exe (Resolve-Path dist/test/FileHub.exe) -Cuts '$R:5000', '$I:3000', 'end'", "pass": "(?s)(PURGE cut at \\$[^\\n]*left (?!8003)\\d+ of.*){2}PURGE cut at end.*EMPTYBIN: 0 bad", "clean": true, "minutes": 20 }
   ]
 }
