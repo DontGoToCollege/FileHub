@@ -63,6 +63,7 @@
         <!-- ===================== command bar -->
         <Border x:Name="CommandBar" Grid.Row="1" Padding="8,0,8,4">
             <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel x:Name="CmdLeft" Orientation="Horizontal">
                     <Button Style="{StaticResource CommandButton}" Click="New_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="New"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
@@ -85,7 +86,7 @@
                     <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="openterminal" ToolTip="Open in Terminal"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Terminal"/></StackPanel></Button>
                     <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="recyclebin" ToolTip="Recycle Bin: restore or delete for good"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Recycle Bin"/></StackPanel></Button>
                 </StackPanel>
-                <StackPanel x:Name="CmdRight" Orientation="Horizontal" HorizontalAlignment="Right">
+                <StackPanel x:Name="CmdRight" Grid.Column="1" Orientation="Horizontal">
                     <ToggleButton x:Name="NavToggle" Style="{StaticResource IconToggle}" Content="&#xE8A0;" ToolTip="Navigation pane" IsChecked="True" Click="NavToggle_Click"/>
                     <ToggleButton x:Name="PreviewToggle" Style="{StaticResource IconToggle}" Content="&#xE8A1;" ToolTip="Preview pane (Alt+P)" Click="PreviewToggle_Click"/>
                     <Button Style="{StaticResource CommandButton}" Click="Hub_Click" ToolTip="Open File Hub (search everything)"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Hub"/></StackPanel></Button>
@@ -105,13 +106,20 @@
             <TreeView x:Name="NavTree" SelectedItemChanged="NavTree_SelectedItemChanged" MouseRightButtonUp="NavTree_MouseRightButtonUp" AllowDrop="True" DragOver="NavTree_DragOver" DragLeave="NavTree_DragLeave" Drop="NavTree_Drop" Margin="0,4,0,0">
                 <TreeView.Resources>
                     <HierarchicalDataTemplate DataType="{x:Type explorer:NavNode}" ItemsSource="{Binding Children}">
-                        <StackPanel Orientation="Horizontal" Height="24">
+                        <!-- the row ends inside the tree, so a long name gets its … and the sleep mark stays after it -->
+                        <DockPanel Height="24" HorizontalAlignment="Left">
+                            <DockPanel.MaxWidth>
+                                <MultiBinding Converter="{x:Static explorer:NavRowWidth.Instance}">
+                                    <Binding Path="ViewportWidth" RelativeSource="{RelativeSource AncestorType=ScrollViewer}"/>
+                                    <Binding RelativeSource="{RelativeSource AncestorType=TreeViewItem}"/>
+                                </MultiBinding>
+                            </DockPanel.MaxWidth>
                             <TextBlock Text="{Binding Glyph}" Style="{StaticResource Glyph}" FontSize="14" Width="20" Margin="0,0,6,0" Visibility="{Binding Glyph, Converter={StaticResource NullToVis}}" Foreground="{DynamicResource AccentBrush}"/>
                             <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,8,0" Visibility="{Binding Glyph, Converter={StaticResource NullToVisInv}}" RenderOptions.BitmapScalingMode="HighQuality"/>
-                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="&#xE708;" Style="{StaticResource Glyph}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
+                            <TextBlock DockPanel.Dock="Right" Text="&#xE708;" Style="{StaticResource Glyph}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
                                        Visibility="{Binding Asleep, Converter={StaticResource BoolToVis}}" ToolTip="Asleep: FileHub browses it from the index and wakes it only to open or change files"/>
-                        </StackPanel>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                        </DockPanel>
                     </HierarchicalDataTemplate>
                 </TreeView.Resources>
             </TreeView>
@@ -142,12 +150,13 @@
         <!-- ===================== status bar -->
         <Border x:Name="StatusBar" Grid.Row="3" Padding="12,4" Background="{DynamicResource WindowBackgroundBrush}">
             <Grid>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="StatusText" Style="{StaticResource Caption}"/>
-                    <TextBlock x:Name="SelectionText" Style="{StaticResource Caption}" Margin="12,0,0,0"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock x:Name="IndexStatusText" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <DockPanel HorizontalAlignment="Left">
+                    <TextBlock x:Name="SelectionText" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
+                    <TextBlock x:Name="IndexStatusText" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                     <ToggleButton x:Name="RealTimeToggle" Style="{StaticResource Chip}" MinHeight="22" Padding="10,1" FontSize="12" Click="RealTimeToggle_Click"
                                   ToolTip="Real-time indexing: new, changed and deleted files are added to the index as they happen. Off = the index only changes on a rebuild.">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0"/><TextBlock Text="Real-time"/></StackPanel>

@@ -356,6 +356,7 @@ public partial class ExplorerPane
     {
         if (show) NavCol.Width = new GridLength(_navWidth);
         else { if (NavCol.Width.Value > 0) _navWidth = NavCol.Width.Value; NavCol.Width = new GridLength(0); }
+        LimitNav(ActualWidth);
         AppSettings.Current.Explorer.ShowNavigationPane = show;
     }
 

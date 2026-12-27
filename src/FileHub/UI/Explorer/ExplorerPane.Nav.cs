@@ -181,3 +181,19 @@ public partial class ExplorerPane
         e.Handled = true;
     }
 }
+
+/// <summary>A navigation row's widest, from what the tree shows and the row's depth.</summary>
+public sealed class NavRowWidth : System.Windows.Data.IMultiValueConverter
+{
+    public static readonly NavRowWidth Instance = new();
+
+    public object Convert(object[] values, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        if (values is not [double view, TreeViewItem item]) return double.PositiveInfinity;
+        int depth = 0;
+        for (var p = ItemsControl.ItemsControlFromItemContainer(item); p is TreeViewItem up; p = ItemsControl.ItemsControlFromItemContainer(up)) depth++;
+        return Sizing.NavRowMax(view, depth);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+}

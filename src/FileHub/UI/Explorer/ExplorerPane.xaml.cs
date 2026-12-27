@@ -76,6 +76,8 @@ public partial class ExplorerPane : UserControl
         Loaded += (_, _) => { App.SavedSearchesChanged -= RefreshSavedSearches; App.SavedSearchesChanged += RefreshSavedSearches; RefreshSavedSearches(); };
         Unloaded += (_, _) => App.SavedSearchesChanged -= RefreshSavedSearches;
         SizeChanged += (_, e) => ApplyCompact(e.NewSize.Width);
+        CommandBar.SizeChanged += (_, e) => { if (e.WidthChanged) FitCommandBar(); };
+        NavSplitter.DragCompleted += (_, _) => LimitNav(ActualWidth);   // dragged open from nothing: back to the minimum
         Media.BackRequested += () => SetViewerState(_beforeFull);
         Media.CloseRequested += CloseThisTile;
         Media.ExpandRequested += () => SetViewerState(ViewerState.Full);
@@ -185,6 +187,7 @@ public partial class ExplorerPane : UserControl
         FileList.SetCollapsedGroups(CollapsedHere());
         FileList.Grouping = FileGroups.For(Tab.GroupBy);
         GroupButtons.Visibility = FileList.Grouping != null ? Visibility.Visible : Visibility.Collapsed;
+        FitCommandBar();
     }
 
     private void ApplyTabState()
@@ -248,24 +251,65 @@ public partial class ExplorerPane : UserControl
 
     // drives whose disk is spun down get a moon in the navigation pane; asked without waking them, off the window's thread
     private readonly DispatcherTimer _sleepTimer = new() { Interval = TimeSpan.FromSeconds(5) };
-    // ------------------------------------------------------------------ narrow pane (dual pane, small window)
+    // ------------------------------------------------------------------ narrow pane (small window, tiles)
 
-    private bool? _compact;
-
-    /// <summary>Below 820 px the command bar drops its button labels (glyph and tooltip stay) and the search box narrows.</summary>
     private void ApplyCompact(double width)
     {
-        if (IsTile) { SearchCol.Width = new GridLength(Math.Clamp(width * 0.3, 60, 170)); return; }
-        bool c = width < 820;
-        if (c == _compact) return;
-        _compact = c;
-        SearchCol.Width = new GridLength(c ? 170 : 280);
-        foreach (var bar in new[] { CmdLeft, CmdRight })
-            foreach (var b in bar.Children.OfType<Button>())
+        SearchCol.Width = new GridLength(Sizing.SearchWidth(width, IsTile));
+        IndexStatusText.MaxWidth = Sizing.IndexTextMax(width);
+    }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        LimitNav(constraint.Width);   // before the columns are laid out, so a shrinking window never shows them too wide
+        return base.MeasureOverride(constraint);
+    }
+
+    /// <summary>Holds the navigation pane between its limits. Only the limits change: the width set stays, and comes back with the room.
+    /// Off (width 0) or hidden (Full window, a tile) it has no minimum.</summary>
+    private void LimitNav(double pane)
+    {
+        bool bare = IsFull(_viewerState) || IsTile;
+        NavCol.MinWidth = bare || NavCol.Width.Value <= 0 ? 0 : Sizing.NavPaneMin;
+        NavCol.MaxWidth = bare ? 0 : Sizing.NavPaneMax(pane);
+    }
+
+    /// <summary>The command bar drops its labels, then its drop-down arrows and spacing, only when its two halves stop fitting.</summary>
+    private void FitCommandBar()
+    {
+        double room = CommandBar.ActualWidth - CommandBar.Padding.Left - CommandBar.Padding.Right;
+        if (room <= 0) return;
+        Sizing.BarLevel(room, 3, level => { SetBarLevel(level); return Natural(CmdLeft) + Natural(CmdRight); });
+
+        static double Natural(UIElement e)
+        {
+            Stale(e);
+            e.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return e.DesiredSize.Width;
+        }
+        // a label hidden deep inside a button only marks its own panel: without this the old width comes back
+        static void Stale(DependencyObject d)
+        {
+            (d as UIElement)?.InvalidateMeasure();
+            for (int i = VisualTreeHelper.GetChildrenCount(d) - 1; i >= 0; i--) Stale(VisualTreeHelper.GetChild(d, i));
+        }
+    }
+
+    /// <summary>0: glyphs and labels; 1: glyphs (labels in the tooltips); 2: tight, without the drop-down arrows.</summary>
+    private void SetBarLevel(int level)
+    {
+        bool labels = level == 0, tight = level == 2;
+        foreach (var bar in new Panel[] { CmdLeft, GroupButtons, CmdRight })
+            foreach (var child in bar.Children.OfType<FrameworkElement>())
             {
-                if (b.Content is not StackPanel sp || sp.Children.Count < 2 || sp.Children[0] is not TextBlock glyph || sp.Children[1] is not TextBlock label) continue;
-                label.Visibility = c ? Visibility.Collapsed : Visibility.Visible;
-                glyph.Margin = new Thickness(0, 0, c ? 0 : 8, 0);
+                if (child is System.Windows.Shapes.Rectangle line) line.Margin = new Thickness(tight ? 2 : 6, 8, tight ? 2 : 6, 8);
+                if (child is not System.Windows.Controls.Primitives.ButtonBase b) continue;
+                if (b.Content is not StackPanel sp) { if (tight) b.Width = 32; else b.ClearValue(WidthProperty); continue; }
+                if (sp.Children.Count < 2 || sp.Children[0] is not TextBlock glyph || sp.Children[1] is not TextBlock label) continue;
+                label.Visibility = labels ? Visibility.Visible : Visibility.Collapsed;
+                glyph.Margin = new Thickness(0, 0, labels ? 8 : 0, 0);
+                if (sp.Children.Count > 2) sp.Children[2].Visibility = tight ? Visibility.Collapsed : Visibility.Visible;
+                if (tight) b.Padding = new Thickness(6, 0, 6, 0); else b.ClearValue(PaddingProperty);
                 b.ToolTip ??= label.Text;
                 if (System.Windows.Automation.AutomationProperties.GetName(b).Length == 0) System.Windows.Automation.AutomationProperties.SetName(b, label.Text);
             }

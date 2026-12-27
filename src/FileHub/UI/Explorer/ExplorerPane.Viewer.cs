@@ -220,7 +220,7 @@ public partial class ExplorerPane
         bool full = IsFull(_viewerState), bare = full || IsTile;   // a tile showing its folder keeps the toolbar only
         ToolbarRow.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
         CommandBar.Visibility = NavTree.Visibility = NavSplitter.Visibility = StatusBar.Visibility = bare ? Visibility.Collapsed : Visibility.Visible;
-        NavCol.MaxWidth = bare ? 0 : double.PositiveInfinity;   // its width (dragged, or 0 with the pane off) stays as it is
+        LimitNav(ActualWidth);
         ContentGrid.Margin = bare ? default : new Thickness(8, 0, 8, 0);   // Full window is edge to edge (owner, 2026-12-21)
     }
 

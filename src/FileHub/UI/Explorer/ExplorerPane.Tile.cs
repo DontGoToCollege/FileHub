@@ -35,7 +35,6 @@ public partial class ExplorerPane
         FwdBtn.Visibility = RefreshBtn.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         if (_viewerState != ViewerState.Closed) Divider.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         ApplyChrome();
-        _compact = null;
         ApplyCompact(ActualWidth);
     }
 
