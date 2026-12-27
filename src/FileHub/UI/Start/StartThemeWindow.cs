@@ -47,6 +47,7 @@ public sealed class StartThemeWindow : Window
         _list.SelectionChanged += (_, _) => Select();
         _delete.Click += (_, _) => DeleteTheme();
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         Reload(AppSettings.Current.StartMenu.ClassicTheme);
     }
 

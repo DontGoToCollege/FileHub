@@ -95,6 +95,8 @@ public partial class ExplorerWindow : Window
             Root.Margin = WindowState == WindowState.Maximized ? new Thickness(t.Left + 4, t.Top + 4, t.Right + 4, t.Bottom + 4) : default;
         }
         StateChanged += (_, _) => FitMaximized();
+        SourceInitialized += (_, _) => { if (_restoreTo is { } px) ScreenFit.Place(this, px); _restoreTo = null; };   // before Attach: it sizes for the monitor it lands on
+        ScreenFit.Attach(this);
         RestorePlace(AppSettings.Current.Explorer.LastWindow);
         FitMaximized();
         var ex = AppSettings.Current.Explorer;
@@ -133,21 +135,24 @@ public partial class ExplorerWindow : Window
         };
     }
 
-    /// <summary>Opens where the last window closed, at its size; each window already open moves this one 30 px down and right.</summary>
+    private Rect? _restoreTo;   // pixels: where a window without a handle yet goes once it has one
+
+    /// <summary>A fullscreen, frameless or tiled window is never re-fitted when the displays change.</summary>
+    internal bool KeepsItsPlace => _tiled || _screenSnap != null || _framedChrome != null;
+
+    /// <summary>Opens where the last window closed, at its size, inside a monitor's work area (Sizing.Restore).</summary>
     private void RestorePlace(SavedWindow? w)
     {
         if (w == null || w.Width < MinWidth || w.Height < MinHeight) return;
         Width = w.Width; Height = w.Height;
-        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        if (App.TestMode) return;   // test windows are put off-screen; a maximized one would land on a real screen
         int open = Application.Current.Windows.OfType<ExplorerWindow>().Count(x => x != this && x.IsLoaded && !x.IsSpare);
-        var r = new Rect(w.Left + 30 * open, w.Top + 30 * open, w.Width, w.Height);
-        if (!screen.Contains(r.TopLeft) || r.Right > screen.Right || r.Bottom > screen.Bottom) r.Location = new Point(w.Left, w.Top);
-        if (screen.IntersectsWith(r))   // the monitor it was on may be gone: then centred on this one, at the saved size
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Left = r.Left; Top = r.Top;
-        }
-        if (w.Maximized && !App.TestMode) WindowState = WindowState.Maximized;   // a maximized test window would land on a real screen
+        var (px, scale) = Sizing.Restore(new Rect(w.Left, w.Top, w.Width, w.Height), open, ScreenFit.Monitors());
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Width = px.Width / scale; Height = px.Height / scale; Left = px.X / scale; Top = px.Y / scale;
+        if (new System.Windows.Interop.WindowInteropHelper(this).Handle != IntPtr.Zero) ScreenFit.Place(this, px);   // the spare
+        else _restoreTo = px;
+        if (w.Maximized) WindowState = WindowState.Maximized;
     }
 
     public TabEntry OpenTab(string? path = null, bool activate = true)

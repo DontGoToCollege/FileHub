@@ -72,6 +72,7 @@ public sealed class ChecksumWindow : Window
         Content = root;
 
         Loaded += (_, _) => { ThemeManager.ApplyToWindow(this); _ = RunAsync(); };
+        ScreenFit.Attach(this);
         Closed += (_, _) => _cts.Cancel();
     }
 

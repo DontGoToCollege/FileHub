@@ -66,6 +66,7 @@ public sealed class ListEditorWindow : Window
         _rows = load(scope);
         _from = _rows.Any(r => r.From != null);
         Title = title; Width = hotkeys || _from ? 660 : 540; Height = 720; MinWidth = 460; MinHeight = 380;
+        ScreenFit.Attach(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");

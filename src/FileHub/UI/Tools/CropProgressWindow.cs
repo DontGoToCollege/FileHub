@@ -30,6 +30,7 @@ public sealed class CropProgressWindow : Window
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Update(), Dispatcher);
         Closed += (_, _) => { _tick.Stop(); _window = null; };
     }

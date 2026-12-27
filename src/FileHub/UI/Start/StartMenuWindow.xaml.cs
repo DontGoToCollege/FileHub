@@ -285,6 +285,7 @@ public partial class StartMenuWindow : Window
         var bounds = screen.Bounds; var work = screen.WorkingArea;
         double w = Math.Min(Width * scale, work.Width), h = Math.Min(Height * scale, work.Height);
         if (h < Height * scale) Height = h / scale;   // custom size taller than the screen
+        if (w < Width * scale) Width = w / scale;
         double x, y;
         bool taskbarBottom = work.Bottom < bounds.Bottom, taskbarTop = work.Top > bounds.Top, taskbarLeft = work.Left > bounds.Left;
         var pos = AppSettings.Current.StartMenu.Position;

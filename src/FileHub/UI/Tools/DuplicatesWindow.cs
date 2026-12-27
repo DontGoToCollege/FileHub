@@ -130,6 +130,7 @@ public sealed class DuplicatesWindow : Window
         _find.Click += (_, _) => _ = FindAsync();
         _stop.Click += (_, _) => _cts?.Cancel();
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         Closed += (_, _) => _cts?.Cancel();
         UpdateTicked();
     }

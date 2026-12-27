@@ -57,6 +57,7 @@ public sealed class SpaceMapWindow : Window
         _map.Clicked += c => { if (c.IsDir) Show(c.Path); };
         _map.MouseRightButtonUp += (_, e) => { if (_map.CellAt(e.GetPosition(_map)) is { } c) ShowMenu(c); e.Handled = true; };
         Loaded += (_, _) => { ThemeManager.ApplyToWindow(this); Show(_root, false); };
+        ScreenFit.Attach(this);
     }
 
     private void ShowMenu(TreemapView.Cell c)

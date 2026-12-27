@@ -28,6 +28,7 @@ public static class TextPrompt
         w.SetResourceReference(Control.ForegroundProperty, "TextBrush");
         ok.Click += (_, _) => w.DialogResult = true;
         w.Loaded += (_, _) => { ThemeManager.ApplyToWindow(w); box.Focus(); box.SelectAll(); };
+        ScreenFit.Attach(w);
         return w.ShowDialog() == true && box.Text.Trim().Length > 0 ? box.Text.Trim() : null;
     }
 }

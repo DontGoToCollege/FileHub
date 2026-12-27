@@ -54,6 +54,7 @@ public static class AskSaveWindow
         }
         w.Closed += (_, _) => done.TrySetResult(answer);
         w.Loaded += (_, _) => ThemeManager.ApplyToWindow(w);
+        ScreenFit.Attach(w);
         if (App.TestMode) App.Present(w);
         else w.ShowDialog();
         return done.Task;

@@ -17,6 +17,7 @@ public partial class HubWindow : Window
         InitializeComponent();
         Title = HubName.Text = "File Hub " + App.Version;
         ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         IndexingStatus.Subscribe(OnStatus);
         OnStatus();
         App.IndexControlChanged += SyncIndexToggles;

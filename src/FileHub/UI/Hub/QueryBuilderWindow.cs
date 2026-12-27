@@ -311,6 +311,7 @@ public sealed class QueryBuilderWindow : Window
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = root;
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         Render();
         _built.Text = Build(_state);
     }

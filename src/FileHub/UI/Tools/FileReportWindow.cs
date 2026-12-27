@@ -33,6 +33,7 @@ public sealed class FileReportWindow : Window
         w.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         w.SetResourceReference(ForegroundProperty, "TextBrush");
         w.Loaded += (_, _) => ThemeManager.ApplyToWindow(w);
+        ScreenFit.Attach(w);
     }
 
     private void Button(string name, string says, bool yes, bool cancel)

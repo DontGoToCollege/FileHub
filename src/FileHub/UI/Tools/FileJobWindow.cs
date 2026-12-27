@@ -37,6 +37,7 @@ public sealed class FileJobWindow : Window
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Normal, (_, _) => Update(), Dispatcher);
         Closed += (_, _) => { _tick.Stop(); _list.Children.Clear(); _window = null; };
     }

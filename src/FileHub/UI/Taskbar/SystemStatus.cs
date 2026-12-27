@@ -18,7 +18,8 @@ public static class SystemStatus
     public static string NetworkGlyph { get; private set; } = "";
     public static string NetworkText { get; private set; } = "";
     public static bool HasBattery { get; private set; }
-    public static string BatteryGlyph { get; private set; } = "";
+    public static int BatteryPercent { get; private set; }
+    public static bool BatteryCharging { get; private set; }
     public static string BatteryText { get; private set; } = "";
 
     private static Dispatcher? _ui;
@@ -136,9 +137,7 @@ public static class SystemStatus
         HasBattery = (p.BatteryChargeStatus & System.Windows.Forms.BatteryChargeStatus.NoSystemBattery) == 0 && p.BatteryChargeStatus != System.Windows.Forms.BatteryChargeStatus.Unknown;
         int pct = (int)Math.Round(Math.Clamp(p.BatteryLifePercent, 0f, 1f) * 100);
         bool plugged = p.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
-        int step = Math.Clamp(pct / 10, 0, 10);
-        // Battery0-9 = E850-E859, Battery10 = E83F; BatteryCharging0-8 = E85A-E862, full while plugged = E83E
-        BatteryGlyph = plugged ? (step >= 9 ? "" : ((char)(0xE85A + step)).ToString()) : (step == 10 ? "" : ((char)(0xE850 + step)).ToString());
+        BatteryPercent = pct; BatteryCharging = plugged;
         BatteryText = $"Battery: {pct}%" + (plugged ? (pct >= 100 ? " (plugged in)" : " (charging)") : "");
         Changed?.Invoke();
     }

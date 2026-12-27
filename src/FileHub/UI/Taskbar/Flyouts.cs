@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Core.Settings;
 using FileHub.Platform;
+using FileHub.UI.Common;
 
 namespace FileHub.UI.Taskbar;
 
@@ -112,14 +113,27 @@ public abstract class Flyout : Window
     {
         _anchor = anchor;
         Left = -20000; Top = 0;
+        CapToMonitor();
         if (App.TestMode) { ShowActivated = false; App.MakeNoActivate(this); Show(); return; }
         Show();
         UpdateLayout();
         Position();
+        Position();   // again: the first move can bring it onto a monitor of another scaling, where its size in pixels changes
         IntPtr h = new WindowInteropHelper(this).Handle;
         _shownAt = DateTime.UtcNow;
         Native.ForceForeground(h);
         Activate();
+    }
+
+    /// <summary>No larger than the bar's monitor, less the bar.</summary>
+    private void CapToMonitor()
+    {
+        IntPtr bar = new WindowInteropHelper(Bar!).Handle;
+        var screen = System.Windows.Forms.Screen.FromHandle(bar).Bounds;
+        Native.GetWindowRect(bar, out var b);
+        double s = VisualTreeHelper.GetDpi(Bar!).DpiScaleX;
+        MaxWidth = Math.Max(100, (screen.Width - (Bar!.Vertical ? b.Right - b.Left : 0)) / s - 16);
+        MaxHeight = Math.Max(100, (screen.Height - (Bar.Vertical ? 0 : b.Bottom - b.Top)) / s - 16);
     }
 
     /// <summary>Beside its button, clear of the bar, inside the monitor.</summary>
@@ -131,7 +145,6 @@ public abstract class Flyout : Window
         IntPtr h = new WindowInteropHelper(this).Handle;
         Native.GetWindowRect(h, out var me);
         Native.GetWindowRect(new WindowInteropHelper(bar).Handle, out var b);
-        var scr = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(bar).Handle).WorkingArea;
         var bounds = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(bar).Handle).Bounds;
         int w = me.Right - me.Left, ht = me.Bottom - me.Top, gap = 8;
         double x, y;
@@ -142,8 +155,8 @@ public abstract class Flyout : Window
             case TaskbarEdge.Right: x = b.Left - gap - w; y = br.Y - ht; break;
             default: x = br.X - w; y = b.Top - gap - ht; break;
         }
-        x = Math.Clamp(x, bounds.Left + gap, bounds.Right - w - gap);
-        y = Math.Clamp(y, bounds.Top + gap, bounds.Bottom - ht - gap);
+        x = Sizing.Keep(x, w, bounds.Left + gap, bounds.Right - gap);
+        y = Sizing.Keep(y, ht, bounds.Top + gap, bounds.Bottom - gap);
         Native.MoveWindowTo(h, x, y);
     }
 }
@@ -260,7 +273,7 @@ public sealed class TrayOverflowFlyout : Flyout
     public TrayOverflowFlyout()
     {
         Title = "Hidden icons";
-        Content = _panel;
+        Content = new ScrollViewer { Content = _panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };   // more icons than the screen is tall
         TrayView.AcceptDrops(_panel, onBar: false);
         Rebuild();
         // stays open while a tray icon's menu (or other pop-up) is in front, so several icons can be used in a row; anything

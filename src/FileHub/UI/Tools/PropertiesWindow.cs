@@ -91,6 +91,7 @@ public sealed class PropertiesWindow : Window
         Content = root;
 
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
     }
 
     /// <summary>A label and its value (selectable, for copying); returns the value's box so a total worked out later can fill it in.</summary>

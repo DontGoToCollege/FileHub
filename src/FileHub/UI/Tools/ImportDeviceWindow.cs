@@ -86,6 +86,7 @@ public sealed class ImportDeviceWindow : Window
         Content = root;
 
         Loaded += (_, _) => { ThemeManager.ApplyToWindow(this); _ = Load(); };
+        ScreenFit.Attach(this);
         Closed += (_, _) => { _cancel?.Cancel(); var d = _wpd; if (d != null) d.InvokeAsync(() => { _device?.Dispose(); d.InvokeShutdown(); }); else _device?.Dispose(); };
     }
 

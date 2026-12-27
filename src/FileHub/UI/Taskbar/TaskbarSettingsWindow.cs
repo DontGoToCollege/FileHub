@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using FileHub.Core.Settings;
 using Screen = System.Windows.Forms.Screen;
+using FileHub.UI.Common;
 
 namespace FileHub.UI.Taskbar;
 
@@ -24,6 +25,7 @@ public sealed class TaskbarSettingsWindow : Window
     private TaskbarSettingsWindow()
     {
         Title = "Taskbar settings"; Width = 820; Height = 620; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ScreenFit.Attach(this);
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         SetResourceReference(FontFamilyProperty, "UIFont");

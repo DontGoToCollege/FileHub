@@ -128,6 +128,7 @@ public partial class ExplorerWindow
             win = new ExplorerWindow(adopt: t);
             if (WindowState == WindowState.Normal) { win.Width = ActualWidth; win.Height = ActualHeight; }
             win.WindowState = WindowState.Normal;
+            win._restoreTo = null;   // it goes under the mouse, not where the last window closed
             win.WindowStartupLocation = WindowStartupLocation.Manual;
             win.Left = dip.X - 8 - at.X; win.Top = dip.Y - 38 - at.Y;   // about right (tab row padding below the 32 px caption); PutTabUnder makes it exact
             App.AddExplorer(win);

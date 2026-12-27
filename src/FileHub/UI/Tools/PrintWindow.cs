@@ -108,6 +108,7 @@ public sealed class PrintWindow : Window
         _go.Click += (_, _) => Print();
         _cancel.Click += (_, _) => { if (_job != null) { _status.Text = "Stopping…"; _job.Cancel(); } else Close(); };
         Loaded += (_, _) => { ThemeManager.ApplyToWindow(this); if (!App.TestMode) _copies.Focus(); Load(); };   // Esc and Enter work at once
+        ScreenFit.Attach(this);
         Closed += (_, _) => { _job?.Cancel(); _client?.Dispose(); };
         Refresh();
     }

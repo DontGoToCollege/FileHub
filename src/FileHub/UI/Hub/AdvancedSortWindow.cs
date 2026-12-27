@@ -70,6 +70,7 @@ public sealed class AdvancedSortWindow : Window
         root.Children.Add(intro); root.Children.Add(card); root.Children.Add(add); root.Children.Add(buttons);
         Content = root;
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
         Render();
     }
 

@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Core.Settings;
 using FileHub.Platform;
+using FileHub.UI.Common;
 
 namespace FileHub.UI.Taskbar;
 
@@ -92,8 +93,17 @@ public sealed class ThumbnailPreview : Window
         _tiles.Children.Clear();
         _tiles.Orientation = _bar.Vertical ? Orientation.Vertical : Orientation.Horizontal;
         var areas = new List<(Border area, IntPtr thumb)>();
-        foreach (var w in item.Members ?? new[] { item }) _tiles.Children.Add(Tile(w, areas));
+        var windows = item.Members ?? new[] { item };
+        // smaller images when a group of windows wouldn't fit the bar's monitor side by side (or one above the other)
+        var mon = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(_bar).Handle).Bounds;
+        double barScale = VisualTreeHelper.GetDpi(_bar).DpiScaleX;
+        var max = _bar.Vertical
+            ? new Size(MaxW, Math.Clamp((mon.Height / barScale - 16) / windows.Count() - TitleH - 10, 20, MaxH))
+            : new Size(Math.Clamp((mon.Width / barScale - 16) / windows.Count() - 16, 40, MaxW), MaxH);
+        foreach (var w in windows) _tiles.Children.Add(Tile(w, max, areas));
         SizeToContent = SizeToContent.WidthAndHeight;
+        UpdateLayout();
+        Place(VisualTreeHelper.GetDpi(this).DpiScaleX);   // onto the bar's monitor first: the images are placed in its pixels
         UpdateLayout();
         double s = VisualTreeHelper.GetDpi(this).DpiScaleX;
         foreach (var (area, thumb) in areas)
@@ -112,9 +122,9 @@ public sealed class ThumbnailPreview : Window
     }
 
     /// <summary>One window's title, close button and live image (its icon when minimized: no image worth showing).</summary>
-    private FrameworkElement Tile(TaskItem w, List<(Border, IntPtr)> areas)
+    private FrameworkElement Tile(TaskItem w, Size max, List<(Border, IntPtr)> areas)
     {
-        var size = new Size(MaxW, MaxH * 0.6);
+        var size = new Size(max.Width, max.Height * 0.6);
         IntPtr thumb = IntPtr.Zero;
         bool live = !TaskList.IsIconic(w.Hwnd) && DwmRegisterThumbnail(_me, w.Hwnd, out thumb) == 0;
         if (live)
@@ -122,8 +132,8 @@ public sealed class ThumbnailPreview : Window
             _thumbs.Add(thumb);
             if (DwmQueryThumbnailSourceSize(thumb, out var src) == 0 && src.cx > 0 && src.cy > 0)
             {
-                double k = Math.Min(Math.Min(MaxW / src.cx, MaxH / src.cy), 1);
-                size = new Size(Math.Max(120, src.cx * k), Math.Max(60, src.cy * k));
+                double k = Math.Min(Math.Min(max.Width / src.cx, max.Height / src.cy), 1);
+                size = new Size(Math.Max(Math.Min(120, max.Width), src.cx * k), Math.Max(Math.Min(60, max.Height), src.cy * k));
             }
         }
         var area = new Border { Background = Brushes.Transparent, Cursor = Cursors.Hand, Width = size.Width, Height = size.Height };
@@ -167,8 +177,8 @@ public sealed class ThumbnailPreview : Window
         }
         if (!App.TestMode)
         {
-            x = Math.Clamp(x, mon.Left + gap, mon.Right - w - gap);
-            y = Math.Clamp(y, mon.Top + gap, mon.Bottom - h - gap);
+            x = Sizing.Keep(x, w, mon.Left + gap, mon.Right - gap);
+            y = Sizing.Keep(y, h, mon.Top + gap, mon.Bottom - gap);
         }
         Native.MoveWindowTo(_me, x, y);
     }

@@ -59,6 +59,7 @@ internal sealed class PdfCopyWindow : Window
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         Loaded += (_, _) => ThemeManager.ApplyToWindow(this);
+        ScreenFit.Attach(this);
     }
 
     private readonly Func<bool[], string?, Task<(string Text, Action? Open)?>> _make;

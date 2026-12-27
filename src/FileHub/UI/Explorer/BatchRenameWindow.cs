@@ -81,6 +81,7 @@ public sealed class BatchRenameWindow : Window
         _regex.Click += (_, _) => Update();
         _case.SelectionChanged += (_, _) => Update();
         Loaded += (_, _) => { ThemeManager.ApplyToWindow(this); _find.Focus(); };
+        ScreenFit.Attach(this);
         Update();
     }
 

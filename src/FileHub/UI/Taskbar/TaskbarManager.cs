@@ -278,22 +278,24 @@ internal static class TaskbarManager
     private static IEnumerable<TrayItem> SystemIcons()
     {
         var s = AppSettings.Current.Taskbar;
-        if (s.ShowNetwork) yield return Sys(NetworkIcon, SystemStatus.NetworkGlyph, SystemStatus.NetworkText);
-        if (s.ShowVolume) yield return Sys(VolumeIcon, SystemStatus.VolumeGlyph, SystemStatus.VolumeText + "\nScroll to change, middle-click to mute");
-        if (s.ShowBattery && SystemStatus.HasBattery) yield return Sys(BatteryIcon, SystemStatus.BatteryGlyph, SystemStatus.BatteryText);
+        if (s.ShowNetwork) yield return Sys(NetworkIcon, GlyphImage(SystemStatus.NetworkGlyph), SystemStatus.NetworkText);
+        if (s.ShowVolume) yield return Sys(VolumeIcon, GlyphImage(SystemStatus.VolumeGlyph), SystemStatus.VolumeText + "\nScroll to change, middle-click to mute");
+        if (s.ShowBattery && SystemStatus.HasBattery) yield return Sys(BatteryIcon, BatteryImage.Get(SystemStatus.BatteryPercent, SystemStatus.BatteryCharging, IconBrush), SystemStatus.BatteryText);
     }
 
     internal const string NetworkIcon = "FileHub-Network", VolumeIcon = "FileHub-Volume", BatteryIcon = "FileHub-Battery";
 
-    private static TrayItem Sys(string name, string glyph, string tip) =>
-        new(name, IntPtr.Zero, 0, 0, 0, tip, GlyphImage(glyph), false, true, name, 0, true);
+    private static TrayItem Sys(string name, ImageSource image, string tip) =>
+        new(name, IntPtr.Zero, 0, 0, 0, tip, image, false, true, name, 0, true);
+
+    private static Brush IconBrush => System.Windows.Application.Current.TryFindResource("TextBrush") as Brush ?? Brushes.White;
 
     private static readonly Dictionary<string, ImageSource> _glyphs = new();
 
     /// <summary>A Segoe Fluent Icons glyph as a 16 px image in the theme's text colour.</summary>
     private static ImageSource GlyphImage(string glyph)
     {
-        var brush = System.Windows.Application.Current.TryFindResource("TextBrush") as Brush ?? Brushes.White;
+        var brush = IconBrush;
         string key = glyph + brush;
         if (_glyphs.TryGetValue(key, out var img)) return img;
         var text = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, System.Windows.FlowDirection.LeftToRight,

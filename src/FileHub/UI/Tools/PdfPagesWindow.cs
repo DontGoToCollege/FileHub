@@ -53,6 +53,7 @@ public sealed class PdfPagesWindow : Window
         _apply = apply;
         Title = "Pages - " + name;
         Width = 820; Height = 640; MinWidth = 560; MinHeight = 360; ShowInTaskbar = false;
+        ScreenFit.Attach(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
