@@ -148,12 +148,12 @@ internal static class UpdateSwap
     private static bool ByHand(string[] args)
     {
         if (!string.Equals(Environment.ProcessPath, UpdateFiles.Previous, StringComparison.OrdinalIgnoreCase)
-            || UpdateFiles.Note is not { Mark: UpdateMark.Trying or UpdateMark.Bad } || SingleInstance.IsRunning) return false;
+            || UpdateFiles.Note is not { Mark: UpdateMark.Trying or UpdateMark.Bad } note || SingleInstance.IsRunning) return false;
         using var turn = NewTurn();
         Locked(turn, () =>
         {
-            // the same version: it's back already, or was never replaced
-            try { if (!Watched && UpdateFiles.VersionOf(UpdateFiles.Exe) != UpdateFiles.VersionOf(UpdateFiles.Previous)) PutBack("the version before was started by hand"); }
+            // only the version that failed is replaced: another one is back already, or was put there by the user since
+            try { if (!Watched && (UpdateFiles.VersionOf(UpdateFiles.Exe) is not { } there || there == note.Version)) PutBack("the version before was started by hand"); }
             catch (Exception e) { Log.Error("Update: going back failed", e); }
         });
         StartOld(args);
@@ -198,15 +198,15 @@ internal static class UpdateSwap
     private static string? Watch(Process started, EventWaitHandle verdict)
     {
         // 3 minutes: at sign-in FileHub waits up to one for Windows' taskbar
-        long until = Environment.TickCount64 + 180_000, gone = 0;
-        for (; ; Thread.Sleep(100))
+        long gone = 0;
+        for (int looks = 1; ; looks++, Thread.Sleep(100))   // looks, not the clock, which also runs while the PC sleeps
         {
             if (!verdict.WaitOne(0) || !UpdateFiles.StillTrying) return null;
             long now = Environment.TickCount64;
             if (!started.HasExited || SingleInstance.IsRunning) gone = 0;
             else if (gone == 0) gone = now;
             else if (now - gone > 2000) return $"it closed while starting (code {started.ExitCode})";
-            if (now < until) { verdict.Set(); continue; }
+            if (looks < 1800) { verdict.Set(); continue; }
             if (!started.HasExited) { started.Kill(); started.WaitForExit(5000); }
             return "it wasn't ready after 3 minutes";
         }

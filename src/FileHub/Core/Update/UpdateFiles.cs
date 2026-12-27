@@ -29,7 +29,7 @@ internal static class UpdateFiles
 
     /// <summary>Where a build puts its result. (Program.IsBuildCopy, which makes a copy a test copy, leaves dist out: publish.ps1 runs that one.)</summary>
     internal static bool IsBuildOutput(string dir) => Program.IsBuildCopy(dir)
-        || new[] { @"\dist\", @"\publish\", @"\obj\", @"\artifacts\" }.Any(p => dir.Contains(p, StringComparison.OrdinalIgnoreCase));
+        || new[] { @"\dist\", @"\publish\" }.Any(p => dir.EndsWith(p, StringComparison.OrdinalIgnoreCase));   // only the exe's own folder: D:\publish\Tools\FileHub is somebody's real copy
 
     public static Version? VersionOf(string file)
     {

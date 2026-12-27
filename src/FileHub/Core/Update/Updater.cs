@@ -37,9 +37,11 @@ internal static class Updater
     /// <summary>This version has started: an update being tried has proved itself. Then the checks begin.</summary>
     public static void Started()
     {
-        if (!UpdateSwap.Settle() || !UpdateFiles.Enabled) return;
         _ = Task.Run(async () =>
         {
+            // on a busy disk the copy's look can take long: ask until it lets go, or it would stop this FileHub after 3 minutes
+            while (!UpdateSwap.Settle()) await Task.Delay(500);
+            if (!UpdateFiles.Enabled) return;
             try
             {
                 var note = UpdateFiles.Note;

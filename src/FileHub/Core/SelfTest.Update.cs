@@ -35,7 +35,7 @@ public static partial class SelfTest
         Eq("update starts while the first one is watched don't count", () => string.Join(",", Enumerable.Range(0, 4).Select(n => D($"trying 0.0.2 {n}", null, true, watched: true))) + "," + D("bad 0.0.2 0", null, true, watched: true), "Trial,None,None,None,PutBack");
         Eq("update waits for a move of the data folder", () => D("ready 0.0.3 0", "3", true, moving: true) + "," + D("trying 0.0.3 0", "3", true, moving: true) + "," + D("trying 0.0.2 2", null, true, moving: true), "None,None,PutBack");
         Eq("update closed on purpose doesn't count", () => string.Join(",", new[] { "trying 0.0.2 2", "trying 0.0.2 1", "trying 0.0.2 0" }.Select(t => UpdateNote.Parse(t)!.Closed())), "trying 0.0.2 1,trying 0.0.2 0,trying 0.0.2 0");
-        Eq("update build folders", () => string.Join(",", new[] { @"C:\FileHub\", @"C:\FileHub\dist\", @"C:\x\Bin\Release\net10\", @"C:\x\obj\y\", @"C:\distant\" }.Where(UpdateFiles.IsBuildOutput)), @"C:\FileHub\dist\,C:\x\Bin\Release\net10\,C:\x\obj\y\");
+        Eq("update build folders", () => string.Join(",", new[] { @"C:\FileHub\", @"C:\FileHub\dist\", @"C:\x\Bin\Release\net10\", @"C:\publish\Tools\", @"C:\distant\" }.Where(UpdateFiles.IsBuildOutput)), @"C:\FileHub\dist\,C:\x\Bin\Release\net10\");
         Eq("update settled: the copy watching can't judge any more", () =>
         {
             using var verdict = UpdateSwap.NewVerdict();
