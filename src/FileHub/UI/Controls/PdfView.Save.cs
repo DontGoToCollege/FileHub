@@ -53,14 +53,15 @@ public sealed partial class PdfView
             b.SetResourceReference(StyleProperty, glyph ? "IconButton" : "CommandButton");
             AutomationProperties.SetName(b, says);
             b.Click += (_, _) => { KeysBack?.Invoke(); click(); };   // Ctrl+Z and Delete then mean the file shown
+            if (TipKeys.TryGetValue(name, out var id)) Common.KeyDispatcher.SetTipKey(b, id);
             _bar.Children.Add(b);
             _formButtons.Add(b);
             return b;
         }
-        _save = Tool("PdfSave", "\uE74E", "Save (Ctrl+S)", "Save", () => Command("save"), true);
-        Tool("PdfSaveAs", "\uE792", "Save as (Ctrl+Shift+S)", "Save as", () => Command("saveas"), true);
-        _undo = Tool("PdfUndo", "\uE7A7", "Undo (Ctrl+Z)", "Undo", () => Command("undo"), true);
-        _redo = Tool("PdfRedo", "\uE7A6", "Redo (Ctrl+Y)", "Redo", () => Command("redo"), true);
+        _save = Tool("PdfSave", "\uE74E", "Save", "Save", () => Command("save"), true);
+        Tool("PdfSaveAs", "\uE792", "Save as", "Save as", () => Command("saveas"), true);
+        _undo = Tool("PdfUndo", "\uE7A7", "Undo", "Undo", () => Command("undo"), true);
+        _redo = Tool("PdfRedo", "\uE7A6", "Redo", "Redo", () => Command("redo"), true);
         Tool("PdfFlatten", "Flattened copy", "Save a copy with the fields and markup made part of the pages", "Save a flattened copy", () => Command("flatten"), false);
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(_formBar, true);
     }
@@ -301,7 +302,7 @@ public sealed partial class PdfView
             case "press": if (_editor is not Button press) return false; press.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, press)); return true;
             case "commit": Commit(); CloseEditor(); return true;
             case "escape": CloseEditor(); return true;
-            case "tab": if (_field == null) return false; TabOn(arg == "back"); return true;
+            case "tab" when _field != null: TabOn(arg == "back"); return true;   // else the sidebar's "tab"
             case "save" or "undo" or "redo" or "discard" or "replace" or "reload": return Command(command);
             case "saveas": if (arg.Length == 0) return false; SaveTo(arg, false); return true;
             case "markup": ToggleMarkup(); return true;

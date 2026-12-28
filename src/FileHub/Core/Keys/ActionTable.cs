@@ -10,7 +10,8 @@ namespace FileHub.Core.Keys;
 public sealed record KeyAction(string Id, string Place, string Keys, bool Repeats = false, bool Also = false);
 
 /// <summary>
-/// Every action of the surfaces moved onto the dispatcher (the Explorer window, file lists, the viewer and video). Within a
+/// Every action of every surface (the Explorer window, file lists, viewer, video, PDF, quick preview, the Hub, the Start
+/// menus, the PDF page manager, taskbar flyouts and the Open/Save strip). Within a
 /// place, the first that takes the key wins. A new action: a row here (and a Shortcuts.Def if it can be rebound), and a
 /// case in its surface's RunKey.
 /// </summary>
@@ -18,15 +19,28 @@ public static class ActionTable
 {
     private static KeyAction A(string id, string place, string? keys = null, bool repeats = false, bool also = false) => new(id, place, keys ?? id, repeats, also);
 
+    // a delete key is a PDF mark's whatever is held with it, never the file's
+    private static readonly string AnyDelete = string.Join(",", from ctrl in new[] { "", "Ctrl+" } from shift in new[] { "", "Shift+" } from alt in new[] { "", "Alt+" } select "=" + ctrl + shift + alt + "Delete");
+    // typed in the Springboard results list, these belong to its search box
+    private static readonly string TypingKeys = string.Join(",", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".Select(c => c.ToString()).Append("Backspace").Append("Space").SelectMany(k => new[] { "=" + k, "=Shift+" + k }));
+
     // the order of the old handlers, which decides between two actions bound to the same keys
     private static readonly KeyAction[] Fixed =
     {
         A("subtitles.key", "subtitles", "*", repeats: true),
-        A("crop.key", "crop", "*"), A("slideshow.key", "slideshow", "*", repeats: true), A("preview.key", "preview", "*"),
-        A("markup.key", "markup", "viewerdelete,*"),
+        A("crop.key", "crop", "*"), A("slideshow.key", "slideshow", "*", repeats: true),
+        // the quick preview: the shown file's ids are the list's and the viewer's ("preview" + the command)
+        A("previewclose", "preview", "=Esc,quickpreview", also: true), A("previewopen", "preview", "open", also: true),
+        A("previewdelete", "preview", "delete", also: true), A("previewpermanentdelete", "preview", "permanentdelete", also: true), A("previewrename", "preview", "rename", also: true),
+        A("previewprev", "preview", "=Left,=Up"), A("previewnext", "preview", "=Right,=Down"),
+        A("previewpageup", "preview", "=PageUp"), A("previewpagedown", "preview", "=PageDown"), A("previewtop", "preview", "=Home"), A("previewbottom", "preview", "=End"),
+        A("markdelete", "markup", "viewerdelete," + AnyDelete + ",=Backspace"), A("markescape", "markup", "=Esc"),
         A("tileleave", "tile", "viewerleave", also: true), A("tilefullscreen", "tile", "viewerfullscreen", also: true),
         A("pdfundo", "pdf", "undo,undo2", also: true), A("pdfredo", "pdf", "redo", also: true), A("pdffind", "pdf", "search", also: true),
-        A("pdfsidebar", "pdf", "*", repeats: true), A("pdfscroll", "pdf", "*", repeats: true),
+        A("pdfsidebar", "pdf", "=Up,=Down,=Left,=Right,=PageUp,=PageDown,=Home,=End,=Space,=Enter", repeats: true),
+        A("pdfselectall", "pdf", "=Ctrl+A"), A("pdfescape", "pdf", "=Esc"), A("pdffindnext", "pdf", "=F3", repeats: true), A("pdffindprev", "pdf", "=Shift+F3", repeats: true),
+        A("pdflineup", "pdf", "=Up"), A("pdflinedown", "pdf", "=Down"), A("pdfpageup", "pdf", "=PageUp,=Shift+Space", repeats: true), A("pdfpagedown", "pdf", "=PageDown,=Space", repeats: true),
+        A("pdftop", "pdf", "=Home", repeats: true), A("pdfbottom", "pdf", "=End", repeats: true),
 
         // video before pictures: with a video shown ← → seek, with a picture they step
         A("viewerplay", "video"), A("viewerplay2", "video"), A("viewerseekfwd", "video", repeats: true), A("viewerseekback", "video", repeats: true),
@@ -50,6 +64,22 @@ public static class ActionTable
         A("quickpreview", "list"), A("properties", "list"), A("open", "list"), A("permanentdelete", "list"), A("delete", "list"), A("rename", "list"),
         A("refresh", "list", also: true), A("uplist", "list"), A("copy", "list"), A("cut", "list"), A("paste", "list"), A("selectall", "list"),
         A("newfolder", "list", also: true), A("up", "list", also: true), A("back", "list", also: true), A("forward", "list", also: true),
+
+        // the Hub; "searchpage" is apart so its Esc also clears from the search box
+        A("hubclear", "searchpage", "=Esc"),
+        A("hubsearch", "hub", "search,search2", also: true), A("hubhelp", "hub", "help", also: true), A("openfolder", "hub"),
+        A("settingsopen", "settingsresults", "=Enter"), A("settingsback", "settingsresults", "=Esc"),
+
+        // both Start menus
+        A("startclose", "start", "=Esc"), A("startopen", "startlist", "=Enter"), A("starttop", "startlist", "=Up"), A("starttype", "startlist", TypingKeys),
+
+        // the PDF page manager
+        A("pagesclose", "pdfpages", "=Esc"), A("pagesdelete", "pdfpages", "viewerdelete,=Delete,=Shift+Delete", also: true),
+        A("pagesundo", "pdfpages", "undo,undo2", also: true), A("pagesredo", "pdfpages", "viewerredo", also: true), A("pagesselectall", "pdfpages", "selectall", also: true),
+        A("pagesrotate", "pdfpages", "viewerrotate", also: true), A("pagesrotateleft", "pdfpages", "viewerrotateleft", also: true),
+
+        A("flyoutclose", "flyout", "=Esc"),
+        A("stripup", "strip", "=Up", repeats: true), A("stripdown", "strip", "=Down", repeats: true), A("stripopen", "strip", "=Enter"), A("stripclose", "strip", "=Esc"),
     };
 
     private static readonly KeyAction[] Window = new[]

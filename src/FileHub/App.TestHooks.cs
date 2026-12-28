@@ -160,6 +160,14 @@ public partial class App
                 if (held) i++;
                 Dispatcher.BeginInvoke(() => TestPress(chord, held)); any = true; break;
             }
+            case "--post-key" when TestMode && i + 1 < args.Length:
+                { string name = args[++i]; Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => TestPostKey(name)); }
+                any = true; break;
+            case "--start-captured" when TestMode && i + 1 < args.Length && Enum.TryParse(args[i + 1], out System.Windows.Input.Key captured):   // a key as the hook hands it to a passive Classic menu
+                i++; _classic?.TestCaptured(captured); any = true; break;
+            case "--flyout" when TestMode: FileHub.UI.Taskbar.Flyout.TestShow(); any = true; break;   // the calendar, off-screen
+            case "--open-save-strip" when TestMode:   // a strip under a window that isn't there
+                FileHub.UI.OpenSave.OpenSaveStrip.TestShow(); any = true; break;
             case "--pick" when TestMode && i + 1 < args.Length:   // <folder>: a "Pick in FileHub" window on it
             {
                 var pick = NewPickWindow(args[++i]); pick.StartPick("a test", f => Log.Info("Test picked " + f));

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Platform;
 using FileHub.UI.Common;
@@ -13,25 +14,32 @@ namespace FileHub;
 /// <summary>--press and --focus (test mode): a key sent through the real handlers with no real input.</summary>
 public partial class App
 {
-    /// <summary>--focus list|viewer|search|address|tree|divider|&lt;x:Name&gt;: gives that part of the front Explorer window the keys.</summary>
+    /// <summary>--focus list|viewer|search|address|tree|divider|&lt;x:Name&gt;: gives that part of the front Explorer window the keys.
+    /// "TitlePart:x:Name" (or TitlePart:window) picks another window, as for --set-text.</summary>
     private static void TestFocus(string what)
     {
-        var w = ExplorerWindow.Front; var p = w?.ActivePane;
-        if (w == null || p == null) { Log.Warn("--focus: no window"); return; }
-        if (!TestTakeFocus(w)) { Log.Warn("--focus: only on a hidden desktop (tools\\tests\\lib.ps1), the window would take the owner's keys"); return; }
-        IInputElement? to = what switch
+        Window? w = ExplorerWindow.Front; var p = (w as ExplorerWindow)?.ActivePane;
+        string part = what;
+        if (what.IndexOf(':') is int c and > 0)
         {
-            "list" => p.FileList.SelectedItem is { } s && p.FileList.Inner.ItemContainerGenerator.ContainerFromItem(s) is ListViewItem row ? row : p.FileList.Inner,
-            "viewer" => p.Media,
-            "preview" => p.TestPreview,
-            "tree" => p.NavTree,
+            w = Current.Windows.Cast<Window>().Reverse().FirstOrDefault(x => x.IsVisible && x.Title.Contains(what[..c], StringComparison.OrdinalIgnoreCase));
+            part = what[(c + 1)..]; p = null;
+        }
+        if (w == null) { Log.Warn("--focus: no window"); return; }
+        if (!TestTakeFocus(w)) { Log.Warn("--focus: only on a hidden desktop (tools\\tests\\lib.ps1), the window would take the owner's keys"); return; }
+        IInputElement? to = part switch
+        {
+            "list" when p != null => p.FileList.SelectedItem is { } s && p.FileList.Inner.ItemContainerGenerator.ContainerFromItem(s) is ListViewItem row ? row : p.FileList.Inner,
+            "viewer" => p?.Media,
+            "preview" => p?.TestPreview,
+            "tree" => p?.NavTree,
             "divider" => ExplorerWindow.WindowDividers(w).FirstOrDefault(),
             "window" => w,
-            _ => FindVisible<FrameworkElement>(w, what) ?? FindNamed(w, what),
+            _ => FindVisible<FrameworkElement>(w, part) ?? FindNamed(w, part),
         };
         if (to is ListBox { Focusable: false } items && items.ItemContainerGenerator.ContainerFromIndex(Math.Max(0, items.SelectedIndex)) is ListBoxItem item) to = item;   // its items take the keys
-        if (what == "search") p.FocusSearch();
-        else if (what == "address") p.BeginAddressEdit();
+        if (what == "search") p?.FocusSearch();
+        else if (what == "address") p?.BeginAddressEdit();
         else if (to != null) Keyboard.Focus(to);
         Log.Info($"Test focus {what}: {Describe(Keyboard.FocusedElement)}");
     }
@@ -71,6 +79,26 @@ public partial class App
         _ => e.GetType().Name,
     };
 
+    /// <summary>What the typed-in box holds and which windows are up, for the surfaces that aren't an Explorer window.</summary>
+    private static string TestWindows() => $"box={(Keyboard.FocusedElement as TextBox)?.Text.ReplaceLineEndings(" ")}; windows={string.Join(",", Current.Windows.Cast<Window>().Where(x => x.IsVisible).Select(x => x.GetType().Name))};";
+
+    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKeyW(uint code, uint type);
+
+    /// <summary>--post-key &lt;Key&gt;: a real key-down and key-up posted to FileHub's own focused window, so Windows' message
+    /// loop makes the character (--press makes it itself): does a letter that moves the keys still get typed?</summary>
+    private static void TestPostKey(string name)
+    {
+        if (Keyboard.FocusedElement is not Visual at || PresentationSource.FromVisual(at) is not System.Windows.Interop.HwndSource source || !Enum.TryParse(name, out Key key))
+        { Log.Warn("--post-key: can't send " + name); return; }
+        uint vk = (uint)KeyInterop.VirtualKeyFromKey(key), scan = MapVirtualKeyW(vk, 0);
+        PostMessageW(source.Handle, 0x100, (IntPtr)vk, (IntPtr)(1 | scan << 16));
+        PostMessageW(source.Handle, 0x101, (IntPtr)vk, unchecked((IntPtr)(int)(0xC0000001 | scan << 16)));
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        t.Tick += (_, _) => { t.Stop(); Log.Info($"Test post {name}: {TestWindows()} keys={Describe(Keyboard.FocusedElement)}|"); };
+        t.Start();
+    }
+
     /// <summary>--press &lt;chord&gt; [--repeat]: "Ctrl+Shift+T", "Num1", "Esc". The key goes to the focused element (else the
     /// front window) through WPF's input manager, so tunnel, bubble and default buttons run as for a real one; a key that
     /// types and that nobody took also gives its character.</summary>
@@ -109,7 +137,7 @@ public partial class App
         {
             var w = ExplorerWindow.Front; var p = w?.ActivePane;
             Log.Info($"Test press {chord}{(repeat ? " (held)" : "")}: {(used ? "used" : "passed")} | state={p?.ViewerState} shown={p?.MediaItem?.Name} sel={p?.FileList.SelectedItem?.Name} picked={p?.FileList.SelectedItems.Count} " +
-                     $"at={System.IO.Path.GetFileName(p?.Tab.Path)} tabs={w?.Tabs.Count} tiles={(w?.IsTiled == true ? w.Tiles.Shown.Count : 0)} preview={p?.QuickPreviewInfo()?["open"] ?? false} view={p?.Tab.View} sort={p?.Tab.SortBy} keys={Describe(Keyboard.FocusedElement)}|");
+                     $"at={System.IO.Path.GetFileName(p?.Tab.Path)} tabs={w?.Tabs.Count} tiles={(w?.IsTiled == true ? w.Tiles.Shown.Count : 0)} preview={p?.QuickPreviewInfo()?["open"] ?? false} view={p?.Tab.View} sort={p?.Tab.SortBy} {TestWindows()} keys={Describe(Keyboard.FocusedElement)}|");
             done?.Invoke(used);
         });
     }

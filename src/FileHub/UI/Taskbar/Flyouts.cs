@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FileHub.Core.Keys;
 using FileHub.Core.Settings;
 using FileHub.Platform;
 using FileHub.UI.Common;
@@ -17,8 +18,12 @@ namespace FileHub.UI.Taskbar;
 /// A pop-up beside the taskbar (calendar, hidden tray icons): opens next to the button it belongs to, takes the
 /// foreground, and closes when anything else does. Windows 11's rounded corners and shadow come from DWM.
 /// </summary>
-public abstract class Flyout : Window
+public abstract class Flyout : Window, IKeySurface
 {
+    static Flyout() => KeyDispatcher.Install();
+    public IReadOnlyList<string> KeyStack() => new[] { "flyout" };
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat) { Hide(); return KeyResult.Used; }   // its one action: close
+
     // one of each, kept after first use and hidden instead of closed: opening again is instant (no window to build or JIT)
     private static readonly List<Flyout> _open = new();
     public TaskbarWindow? Bar { get; private set; }
@@ -34,7 +39,6 @@ public abstract class Flyout : Window
         BorderThickness = new Thickness(1);
         SetResourceReference(BorderBrushProperty, "BorderBrush");
         Deactivated += (_, _) => LostFront();
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         Closed += (_, _) => _open.Remove(this);
         // grown while open (an icon dragged into ^): placed again, or it would reach down under the bar
         // (after the window itself has its new size; its real position, as WPF's Left isn't kept up when it's moved natively)
@@ -66,6 +70,14 @@ public abstract class Flyout : Window
         f.ShowActivated = false; f.Left = -20000; f.Top = 0;
         f.Show(); f.Hide();
         f.ShowActivated = true;
+    }
+
+    /// <summary>--flyout: the calendar with no taskbar to stand beside.</summary>
+    public static void TestShow()
+    {
+        var f = Get<CalendarFlyout>();
+        f.ShowActivated = false; f.Left = -20000; f.Top = 0;
+        f.Show();
     }
 
     /// <summary>Opens the T beside <paramref name="anchor"/> on <paramref name="bar"/>, or hides it if it's already open there.</summary>

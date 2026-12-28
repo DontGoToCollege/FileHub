@@ -17,7 +17,7 @@ namespace FileHub.UI.Controls;
 /// The shared file list used by the Explorer panes and the Hub: details (columns) or tile views,
 /// virtualization, inline rename, type-ahead, drag &amp; drop, keyboard commands and context menu hooks.
 /// </summary>
-public partial class FileListControl : UserControl, IKeySurface
+public partial class FileListControl : UserControl
 {
     public static readonly DependencyProperty TileWidthProperty = DependencyProperty.Register(nameof(TileWidth), typeof(double), typeof(FileListControl), new PropertyMetadata(110.0));
     public static readonly DependencyProperty TileHeightProperty = DependencyProperty.Register(nameof(TileHeight), typeof(double), typeof(FileListControl), new PropertyMetadata(110.0));
@@ -468,14 +468,7 @@ public partial class FileListControl : UserControl, IKeySurface
 
     // ---------------------------------------------------------------- keyboard
 
-    // Explorer's window dispatches the keys of its own lists; in another window (the Hub's results) the list does it
-    private void List_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (!RenamePopup.IsOpen && Window.GetWindow(this) is not IKeySurface) KeyDispatcher.Dispatch(this, e);
-    }
-
-    public IReadOnlyList<string> KeyStack() => new[] { "list" };
-
+    /// <summary>One of the "list" actions, from the window the list is in.</summary>
     public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
         if (RenamePopup.IsOpen) return KeyResult.NotHere;

@@ -43,12 +43,15 @@ public partial class ExplorerWindow : IKeySurface
             bool text = InTextBox, full = pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen, viewer = pane.Media.IsKeyboardFocusWithin;
             if (!text) { stack.Add("crop"); stack.Add("slideshow"); }
             // the quick preview's keys, also from its own read-only text; not while its password box is typed in
-            if (pane.QuickPreviewOpen && focus is not (TextBox { IsReadOnly: false } or PasswordBox)) stack.Add("preview");
+            bool preview = pane.QuickPreviewOpen && focus is not (TextBox { IsReadOnly: false } or PasswordBox);
+            if (preview) stack.Add("preview");
+            // a clicked preview card is the viewer then, and the list under it still takes what the preview leaves
+            bool card = pane.PreviewViewerWithKeys != null;
             if (text) stack.Add("text");
-            if (!text && (full || viewer)) stack.Add("markup");   // a PDF's marks take Delete and Esc first
+            if (!text && (full || viewer || card)) stack.Add("markup");   // a PDF's marks take Delete and Esc first
             if (!text && _tiled) stack.Add("tile");
-            if (full || viewer) { stack.Add("video"); stack.Add("pdf"); stack.Add("viewer"); }
-            if (!text && pane.FileList.Inner.IsKeyboardFocusWithin) stack.Add("list");
+            if (full || viewer || card) { stack.Add("video"); stack.Add("pdf"); stack.Add("viewer"); }
+            if (!text && pane.FileList.Inner.IsKeyboardFocusWithin || preview && pane.PreviewHasKeys) stack.Add("list");
         }
         stack.Add("explorer");
         return stack;
@@ -76,21 +79,26 @@ public partial class ExplorerWindow : IKeySurface
         if (pane != null)
         {
             var media = pane.Media;
+            // the PDF keys and Copy act on the viewer that has the keys: a clicked preview card, else the side pane's
+            var card = pane.PreviewViewerWithKeys;
+            var pdf = card ?? media;
             bool full = pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen, viewer = media.IsKeyboardFocusWithin;
+            if (action.Place == "preview") return pane.QuickPreviewKey(action, gesture, repeat);
             switch (action.Id)
             {
                 case "subtitles.key": return If(SearchWithKeys?.SubtitleKey(gesture) == true);
                 // while cropping, Space is the crop bar's button, not play/pause
                 case "crop.key": return media.CropKey(gesture, viewer) ? KeyResult.Used : gesture == "Space" && media.IsCropping && (viewer || full) ? KeyResult.Widget : KeyResult.NotHere;
                 case "slideshow.key": return If(media.SlideKey(gesture));
-                case "preview.key": return If(pane.QuickPreviewKey(gesture, repeat));
-                case "markup.key": return If(media.PdfMarkKey(gesture));
+                case "markdelete": return If(pdf.PdfMarkDelete());
+                case "markescape": return If(pdf.PdfMarkEscape());
                 case "tileleave": TileEsc(); return KeyResult.Used;   // snap layout: Esc acts on the active tile, not the window
                 case "tilefullscreen": if (full) return KeyResult.NotHere; ToggleTilesFullscreen(); return KeyResult.Used;
-                case "pdfundo" or "pdfredo": return If(!text && media.PdfUndo(action.Id == "pdfredo"));
-                case "pdffind": return If(media.PdfFind());   // also from a box: Ctrl+F in the find bar goes back to it
-                case "pdfsidebar": return !text && viewer && media.PdfSidebarKey(gesture) ? KeyResult.Widget : KeyResult.NotHere;
-                case "pdfscroll": return If(!text && media.PdfScroll(gesture));
+                case "pdfundo" or "pdfredo": return If(!text && pdf.PdfUndo(action.Id == "pdfredo"));
+                case "pdffind": return If(pdf.PdfFind());   // also from a box: Ctrl+F in the find bar goes back to it
+                case "pdfsidebar": return !text && pdf.IsKeyboardFocusWithin && pdf.PdfSidebarHasKeys ? KeyResult.Widget : KeyResult.NotHere;
+                case "pdfselectall" or "pdfescape" or "pdffindnext" or "pdffindprev" or "pdflineup" or "pdflinedown" or "pdfpageup" or "pdfpagedown" or "pdftop" or "pdfbottom":
+                    return If(!text && pdf.PdfKey(action.Id));
                 case "viewerback":
                     if (!full) return KeyResult.NotHere;
                     if (_tiled && !text) { TileEsc(); return KeyResult.Used; }
@@ -102,7 +110,8 @@ public partial class ExplorerWindow : IKeySurface
                     return If(gesture == "Space" && pane.ViewerState == ViewerState.Split && !pane.FileList.TypingAhead && (media.IsVideoShown || media.IsAudioShown) && media.VideoCommand("toggle"));
             }
             if (action.Place == "list") return pane.FileList.RunKey(action, gesture, repeat);
-            if (action.Place is "video" or "pdf" or "viewer") return If(!text && RunMediaShortcut(action.Id, pane));
+            // a preview card only copies: the other viewer keys would reach the side pane behind it
+            if (action.Place is "video" or "pdf" or "viewer") return If(!text && (card == null ? RunMediaShortcut(action.Id, pane) : action.Id == "viewercopy" && card.PictureCommand("copy")));
         }
         RunShortcut(action.Id, pane);   // a window shortcut keeps its key even when it has nothing to do
         return KeyResult.Used;

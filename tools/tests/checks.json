@@ -19,7 +19,7 @@
     { "name": "Keys: the parity cases through the real handlers", "where": "here", "covers": ["*/Core/Keys/*", "*/UI/Common/KeyDispatcher*", "*/UI/Explorer/*Keys*", "*/Core/Settings/Shortcuts*", "*/Platform/KeyboardHook*"],
       "run": "& tools/tests/keys-app.ps1", "bad": "& tools/tests/keys-app.ps1 -Bad", "pass": "KEYS: 0 bad", "minutes": 8 },
     { "name": "Keys on the Hub, Start menus, page manager and Open/Save strip", "where": "here", "covers": ["*/Core/Keys/*", "*/UI/Hub/HubWindow*", "*/UI/Hub/SearchPage*", "*/UI/Start/*", "*/UI/OpenSave/*", "*/UI/Tools/PdfPagesWindow*"],
-      "run": "& tools/tests/keys-surfaces-app.ps1", "pass": "SURFACE KEYS: 0 bad", "minutes": 8 },
+      "run": "& tools/tests/keys-surfaces-app.ps1", "bad": "& tools/tests/keys-surfaces-app.ps1 -Bad", "pass": "SURFACE KEYS: 0 bad", "minutes": 8 },
     { "name": "Menu letters and second keys", "where": "here", "covers": ["*/UI/Common/ContextMenuBuilder*", "*/Core/Keys/*"],
       "run": "& tools/tests/menu-letters-app.ps1", "pass": "MENU LETTERS: 0 bad", "minutes": 6 },
     { "name": "Shortcuts page: by place, search, what a key does, reset", "where": "here", "covers": ["*/UI/Hub/ShortcutsPage*"],

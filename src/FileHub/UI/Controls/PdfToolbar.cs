@@ -65,8 +65,9 @@ internal sealed class PdfToolbar : Border
             _row.Children.Add(b);
             _swatches.Add((value, b, ring));
         }
-        _delete = Plain("PdfMarkDelete", "\uE74D", "Delete (Del)", "Delete markup");
+        _delete = Plain("PdfMarkDelete", "\uE74D", "Delete", "Delete markup");
         _delete.Click += (_, _) => Delete?.Invoke();
+        Common.KeyDispatcher.SetTipKey(_delete, "viewerdelete");
         _row.Children.Add(_delete);
         var list = Plain("PdfComments", "\uE90A", "List of comments and markup", "Comments");
         list.Click += (_, _) => Comments?.Invoke();

@@ -152,7 +152,7 @@
                 <Grid x:Name="ResultsView" Visibility="Collapsed">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock x:Name="ResultsHeader" Text="Best matches" FontWeight="SemiBold" Margin="4,4,0,8"/>
-                    <ListBox x:Name="ResultsList" Grid.Row="1" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="Results_DoubleClick" KeyDown="Results_KeyDown" MouseRightButtonUp="Results_RightClick" HorizontalContentAlignment="Stretch">
+                    <ListBox x:Name="ResultsList" Grid.Row="1" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="Results_DoubleClick" MouseRightButtonUp="Results_RightClick" HorizontalContentAlignment="Stretch">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>

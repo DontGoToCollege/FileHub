@@ -8,6 +8,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Core.Search;
+using FileHub.Core.Keys;
+using FileHub.UI.Common;
 using FileHub.Core.Settings;
 using FileHub.Core.Shell;
 using FileHub.Platform;
@@ -19,7 +21,7 @@ namespace FileHub.UI.Start;
 /// places, shut down, themes), opened beside the taskbar's Start button. Its search adds FileHub's index (files and
 /// folders), the calculator and the web row to the program matches.
 /// </summary>
-public partial class ClassicStartMenu : Window
+public partial class ClassicStartMenu : Window, IKeySurface
 {
     private ProgramFolder _programs = new() { Name = "All Programs" };
     private DateTime _scannedAt = DateTime.MinValue;
@@ -81,13 +83,7 @@ public partial class ClassicStartMenu : Window
         BuildPlaces();
         ApplyTheme(StartTheme.Find(AppSettings.Current.StartMenu.ClassicTheme));
         _fileTimer.Tick += (_, _) => { _fileTimer.Stop(); SearchFiles(); };
-        // Esc and typing work wherever focus is (a right-click moves it to a list): Esc clears the search first, then closes
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Escape) return;
-            if (SearchBox.Text.Length > 0) { SearchBox.Text = ""; SearchBox.Focus(); } else HideMenu(restoreFocus: true);
-            e.Handled = true;
-        };
+        // typing works wherever focus is (a right-click moves it to a list)
         PreviewTextInput += (_, e) =>
         {
             if (SearchBox.IsKeyboardFocused || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;
@@ -105,6 +101,36 @@ public partial class ClassicStartMenu : Window
             if (!_ignoreDeactivate && IsVisible && Native.GetForegroundWindow() != new WindowInteropHelper(this).Handle) HideMenu();
         });
         SourceInitialized += (_, _) => SetBlur(new WindowInteropHelper(this).Handle, _theme?.Blur == true);
+    }
+
+    // ------------------------------------------------------------------ keys
+
+    static ClassicStartMenu() => KeyDispatcher.Install();
+
+    /// <summary>The focused element; a passive menu has no keyboard focus, only its own idea of it.</summary>
+    private IInputElement? Focused => _passive ? FocusManager.GetFocusedElement(this) : Keyboard.FocusedElement;
+
+    // Esc works wherever focus is, so "start" comes first
+    public IReadOnlyList<string> KeyStack() => Focused switch
+    {
+        TextBox => new[] { "start", "text" },
+        DependencyObject d when Ancestor<ListBox>(d) != null || Ancestor<TreeView>(d) != null => new[] { "start", "startlist" },
+        _ => new[] { "start" },
+    };
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
+    {
+        switch (action.Id)
+        {
+            case "startclose":   // Esc clears the search first, then closes
+                if (SearchBox.Text.Length > 0) { SearchBox.Text = ""; SearchBox.Focus(); } else HideMenu(restoreFocus: true);
+                return KeyResult.Used;
+            case "startopen":
+                if (Focused is not DependencyObject d || ((Ancestor<ListBox>(d) is { } list ? list.SelectedItem : AllTree.SelectedItem) is not AppEntry app)) return KeyResult.NotHere;
+                Launch(app);
+                return KeyResult.Used;
+        }
+        return KeyResult.NotHere;
     }
 
     // ------------------------------------------------------------------ showing
@@ -241,6 +267,15 @@ public partial class ClassicStartMenu : Window
         else return;
         FocusManager.SetFocusedElement(this, b);
         BumpCaret();
+    }
+
+    /// <summary>--start-captured: the passive menu's key path.</summary>
+    internal void TestCaptured(Key key)
+    {
+        _passive = true;
+        try { OnCapturedKey((uint)KeyInterop.VirtualKeyFromKey(key), key is >= Key.A and <= Key.Z ? key.ToString().ToLowerInvariant() : ""); }
+        finally { _passive = false; }
+        Platform.Log.Info($"Test captured {key}: box={SearchBox.Text}; open={IsVisible};");
     }
 
     private const double BaseHeight = 600;   // the XAML height: a short pinned list never shrinks the menu below it
@@ -579,22 +614,12 @@ public partial class ClassicStartMenu : Window
         if (e.ChangedButton == MouseButton.Left && Ancestor<ListBoxItem>(e.OriginalSource)?.DataContext is AppEntry a) Launch(a);
     }
 
-    private void List_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) Launch(((ListBox)sender).SelectedItem as AppEntry);
-    }
-
     private void Tree_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
         var item = Ancestor<TreeViewItem>(e.OriginalSource);
         if (item?.DataContext is AppEntry a) Launch(a);
         else if (item != null && e.OriginalSource is not System.Windows.Controls.Primitives.ToggleButton) item.IsExpanded = !item.IsExpanded;
-    }
-
-    private void Tree_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && AllTree.SelectedItem is AppEntry a) Launch(a);
     }
 
     private static T? Ancestor<T>(object source) where T : DependencyObject

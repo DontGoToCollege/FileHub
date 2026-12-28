@@ -76,16 +76,16 @@
                     <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" common:KeyDispatcher.TipKey="copy" Click="Cmd_Click" Tag="copy"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE77F;" ToolTip="Paste" common:KeyDispatcher.TipKey="paste" Click="Cmd_Click" Tag="paste"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE8AC;" ToolTip="Rename" common:KeyDispatcher.TipKey="rename" Click="Cmd_Click" Tag="rename"/>
-                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Delete (Del)" Click="Cmd_Click" Tag="delete"/>
+                    <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Delete" common:KeyDispatcher.TipKey="delete" Click="Cmd_Click" Tag="delete"/>
                     <StackPanel x:Name="GroupButtons" Orientation="Horizontal" Visibility="Collapsed">
-                        <Button x:Name="CollapseGroupsBtn" Style="{StaticResource IconButton}" Content="&#xE70E;" ToolTip="Collapse all groups (Ctrl+Shift+Up)" Click="Cmd_Click" Tag="collapsegroups"/>
-                        <Button x:Name="ExpandGroupsBtn" Style="{StaticResource IconButton}" Content="&#xE70D;" ToolTip="Expand all groups (Ctrl+Shift+Down)" Click="Cmd_Click" Tag="expandgroups"/>
+                        <Button x:Name="CollapseGroupsBtn" Style="{StaticResource IconButton}" Content="&#xE70E;" ToolTip="Collapse all groups" common:KeyDispatcher.TipKey="collapsegroups" Click="Cmd_Click" Tag="collapsegroups"/>
+                        <Button x:Name="ExpandGroupsBtn" Style="{StaticResource IconButton}" Content="&#xE70D;" ToolTip="Expand all groups" common:KeyDispatcher.TipKey="expandgroups" Click="Cmd_Click" Tag="expandgroups"/>
                     </StackPanel>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource CommandButton}" Click="Sort_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8CB;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Sort"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Button Style="{StaticResource CommandButton}" Click="Group_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xF168;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Group"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Button Style="{StaticResource CommandButton}" Click="View_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A9;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="View"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
-                    <Button Style="{StaticResource CommandButton}" Click="History_Click" ToolTip="The last file actions; Alt+Z undoes the newest, Ctrl+Y does the last undone one again"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="History"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button Style="{StaticResource CommandButton}" Click="History_Click" ToolTip="The last file actions" ToolTipOpening="History_ToolTip"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="History"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Button Style="{StaticResource CommandButton}" Click="Settings_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Settings"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="openterminal" ToolTip="Open in Terminal"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Terminal"/></StackPanel></Button>
@@ -93,7 +93,7 @@
                 </StackPanel>
                 <StackPanel x:Name="CmdRight" Grid.Column="1" Orientation="Horizontal">
                     <ToggleButton x:Name="NavToggle" Style="{StaticResource IconToggle}" Content="&#xE8A0;" ToolTip="Navigation pane" IsChecked="True" Click="NavToggle_Click"/>
-                    <ToggleButton x:Name="PreviewToggle" Style="{StaticResource IconToggle}" Content="&#xE8A1;" ToolTip="Preview pane (Alt+P)" Click="PreviewToggle_Click"/>
+                    <ToggleButton x:Name="PreviewToggle" Style="{StaticResource IconToggle}" Content="&#xE8A1;" ToolTip="Preview pane" common:KeyDispatcher.TipKey="preview" Click="PreviewToggle_Click"/>
                     <Button Style="{StaticResource CommandButton}" Click="Hub_Click" ToolTip="Open File Hub (search everything)"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Hub"/></StackPanel></Button>
                 </StackPanel>
             </Grid>

@@ -372,24 +372,27 @@ public sealed partial class PdfView : Grid
         return true;
     }
 
-    /// <summary>A scrolling or text key while the viewer has the keys; false leaves it its usual meaning.</summary>
-    public bool ScrollKey(string gesture)
+    /// <summary>A "pdf" action (Core\Keys) while the viewer has the keys; false leaves the key its usual meaning.</summary>
+    public bool RunKey(string id)
     {
         if (_layout == null) return false;
-        if (gesture == "Ctrl+A") { SelectAll(); return true; }
-        if (gesture == "Esc" && MarkKey(gesture)) return true;
-        if (gesture == "Esc" && _propertiesCard.Visibility == Visibility.Visible) { ToggleProperties(); return true; }
-        if (gesture == "Esc" && IsFinding) { CloseFind(); return true; }
-        if (gesture is "F3" or "Shift+F3" && IsFinding) { Step(gesture == "F3" ? 1 : -1); return true; }
         double step = 48, screen = Math.Max(step, ViewH - 40);
-        switch (gesture)
+        switch (id)
         {
-            case "Up": ScrollTo(_x, _y - step); break;
-            case "Down": ScrollTo(_x, _y + step); break;
-            case "PageUp" or "Shift+Space": ScrollTo(_x, _y - screen); break;
-            case "PageDown" or "Space": ScrollTo(_x, _y + screen); break;
-            case "Home": ScrollTo(_x, 0); break;
-            case "End": ScrollTo(_x, _layout.Height); break;
+            case "pdfselectall": SelectAll(); break;
+            case "pdfescape":
+                if (MarkEscape()) return true;
+                if (_propertiesCard.Visibility == Visibility.Visible) ToggleProperties();
+                else if (IsFinding) CloseFind();
+                else return false;
+                break;
+            case "pdffindnext" or "pdffindprev": if (!IsFinding) return false; Step(id == "pdffindnext" ? 1 : -1); break;
+            case "pdflineup": ScrollTo(_x, _y - step); break;
+            case "pdflinedown": ScrollTo(_x, _y + step); break;
+            case "pdfpageup": ScrollTo(_x, _y - screen); break;
+            case "pdfpagedown": ScrollTo(_x, _y + screen); break;
+            case "pdftop": ScrollTo(_x, 0); break;
+            case "pdfbottom": ScrollTo(_x, _layout.Height); break;
             default: return false;
         }
         return true;

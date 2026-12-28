@@ -13,8 +13,8 @@
                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72B;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Back to files"/></StackPanel>
             </Button>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="InfoBtn" Style="{StaticResource IconButton}" Content="&#xE946;" ToolTip="Picture info (I)" AutomationProperties.Name="Picture info" Visibility="Collapsed" Click="InfoBtn_Click"/>
-                <Button x:Name="ExpandBtn" Style="{StaticResource IconButton}" Content="&#xE740;" ToolTip="Full window (F)" AutomationProperties.Name="Full window" Visibility="Collapsed" Click="ExpandBtn_Click"/>
+                <Button x:Name="InfoBtn" Style="{StaticResource IconButton}" Content="&#xE946;" ToolTip="Picture info" common:KeyDispatcher.TipKey="viewerinfo" AutomationProperties.Name="Picture info" Visibility="Collapsed" Click="InfoBtn_Click"/>
+                <Button x:Name="ExpandBtn" Style="{StaticResource IconButton}" Content="&#xE740;" ToolTip="Full window" common:KeyDispatcher.TipKey="viewerfull" AutomationProperties.Name="Full window" Visibility="Collapsed" Click="ExpandBtn_Click"/>
                 <Button x:Name="CloseTileBtn" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Close tile" common:KeyDispatcher.TipKey="closetab" AutomationProperties.Name="Close tile" Visibility="Collapsed" Click="CloseTileBtn_Click"/>
             </StackPanel>
         </Grid>

@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using FileHub.Core.Pdf;
 using FileHub.Core.Settings;
 using FileHub.Platform;
+using FileHub.Core.Keys;
 using FileHub.UI.Common;
 
 namespace FileHub.UI.Tools;
@@ -17,7 +18,7 @@ namespace FileHub.UI.Tools;
 /// <summary>The PDF page manager: every page in a grid to drag into order, turn, remove, add to, extract or split. It only
 /// arranges; the file is made by a helper (<see cref="PdfClient.Build"/>), then applied to the viewer's document as one
 /// change that can be undone, or saved as new files.</summary>
-public sealed class PdfPagesWindow : Window
+public sealed class PdfPagesWindow : Window, IKeySurface
 {
     private sealed record Source(string File, string Original, string Name, PdfClient Client, (float W, float H)[] Sizes);
 
@@ -58,7 +59,8 @@ public sealed class PdfPagesWindow : Window
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
 
-        Button Tool(Panel on, string id, string text, string tip, Action click)
+        static string? Keys(string id) => Core.Settings.Shortcuts.Get(id) is { Length: > 0 } k ? k : null;
+        Button Tool(Panel on, string id, string text, string? tip, Action click)
         {
             var b = new Button { Name = id, Content = text, ToolTip = tip, Focusable = false, Margin = new Thickness(3), Padding = new Thickness(10, 3, 10, 3) };
             AutomationProperties.SetName(b, text);
@@ -67,15 +69,15 @@ public sealed class PdfPagesWindow : Window
             return b;
         }
         var top = new WrapPanel { Margin = new Thickness(6, 6, 6, 2) };
-        _left = Tool(top, "PagesLeft", "Rotate left", "Shift+R", () => Turn(3));
-        _right = Tool(top, "PagesRight", "Rotate right", "R", () => Turn(1));
-        _delete = Tool(top, "PagesDelete", "Delete", "Delete", DeletePicked);
+        _left = Tool(top, "PagesLeft", "Rotate left", Keys("viewerrotateleft"), () => Turn(3));
+        _right = Tool(top, "PagesRight", "Rotate right", Keys("viewerrotate"), () => Turn(1));
+        _delete = Tool(top, "PagesDelete", "Delete", Keys("viewerdelete"), DeletePicked);
         _insert = Tool(top, "PagesInsert", "Insert PDF…", "Add another PDF's pages after the selected page", () => Choose("PDF files|*.pdf", files => _ = Add(files, After())));
         _picture = Tool(top, "PagesPicture", "Insert picture…", "Add a picture as a page", () => Choose("Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp", AddPictures));
         _blank = Tool(top, "PagesBlank", "Blank page", "Add an empty page", AddBlank);
         _extract = Tool(top, "PagesExtract", "Extract…", "Save the selected pages as a new file", () => { if (Ask(" (pages)") is { } to) _ = Extract(to); });
-        _undoButton = Tool(top, "PagesUndo", "Undo", "Ctrl+Z", () => Step(_undo, _redo));
-        _redoButton = Tool(top, "PagesRedo", "Redo", "Ctrl+Y", () => Step(_redo, _undo));
+        _undoButton = Tool(top, "PagesUndo", "Undo", Keys("undo"), () => Step(_undo, _redo));
+        _redoButton = Tool(top, "PagesRedo", "Redo", Keys("viewerredo"), () => Step(_redo, _undo));
 
         var bottom = new DockPanel { Margin = new Thickness(6, 2, 6, 6), LastChildFill = false };
         var ends = new StackPanel { Orientation = Orientation.Horizontal };
@@ -95,6 +97,7 @@ public sealed class PdfPagesWindow : Window
 
         _list.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
         ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
+        _list.Name = "PagesList";
         AutomationProperties.SetName(_list, "Pages");
         _marker.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
         _overlay.Children.Add(_marker);
@@ -570,25 +573,25 @@ public sealed class PdfPagesWindow : Window
         if (dialog.ShowDialog(this) == true) then(dialog.FileNames);
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
-    {
-        base.OnPreviewKeyDown(e);
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (Key_(ListEditorWindow.FormatGesture(KeyInput.Modifiers, key), Keyboard.FocusedElement is TextBox)) e.Handled = true;
-    }
+    static PdfPagesWindow() => KeyDispatcher.Install();
 
-    private bool Key_(string gesture, bool typing)
+    public IReadOnlyList<string> KeyStack() => Keyboard.FocusedElement is TextBox ? new[] { "pdfpages", "text" } : new[] { "pdfpages" };
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
-        if (gesture == "Esc") { if (_dragging) EndDrag(); else Close(); return true; }
-        if (typing) return false;
-        if (Shortcuts.Is("viewerdelete", gesture) || gesture is "Delete" or "Shift+Delete") DeletePicked();
-        else if (Shortcuts.Match(gesture, "undo", "undo2") != null) Step(_undo, _redo);
-        else if (Shortcuts.Is("viewerredo", gesture)) Step(_redo, _undo);
-        else if (Shortcuts.Is("selectall", gesture)) _list.SelectAll();
-        else if (Shortcuts.Is("viewerrotate", gesture)) Turn(1);
-        else if (Shortcuts.Is("viewerrotateleft", gesture)) Turn(3);
-        else return false;
-        return true;
+        if (action.Id == "pagesclose") { if (_dragging) EndDrag(); else Close(); return KeyResult.Used; }   // from a box too
+        if (Keyboard.FocusedElement is TextBox) return KeyResult.NotHere;
+        switch (action.Id)
+        {
+            case "pagesdelete": DeletePicked(); break;
+            case "pagesundo": Step(_undo, _redo); break;
+            case "pagesredo": Step(_redo, _undo); break;
+            case "pagesselectall": _list.SelectAll(); break;
+            case "pagesrotate": Turn(1); break;
+            case "pagesrotateleft": Turn(3); break;
+            default: return KeyResult.NotHere;
+        }
+        return KeyResult.Used;
     }
 
     private int IndexAt(object source)
@@ -733,7 +736,6 @@ public sealed class PdfPagesWindow : Window
                 int at = DropAt(new Point(double.Parse(xy[0]), double.Parse(xy[1])));
                 ShowMarker(at); Note("drop " + at);
                 break;
-            case "key": return Key_(arg, false);
             case "blank": AddBlank(); break;
             case "insert": _ = Add(new[] { arg }, After()); break;
             case "picture": AddPictures(new[] { arg }); break;

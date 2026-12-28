@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FileHub.Core.Keys;
 using FileHub.Core.Search;
 using FileHub.Core.Settings;
 using FileHub.Core.Shell;
@@ -74,8 +75,10 @@ public sealed class PinTile : ObservableObject
     }
 }
 
-public partial class StartMenuWindow : Window
+public partial class StartMenuWindow : Window, IKeySurface
 {
+    static StartMenuWindow() => KeyDispatcher.Install();
+
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.Zero };   // next idle moment: only keys already waiting are lumped together
     private CancellationTokenSource? _cts;
     private bool _ignoreDeactivate;
@@ -296,10 +299,20 @@ public partial class StartMenuWindow : Window
         Native.MoveWindowTo(new WindowInteropHelper(this).EnsureHandle(), x, y);
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    public IReadOnlyList<string> KeyStack() =>
+        Keyboard.FocusedElement is TextBox ? new[] { "start", "text" } : ResultsList.IsKeyboardFocusWithin ? new[] { "start", "startlist" } : new[] { "start" };
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
-        if (e.Key == Key.Escape) { HideMenu(); e.Handled = true; return; }
-        base.OnPreviewKeyDown(e);
+        switch (action.Id)
+        {
+            case "startclose": HideMenu(); return KeyResult.Used;
+            case "startopen": OpenSelected(); return KeyResult.Used;
+            case "starttop": if (ResultsList.SelectedIndex != 0) return KeyResult.NotHere; SearchBox.Focus(); return KeyResult.Used;
+            // the key isn't used up: its letter is then typed into the box
+            case "starttype": SearchBox.Focus(); SearchBox.CaretIndex = SearchBox.Text.Length; return KeyResult.NotHere;
+        }
+        return KeyResult.NotHere;
     }
 
     // ------------------------------------------------------------------ search
@@ -390,13 +403,6 @@ public partial class StartMenuWindow : Window
     }
 
     private void Results_DoubleClick(object sender, MouseButtonEventArgs e) => OpenSelected();
-
-    private void Results_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter) { OpenSelected(); e.Handled = true; }
-        else if (e.Key == Key.Up && ResultsList.SelectedIndex == 0) { SearchBox.Focus(); e.Handled = true; }
-        else if (e.Key is >= Key.A and <= Key.Z or >= Key.D0 and <= Key.D9 or Key.Back or Key.Space) { SearchBox.Focus(); SearchBox.CaretIndex = SearchBox.Text.Length; }
-    }
 
     private void Results_RightClick(object sender, MouseButtonEventArgs e)
     {

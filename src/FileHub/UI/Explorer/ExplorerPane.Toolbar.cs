@@ -234,6 +234,9 @@ public partial class ExplorerPane
         AppSettings.Current.Save();
     }
 
+    private void History_ToolTip(object sender, ToolTipEventArgs e) => ((FrameworkElement)sender).ToolTip =
+        $"The last file actions; {Shortcuts.Get("undo2")} undoes the newest, {Shortcuts.Get("redo")} does the last undone one again";
+
     private void History_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();

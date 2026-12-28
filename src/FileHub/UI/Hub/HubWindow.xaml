@@ -51,7 +51,7 @@
                     </StackPanel>
                 </ScrollViewer>
                     <ListBox x:Name="SettingsResults" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Margin="4,0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Top" MouseUp="SettingsResults_MouseUp" KeyDown="SettingsResults_KeyDown">
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Top" MouseUp="SettingsResults_MouseUp">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Margin="2,3">

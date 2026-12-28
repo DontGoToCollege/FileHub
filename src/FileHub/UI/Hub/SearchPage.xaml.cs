@@ -250,7 +250,7 @@ public partial class SearchPage : UserControl
     {
         if (background) return;
         var menu = ContextMenuBuilder.Build(this, items, null, cmd => ExecuteFor(cmd, items));
-        var first = new MenuItem { Header = "Open containing folder", InputGestureText = "Ctrl+Enter" };
+        var first = new MenuItem { Header = "Open containing folder", InputGestureText = FileHub.Core.Settings.Shortcuts.Get("openfolder") };
         first.Click += (_, _) => ExecuteFor("openfolder", items);
         menu.Items.Insert(1, first);
         menu.PlacementTarget = Results; menu.Placement = PlacementMode.MousePoint; menu.IsOpen = true;
@@ -501,9 +501,11 @@ public partial class SearchPage : UserControl
         if (n != i) View_Click(order[n], new RoutedEventArgs());
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    /// <summary>The "openfolder" key, from anywhere on the page; false with no result selected.</summary>
+    internal bool OpenResultFolder()
     {
-        if (Results.SelectedItem != null && FileHub.Core.Settings.Shortcuts.Is("openfolder", FileHub.UI.Common.ListEditorWindow.FormatGesture(KeyInput.Modifiers, e.Key == Key.System ? e.SystemKey : e.Key))) { Execute("openfolder"); e.Handled = true; }
-        base.OnPreviewKeyDown(e);
+        if (!IsKeyboardFocusWithin || Results.SelectedItem == null) return false;
+        Execute("openfolder");
+        return true;
     }
 }

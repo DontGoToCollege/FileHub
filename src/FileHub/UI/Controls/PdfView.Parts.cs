@@ -112,22 +112,31 @@ public sealed partial class PdfView
         AutomationProperties.SetName(_pageBox, "Page number");
         _bar.Children.Add(_pageBox);
         _bar.Children.Add(_pageCount);
-        Tool("PdfZoomOut", "\uE738", "Zoom out (-)", "Zoom out", () => Command("zoomout"), true);
-        _zoomButton = Tool("PdfZoom100", "100%", "Actual size (1)", "Actual size", () => Command("actual"));
+        Tool("PdfZoomOut", "\uE738", "Zoom out", "Zoom out", () => Command("zoomout"), true);
+        _zoomButton = Tool("PdfZoom100", "100%", "Actual size", "Actual size", () => Command("actual"));
         _zoomButton.MinWidth = 52;
-        Tool("PdfZoomIn", "\uE710", "Zoom in (+)", "Zoom in", () => Command("zoomin"), true);
-        Tool("PdfFitWidth", "Fit width", "Fit width (0)", "Fit width", () => Command("fit"));
-        Tool("PdfFitPage", "Fit page", "Fit page (9)", "Fit page", () => Command("fitpage"));
-        var left = Tool("PdfRotateLeft", "\uE7AD", "Rotate left (Shift+R)", "Rotate left", () => Command("rotateleft"), true);
+        Tool("PdfZoomIn", "\uE710", "Zoom in", "Zoom in", () => Command("zoomin"), true);
+        Tool("PdfFitWidth", "Fit width", "Fit width", "Fit width", () => Command("fit"));
+        Tool("PdfFitPage", "Fit page", "Fit page", "Fit page", () => Command("fitpage"));
+        var left = Tool("PdfRotateLeft", "\uE7AD", "Rotate left", "Rotate left", () => Command("rotateleft"), true);
         left.RenderTransformOrigin = new Point(0.5, 0.5); left.RenderTransform = new ScaleTransform(-1, 1);
-        Tool("PdfRotate", "\uE7AD", "Rotate right (R)", "Rotate right", () => Command("rotate"), true);
-        Tool("PdfFind", "\uE721", "Find (Ctrl+F)", "Find", OpenFind, true);
-        Tool("PdfMarkup", "\uE70F", "Markup: highlight, draw, add text, sign (E)", "Markup", () => { KeysBack?.Invoke(); ToggleMarkup(); }, true);
+        Tool("PdfRotate", "\uE7AD", "Rotate right", "Rotate right", () => Command("rotate"), true);
+        Tool("PdfFind", "\uE721", "Find", "Find", OpenFind, true);
+        Tool("PdfMarkup", "\uE70F", "Markup: highlight, draw, add text, sign", "Markup", () => { KeysBack?.Invoke(); ToggleMarkup(); }, true);
         Tool("PdfPages", "\uE8A9", "Pages: reorder, rotate, delete, add, extract, split", "Manage pages", () => { KeysBack?.Invoke(); ShowPagesWindow(); }, true);
-        Tool("PdfPrint", "\uE749", "Print (Ctrl+P)", "Print", () => ShowPrint(), true);
-        Tool("PdfProperties", "\uE946", "Document properties (I)", "Document properties", ToggleProperties, true);
+        Tool("PdfPrint", "\uE749", "Print", "Print", () => ShowPrint(), true);
+        Tool("PdfProperties", "\uE946", "Document properties", "Document properties", ToggleProperties, true);
+        foreach (Button b in _bar.Children.OfType<Button>())
+            if (TipKeys.TryGetValue(b.Name, out var id)) Common.KeyDispatcher.SetTipKey(b, id);
         AddFormTools();
     }
+
+    /// <summary>The toolbar buttons with a key, shown at the end of their tips.</summary>
+    private static readonly Dictionary<string, string> TipKeys = new()
+    {
+        ["PdfZoomOut"] = "viewerzoomout", ["PdfZoom100"] = "viewer100", ["PdfZoomIn"] = "viewerzoomin", ["PdfFitWidth"] = "viewerfit", ["PdfFitPage"] = "viewerfitpage", ["PdfRotateLeft"] = "viewerrotateleft", ["PdfRotate"] = "viewerrotate", ["PdfFind"] = "search", ["PdfMarkup"] = "viewermarkup", ["PdfPrint"] = "viewerprint", ["PdfProperties"] = "viewerinfo",
+        ["PdfSave"] = "viewersave", ["PdfSaveAs"] = "viewersaveas", ["PdfUndo"] = "undo", ["PdfRedo"] = "viewerredo",
+    };
 
     /// <summary>Fullscreen: black around the pages and no toolbar, like pictures. H hides the toolbar anywhere.</summary>
     public void SetFullscreen(bool on)

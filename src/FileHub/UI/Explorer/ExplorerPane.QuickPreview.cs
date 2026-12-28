@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using FileHub.Core.Settings;
+using FileHub.Core.Keys;
 using FileHub.UI.Common;
 using FileHub.UI.Controls;
 
@@ -83,25 +83,35 @@ public partial class ExplorerPane
         return true;
     }
 
-    /// <summary>A key while the preview is open; true when it was used. With it closed, the list opens it (FileListControl.QuickPreviewKey).</summary>
-    public bool QuickPreviewKey(string gesture, bool repeat = false)
+    /// <summary>One of the "preview" actions (Core\Keys). With it closed, the list opens it (FileListControl.QuickPreviewKey).</summary>
+    public KeyResult QuickPreviewKey(KeyAction action, string gesture, bool repeat)
     {
-        if (_quick is not { IsOpen: true } q) return false;
-        if (gesture == "Esc" || Shortcuts.Is("quickpreview", gesture) && !FileList.TypingAhead) { if (!repeat) CloseQuickPreview(); return true; }
-        if (Shortcuts.Is("open", gesture))
+        if (_quick is not { IsOpen: true } q) return KeyResult.NotHere;
+        switch (action.Id)
         {
-            var f = _quickAt ?? FileList.SelectedItem;
-            CloseQuickPreview();
-            if (f != null && !repeat) OnItemActivated(f);
-            return true;
+            case "previewclose":
+                if (gesture != "Esc" && FileList.TypingAhead) return KeyResult.NotHere;   // a Space in a name being typed
+                CloseQuickPreview();
+                return KeyResult.Used;
+            case "previewopen":
+                var f = _quickAt ?? FileList.SelectedItem;
+                CloseQuickPreview();
+                if (f != null) OnItemActivated(f);
+                return KeyResult.Used;
+            case "previewdelete" or "previewpermanentdelete":
+                // of several selected only one is seen: Delete shows them all first instead of deleting what isn't on screen
+                if (QuickSelection().Count > 2) { CloseQuickPreview(); return KeyResult.Used; }
+                // a focused read-only text box would keep the bare key from the list
+                return Keyboard.FocusedElement is TextBox ? FileList.RunKey(new KeyAction(action.Id[7..], "list", ""), gesture, repeat) : KeyResult.NotHere;
+            case "previewrename":
+                // the list with the keys opens its box, and a queued hand-back would commit it at once
+                CloseQuickPreview(keys: !(FileList.Inner.IsKeyboardFocusWithin || PreviewHasKeys));
+                return KeyResult.NotHere;
+            case "previewprev" or "previewnext":
+                QuickStep(action.Id == "previewnext" ? 1 : -1, byRow: gesture is "Up" or "Down");
+                return KeyResult.Used;
+            default: return q.Scroll("pdf" + action.Id[7..]) ? KeyResult.Used : KeyResult.NotHere;   // previewpageup: pdfpageup
         }
-        // of several selected only one is seen: Delete shows them all first instead of deleting what isn't on screen
-        if ((Shortcuts.Is("delete", gesture) || Shortcuts.Is("permanentdelete", gesture)) && QuickSelection().Count > 2) { CloseQuickPreview(); return true; }
-        // the list with the keys opens its box, and a queued hand-back would commit it at once
-        if (Shortcuts.Is("rename", gesture)) { CloseQuickPreview(keys: !FileList.Inner.IsKeyboardFocusWithin); return false; }
-        if (gesture is not ("Left" or "Up" or "Right" or "Down")) return q.Scroll(gesture);
-        QuickStep(gesture is "Right" or "Down" ? 1 : -1, byRow: gesture is "Up" or "Down");
-        return true;
     }
 
     private void QuickStep(int dir, bool byRow = false)
@@ -155,6 +165,9 @@ public partial class ExplorerPane
     internal bool IsAtRest => _quick is not { IsOpen: true } && !IsFull(_viewerState) && !(_viewerState == ViewerState.Split && (Media.IsVideoShown || Media.IsAudioShown));
 
     internal bool QuickPreviewOpen => _quick is { IsOpen: true };
+    internal bool PreviewHasKeys => _quick is { IsOpen: true, IsKeyboardFocusWithin: true };
+    /// <summary>The preview card's viewer that has the keys (clicked), or null.</summary>
+    internal MediaPane? PreviewViewerWithKeys => _quick is { IsOpen: true } q ? q.Viewers.FirstOrDefault(m => m.IsKeyboardFocusWithin) : null;
 
     /// <summary>For --focus preview: the open preview's viewer.</summary>
     internal MediaPane? TestPreview => _quick is { IsOpen: true } q ? q.Viewers.FirstOrDefault() : null;

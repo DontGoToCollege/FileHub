@@ -23,10 +23,10 @@ public static partial class SelfTest
         Eq("keys: a global default is nobody else's", () => string.Join(",", Shortcuts.All.Where(d => d.Group == Shortcuts.Global && Shortcuts.All.Count(x => x.Default == d.Default) > 1).Select(d => d.Id)), "");
         Eq("keys: nested places", () => $"{Places.Nested("video", "explorer")} {Places.Nested("pdf", "markup")} {Places.Nested("list", "viewer")}", "True True False");
 
-        Eq("keys: video seeks before the picture steps", () => Hits("video,pdf,viewer,explorer", "Right"), "viewerseekfwd viewernext");
+        Eq("keys: video seeks before the picture steps", () => Hits("video,pdf,viewer,explorer", "Right"), "viewerseekfwd pdfsidebar viewernext");
         Eq("keys: the list before the window", () => Hits("list,explorer", "F5"), "refresh refresh");
         Eq("keys: Space beside a video", () => Hits("list,explorer", "Space"), "listplay quickpreview");
-        Eq("keys: Delete in a list, on a mark, elsewhere", () => $"{Hits("list,explorer", "Delete")}|{Resolver.Resolve(new[] { "markup", "explorer" }, "Delete", null, table, Default).First().Action.Id}|{Hits("tree,explorer", "Delete")}", "delete|markup.key|");
+        Eq("keys: Delete in a list, on a mark, elsewhere", () => $"{Hits("list,explorer", "Delete")}|{Resolver.Resolve(new[] { "markup", "explorer" }, "Delete", null, table, Default).First().Action.Id}|{Hits("tree,explorer", "Delete")}", "delete|markdelete|");
         Eq("keys: a form's redo, then the files'", () => Hits("pdf,viewer,explorer", "Ctrl+Y"), "pdfredo viewerredo redo");
         Eq("keys: Alt+Left in Full window", () => Hits("video,pdf,viewer,explorer", "Alt+Left"), "viewerback back");
         Eq("keys: a letter in a text box", () => Hits("text,video,pdf,viewer,explorer", "F"), "");
@@ -41,8 +41,18 @@ public static partial class SelfTest
         Eq("keys: an F-key sort doesn't act from a text box", () => $"{Hits("text,explorer", "F7", with: Table(("Name", "F7")))}|{Hits("explorer", "F7", with: Table(("Name", "F7")))}", "|sort.Name");
 
         KeyAction Of(string id) => table.First(a => a.Id == id);
-        Eq("keys: held, what goes again", () => string.Join(" ", new[] { ("viewernext", "Right"), ("viewerzoomin", "OemPlus"), ("pdfscroll", "Space"), ("back", "Alt+Left") }.Select(x => Resolver.Repeats(Of(x.Item1), x.Item2))), "True True True True");
-        Eq("keys: held, what doesn't", () => string.Join(" ", new[] { ("delete", "Delete"), ("delete", "Left"), ("tileleave", "Esc"), ("pdfscroll", "Esc"), ("closetab", "Ctrl+W"), ("nexttab", "Ctrl+Tab"), ("paste", "Ctrl+V"), ("open", "Enter") }.Select(x => Resolver.Repeats(Of(x.Item1), x.Item2))), "False False False False False False False False");
+        Eq("keys: held, what goes again", () => string.Join(" ", new[] { ("viewernext", "Right"), ("viewerzoomin", "OemPlus"), ("pdfpagedown", "Space"), ("back", "Alt+Left") }.Select(x => Resolver.Repeats(Of(x.Item1), x.Item2))), "True True True True");
+        Eq("keys: held, what doesn't", () => string.Join(" ", new[] { ("delete", "Delete"), ("delete", "Left"), ("tileleave", "Esc"), ("pdfescape", "Esc"), ("closetab", "Ctrl+W"), ("nexttab", "Ctrl+Tab"), ("paste", "Ctrl+V"), ("open", "Enter") }.Select(x => Resolver.Repeats(Of(x.Item1), x.Item2))), "False False False False False False False False");
+
+        Eq("keys: a mark takes every delete key", () => string.Join(" ", new[] { "Shift+Delete", "Ctrl+Delete", "Ctrl+Shift+Alt+Delete", "Backspace" }.Select(g => Hits("markup,explorer", g))), "markdelete markdelete markdelete markdelete");
+        Eq("keys: the PDF's scrolling keys", () => $"{Hits("pdf,viewer,explorer", "Shift+Space")}|{Hits("pdf,viewer,explorer", "Ctrl+A")}|{Hits("video,pdf,viewer,explorer", "Up")}", "pdfpageup|pdfselectall|viewervolup pdfsidebar pdflineup");
+        Eq("keys: the Hub, AltGr in a box is typing", () => $"{Hits("text,hub", "Ctrl+Alt+E")}|{Hits("text,hub", "Ctrl+Alt+F")}|{Hits("text,hub", "Ctrl+E")} {Hits("text,hub", "Ctrl+F")} {Hits("text,hub", "F1")}", "||hubsearch hubsearch hubhelp");
+        Eq("keys: the Hub's Esc, from the search box too", () => $"{Hits("searchpage,text,hub", "Esc")} {Hits("searchpage,text,hub,list", "Ctrl+Enter")}", "hubclear openfolder");
+        Eq("keys: the quick preview before the list", () => $"{Hits("preview,list,explorer", "Delete")}|{Hits("preview,markup,pdf,viewer,list,explorer", "Delete")}|{Hits("preview,text,list,explorer", "Esc")}", "previewdelete delete|previewdelete markdelete delete|previewclose");
+        Eq("keys: the Start menus", () => $"{Hits("start,text", "Esc")} {Hits("start,startlist", "Shift+A")} {Hits("start,startlist", "Enter")} {Hits("start,startlist", "Up")}", "startclose starttype startopen starttop");
+        Eq("keys: page manager, flyout, strip", () => $"{Hits("pdfpages", "Ctrl+Z")} {Hits("pdfpages", "Shift+Delete")} {Hits("flyout", "Esc")} {Hits("strip,text", "Down")}", "pagesundo pagesdelete flyoutclose stripdown");
+        Eq("keys: no delete goes again, however it's bound", () => string.Join(" ", new[] { "previewdelete", "pagesdelete", "markdelete" }.Select(id => Resolver.Repeats(Of(id), "PageDown"))), "False False False");
+        Eq("keys: places of the moved shortcuts", () => $"{ActionTable.PlaceOf("viewerdelete")} {ActionTable.PlaceOf("openfolder")} {ActionTable.PlaceOf("search")} {ActionTable.PlaceOf("quickpreview")}", "markup hub explorer list");
 
         bool Takes(string stack, string gesture) => Resolver.Takes(stack.Split(','), gesture, table, Default);
         Eq("keys: the hook takes what means something", () => $"{Takes("list,explorer", "Delete")} {Takes("explorer", "Ctrl+T")} {Takes("explorer", "F11")} {Takes("viewer,explorer", "Ctrl+C")} {Takes("text,explorer", "Delete")}", "True True True True True");

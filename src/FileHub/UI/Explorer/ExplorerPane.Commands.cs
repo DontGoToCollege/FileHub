@@ -390,7 +390,7 @@ public partial class ExplorerPane
                 else if (folder != null) ShellUtil.ShowProperties(folder, Hwnd);
                 break;
             case "selectall": FileList.SelectAll(); break;
-            case "preview": if (!QuickPreviewKey(Shortcuts.Get("quickpreview"))) OpenQuickPreview(); break;   // the key itself: a test's way in
+            case "preview": if (QuickPreviewOpen) CloseQuickPreview(); else OpenQuickPreview(); break;   // as the key does: a test's way in
             case "importdevice": if (Core.Shell.WpdService.IsWpd(Tab.Path)) App.Present(new UI.Tools.ImportDeviceWindow(Core.Shell.WpdService.Parse(Tab.Path).Pnp)); break;
             case "refresh": Refresh(); break;
             case "back": Tab.Back(); break;

@@ -11,7 +11,7 @@ namespace FileHub.UI.Common;
 /// <summary>What an action did with a key. Widget: the focused control's own, so nothing further out gets it.</summary>
 public enum KeyResult { NotHere, Used, Widget }
 
-/// <summary>A window or menu whose keys go through the <see cref="KeyDispatcher"/> (stage 1b adds the Hub and the rest).</summary>
+/// <summary>A window or menu whose keys go through the <see cref="KeyDispatcher"/>.</summary>
 public interface IKeySurface
 {
     /// <summary>The places that have the keys now (Core\Keys\Places), innermost first.</summary>
@@ -110,7 +110,7 @@ public static class KeyDispatcher
     // ------------------------------------------------------------------ key text
 
     /// <summary>"Back (Alt+Left)", with the keys bound now; just the name when there are none.</summary>
-    public static string? Tip(string? name, string id) => Shortcuts.Get(id) is { Length: > 0 } keys ? $"{name} ({keys})" : name;
+    public static string? Tip(string? name, string id) => Shortcuts.Get(id) is { Length: > 0 } keys ? $"{name} ({keys.Replace("OemPlus", "+").Replace("OemMinus", "-")})" : name;
 
     /// <summary>On a button with a ToolTip: the shortcut id whose keys the tip ends with.</summary>
     public static readonly DependencyProperty TipKeyProperty = DependencyProperty.RegisterAttached("TipKey", typeof(string), typeof(KeyDispatcher),

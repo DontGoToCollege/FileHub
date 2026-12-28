@@ -200,7 +200,7 @@ public partial class ExplorerWindow
     {
         if (!_tiled || _active is not { } t) return;
         if (!Viewing(t.Pane)) CloseTab(t);
-        else if (!t.Pane.Media.PdfScroll("Esc")) t.Pane.LeaveViewer();   // the PDF's find bar or properties close first
+        else if (!t.Pane.Media.PdfKey("pdfescape")) t.Pane.LeaveViewer();   // the PDF's find bar or properties close first
     }
 
     // ------------------------------------------------------------------ the snap drag (SnapDrag; MediaPane forwards the mouse)

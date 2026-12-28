@@ -5,16 +5,20 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using FileHub.Core.Keys;
 using FileHub.Core.Search;
 using FileHub.Core.Settings;
 using FileHub.Core.Shell;
 using FileHub.Platform;
+using FileHub.UI.Common;
 using FileHub.UI.Explorer;
 
 namespace FileHub.UI.OpenSave;
 
-internal sealed class OpenSaveStrip : Window
+internal sealed class OpenSaveStrip : Window, IKeySurface
 {
+    static OpenSaveStrip() => KeyDispatcher.Install();
+
     private const double RowHeight = 40, ListHeight = 240;
 
     private readonly DialogInfo _dialog;
@@ -33,6 +37,9 @@ internal sealed class OpenSaveStrip : Window
     private ExplorerWindow? _pickWindow;
 
     public string Program => _dialog.Program;
+
+    /// <summary>--open-save-strip. Window handle 1 is nobody's, so a folder picked goes nowhere.</summary>
+    internal static void TestShow() => new OpenSaveStrip(new DialogInfo(1, DialogKind.Open, 0, "a test")).Follow(new DialogState(true, new ScreenBox(0, 0, 600, 400), false));
 
     public OpenSaveStrip(DialogInfo dialog)
     {
@@ -75,7 +82,6 @@ internal sealed class OpenSaveStrip : Window
         _search.PreviewMouseDown += (_, _) => TakeKeys();
         _search.TextChanged += (_, _) => { Hint(); Search(); };
         _search.IsKeyboardFocusedChanged += (_, _) => Hint();
-        _search.PreviewKeyDown += SearchKey;
         Deactivated += (_, _) => { _search.Text = ""; Collapse(); };
         MouseEnter += (_, _) => { if (!IsActive) Chips(); };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(Settle);
@@ -214,13 +220,22 @@ internal sealed class OpenSaveStrip : Window
         catch (Exception e) { Log.Warn("Open/Save folder search: " + e.Message); }
     }
 
-    private void SearchKey(object sender, KeyEventArgs e)
+    // only the box ever has the keys (the buttons aren't focusable)
+    public IReadOnlyList<string> KeyStack() => _search.IsKeyboardFocused ? new[] { "strip", "text" } : Array.Empty<string>();
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
-        if (e.Key is Key.Down or Key.Up) Mark(_picked + (e.Key == Key.Down ? 1 : -1));
-        else if (e.Key == Key.Enter && _results.Count > 0 && _list.Visibility == Visibility.Visible) _results[_picked].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        else if (e.Key == Key.Escape) { _search.Text = ""; Collapse(); GiveKeysBack(); }
-        else return;
-        e.Handled = true;
+        switch (action.Id)
+        {
+            case "stripup" or "stripdown": Mark(_picked + (action.Id == "stripdown" ? 1 : -1)); break;
+            case "stripopen":
+                if (_results.Count == 0 || _list.Visibility != Visibility.Visible) return KeyResult.NotHere;
+                _results[_picked].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                break;
+            case "stripclose": _search.Text = ""; Collapse(); GiveKeysBack(); break;
+            default: return KeyResult.NotHere;
+        }
+        return KeyResult.Used;
     }
 
     private void TakeKeys()

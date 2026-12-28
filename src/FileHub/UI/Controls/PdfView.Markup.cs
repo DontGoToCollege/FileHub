@@ -266,20 +266,21 @@ public sealed partial class PdfView
         Deselect();
     }
 
-    /// <summary>Delete and Esc while the viewer has the keys. With a mark selected every delete key is the mark's, never
-    /// the file's; Esc drops a drag, then the tool, then the selection.</summary>
-    public bool MarkKey(string gesture)
+    /// <summary>A delete key while the viewer has the keys: with a mark selected it is the mark's, never the file's.</summary>
+    public bool MarkDelete()
     {
         if (_layout == null) return false;
-        bool deletes = Core.Settings.Shortcuts.Is("viewerdelete", gesture) || gesture.EndsWith("Delete", StringComparison.Ordinal) || gesture == "Backspace";
-        if (deletes && (_sel != null || _box >= 0))
-        {
-            DeleteSelected();
-            return true;
-        }
+        if (_sel != null || _box >= 0) { DeleteSelected(); return true; }
         // while redacting a delete key is never the file's
-        if (deletes && (_boxes.Count > 0 || _tool == PdfMarkKind.Redact)) { Note("Click a box, then press Delete"); return true; }
-        if (gesture != "Esc") return false;
+        if (_boxes.Count == 0 && _tool != PdfMarkKind.Redact) return false;
+        Note("Click a box, then press Delete");
+        return true;
+    }
+
+    /// <summary>Esc drops a drag, then the tool, then the selection.</summary>
+    public bool MarkEscape()
+    {
+        if (_layout == null) return false;
         if (_drag != null) { _drag = null; _surface.InvalidateVisual(); }
         else if (_tool != NoTool) { _tool = NoTool; _surface.Cursor = null; _noteShown = null; ShowNote(); ShowMarkBar(); }
         else if (_sel != null || _box >= 0) Deselect();

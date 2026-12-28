@@ -271,9 +271,9 @@ public sealed partial class PdfView
         if (_markOpen && CanMark && MarkAt(at) is { } mark)
         {
             if (mark.Kind is PdfMarkKind.Note or PdfMarkKind.Text) yield return ("Edit text", "", true, () => { Select(mark); StartText(mark.Kind, mark.Page, PdfAnnots.Origin(mark.Area, mark.Turn), mark); });
-            yield return ("Delete markup", "Del", true, () => { Select(mark); DeleteSelected(); });
+            yield return ("Delete markup", KeyText("viewerdelete"), true, () => { Select(mark); DeleteSelected(); });
         }
-        yield return ("Copy", "Ctrl+C", HasSelection, () => CopySelection());
+        yield return ("Copy", KeyText("viewercopy"), HasSelection, () => CopySelection());
         yield return ("Select all", "Ctrl+A", true, SelectAll);
         if (LinkAt(at)?.Uri is { } uri)
             yield return ("Copy link address", "", true, () => { if (App.TestMode) _copied = uri; else FileOperations.CopyText(uri); });
@@ -283,18 +283,20 @@ public sealed partial class PdfView
             yield return ("Underline", "", true, () => MarkSelection(PdfMarkKind.Underline));
             yield return ("Strikethrough", "", true, () => MarkSelection(PdfMarkKind.Strikeout));
         }
-        yield return ("Find…", "Ctrl+F", true, OpenFind);
-        if (!_readOnly) yield return ("Markup tools", "E", true, ToggleMarkup);
+        yield return ("Find…", KeyText("search"), true, OpenFind);
+        if (!_readOnly) yield return ("Markup tools", KeyText("viewermarkup"), true, ToggleMarkup);
         if (_markOpen) yield return ("New signature…", "", CanMark, NewSignature);
         if (_form != null && Doc != null && !_readOnly)
         {
-            yield return ("Save", "Ctrl+S", Dirty, () => Command("save"));
-            yield return ("Undo", "Ctrl+Z", Doc.CanUndo, () => Command("undo"));
-            yield return ("Redo", "Ctrl+Y", Doc.CanRedo, () => Command("redo"));
+            yield return ("Save", KeyText("viewersave"), Dirty, () => Command("save"));
+            yield return ("Undo", KeyText("undo"), Doc.CanUndo, () => Command("undo"));
+            yield return ("Redo", KeyText("viewerredo"), Doc.CanRedo, () => Command("redo"));
         }
-        yield return ("Print…", "Ctrl+P", true, () => ShowPrint());
-        yield return ("Document properties", "I", true, ToggleProperties);
+        yield return ("Print…", KeyText("viewerprint"), true, () => ShowPrint());
+        yield return ("Document properties", KeyText("viewerinfo"), true, ToggleProperties);
     }
+
+    private static string KeyText(string id) => Core.Settings.Shortcuts.Get(id);
 
     private void FillMenu(ContextMenu menu, Point at)
     {

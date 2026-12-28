@@ -89,8 +89,8 @@ public sealed class QuickPreview : Grid
     /// <summary>Nothing is selected any more: is that because the file has gone?</summary>
     public void CheckGone() { foreach (var c in _cards) c.CheckGone(300); }
 
-    /// <summary>Keys that scroll a PDF, while the card has the keys.</summary>
-    public bool Scroll(string gesture) => gesture is "PageUp" or "PageDown" or "Home" or "End" && IsKeyboardFocusWithin && _cards.Any(c => c.Media.IsKeyboardFocusWithin && c.Media.PdfScroll(gesture));
+    /// <summary>A key that scrolls a PDF (PdfView.RunKey's ids), while the card has the keys.</summary>
+    public bool Scroll(string id) => IsKeyboardFocusWithin && _cards.Any(c => c.Media.IsKeyboardFocusWithin && c.Media.PdfKey(id));
 
     public void Close()
     {

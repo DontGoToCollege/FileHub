@@ -2,12 +2,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using FileHub.Core.Keys;
 using FileHub.Core.Settings;
 using FileHub.UI.Common;
 
 namespace FileHub.UI.Hub;
 
-public partial class HubWindow : Window
+public partial class HubWindow : Window, IKeySurface
 {
     private readonly Dictionary<string, FrameworkElement> _pages = new();
     private string _current = "";
@@ -150,12 +151,6 @@ public partial class HubWindow : Window
         if (e.ChangedButton == MouseButton.Left && SettingsResults.SelectedItem is SettingHit h) OpenSetting(h);
     }
 
-    private void SettingsResults_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && SettingsResults.SelectedItem is SettingHit h) { OpenSetting(h); e.Handled = true; }
-        else if (e.Key == Key.Escape) { SettingsSearch.Clear(); SettingsSearch.Focus(); e.Handled = true; }
-    }
-
     /// <summary>Opens the setting's page (and Taskbar section) and outlines the setting for a moment.</summary>
     private void OpenSetting(SettingHit h)
     {
@@ -234,13 +229,37 @@ public partial class HubWindow : Window
     private void PauseToggle_Click(object sender, RoutedEventArgs e) => App.SetIndexingPaused(PauseToggle.IsChecked == true);
     private void RealTimeToggle_Click(object sender, RoutedEventArgs e) => App.SetRealTimeIndexing(RealTimeToggle.IsChecked == true);
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    static HubWindow() => KeyDispatcher.Install();
+
+    private SearchPage? ShownSearch => _current == "search" ? Host.Content as SearchPage : null;
+
+    /// <summary>The window's own keys go first, then the settings results' or the search results' list.</summary>
+    public IReadOnlyList<string> KeyStack()
     {
-        bool ctrl = KeyInput.Modifiers.HasFlag(ModifierKeys.Control);
-        if (ctrl && (e.Key == Key.F || e.Key == Key.E)) { Navigate("search"); e.Handled = true; }
-        else if (e.Key == Key.F1) { Navigate("help"); e.Handled = true; }
-        else if (e.Key == Key.Escape && _current == "search" && Host.Content is SearchPage sp && sp.HandleEscape()) e.Handled = true;
-        base.OnPreviewKeyDown(e);
+        var stack = new List<string>(5);
+        var search = ShownSearch;
+        if (search != null) stack.Add("searchpage");
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) stack.Add("text");
+        stack.Add("hub");
+        if (SettingsResults.IsKeyboardFocusWithin) stack.Add("settingsresults");
+        if (search?.Results.Inner.IsKeyboardFocusWithin == true) stack.Add("list");
+        return stack;
+    }
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
+    {
+        static KeyResult If(bool used) => used ? KeyResult.Used : KeyResult.NotHere;
+        var search = ShownSearch;
+        switch (action.Id)
+        {
+            case "hubsearch": Navigate("search"); return KeyResult.Used;
+            case "hubhelp": Navigate("help"); return KeyResult.Used;
+            case "hubclear": return If(search?.HandleEscape() == true);
+            case "openfolder": return If(search?.OpenResultFolder() == true);
+            case "settingsopen": if (SettingsResults.SelectedItem is not SettingHit h) return KeyResult.NotHere; OpenSetting(h); return KeyResult.Used;
+            case "settingsback": SettingsSearch.Clear(); SettingsSearch.Focus(); return KeyResult.Used;
+        }
+        return action.Place == "list" && search != null ? search.Results.RunKey(action, gesture, repeat) : KeyResult.NotHere;
     }
 }
 

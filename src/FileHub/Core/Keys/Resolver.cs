@@ -61,7 +61,7 @@ public static class Resolver
     public static bool Repeats(KeyAction a, string gesture)
     {
         var key = KeyOf(gesture);
-        if (key == "Esc" || a.Id is "delete" or "permanentdelete" or "paste") return false;
+        if (key == "Esc" || a.Id.EndsWith("delete", StringComparison.Ordinal) || a.Id == "paste") return false;
         return a.Repeats || key is "Left" or "Right" or "Up" or "Down" or "PageUp" or "PageDown";
     }
 

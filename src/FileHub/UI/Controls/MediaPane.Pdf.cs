@@ -116,11 +116,10 @@ public partial class MediaPane
     private void PdfWindowClosed(object? sender, EventArgs e) => HidePdf();
 
     /// <summary>Up/Down, Page Up/Down, Space, Home/End while the viewer has the keys.</summary>
-    public bool PdfScroll(string gesture) => IsPdfShown && _pdf!.ScrollKey(gesture);
+    public bool PdfKey(string id) => IsPdfShown && _pdf!.RunKey(id);
 
     /// <summary>A key the PDF sidebar's list or tree uses itself while it has the keys.</summary>
-    public bool PdfSidebarKey(string gesture) => IsPdfShown && _pdf!.SidebarHasKeys
-        && gesture is "Up" or "Down" or "Left" or "Right" or "PageUp" or "PageDown" or "Home" or "End" or "Space" or "Enter";
+    public bool PdfSidebarHasKeys => IsPdfShown && _pdf!.SidebarHasKeys;
 
     /// <summary>Ctrl+Z while the viewer has the keys: a form's own undo. A fillable form keeps the key even with nothing left
     /// to undo, so it never undoes a file operation by surprise.</summary>
@@ -130,7 +129,8 @@ public partial class MediaPane
     public bool PdfFind() => IsPdfShown && _pdf!.CanFind && _pdf.Command("find");
 
     /// <summary>Delete and Esc for the markup, while the viewer has the keys.</summary>
-    public bool PdfMarkKey(string gesture) => IsPdfShown && _pdf!.MarkKey(gesture);
+    public bool PdfMarkDelete() => IsPdfShown && _pdf!.MarkDelete();
+    public bool PdfMarkEscape() => IsPdfShown && _pdf!.MarkEscape();
 
     /// <summary>--viewer pdf &lt;command&gt; [argument].</summary>
     public bool PdfTest(string command, string arg) => IsPdfShown && _pdf!.Test(command, arg);

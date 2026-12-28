@@ -15,6 +15,7 @@ public static class Places
         new("explorer", "app"), new("list", "explorer"), new("tree", "explorer"),
         new("viewer", "explorer"), new("picture", "viewer"), new("video", "viewer"), new("audio", "video"), new("pdf", "viewer"), new("markup", "pdf"),
         new("hub", "app"), new("pdfpages", "app"), new("start", "app"),
+        new("searchpage", "hub"), new("settingsresults", "hub"), new("startlist", "start"), new("flyout", "app"), new("strip", "app"),
         // states a surface adds itself, with or without the keyboard
         new("text", "explorer", Typing: true, Box: true), new("subtitles", "video", Typing: true), new("crop", "viewer"), new("slideshow", "viewer"),
         new("preview", "list"), new("tile", "explorer"),
