@@ -17,6 +17,8 @@ function Text($box, $text) { Send "--set-text `"$box`" `"$text`"" }
 function V([string]$cmd) { Send "--viewer $cmd" -Log "Test viewer $($cmd.Split(' ')[0]):" -Seconds 8 | Out-Null }
 function Ran([string]$gesture, [string]$place, [string]$id, [string]$what) { Check ((Show-Log "Keys: $([regex]::Escape($gesture)) -> $place -> $id$" 1).Count -eq 1) $what "no '$gesture -> $place -> $id' in the log" }
 function Captured($key, $want, $what) { $line = Send "--start-captured $key" -Log "Test captured $($key):" -Seconds 8; Check ($line -cmatch $want) $what $line }
+# a posted key goes through the text box's own handling first, as a real one does
+function Down($want, $what) { $line = Send '--post-key Down' -Log 'Test post Down:' -Seconds 8; Check ($line -cmatch $want) $what $line }
 function Go($folder) { Send "--address `"$folder`"" | Out-Null }
 function No($type) { "windows=(?![^;]*$type)" }
 
@@ -35,7 +37,7 @@ function New-Pdf($path) {
   [IO.File]::WriteAllText($path, $b.ToString(), [Text.Encoding]::ASCII)
 }
 
-Test-App 72 {
+Test-App 75 {
   $more = @{ Index = @{ GetLibrary = $false }; Explorer = @{ ShowPreviewPane = $true }; StartMenu = @{ Style = 'Tiles' } }
   if ($Bad) { $more.General = @{ HubHotkey = ''; Shortcuts = @{ search = 'Ctrl+J'; search2 = 'Ctrl+Shift+J'; help = 'F4'; openfolder = 'Ctrl+J'; viewerrotate = 'T'; quickpreview = 'Q'; rename = 'F3'; delete = 'Ctrl+Delete'; viewerdelete = 'Ctrl+D' } } }
   New-Data $more
@@ -71,6 +73,8 @@ Test-App 72 {
   Text 'File Hub:SearchBox' zzgone
   Focus 'File Hub:SearchBox'
   K Enter 'used \|.*keys=ListView' '57 search box: Enter focuses the results'
+  Focus 'File Hub:SearchBox'
+  Down 'keys=ListView' 'Hub search box: Down goes into the results'
   K Down 'used|passed' 'Hub results: the first one'
   K Space '.' '56 Hub results: Space'
   Check ((Show-Log 'Keys: Space -> ' 1).Count -eq 0) '56 Space is no action there (type-ahead)'
@@ -101,9 +105,9 @@ Test-App 72 {
   # ------------------------------------------------------------ Springboard
   Send '--start' | Out-Null
   Text 'Start:SearchBox' rep
-  # (Down in this box never gets to it: the box takes the key first, so the results are focused directly)
   Focus 'Start:ResultsList'
   K Up 'used \|.*keys=TextBox SearchBox' 'start: Up on the first is the box'
+  Down 'keys=ListBoxItem' 'start box: Down goes into the results'
   Focus 'Start:ResultsList'
   K B 'passed \|.*box=repb;.*keys=TextBox SearchBox' '58 results: a letter goes back to the box'
   Text 'Start:SearchBox' rep
@@ -147,7 +151,9 @@ Test-App 72 {
   K Esc 'used \|.*box=;' 'strip: Esc clears'
 
   # ------------------------------------------------------------ a clicked quick preview (B12)
-  Go $P; V 'select a.png'; Focus list
+  Go $P; V 'select a.png'; Focus search
+  Down 'keys=ListView' 'Explorer search box: Down goes into the files'
+  Focus list
   K Space 'used \|.*preview=True' 'preview'
   Focus preview
   K F2 'used \|.*preview=False.*keys=TextBox RenameBox' 'B12 clicked preview: F2 renames'

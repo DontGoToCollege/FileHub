@@ -17,7 +17,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Grid>
-                <TextBox x:Name="SearchBox" FontSize="16" MinHeight="42" Padding="40,6,36,6" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"/>
+                <TextBox x:Name="SearchBox" FontSize="16" MinHeight="42" Padding="40,6,36,6" TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_KeyDown"/>
                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,0,0,0" IsHitTestVisible="False"/>
                 <TextBlock x:Name="Hint" Text="Search everything…  e.g.  report ext:docx dm:thismonth   |   *.mp4 size:>1gb   |   content:invoice" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="42,0,0,0" IsHitTestVisible="False" FontSize="14" TextTrimming="CharacterEllipsis"/>
                 <Button x:Name="ClearBtn" Style="{StaticResource IconButton}" Content="&#xE711;" Width="28" Height="28" FontSize="11" HorizontalAlignment="Right" Margin="0,0,6,0" Visibility="Collapsed" Click="Clear_Click"/>

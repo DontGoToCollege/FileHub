@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.255
+
+### Fixed
+- Down in a search box (the full-screen Start menu, the Hub and Explorer windows) now moves into the results. The box took the key for itself.
+
 ## 0.3.254
 
 Everything in FileHub now has a key, and you can change every one.

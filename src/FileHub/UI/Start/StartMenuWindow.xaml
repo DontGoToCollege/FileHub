@@ -40,7 +40,7 @@
 
             <!-- search (row set in code: top or bottom) -->
             <Grid x:Name="SearchArea" Margin="28,24,28,8">
-                <TextBox x:Name="SearchBox" FontSize="14" MinHeight="40" Padding="40,6,12,6" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"/>
+                <TextBox x:Name="SearchBox" FontSize="14" MinHeight="40" Padding="40,6,12,6" TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_KeyDown"/>
                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,0,0,0" IsHitTestVisible="False"/>
                 <TextBlock x:Name="Hint" Text="Search apps, files, folders and contents" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="42,0,0,0" IsHitTestVisible="False" FontSize="14"/>
             </Grid>
