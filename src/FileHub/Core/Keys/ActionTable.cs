@@ -11,7 +11,7 @@ public sealed record KeyAction(string Id, string Place, string Keys, bool Repeat
 
 /// <summary>
 /// Every action of every surface (the Explorer window, file lists, viewer, video, PDF, quick preview, the Hub, the Start
-/// menus, the PDF page manager, taskbar flyouts and the Open/Save strip). Within a
+/// menus, the PDF page manager, FileHub's taskbar and its flyouts, the space map and the Open/Save strip). Within a
 /// place, the first that takes the key wins. A new action: a row here (and a Shortcuts.Def if it can be rebound), and a
 /// case in its surface's RunKey.
 /// </summary>
@@ -79,8 +79,17 @@ public static class ActionTable
         A("pagesundo", "pdfpages", "undo,undo2", also: true), A("pagesredo", "pdfpages", "viewerredo", also: true), A("pagesselectall", "pdfpages", "selectall", also: true),
         A("pagesrotate", "pdfpages", "viewerrotate", also: true), A("pagesrotateleft", "pdfpages", "viewerrotateleft", also: true),
 
-        A("flyoutclose", "flyout", "=Esc"),
-        A("stripup", "strip", "=Up", repeats: true), A("stripdown", "strip", "=Down", repeats: true), A("stripopen", "strip", "=Enter"), A("stripclose", "strip", "=Esc"),
+        // taskbar pop-ups: what a pop-up doesn't use (Tab and Enter in the calendar) stays WPF's
+        A("flyoutclose", "flyout", "=Esc"), A("flyoutmove", "flyout", "=Left,=Right,=Up,=Down,=Tab,=Shift+Tab", repeats: true),
+        A("flyoutopen", "flyout", "=Enter,=Space"), A("flyoutmenu", "flyout", "=Apps,=Shift+F10"), A("flyoutpage", "flyout", "=PageUp,=PageDown", repeats: true),
+        // FileHub's taskbar and its thumbnail previews, once the "focus" key has lent them the keyboard
+        A("barmove", "taskbar", "=Left,=Right,=Up,=Down,=Tab,=Shift+Tab", repeats: true), A("barfirst", "taskbar", "=Home"), A("barlast", "taskbar", "=End"),
+        A("baropen", "taskbar", "=Enter,=Space"), A("barmenu", "taskbar", "=Apps,=Shift+F10"), A("barwindowmenu", "taskbar", "=Shift+Apps"),
+        A("barclose", "taskbar", "=Delete"), A("barleave", "taskbar", "=Esc"),
+        // the space map's blocks
+        A("spacemove", "spacemap", "=Left,=Right,=Up,=Down", repeats: true), A("spaceopen", "spacemap", "=Enter"), A("spacemenu", "spacemap", "=Apps,=Shift+F10"),
+        A("spaceup", "spacemap", "uplist,up", also: true), A("spaceback", "spacemap", "back,back2", also: true),
+        A("stripup", "strip", "=Up", repeats: true), A("stripdown", "strip", "=Down", repeats: true), A("stripopen", "strip", "=Enter"), A("stripclose", "strip", "=Esc"), A("strippick", "strip", "=Ctrl+Enter"),
     };
 
     private static readonly KeyAction[] Window = new[]

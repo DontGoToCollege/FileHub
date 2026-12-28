@@ -22,7 +22,18 @@ public abstract class Flyout : Window, IKeySurface
 {
     static Flyout() => KeyDispatcher.Install();
     public IReadOnlyList<string> KeyStack() => new[] { "flyout" };
-    public KeyResult RunKey(KeyAction action, string gesture, bool repeat) { Hide(); return KeyResult.Used; }   // its one action: close
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
+    {
+        if (action.Id != "flyoutclose") return Key(action.Id, gesture);
+        Bar?.TakeKeysAgain();   // a bar driven by keys gets them back
+        Hide();
+        return KeyResult.Used;
+    }
+
+    /// <summary>A pop-up's own keys; what it passes on stays WPF's (Tab, Enter on a button).</summary>
+    protected virtual KeyResult Key(string id, string gesture) => KeyResult.NotHere;
+
+    public static void HideOn(TaskbarWindow bar) { foreach (var f in _open.Where(f => f.IsVisible && f.Bar == bar).ToList()) f.Hide(); }
 
     // one of each, kept after first use and hidden instead of closed: opening again is instant (no window to build or JIT)
     private static readonly List<Flyout> _open = new();
@@ -40,6 +51,8 @@ public abstract class Flyout : Window, IKeySurface
         SetResourceReference(BorderBrushProperty, "BorderBrush");
         Deactivated += (_, _) => LostFront();
         Closed += (_, _) => _open.Remove(this);
+        // gone to another program: the bar that opened it doesn't keep the keys either
+        IsVisibleChanged += (_, _) => { if (!IsVisible) Dispatcher.BeginInvoke(() => { if (Bar is { Keyed: true, IsActive: false } b && !OpenOn(b)) b.LeaveKeys(giveBack: false); }, DispatcherPriority.Background); };
         // grown while open (an icon dragged into ^): placed again, or it would reach down under the bar
         // (after the window itself has its new size; its real position, as WPF's Left isn't kept up when it's moved natively)
         SizeChanged += (_, _) => Dispatcher.BeginInvoke(() =>
@@ -211,6 +224,15 @@ public sealed class CalendarFlyout : Flyout
 
     protected override void Opening() { _shown = new(DateTime.Today.Year, DateTime.Today.Month, 1); UpdateTime(); Fill(); }
 
+    protected override KeyResult Key(string id, string gesture)
+    {
+        if (id != "flyoutpage") return KeyResult.NotHere;
+        _shown = _shown.AddMonths(gesture == "PageUp" ? -1 : 1);
+        Fill();
+        if (App.TestMode) Log.Info("Test calendar: " + _month.Text);
+        return KeyResult.Used;
+    }
+
     private void UpdateTime()
     {
         var now = DateTime.Now;
@@ -231,10 +253,11 @@ public sealed class CalendarFlyout : Flyout
 
     private static TextBlock Link(string text, Action click)
     {
-        var t = new TextBlock { Text = text, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 16, 0), FontSize = 12 };
-        t.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
-        t.MouseLeftButtonUp += (_, _) => click();
-        return t;
+        // a Hyperlink, so that Tab reaches it and Enter opens it; it looks like the plain words
+        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { TextDecorations = null, Cursor = Cursors.Hand };
+        link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "AccentBrush");
+        link.Click += (_, _) => click();
+        return new TextBlock(link) { Margin = new Thickness(0, 0, 16, 0), FontSize = 12 };
     }
 
     private void Fill()
@@ -296,10 +319,40 @@ public sealed class TrayOverflowFlyout : Flyout
     // nothing in front for a moment while the program's menu takes over: keep it (the next foreground change decides)
     protected override bool KeepOpen() => Native.GetForegroundWindow() == IntPtr.Zero || TrayView.TrayPopupInFront();
 
-    protected override void Opening() => Rebuild();
+    protected override void Opening() { _pick = -1; KeyMark.Set(ref _mark, null); Rebuild(); }
+
+    private int _pick = -1;   // the icon the keys are on
+    private KeyMark? _mark;
+
+    protected override KeyResult Key(string id, string gesture)
+    {
+        var icons = _panel.Children.OfType<Border>().ToList();
+        if (icons.Count == 0 || id == "flyoutpage") return KeyResult.NotHere;
+        if (id == "flyoutmove")
+        {
+            int row = Math.Max(1, icons.Count(i => i.TranslatePoint(default, _panel).Y < 1));
+            int step = gesture switch { "Left" or "Shift+Tab" => -1, "Right" or "Tab" => 1, "Up" => -row, _ => row };
+            // the first key only shows where it is
+            Mark(_pick < 0 ? 0 : (_pick + step + icons.Count) % icons.Count);
+        }
+        else if (_pick < 0) Mark(0);
+        else TrayView.KeyClick(icons[Math.Min(_pick, icons.Count - 1)], right: id == "flyoutmenu");
+        return KeyResult.Used;
+    }
+
+    private void Mark(int i)
+    {
+        var icons = _panel.Children.OfType<Border>().ToList();
+        if (icons.Count == 0) return;
+        _pick = Math.Clamp(i, 0, icons.Count - 1);
+        KeyMark.Set(ref _mark, icons[_pick]);
+        if (App.TestMode) Log.Info($"Test tray pop-up on {_pick + 1} of {icons.Count}: {(icons[_pick].Tag as TrayItem)?.Key}");
+    }
 
     public void Rebuild()
     {
+        KeyMark.Set(ref _mark, null);
+        if (_pick >= 0) Dispatcher.BeginInvoke(() => { if (_pick >= 0) Mark(_pick); }, DispatcherPriority.Loaded);
         _panel.Children.Clear();
         foreach (var i in TaskbarManager.TrayItems().Where(i => !TaskbarManager.OnBar(i))) _panel.Children.Add(TrayView.Make(i, 36));
         if (_panel.Children.Count == 0) _panel.Children.Add(new TextBlock { Text = "No hidden icons", Margin = new Thickness(10) });
@@ -461,11 +514,19 @@ public static class TrayView
 
     private static void Send(TrayItem i, uint msg) { if (i.HWnd == IntPtr.Zero) return; var p = System.Windows.Forms.Cursor.Position; ShellTray.Send(i, msg, p.X, p.Y); }
 
-    private static void Click(FrameworkElement b, bool right, bool dbl)
+    /// <summary>Enter or Apps on an icon: the click or right-click, at the icon's middle instead of at the pointer.</summary>
+    internal static void KeyClick(FrameworkElement b, bool right)
+    {
+        var p = b.PointToScreen(new Point(b.ActualWidth / 2, b.ActualHeight / 2));
+        if (App.TestMode) Log.Info($"Test tray {(right ? "right-click" : "click")}: {((TrayItem)b.Tag).Key}");
+        Click(b, right, false, new System.Drawing.Point((int)p.X, (int)p.Y));
+    }
+
+    private static void Click(FrameworkElement b, bool right, bool dbl, System.Drawing.Point? at = null)
     {
         if (((TrayItem)b.Tag).HWnd == IntPtr.Zero) { if (!dbl) TaskbarManager.Chord(0x5B, 0x41); return; }   // FileHub's own system icons: Windows' Quick Settings (Win+A)
         LastClickPid = ((TrayItem)b.Tag).Pid; _helperPid = 0;
-        var p = System.Windows.Forms.Cursor.Position;
+        var p = at ?? System.Windows.Forms.Cursor.Position;
         ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);
         if (right && Window.GetWindow(b) is TaskbarWindow bar) KeepMenuOffBar(bar);
     }

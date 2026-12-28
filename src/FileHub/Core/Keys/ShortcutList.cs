@@ -16,7 +16,7 @@ public static class ShortcutList
         ("global", Shortcuts.Global), ("app", "Everywhere in FileHub"), ("explorer", Shortcuts.Window), ("list", Shortcuts.List), ("preview", "Quick preview"),
         ("tree", "Folder tree"), ("viewer", Shortcuts.MediaViewer), ("picture", "Pictures"), ("video", "Video and sound"), ("pdf", "PDF"), ("markup", "PDF markup"),
         ("pdfpages", "PDF page manager"), ("hub", Shortcuts.Hub), ("searchpage", "File Hub search page"), ("settingsresults", "File Hub: found settings"),
-        ("start", "Start menu"), ("startlist", "Start menu results"), ("flyout", "Taskbar pop-ups"), ("strip", "Open and Save strip"), ("tile", "Tiles"),
+        ("start", "Start menu"), ("startlist", "Start menu results"), ("flyout", "Taskbar pop-ups"), ("strip", "Open and Save strip"), ("taskbar", "Taskbar"), ("spacemap", "Space map"), ("tile", "Tiles"),
         ("subtitles", "Subtitle search"), ("crop", "Crop"), ("slideshow", "Slideshow"), ("text", "Text boxes"), ("menu", "Menus"), ("dialog", "Dialogs"),
     };
     // the fixed actions' names; one missing shows its id, and the self-test says so
@@ -33,7 +33,11 @@ public static class ShortcutList
         ["startclose"] = "Close the Start menu", ["startopen"] = "Open the selected result", ["starttop"] = "Back up to the search box (from the first result)",
         ["starttype"] = "Typing goes to the search box",
         ["pagesclose"] = "Close the page manager", ["pagesdelete"] = "Delete the selected pages", ["flyoutclose"] = "Close the pop-up",
-        ["stripup"] = "Pick the one above", ["stripdown"] = "Pick the one below", ["stripopen"] = "Go to the pick", ["stripclose"] = "Back to the dialog",
+        ["stripup"] = "Pick the one above", ["stripdown"] = "Pick the one below", ["stripopen"] = "Go to the pick", ["stripclose"] = "Back to the dialog", ["strippick"] = "Pick this folder or file",
+        ["flyoutmove"] = "Move around the pop-up", ["flyoutopen"] = "Press the selected one", ["flyoutmenu"] = "Its menu", ["flyoutpage"] = "Page up or down",
+        ["barmove"] = "Move along the taskbar", ["barfirst"] = "First button", ["barlast"] = "Last button", ["baropen"] = "Press the button", ["barmenu"] = "Its menu",
+        ["barwindowmenu"] = "The window's menu", ["barclose"] = "Close the window", ["barleave"] = "Back to where you were",
+        ["spacemove"] = "Move around the space map", ["spaceopen"] = "Open the selected one", ["spacemenu"] = "Its menu",
     };
     private static readonly Dictionary<string, string> Shorter = new() { ["starttype"] = "letters, digits, Space, Backspace", ["markdelete"] = "Delete, Backspace" };
 

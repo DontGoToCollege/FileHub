@@ -17,6 +17,8 @@ public static class Shortcuts
         new("start", Global, "FileHub Start menu (when it replaces the Win key)", "Win"),
         new("explorer", Global, "FileHub Explorer (when it replaces Win+E)", "Win+E"),
         new("hub", Global, "File Hub", "Ctrl+Alt+Space"),
+        new("focus", Global, "Keys to FileHub's taskbar, or the strip under an Open or Save window (again, or Esc: back)", "Win+Alt+Q"),
+        new("traymenu", Global, "FileHub's tray icon menu", ""),
         new("newtab", Window, "New tab", "Ctrl+T"),
         new("closetab", Window, "Close tab", "Ctrl+W"),
         new("reopentab", Window, "Reopen closed tab", "Ctrl+Shift+T"),

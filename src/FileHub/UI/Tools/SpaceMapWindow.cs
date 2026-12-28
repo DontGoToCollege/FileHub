@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using FileHub.Core.Indexing;
+using FileHub.Core.Keys;
 using FileHub.Core.Search;
 using FileHub.UI.Common;
 
@@ -14,8 +15,33 @@ namespace FileHub.UI.Tools;
 /// What takes the space under a folder, as nested blocks sized by bytes (a squarified treemap), straight from the
 /// index's sizes: no disk access. Click a folder block to go into it; right-click for Open / Show in folder.
 /// </summary>
-public sealed class SpaceMapWindow : Window
+public sealed class SpaceMapWindow : Window, IKeySurface
 {
+    static SpaceMapWindow() => KeyDispatcher.Install();
+
+    public IReadOnlyList<string> KeyStack() => new[] { "spacemap" };
+
+    // arrows pick a block, Enter opens it, Apps is its menu; Back and Up as the buttons
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
+    {
+        switch (action.Id)
+        {
+            case "spacemove": _map.Step(gesture is "Left" or "Up" ? -1 : 1); break;
+            case "spaceopen" or "spacemenu":
+                if (_map.Marked is not { } c || action.Id == "spaceopen" && Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) return KeyResult.NotHere;
+                if (action.Id == "spaceopen" && c.IsDir) Show(c.Path);
+                else ShowMenu(c, at: true);
+                break;
+            case "spaceup": GoUp(); break;
+            case "spaceback": GoBack(); break;
+            default: return KeyResult.NotHere;
+        }
+        return KeyResult.Used;
+    }
+
+    private void GoBack() { if (_back.Count > 0) Show(_back.Pop(), false); }
+    private void GoUp() { if (Path.GetDirectoryName(_root.TrimEnd('\\')) is { } p) Show(p.Length == 2 ? p + "\\" : p); }
+
     private readonly TreemapView _map = new();
     private readonly TextBlock _where = new() { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _hover = new() { Margin = new Thickness(0, 8, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
@@ -34,8 +60,8 @@ public sealed class SpaceMapWindow : Window
 
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var back = new Button { Content = "Back", MinWidth = 60, Margin = new Thickness(0, 0, 6, 0) };
-        back.Click += (_, _) => { if (_back.Count > 0) Show(_back.Pop(), false); };
-        _up.Click += (_, _) => { if (Path.GetDirectoryName(_root.TrimEnd('\\')) is { } p) Show(p.Length == 2 ? p + "\\" : p); };
+        back.Click += (_, _) => GoBack();
+        _up.Click += (_, _) => GoUp();
         DockPanel.SetDock(back, Dock.Left); top.Children.Add(back);
         DockPanel.SetDock(_up, Dock.Left); top.Children.Add(_up);
         var legend = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -60,9 +86,10 @@ public sealed class SpaceMapWindow : Window
         ScreenFit.Attach(this);
     }
 
-    private void ShowMenu(TreemapView.Cell c)
+    private void ShowMenu(TreemapView.Cell c, bool at = false)
     {
         var menu = new ContextMenu();
+        if (at) { menu.PlacementTarget = _map; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Relative; menu.HorizontalOffset = c.Rect.X + 3; menu.VerticalOffset = c.Rect.Y + 17; }
         void Add(string text, Action a) { var mi = new MenuItem { Header = text }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
         if (c.IsDir) Add("Space map of this folder", () => Show(c.Path));
         Add(c.IsDir ? "Open in FileHub" : "Open", () => { if (c.IsDir) App.ShowExplorer(c.Path); else Core.Shell.ShellUtil.Open(c.Path, IntPtr.Zero); });
@@ -83,6 +110,7 @@ public sealed class SpaceMapWindow : Window
         if (!string.Equals(folder, _root, StringComparison.OrdinalIgnoreCase)) return;   // a newer click won
         _where.Text = $"{folder}   ·   {SizeRange.Format(node.Size)}";
         _map.Show(node, index.PathOf(id));
+        if (App.TestMode) Platform.Log.Info("Test space map: " + folder);
     }
 }
 
@@ -121,6 +149,23 @@ public sealed class TreemapView : FrameworkElement
     /// <summary>The path too: an id is only good in the index it came from, and that one can be replaced while the map is open.</summary>
     public void Show(Node root, string path) { _root = root; _rootPath = path; Relayout(); }
 
+    private bool _byKeys;
+    /// <summary>The block the keys are on.</summary>
+    public Cell? Marked => _byKeys ? _hot : null;
+
+    /// <summary>To the next or the previous of the folder's own blocks, largest first.</summary>
+    public void Step(int by)
+    {
+        var own = _cells.Where(c => c.Depth == 0).ToList();
+        if (own.Count == 0) return;
+        int i = _hot == null ? -1 : own.IndexOf(_hot);
+        _hot = own[i < 0 ? 0 : (i + by + own.Count) % own.Count];
+        _byKeys = true;
+        Hovered?.Invoke(_hot);
+        InvalidateVisual();
+        if (App.TestMode) Platform.Log.Info("Test space map on: " + _hot.Label);
+    }
+
     public TreemapView() { SizeChanged += (_, _) => Relayout(); Cursor = Cursors.Hand; }
 
     /// <summary>The folder's tree <paramref name="depth"/> levels down, one pass over the index per level.</summary>
@@ -153,6 +198,7 @@ public sealed class TreemapView : FrameworkElement
     {
         _cells = new List<Cell>();
         _hot = null;
+        _byKeys = false;
         if (_root?.Children != null && ActualWidth > 4 && ActualHeight > 4)
         {
             Lay(_root.Children, _rootPath, new Rect(0, 0, ActualWidth, ActualHeight), 0);
@@ -228,6 +274,7 @@ public sealed class TreemapView : FrameworkElement
             { MaxTextWidth = Math.Max(1, c.Rect.Width - 6), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
             dc.DrawText(text, new Point(c.Rect.X + 3, c.Rect.Y + 2));
         }
+        if (Marked is { } m) dc.DrawRectangle(null, new Pen(Brushes.White, 3), m.Rect);   // over the blocks inside it
     }
 
     private static Brush Brighter(Brush b) => b is SolidColorBrush s
@@ -240,6 +287,7 @@ public sealed class TreemapView : FrameworkElement
     {
         var c = CellAt(e.GetPosition(this));
         if (c == _hot) return;
+        _byKeys = false;
         _hot = c; Hovered?.Invoke(c); InvalidateVisual();
     }
 

@@ -79,10 +79,33 @@ public sealed class ThumbnailPreview : Window
         if (_one == null) return;
         _one._show.Stop(); _one._hide.Stop(); _one._pending = null;
         _one.Unregister();
+        KeyMark.Set(ref _one._mark, null);
         _one.Hide();
     }
 
     public static bool IsOpen => _one?.IsVisible == true;
+
+    // the keys stay on the bar; it moves an outline over the previews here
+    private readonly List<TaskItem> _shown = new();
+    private KeyMark? _mark;
+
+    public static void ShowForKeys(TaskbarWindow bar, FrameworkElement anchor, TaskItem item)
+    {
+        _one ??= new ThumbnailPreview();
+        _one._show.Stop(); _one._hide.Stop();
+        _one._bar = bar; _one._anchor = anchor; _one._pending = item;
+        _one.Open(item);
+    }
+
+    public static int Count => IsOpen ? _one!._shown.Count : 0;
+    public static TaskItem? At(int i) => i >= 0 && i < Count ? _one!._shown[i] : null;
+
+    public static void Mark(int i)
+    {
+        if (At(i) == null) return;
+        KeyMark.Set(ref _one!._mark, (UIElement)_one._tiles.Children[i]);
+        if (App.TestMode) Log.Info($"Test preview on {i + 1} of {Count}: {At(i)!.Title}");
+    }
 
     /// <summary>Shows the window, or each window of a grouped button (in a row, or a column on a side bar).</summary>
     private void Open(TaskItem item)
@@ -90,7 +113,9 @@ public sealed class ThumbnailPreview : Window
         if (_bar == null || _anchor == null || !_anchor.IsVisible) return;
         if (!IsVisible) Show();
         Unregister();
+        KeyMark.Set(ref _mark, null);
         _tiles.Children.Clear();
+        _shown.Clear();
         _tiles.Orientation = _bar.Vertical ? Orientation.Vertical : Orientation.Horizontal;
         var areas = new List<(Border area, IntPtr thumb)>();
         var windows = item.Members ?? new[] { item };
@@ -101,6 +126,7 @@ public sealed class ThumbnailPreview : Window
             ? new Size(MaxW, Math.Clamp((mon.Height / barScale - 16) / windows.Count() - TitleH - 10, 20, MaxH))
             : new Size(Math.Clamp((mon.Width / barScale - 16) / windows.Count() - 16, 40, MaxW), MaxH);
         foreach (var w in windows) _tiles.Children.Add(Tile(w, max, areas));
+        _shown.AddRange(windows);
         SizeToContent = SizeToContent.WidthAndHeight;
         UpdateLayout();
         Place(VisualTreeHelper.GetDpi(this).DpiScaleX);   // onto the bar's monitor first: the images are placed in its pixels

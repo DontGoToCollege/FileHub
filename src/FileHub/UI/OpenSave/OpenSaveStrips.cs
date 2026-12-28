@@ -27,6 +27,14 @@ internal static class OpenSaveStrips
             hwnd => ui.BeginInvoke(() => { if (mine == _watcher && Strips.Remove(hwnd, out var s)) { Log.Info("Open/Save window closed"); s.Close(); } }));
     }
 
+    /// <summary>The strip that has the keys, or null.</summary>
+    public static OpenSaveStrip? Keyed => All().FirstOrDefault(s => s.HasKeys);
+
+    /// <summary>The strip under the window in front, while it shows.</summary>
+    public static OpenSaveStrip? Under(IntPtr front) => Strips.GetValueOrDefault(front) is { IsVisible: true } s ? s : OpenSaveStrip.Test;   // a test's strip has no window
+
+    private static IEnumerable<OpenSaveStrip> All() => OpenSaveStrip.Test is { } t ? Strips.Values.Append(t) : Strips.Values;
+
     private static void Changed(DialogInfo info, DialogState state)
     {
         if (!Strips.TryGetValue(info.Hwnd, out var strip))

@@ -39,7 +39,8 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
     public string Program => _dialog.Program;
 
     /// <summary>--open-save-strip. Window handle 1 is nobody's, so a folder picked goes nowhere.</summary>
-    internal static void TestShow() => new OpenSaveStrip(new DialogInfo(1, DialogKind.Open, 0, "a test")).Follow(new DialogState(true, new ScreenBox(0, 0, 600, 400), false));
+    internal static void TestShow() => (Test = new OpenSaveStrip(new DialogInfo(1, DialogKind.Open, 0, "a test"))).Follow(new DialogState(true, new ScreenBox(0, 0, 600, 400), false));
+    internal static OpenSaveStrip? Test { get; private set; }
 
     public OpenSaveStrip(DialogInfo dialog)
     {
@@ -227,9 +228,16 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
     {
         switch (action.Id)
         {
+            // Down with the list closed opens it: every folder, the buttons' ones among them
+            case "stripdown" when _list.Visibility != Visibility.Visible: ShowAll(); break;
             case "stripup" or "stripdown": Mark(_picked + (action.Id == "stripdown" ? 1 : -1)); break;
+            case "strippick":
+                if (_dialog.Kind == DialogKind.Folder) return KeyResult.NotHere;
+                Pick();
+                break;
             case "stripopen":
                 if (_results.Count == 0 || _list.Visibility != Visibility.Visible) return KeyResult.NotHere;
+                if (App.TestMode) Log.Info("Test strip opens " + _results[_picked].ToolTip);
                 _results[_picked].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 break;
             case "stripclose": _search.Text = ""; Collapse(); GiveKeysBack(); break;
@@ -238,14 +246,32 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
         return KeyResult.Used;
     }
 
-    private void TakeKeys()
+    private KeyLoan.Was _was;   // where the "focus" key took the keys from
+    /// <summary>The window it stands under, for a bar taking the keys on from here.</summary>
+    internal KeyLoan.Was Back => new(_dialog.Hwnd, _was.Element);
+    internal bool HasKeys => _search.IsKeyboardFocused;
+
+    /// <summary>The "focus" key: the box takes the keys (from its window, which Esc hands them back to).</summary>
+    internal void TakeKeys(KeyLoan.Was was)
+    {
+        _was = was;
+        if (!KeyLoan.Take(this)) return;
+        Keyboard.Focus(_search);
+        Log.Info("Open/Save strip: has the keys");
+    }
+
+    private void TakeKeys()   // a click in the box
     {
         if (App.TestMode) return;
         SetForegroundWindow(_hwnd);
         Keyboard.Focus(_search);
     }
 
-    private void GiveKeysBack() { if (!App.TestMode) SetForegroundWindow(_dialog.Hwnd); }
+    private void GiveKeysBack()
+    {
+        if (!App.TestMode) SetForegroundWindow(_dialog.Hwnd);
+        else if (HasKeys) KeyLoan.GiveBack(_was);
+    }
 
     // ------------------------------------------------------------------ actions
 

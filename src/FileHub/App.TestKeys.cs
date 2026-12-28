@@ -44,16 +44,25 @@ public partial class App
         Log.Info($"Test focus {what}: {Describe(Keyboard.FocusedElement)}");
     }
 
+    /// <summary>This copy runs on a desktop of a test's own, not the owner's.</summary>
+    internal static bool OnTestDesktop
+    {
+        get
+        {
+            var desktop = new System.Text.StringBuilder(64);
+            return GetUserObjectInformationW(GetThreadDesktop(Native.GetCurrentThreadId()), 2 /* UOI_NAME */, desktop, 128, out _) && desktop.ToString() != "Default";
+        }
+    }
+
     [DllImport("user32.dll")] private static extern IntPtr SetFocus(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern IntPtr GetThreadDesktop(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetUserObjectInformationW(IntPtr obj, int index, System.Text.StringBuilder info, int length, out int needed);
 
     /// <summary>Test windows never activate; on a desktop of the test's own, where nothing can be the owner's, one may take
     /// the keys. False on the owner's desktop.</summary>
-    private static bool TestTakeFocus(Window w)
+    internal static bool TestTakeFocus(Window w)
     {
-        var desktop = new System.Text.StringBuilder(64);
-        if (!GetUserObjectInformationW(GetThreadDesktop(Native.GetCurrentThreadId()), 2 /* UOI_NAME */, desktop, 128, out _) || desktop.ToString() == "Default") return false;
+        if (!OnTestDesktop) return false;
         var h = new System.Windows.Interop.WindowInteropHelper(w).Handle;
         Native.SetWindowLongPtr(h, Native.GWL_EXSTYLE, new IntPtr(Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE).ToInt64() & ~(long)Native.WS_EX_NOACTIVATE));
         SetFocus(h);

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Windows.Forms;
 using FileHub.Platform;
+using FileHub.UI.Common;
 
 namespace FileHub.UI;
 
@@ -39,6 +40,26 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Insert(menu.Items.Count - 1, update);
         menu.Opening += (_, _) => { update.Visible = Core.Update.Updater.ReadyVersion != null; update.Text = $"Restart to update to {Core.Update.Updater.ReadyVersion}"; };
         return menu;
+    }
+
+    /// <summary>The "traymenu" key: the icon's menu at the pointer with its first entry picked; again (or Esc) closes it.</summary>
+    public void ShowMenu()
+    {
+        var menu = _icon.ContextMenuStrip ??= BuildMenu();
+        if (menu.Visible) { menu.Close(); return; }
+        if (App.TestMode) Log.Info("Test tray menu: " + string.Join(" | ", menu.Items.OfType<ToolStripMenuItem>().Select(i => i.Text)));
+        if (App.TestMode && !App.OnTestDesktop) return;   // on the owner's desktop it would be seen
+        var was = KeyLoan.Now();
+        ToolStripDropDownClosedEventHandler? closed = null;
+        closed = (_, e) =>
+        {
+            menu.Closed -= closed;
+            if (e.CloseReason == ToolStripDropDownCloseReason.Keyboard && !App.TestMode) KeyLoan.GiveBack(was);   // Esc
+        };
+        menu.Closed += closed;
+        menu.Show(Cursor.Position);
+        if (!App.TestMode) Native.ForceForeground(menu.Handle);
+        menu.Items[0].Select();
     }
 
     public bool Visible { get => _icon.Visible; set => _icon.Visible = value; }

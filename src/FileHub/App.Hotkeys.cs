@@ -2,6 +2,9 @@ using System.Windows.Input;
 using FileHub.Core.Keys;
 using FileHub.Core.Settings;
 using FileHub.Platform;
+using FileHub.UI.Common;
+using FileHub.UI.OpenSave;
+using FileHub.UI.Taskbar;
 
 namespace FileHub;
 
@@ -63,6 +66,26 @@ public partial class App
         Instance.SendAppKeys();
     }
 
+    /// <summary>The global actions for what keys can't otherwise reach (also --global in a test).</summary>
+    private static void RunGlobal(string id)
+    {
+        if (id == "traymenu") Instance._tray?.ShowMenu();
+        else if (id == "focus") FocusThis();
+    }
+
+    /// <summary>The strip under the Open or Save window in front, then the taskbar; on the taskbar, back where the keys were.</summary>
+    private static void FocusThis()
+    {
+        if (TaskbarManager.Keyed is { } bar) { bar.LeaveKeys(); return; }
+        var was = KeyLoan.Now();
+        var strip = OpenSaveStrips.Keyed;
+        if (strip == null && OpenSaveStrips.Under(was.Window) is { } under) { under.TakeKeys(was); return; }
+        if (!TaskbarManager.TakeKeys(strip?.Back ?? was) && strip != null) strip.RunKey(new KeyAction("stripclose", "strip", "=Esc"), "Esc", false);
+    }
+
+    /// <summary>The taskbar came or went without a whole ApplySettings.</summary>
+    public static void RefreshHotkeys() => Instance.ApplyHotkeys(Settings);
+
     /// <summary>Settings side effect (ApplySettings): the hook's chords and app keys, and the Hub's hotkey.</summary>
     private void ApplyHotkeys(AppSettings s)
     {
@@ -77,6 +100,9 @@ public partial class App
         if (hubParsed) chords.Add((hubMods, hubVk, () => ShowHub()));
         if (s.StartMenu.ReplaceWinE && HotkeyManager.TryParse(Shortcuts.Get("explorer"), out uint exMods, out uint exVk)) chords.Add((exMods, exVk, () => ShowExplorer()));
         if (s.StartMenu.ReplaceWinKey && !startTap && HotkeyManager.TryParse(startKeys, out uint stMods, out uint stVk)) chords.Add((stMods, stVk, ToggleStartMenu));
+        // only while there is something it can reach; the tray menu has no key until it is given one
+        if ((s.Taskbar.Enabled || s.General.OpenSaveStrip) && HotkeyManager.TryParse(Shortcuts.Get("focus"), out uint fMods, out uint fVk)) chords.Add((fMods, fVk, () => RunGlobal("focus")));
+        if (HotkeyManager.TryParse(Shortcuts.Get("traymenu"), out uint tMods, out uint tVk)) chords.Add((tMods, tVk, () => RunGlobal("traymenu")));
         bool hookActive = false;
         if (app._hook != null && !TestMode)   // a test copy must never take the owner's Win key or hotkeys
         {

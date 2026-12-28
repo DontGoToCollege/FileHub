@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Core.Settings;
 using FileHub.Platform;
+using FileHub.UI.Common;
 using Screen = System.Windows.Forms.Screen;
 
 namespace FileHub.UI.Taskbar;
@@ -35,11 +36,12 @@ internal static class TaskbarManager
     public static void Apply()
     {
         var s = AppSettings.Current.Taskbar;
-        bool first = s.Enabled && !_running;
+        bool first = s.Enabled && !_running, was = _running;
         if (first) { Start(); FirstBars = ShowFirstBars(); }
         else if (!s.Enabled && _running) Stop();
         else if (!s.Enabled && !App.TestMode) GiveBackIfHidden();
         if (_running && !first) SyncBars();
+        if (was != _running) App.RefreshHotkeys();   // the "focus" key is taken only while there is something to reach
         if (_running) foreach (var w in TaskbarSettingsPanel.Live) w.Refresh();
     }
 
@@ -168,6 +170,19 @@ internal static class TaskbarManager
 
     internal static void SyncTasks() { foreach (var b in _bars) b.SyncTasks(TaskList.Items); }
 
+    /// <summary>The bar the keys are on, or null.</summary>
+    public static TaskbarWindow? Keyed => _bars.Find(b => b.Keyed);
+
+    /// <summary>Lends the keyboard to the bar on the monitor of the window that had it, else the main one. False: no bar.</summary>
+    public static bool TakeKeys(KeyLoan.Was was)
+    {
+        if (!_running || _bars.Count == 0) return false;
+        var mon = MonitorFromWindow(was.Window, 2 /* NEAREST */);
+        var bar = (was.Window != IntPtr.Zero ? _bars.Find(b => b.Monitor == mon) : null) ?? _bars.Find(b => b.IsPrimary) ?? _bars[0];
+        bar.TakeKeys(was);
+        return bar.Keyed;
+    }
+
     public static IntPtr BarOn(IntPtr monitor)
     {
         foreach (var b in _bars)
@@ -193,6 +208,7 @@ internal static class TaskbarManager
     // ------------------------------------------------------------------ full-screen windows
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
     // the foreground app's moves and resizes: a video going full screen in a browser changes no foreground window
     private static IntPtr _moveHook;
@@ -475,6 +491,7 @@ internal static class TaskbarManager
 
     public static void Run(string file, string? args = null)
     {
+        if (App.TestMode) { Log.Info($"Test taskbar: would start {file} {args}"); return; }   // a test key never starts a program
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); }
         catch (Exception e) { Log.Warn($"Taskbar: couldn't start {file}: {e.Message}"); }
     }
@@ -485,6 +502,7 @@ internal static class TaskbarManager
     /// injected keys through, so Windows gets them.</summary>
     public static void Chord(params ushort[] vks)
     {
+        if (App.TestMode) { Log.Info("Test taskbar: would press " + string.Join("+", vks.Select(v => v.ToString("X2")))); return; }   // it would reach the owner's desktop
         var inputs = new Native.INPUT[vks.Length * 2];
         for (int i = 0; i < vks.Length; i++)
         {

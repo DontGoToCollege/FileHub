@@ -170,6 +170,9 @@ public partial class App
                 any = true; break;
             case "--start-captured" when TestMode && i + 1 < args.Length && Enum.TryParse(args[i + 1], out System.Windows.Input.Key captured):   // a key as the hook hands it to a passive Classic menu
                 i++; _classic?.TestCaptured(captured); any = true; break;
+            case "--global" when TestMode && i + 1 < args.Length:   // focus | traymenu: a global action, as the keyboard hook raises it
+                { string id = args[++i]; Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => RunGlobal(id)); }
+                any = true; break;
             case "--flyout" when TestMode: FileHub.UI.Taskbar.Flyout.TestShow(); any = true; break;   // the calendar, off-screen
             case "--open-save-strip" when TestMode:   // a strip under a window that isn't there
                 FileHub.UI.OpenSave.OpenSaveStrip.TestShow(); any = true; break;
