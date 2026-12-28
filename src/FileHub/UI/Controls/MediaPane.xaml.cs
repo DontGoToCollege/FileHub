@@ -116,6 +116,16 @@ public partial class MediaPane : UserControl
     private void InfoBtn_Click(object sender, RoutedEventArgs e) => _view?.ToggleInfo();
 
 
+    /// <summary>The list opened this file in the viewer: notes what's already on screen; the rest reports as it arrives.</summary>
+    public void LogOpen(FileItem item)
+    {
+        bool mine = _current?.FullPath == item.FullPath;
+        bool shown = mine && (_video != null ? _videoStage == "video" : IsAudioShown ? _audio!.Stage == "playing"
+            : IsPdfShown ? _pdf!.FirstShown : StageHost.Visibility == Visibility.Visible && _sharpMs >= 0);
+        bool thumb = mine && StageHost.Visibility == Visibility.Visible && (_video != null ? _videoThumb != null : _view?.Source != null);
+        FileOpenLog.Viewer(item.FullPath, thumb, shown);
+    }
+
     public void Show(FileItem? item)
     {
         // the same file again (a selection event that changed nothing): no flicker; a new modified time reloads
@@ -124,6 +134,7 @@ public partial class MediaPane : UserControl
         if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null || IsPdfShown && _pdf!.KeepsFile(item.ModifiedUtc))) { _current = item; if (_video != null) _video = item; return; }
         SnapCancel();   // the file under a drag changed
         CancelCrop();
+        if (_current != null && _current.FullPath != item?.FullPath) FileOpenLog.Closed(_current.FullPath);
         if (item != null && item.FullPath != _cropWanted) _cropWanted = null;
         _current = item;
         bool plain = _plain; _plain = false;

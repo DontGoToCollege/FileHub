@@ -442,6 +442,8 @@ public static partial class SelfTest
         MenuChecks();
         RawChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");
+        Eq("open log: drive kinds", () => $"{Shell.FileOpenLog.Kind(17, false)}, {Shell.FileOpenLog.Kind(11, true)}, {Shell.FileOpenLog.Kind(7, null)}, {Shell.FileOpenLog.Kind(null, null)}, {Shell.FileOpenLog.Drive(@"\\nas\share\a.txt")}", "NVMe SSD, SATA HDD, USB, unknown, network");
+        Eq("open log: a program that ended isn't measured", () => Shell.FileOpenLog.Ready(0, true, 5) + " / " + Shell.FileOpenLog.Ready(0, false, 5), "window not measured (the program ended, likely handed to a running copy) after 5 ms / window ready 5 ms");
         Eq("a phone file dragged out: the window goes on while it's copied", PhoneDragChecks, "");
         Eq("what a paste takes first", () => $"{Core.Shell.PasteAsFile.Choose(true, true, true)}{Core.Shell.PasteAsFile.Choose(false, true, true)}{Core.Shell.PasteAsFile.Choose(false, false, true)}{Core.Shell.PasteAsFile.Choose(false, false, false)}", "ftp-");
 

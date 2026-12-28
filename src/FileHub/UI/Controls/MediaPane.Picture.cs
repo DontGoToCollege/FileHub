@@ -80,6 +80,7 @@ public partial class MediaPane
             _placeholderMs = _showClock.ElapsedMilliseconds;
             view.ShowSharp(hit);
             _sharpMs = _showClock.ElapsedMilliseconds;
+            FileOpenLog.Shown(path);
             Animate(item, hit);
             Prefetch();
             return;
@@ -114,6 +115,7 @@ public partial class MediaPane
         StopSlideshow();
         CancelCrop();
         SnapCancel();
+        if (_current != null) FileOpenLog.Closed(_current.FullPath);
         bool had = _shownSince; _shownSince = false;
         HideVideo(); _resume = null; _silenced = false; _stills.Clear();
         HideAudio(); HidePdf(); HidePicture();
@@ -166,6 +168,7 @@ public partial class MediaPane
             Log.Info($"Viewer: no full-size picture in {path}: {d.Error}");
             _view.ShowPlaceholder(App.Imaging.Stored(path, false, 256, it.ModifiedUtc.Ticks), "Preview (camera RAW)", asleep: false);
             CropIfWanted();
+            FileOpenLog.Shown(path);
             Prefetch();
             return;
         }
@@ -177,6 +180,7 @@ public partial class MediaPane
                 Log.Info($"Slow viewer: {Path.GetFileName(path)} placeholder {_placeholderMs} ms, sharp {_sharpMs} ms");
             if (d.Image == null) Log.Info($"Viewer can't open {path}: {d.Error}");
             if (d.Image == null) _cropWanted = null;
+            FileOpenLog.Shown(path, d.Image == null ? "can't open" : null);
             CropIfWanted();
             if (_current is { } cur && KeyOf(cur) == key) Animate(cur, d);
             Prefetch();

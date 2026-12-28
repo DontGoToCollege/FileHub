@@ -38,6 +38,7 @@ public partial class ExplorerPane
             else OpenDeviceFile(item);
             return;
         }
+        if (!item.IsDirectory) FileOpenLog.Begin(item.FullPath);
         if (item.IsDirectory)
         {
             if ((KeyInput.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
@@ -63,6 +64,7 @@ public partial class ExplorerPane
     {
         if (FileList.SelectedItem != item) FileList.SelectItem(item, scroll: false);
         SetViewerState(ViewerState.Full);
+        Media.LogOpen(item);
     }
 
     /// <summary>Opens a device file through its local copy (it isn't on disk), then hands it to its default app.</summary>

@@ -110,6 +110,7 @@ public partial class MediaPane
     private void ShowVideoError(string stage, string reason, string? action, string? text = null)
     {
         _cropWanted = null;
+        if (_video != null) FileOpenLog.Shown(_video.FullPath, "can't play");
         _rest.Stop();
         if (IsPreview && stage == "error" && Library.Mpv.Installed) { CantShow?.Invoke(); return; }
         _videoStage = stage; _videoError = reason;
@@ -231,7 +232,8 @@ public partial class MediaPane
         SetVideoSpeed(true);
         CropIfWanted();
         string name = Path.GetFileName(path);
-        Log.Info($"Viewer video: {name} first frame {ms} ms ({(warm ? "warm" : "cold")}, file open at {h.Player.LoadedMs} ms)");
+        Log.Info($"Viewer video: {name} first frame {ms} ms ({(warm ? "warm" : "cold")}, file open at {h.Player.LoadedMs} ms) on {FileOpenLog.Drive(path)}");
+        FileOpenLog.Shown(path);
         // budget 250 ms: a warm load is ~60 ms of mpv plus ~100 ms opening the audio device for each file (measured 2026-12-20)
         if (warm && ms > 250) Log.Info($"Slow viewer: {name} first frame {ms} ms");
     }

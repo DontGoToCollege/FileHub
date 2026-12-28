@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using FileHub.Core.Pdf;
 using FileHub.Core.Settings;
+using FileHub.Core.Shell;
 using FileHub.Platform;
 
 namespace FileHub.UI.Controls;
@@ -42,6 +43,7 @@ public sealed partial class PdfView : Grid
     private readonly HashSet<PdfJob> _stale = new();   // drawn before the last change to a form: shown until redrawn
     private readonly Stopwatch _clock = new();
     private long _firstMs = -1;
+    public bool FirstShown => _firstMs >= 0;
     private PdfProblem? _problem;
     private Place? _restore;                   // applied to the first layout
     private readonly DispatcherTimer _slow;
@@ -138,6 +140,7 @@ public sealed partial class PdfView : Grid
     private void Fail(PdfProblem problem, string why)
     {
         string path = _path!;
+        FileOpenLog.Shown(path, "can't open");
         if (problem == PdfProblem.Stopped) Places.Remove(path);   // Retry starts at the top, not on the page that stopped it
         Reset();
         _problem = problem;
@@ -174,6 +177,7 @@ public sealed partial class PdfView : Grid
         if (_firstMs < 0 && bitmap != null)
         {
             _firstMs = _clock.ElapsedMilliseconds;
+            FileOpenLog.Shown(_path!);
             if (_firstMs > 300) Log.Info($"Slow viewer: {Path.GetFileName(_path)} first page {_firstMs} ms");
         }
         _surface.InvalidateVisual();

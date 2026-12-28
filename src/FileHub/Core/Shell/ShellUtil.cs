@@ -23,16 +23,20 @@ public static class ShellUtil
     {
         try
         {
+            var opened = FileOpenLog.Program(path);   // before File.Exists can wake the drive
+            bool file = false;
             if (File.Exists(path))
             {
+                file = true;
                 string ext = FileTypes.ExtensionOf(path);
                 if (ext.Length > 0 && AppSettings.Current.Associations.TryGetValue(ext, out var program) && !string.IsNullOrWhiteSpace(program))
                 {
-                    Process.Start(new ProcessStartInfo(program, "\"" + path + "\"") { UseShellExecute = true });
+                    var started = Process.Start(new ProcessStartInfo(program, "\"" + path + "\"") { UseShellExecute = true });
+                    opened(started?.SafeHandle);
                     return;
                 }
             }
-            Execute(path, "open", null, hwnd);
+            Execute(path, "open", null, hwnd, started: file ? opened : null);   // a folder isn't a file open
         }
         catch (Exception ex) { Log.Warn("Open failed for " + path + ": " + ex.Message); }
     }
@@ -47,12 +51,13 @@ public static class ShellUtil
 
     public static void RunAsAdmin(string path, IntPtr hwnd = default) => Execute(path, "runas", null, hwnd);
 
-    public static bool Execute(string file, string? verb, string? args, IntPtr hwnd = default, uint extraMask = 0)
+    public static bool Execute(string file, string? verb, string? args, IntPtr hwnd = default, uint extraMask = 0,
+        Action<Microsoft.Win32.SafeHandles.SafeProcessHandle?>? started = null)
     {
         var info = new Native.SHELLEXECUTEINFO
         {
             cbSize = Marshal.SizeOf<Native.SHELLEXECUTEINFO>(),
-            fMask = Native.SEE_MASK_NOASYNC | extraMask,
+            fMask = Native.SEE_MASK_NOASYNC | extraMask | (started != null ? Native.SEE_MASK_NOCLOSEPROCESS : 0u),
             hwnd = hwnd,
             lpVerb = verb,
             lpFile = file,
@@ -63,6 +68,7 @@ public static class ShellUtil
         var sw = Stopwatch.StartNew();
         bool ok = Native.ShellExecuteExW(ref info);
         if (!ok) Log.Warn($"ShellExecuteEx({verb}) failed for {file}: {Marshal.GetLastWin32Error()}");
+        if (ok) started?.Invoke(new Microsoft.Win32.SafeHandles.SafeProcessHandle(info.hProcess, ownsHandle: true));
         if (sw.ElapsedMilliseconds > 300) Log.Info($"Slow open: ShellExecuteEx({verb}) took {sw.ElapsedMilliseconds} ms for {file}");
         return ok;
     }

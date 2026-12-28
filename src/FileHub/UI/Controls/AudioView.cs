@@ -327,6 +327,7 @@ public sealed class AudioView : Grid
         if (_item?.FullPath != path || _stage != "loading") return;
         _stage = "playing";
         string name = Path.GetFileName(path);
+        FileOpenLog.Shown(path);
         Log.Info($"Viewer audio: {name} playing {ms} ms after load ({(warm ? "warm" : "cold")}), {Environment.TickCount64 - _playT0} ms after Play");
         if (warm && ms > 250) Log.Info($"Slow viewer: {name} sound after {ms} ms");
         UpdateButtons();
@@ -335,6 +336,7 @@ public sealed class AudioView : Grid
     private void OnFailed(string path, string why)
     {
         if (_item?.FullPath != path || _stage is not ("loading" or "playing")) return;
+        FileOpenLog.Shown(path, "can't play");
         Log.Info($"Viewer can't play {path}: {why}");
         _stage = "error"; _error = why;
         _user = null; _tick.Stop();
