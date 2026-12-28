@@ -93,6 +93,8 @@ public sealed class PictureView : Grid
         var openWith = new Button { Content = "Open with…", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4) };
         var showIn = new Button { Content = "Show in folder", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4) };
         openWith.Click += (_, _) => OpenWithRequested?.Invoke();
+        Common.KeyDispatcher.SetTipKey(openWith, "vieweropenwith"); Common.KeyDispatcher.SetTipKey(showIn, "viewerfolder");
+        Common.KeyDispatcher.SetTipKey(_actionBtn, Common.KeyDispatcher.None); Common.KeyDispatcher.SetTipKey(_viewBtn, Common.KeyDispatcher.None);
         showIn.Click += (_, _) => ShowInFolderRequested?.Invoke();
         _actionBtn.SetResourceReference(StyleProperty, "AccentButton");
         _actionBtn.Click += (_, _) => ActionRequested?.Invoke();
@@ -103,14 +105,15 @@ public sealed class PictureView : Grid
         _viewBtn.Click += (_, _) => ViewRequested?.Invoke();
         // the HUD's toolbar, after GlassHouse's: Full window and fullscreen only (Split's header has its own buttons)
         var tools = new StackPanel { Orientation = Orientation.Horizontal };
-        Button Tool(string glyph, string label, string? key, Action click, Transform? turn = null)
+        Button Tool(string glyph, string label, string key, Action click, Transform? turn = null)
         {
             var b = new Button { Content = turn == null ? glyph : new TextBlock { Text = glyph, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = turn },
                 Foreground = Brushes.White, Focusable = false, ToolTip = label };
             b.SetResourceReference(StyleProperty, "IconButton");
             AutomationProperties.SetName(b, label);
+            Common.KeyDispatcher.SetTipKey(b, key);
             // read at opening: the key may have been changed in the Hub, the label by SetFullscreen
-            b.ToolTipOpening += (_, _) => b.ToolTip = key != null && Shortcuts.Get(key) is { Length: > 0 } k ? $"{AutomationProperties.GetName(b)} ({KeyText(k)})" : AutomationProperties.GetName(b);
+            b.ToolTipOpening += (_, _) => b.ToolTip = Common.KeyDispatcher.Tip(AutomationProperties.GetName(b), key, Core.Keys.Area.Picture);
             b.Click += (_, _) => click();
             tools.Children.Add(b);
             return b;
@@ -127,14 +130,14 @@ public sealed class PictureView : Grid
         Gap();
         Tool("\uE7AD", "Rotate left", "viewerrotateleft", () => Rotate(-1), new ScaleTransform(-1, 1));
         Tool("\uE7AD", "Rotate right", "viewerrotate", () => Rotate(1));
-        _cropBtn = Tool("\uE7A8", "Crop", null, () => CropRequested?.Invoke());
+        _cropBtn = Tool("\uE7A8", "Crop", "viewercrop", () => CropRequested?.Invoke());
         Tool("\uE8AB", "Flip horizontally", "viewerfliph", () => Flip(true));
         Tool("\uE8AB", "Flip vertically", "viewerflipv", () => Flip(false), new RotateTransform(90));
         Gap();
         Tool("\uE946", "Picture info", "viewerinfo", ToggleInfo);
         Tool("\uE8C8", "Copy image", "viewercopy", () => CopyRequested?.Invoke());
-        Tool("\uE7AC", "Open with…", null, () => OpenWithRequested?.Invoke());
-        Tool("\uE838", "Show in folder", null, () => ShowInFolderRequested?.Invoke());
+        Tool("\uE7AC", "Open with…", "vieweropenwith", () => OpenWithRequested?.Invoke());
+        Tool("\uE838", "Show in folder", "viewerfolder", () => ShowInFolderRequested?.Invoke());
         Gap();
         _fullBtn = Tool("\uE740", "Fullscreen", "viewerfullscreen", () => ToolRequested?.Invoke("fullscreen"));
         Tool("\uE72B", "Back to files", "viewerleave", () => ToolRequested?.Invoke("back"));
@@ -159,7 +162,7 @@ public sealed class PictureView : Grid
         _stage.PreviewMouseRightButtonUp += (_, e) => { e.Handled = _noMenu; _noMenu = false; };
         _stage.LostMouseCapture += (_, _) => { _dragging = false; Pane?.SnapLost(); if (_edge.Pressed != 0) { _edge.Cancel(); SlideTo(0, 150); } };
         _stage.MouseLeave += (_, _) => ShowArrow(0);
-        var menu = new ContextMenu();
+        var menu = FileHub.UI.Common.MenuKeys.For(new ContextMenu(), FileHub.Core.Keys.Area.Picture);
         MenuItem Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); return mi; }
         Item("Copy image", () => CopyRequested?.Invoke());
         Item("Open with…", () => OpenWithRequested?.Invoke());
@@ -178,14 +181,11 @@ public sealed class PictureView : Grid
             Pane?.SlideshowMenu(menu);
             crop.Visibility = CanCrop?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
             snapLine.Visibility = snapLeft.Visibility = snapRight.Visibility = CanSnap?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
-            snapLeft.InputGestureText = Shortcuts.Get("snapleft"); snapRight.InputGestureText = Shortcuts.Get("snapright");
         };
         _stage.ContextMenu = menu;
     }
 
     private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
-
-    private static string KeyText(string k) => k.Replace("OemPlus", "+").Replace("OemMinus", "-").Replace("OemQuotes", "'").Replace("Oem1", ";");
 
     /// <summary>The viewer's own turn and flips, on top of the upright picture.</summary>
     internal (int rot, bool flipX, bool flipY) Turn => (_rot, _fx < 0, _fy < 0);

@@ -9,15 +9,19 @@ public static partial class SelfTest
 {
     private static void KeyTipChecks()
     {
-        static string Bad(int n)
+        var none = new HashSet<string>();
+        static string Bad(int others, int items)
         {
-            var codes = KeyTipCodes.For(n);
+            var (o, f) = KeyTipCodes.For(others, items, new HashSet<string> { "E", "H", "C" });
+            var codes = o.Concat(f).ToArray();
             bool prefix = codes.Any(a => codes.Any(b => a != b && b.StartsWith(a, StringComparison.Ordinal)));
-            return codes.Length == Math.Min(n, 1296) && codes.Distinct().Count() == codes.Length && !prefix ? "" : n + " ";
+            return o.Length == others && f.Length == items && codes.Distinct().Count() == codes.Length && !prefix && !codes.Any(c => c is "E" or "H" or "C")
+                && f.All(c => c.Length == 2 && "JKLUIOPNMY".Contains(c[0])) ? "" : $"{others}+{items} ";
         }
-        Eq("keytips: every count gets that many codes, none the start of another", () => string.Concat(new[] { 0, 1, 20, 36, 37, 71, 72, 200, 1296, 1300 }.Select(Bad)), "");
-        Eq("keytips: left hand first, one key while they last", () => string.Join(" ", KeyTipCodes.For(22)), "A S D F G Q W E R T Z X C V B 1 2 3 4 5 J K");
-        Eq("keytips: then pairs from the far right, their second key from the left", () => string.Join(" ", KeyTipCodes.For(38).Skip(34)), "9 0A 0S 0D");
+        Eq("keytips: every count gets that many codes, none the start of another or an action's; files two letters, right hand first",
+            () => string.Concat(new[] { (0, 0), (1, 0), (20, 5), (34, 0), (40, 40), (5, 200), (80, 100) }.Select(x => Bad(x.Item1, x.Item2))), "");
+        Eq("keytips: left hand first, one key while they last", () => string.Join(" ", KeyTipCodes.For(22, 0, none).Others), "A S D F G Q W E R T Z X C V B 1 2 3 4 5 J K");
+        Eq("keytips: files start with H", () => string.Join(" ", KeyTipCodes.For(1, 3, none).Items), "HA HB HC");
         Eq("keytips: reflection still finds a click handler, and leaves a drag handle out", () =>
         {
             var plain = new Border(); var clicked = new Border(); var dragged = new Border();

@@ -43,7 +43,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource CommandButton}" Content="{Binding Name}" Tag="{Binding Path}" Click="Crumb_Click" Height="26" Padding="6,0"
+                                        <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Content="{Binding Name}" Tag="{Binding Path}" Click="Crumb_Click" Height="26" Padding="6,0"
                                                 AllowDrop="True" DragOver="Crumb_DragOver" DragLeave="Crumb_DragLeave" Drop="Crumb_Drop"/>
                                         <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,0" Visibility="{Binding HasNext, Converter={StaticResource BoolToVis}}"/>
                                     </StackPanel>
@@ -61,7 +61,7 @@
                 </TextBox>
                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
                 <TextBlock x:Name="SearchHint" Text="Search" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="32,0,0,0" IsHitTestVisible="False"/>
-                <Button x:Name="ClearSearchBtn" Style="{StaticResource IconButton}" Content="&#xE711;" Width="26" Height="26" FontSize="11" HorizontalAlignment="Right" Margin="0,0,3,0" Visibility="Collapsed" Click="ClearSearch_Click"/>
+                <Button common:KeyDispatcher.TipKey="-" x:Name="ClearSearchBtn" Style="{StaticResource IconButton}" Content="&#xE711;" Width="26" Height="26" FontSize="11" HorizontalAlignment="Right" Margin="0,0,3,0" Visibility="Collapsed" Click="ClearSearch_Click"/>
             </Grid>
         </Grid>
 
@@ -70,7 +70,7 @@
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel x:Name="CmdLeft" Orientation="Horizontal">
-                    <Button Style="{StaticResource CommandButton}" Click="New_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="New"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="New_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="New"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE8C6;" ToolTip="Cut" common:KeyDispatcher.TipKey="cut" Click="Cmd_Click" Tag="cut"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE8C8;" ToolTip="Copy" common:KeyDispatcher.TipKey="copy" Click="Cmd_Click" Tag="copy"/>
@@ -82,19 +82,19 @@
                         <Button x:Name="ExpandGroupsBtn" Style="{StaticResource IconButton}" Content="&#xE70D;" ToolTip="Expand all groups" common:KeyDispatcher.TipKey="expandgroups" Click="Cmd_Click" Tag="expandgroups"/>
                     </StackPanel>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
-                    <Button Style="{StaticResource CommandButton}" Click="Sort_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8CB;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Sort"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
-                    <Button Style="{StaticResource CommandButton}" Click="Group_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xF168;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Group"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
-                    <Button Style="{StaticResource CommandButton}" Click="View_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A9;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="View"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
-                    <Button Style="{StaticResource CommandButton}" Click="History_Click" ToolTip="The last file actions" ToolTipOpening="History_ToolTip"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="History"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
-                    <Button Style="{StaticResource CommandButton}" Click="Settings_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Settings"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="Sort_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8CB;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Sort"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="Group_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xF168;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Group"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="View_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A9;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="View"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="History_Click" ToolTip="The last file actions" ToolTipOpening="History_ToolTip"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="History"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="Settings_Click"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Settings"/><TextBlock Text="&#xE70D;" Style="{StaticResource Glyph}" FontSize="10" Margin="6,0,0,0"/></StackPanel></Button>
                     <Rectangle Width="1" Fill="{DynamicResource DividerBrush}" Margin="6,8"/>
-                    <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="openterminal" ToolTip="Open in Terminal"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Terminal"/></StackPanel></Button>
-                    <Button Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="recyclebin" ToolTip="Recycle Bin: restore or delete for good"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Recycle Bin"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="openterminal" Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="openterminal" ToolTip="Open in Terminal"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE756;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Terminal"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="Cmd_Click" Tag="recyclebin" ToolTip="Recycle Bin: restore or delete for good"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Recycle Bin"/></StackPanel></Button>
                 </StackPanel>
                 <StackPanel x:Name="CmdRight" Grid.Column="1" Orientation="Horizontal">
-                    <ToggleButton x:Name="NavToggle" Style="{StaticResource IconToggle}" Content="&#xE8A0;" ToolTip="Navigation pane" IsChecked="True" Click="NavToggle_Click"/>
+                    <ToggleButton common:KeyDispatcher.TipKey="-" x:Name="NavToggle" Style="{StaticResource IconToggle}" Content="&#xE8A0;" ToolTip="Navigation pane" IsChecked="True" Click="NavToggle_Click"/>
                     <ToggleButton x:Name="PreviewToggle" Style="{StaticResource IconToggle}" Content="&#xE8A1;" ToolTip="Preview pane" common:KeyDispatcher.TipKey="preview" Click="PreviewToggle_Click"/>
-                    <Button Style="{StaticResource CommandButton}" Click="Hub_Click" ToolTip="Open File Hub (search everything)"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Hub"/></StackPanel></Button>
+                    <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource CommandButton}" Click="Hub_Click" ToolTip="Open File Hub (search everything)"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE773;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Hub"/></StackPanel></Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -162,11 +162,11 @@
                 </DockPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
                     <TextBlock x:Name="IndexStatusText" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,10,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                    <ToggleButton x:Name="RealTimeToggle" Style="{StaticResource Chip}" MinHeight="22" Padding="10,1" FontSize="12" Click="RealTimeToggle_Click"
+                    <ToggleButton common:KeyDispatcher.TipKey="-" x:Name="RealTimeToggle" Style="{StaticResource Chip}" MinHeight="22" Padding="10,1" FontSize="12" Click="RealTimeToggle_Click"
                                   ToolTip="Real-time indexing: new, changed and deleted files are added to the index as they happen. Off = the index only changes on a rebuild.">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE895;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0"/><TextBlock Text="Real-time"/></StackPanel>
                     </ToggleButton>
-                    <ToggleButton x:Name="PauseToggle" Style="{StaticResource Chip}" MinHeight="22" Padding="10,1" FontSize="12" Margin="0" Click="PauseToggle_Click"
+                    <ToggleButton common:KeyDispatcher.TipKey="-" x:Name="PauseToggle" Style="{StaticResource Chip}" MinHeight="22" Padding="10,1" FontSize="12" Margin="0" Click="PauseToggle_Click"
                                   ToolTip="Pause all background indexing (crawl, live changes and file contents). Changes are queued and applied when resumed.">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE769;" Style="{StaticResource Glyph}" FontSize="11" Margin="0,0,6,0"/><TextBlock Text="Pause indexing"/></StackPanel>
                     </ToggleButton>

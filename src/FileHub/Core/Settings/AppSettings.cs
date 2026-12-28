@@ -39,8 +39,6 @@ public sealed class GeneralSettings : SettingsBase
     public bool KeepRunningInBackground { get => _keepRunningInBackground; set => Set(ref _keepRunningInBackground, value); }
     /// <summary>Rebound keyboard shortcuts (Shortcuts.All id → gesture); ones left at their default aren't stored.</summary>
     public Dictionary<string, string> Shortcuts { get; set; } = new();
-    /// <summary>The owner's own menu letters (entry id → letter, Core\Keys\MenuLetters).</summary>
-    public Dictionary<string, string> MenuLetters { get; set; } = new();
     private bool _openSaveStrip = true;
     /// <summary>FileHub's strip under other programs' Open and Save windows.</summary>
     public bool OpenSaveStrip { get => _openSaveStrip; set => Set(ref _openSaveStrip, value); }

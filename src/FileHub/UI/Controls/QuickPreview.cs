@@ -34,6 +34,7 @@ public sealed class QuickPreview : Grid
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(share, GridUnitType.Star) });
         }
         var close = new Button { Name = "QuickPreviewClose", Content = "\uE711", ToolTip = "Close (Esc)", Focusable = false, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8) };
+        Common.KeyDispatcher.SetTipKey(close, Common.KeyDispatcher.None);
         close.SetResourceReference(StyleProperty, "IconButton");
         AutomationProperties.SetName(close, "Close the preview");
         close.Click += (_, _) => CloseRequested?.Invoke();

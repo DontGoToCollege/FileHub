@@ -16,12 +16,30 @@ public interface IKeyTipSource { IEnumerable<KeyTipSpot> KeyTipSpots(); }
 public sealed record KeyTipSpot(FrameworkElement On, Rect Area, string Name, Action Press);
 
 /// <summary>A window told before a badge press where it goes, as a mouse press would tell it (the dual pane's focus).</summary>
-public interface IKeyTipHost { void Pressing(DependencyObject at); }
+public interface IKeyTipHost
+{
+    void Pressing(DependencyObject at);
+
+    /// <summary>In a part of the window the action's key wouldn't act on (the other pane, another tab): no action badge.</summary>
+    bool Elsewhere(DependencyObject at) => false;
+
+    /// <summary>What draws its own badges over itself (the video player), while it shows its buttons.</summary>
+    IKeyTipDrawer? Drawer() => null;
+}
+
+/// <summary>Buttons drawn by another window's program (uosc's, on the video): FileHub picks the badges, it draws them.</summary>
+public interface IKeyTipDrawer
+{
+    FrameworkElement Element { get; }
+    IEnumerable<(string Name, string Key, Action Press)> Buttons();
+    /// <summary>Button name to badge text; null takes them off.</summary>
+    void Show(Dictionary<string, string>? badges);
+}
 
 /// <summary>Finding what can be clicked, with no list of controls: by type, by mouse handlers, and only where a click would land.</summary>
 public static partial class KeyTips
 {
-    private sealed record Target(FrameworkElement Element, Rect Area, string Name, Action Press);
+    private sealed record Target(FrameworkElement Element, Rect Area, string Name, string? Key, bool File, Action Press, string? Drawn = null);
 
     private static List<Target> Find(FrameworkElement root)
     {
@@ -35,7 +53,7 @@ public static partial class KeyTips
                 {
                     var area = spot.On.TransformToAncestor(root).TransformBounds(Rect.Intersect(spot.Area, new Rect(spot.On.RenderSize)));
                     area.Intersect(view);
-                    if (!area.IsEmpty && area.Width >= 4 && area.Height >= 4 && Reach(root, spot.On, Middle(area)) != null) found.Add(new(spot.On, area, spot.Name, spot.Press));
+                    if (!area.IsEmpty && area.Width >= 4 && area.Height >= 4 && Reach(root, spot.On, Middle(area)) != null) found.Add(new(spot.On, area, spot.Name, null, false, spot.Press));
                 }
             if (d is FrameworkElement f && Clickable(f) && Spot(root, f, view) is { } t) found.Add(t);
             if (d is ComboBox or TextBoxBase or PasswordBox or Slider) return;   // their insides are theirs
@@ -58,7 +76,7 @@ public static partial class KeyTips
         double y = r.Y + r.Height / 2, inset = Math.Min(6, r.Width / 2);
         // the middle first; the ends, for a tab whose middle is its close button or an address bar full of folder names
         foreach (var x in new[] { r.X + r.Width / 2, r.Right - inset, r.X + inset })
-            if (Reach(root, f, new Point(x, y)) is { } hit) return new(f, r, NameOf(f), PressOf(f, hit));
+            if (Reach(root, f, new Point(x, y)) is { } hit) return new(f, r, NameOf(f), KeyDispatcher.GetTipKey(f), f is ListBoxItem or TreeViewItem && f.DataContext is FileItem or Explorer.NavNode, PressOf(f, hit));
         return null;
     }
 

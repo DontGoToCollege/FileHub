@@ -30,6 +30,27 @@ public static class MenuKeys
 
     public static T Id<T>(this T item, string id) where T : MenuItem { item.SetValue(IdProperty, id); return item; }
 
+    /// <summary>The area whose keys a menu shows, where its window doesn't say it (a viewer's menu in an Explorer window).</summary>
+    public static readonly DependencyProperty AreaProperty = DependencyProperty.RegisterAttached("Area", typeof(Area?), typeof(MenuKeys));
+    public static ContextMenu For(this ContextMenu menu, Area area) { menu.SetValue(AreaProperty, (Area?)area); return menu; }
+
+    public static Area? AreaOf(ItemsControl level)
+    {
+        DependencyObject? d = level;
+        while (d is MenuItem m) d = m.Parent;
+        if (d is not ContextMenu menu) return null;
+        if (menu.GetValue(AreaProperty) is Area set) return set;
+        return menu.PlacementTarget is { } at ? Window.GetWindow(at) switch
+        {
+            Explorer.ExplorerWindow => Area.Explorer,
+            Hub.HubWindow => Area.Hub,
+            Start.StartMenuWindow or Start.ClassicStartMenu => Area.Start,
+            Taskbar.TaskbarWindow => Area.Taskbar,
+            Tools.PdfPagesWindow => Area.Pages,
+            _ => null,
+        } : null;
+    }
+
     /// <summary>The menu opened last (test mode reads it).</summary>
     public static ContextMenu? Current { get; private set; }
 
@@ -52,11 +73,18 @@ public static class MenuKeys
     public static List<(MenuItem Item, string Id, string Letter)> Label(ItemsControl level)
     {
         var items = level.Items.OfType<MenuItem>().Where(m => m.Visibility == Visibility.Visible).ToList();
-        // tracks and columns come and go: they are lists that vary as a whole
-        bool varies = level is MenuItem parent && IdOf(parent) is "subtitles" or "audiotrack" or "columns";
-        var ids = items.Select(IdOf).ToList();
-        var letters = MenuLetters.Assign(items.Select((m, i) => new MenuLetters.Entry(ids[i], Text(m), varies || ids[i].StartsWith('#'), m.IsEnabled)).ToList());
-        for (int i = 0; i < items.Count; i++) SetHint(items[i], letters[i].Replace("Shift+", "⇧"));
+        // tracks, speeds and columns come and go: they are lists that vary as a whole
+        bool varies = level is MenuItem parent && IdOf(parent) is "subtitles" or "audiotrack" or "columns" or "speed" or "timeperpicture" or "positiononthismonitor";
+        var ids = items.Select(m => varies && m.GetValue(IdProperty) == null ? "#" + IdOf(m) : IdOf(m)).ToList();
+        var area = AreaOf(level);
+        var letters = MenuLetters.Assign(items.Select((m, i) => new MenuLetters.Entry(ids[i], Text(m), ids[i].StartsWith('#'), m.IsEnabled)).ToList(), area);
+        for (int i = 0; i < items.Count; i++)
+        {
+            SetHint(items[i], AreaKeys.Pretty(letters[i]));
+            // beside the letter: the whole key, where the letter leaves Ctrl off; nothing typed in by hand
+            if (area is { } a && AreaKeys.ForEntry(a, ids[i]) is { } action)
+                items[i].InputGestureText = AreaKeys.Shown(action) is var g && !action.MenuOnly && AreaKeys.Short(a, g) != g ? g : "";
+        }
         return items.Select((m, i) => (m, ids[i], letters[i])).ToList();
     }
 
@@ -69,6 +97,8 @@ public static class MenuKeys
 
         public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
         {
+            // these stay the menu's own, whatever an action's key is (Esc closes; pressed again it is Back to files)
+            if (gesture is "Enter" or "Space" or "Esc" or "Tab" or "Left" or "Right" or "Up" or "Down") return KeyResult.NotHere;
             ItemsControl level = menu;   // the deepest submenu that is open
             while (level.Items.OfType<MenuItem>().FirstOrDefault(m => m.IsSubmenuOpen) is { } open) level = open;
             var entries = Label(level);
@@ -76,7 +106,7 @@ public static class MenuKeys
             // then by the action's own shortcut, in this level or a submenu of it (Ctrl+Shift+N is under New)
             var unshown = level.GetValue(UnshownProperty) is MenuItem gone ? Under(gone) : Enumerable.Empty<MenuItem>();
             var item = hit.Item ?? entries.Select(x => x.Item).Concat(entries.SelectMany(x => Under(x.Item))).Concat(unshown).FirstOrDefault(m => Own(m, IdOf(m), gesture));
-            if (item == null) return MenuLetters.Keys.Contains(gesture) ? KeyResult.Used : KeyResult.NotHere;
+            if (item == null) return MenuLetters.IsMenuKey(gesture) ? KeyResult.Used : KeyResult.NotHere;
             if (App.TestMode) Log.Info($"Menu: {gesture} -> {IdOf(item)}{(item.IsEnabled ? "" : " (greyed)")}");
             Run(menu, item);
             return KeyResult.Used;
@@ -86,24 +116,23 @@ public static class MenuKeys
     private static IEnumerable<MenuItem> Under(MenuItem parent) =>
         parent.Items.OfType<MenuItem>().Where(m => m.Visibility == Visibility.Visible).SelectMany(m => Under(m).Prepend(m));
 
-    /// <summary>The entry's id, where the shortcut's is another.</summary>
-    private static readonly Dictionary<string, string> ShortcutOf = new()
-    {
-        ["pasteinto"] = "paste", ["win:newfolder"] = "newfolder", ["deletemarkup"] = "viewerdelete", ["copyimage"] = "viewercopy", ["find"] = "search", ["markuptools"] = "viewermarkup",
-        ["save"] = "viewersave", ["print"] = "viewerprint", ["documentproperties"] = "viewerinfo", ["play"] = "viewerplay", ["pause"] = "viewerplay",
-        ["mute"] = "viewermute", ["fullwindow"] = "viewerfull", ["backtofiles"] = "back", ["fullscreen"] = "viewerfullscreen", ["leavefullscreen"] = "viewerfullscreen",
-        ["screenshot"] = "viewershot", ["slideshow"] = "viewerslideshow", ["rotateright"] = "viewerrotate", ["rotateleft"] = "viewerrotateleft",
-    };
-
-    /// <summary>Does the key mean this entry by its action's own shortcut?</summary>
+    /// <summary>Does the key mean this entry by one of its action's own keys?</summary>
     private static bool Own(MenuItem item, string id, string gesture)
     {
-        if (gesture is "Enter" or "Space" or "Esc" or "Tab" or "Left" or "Right" or "Up" or "Down") return false;   // the menu's own
-        string? sort = id.StartsWith("#sort.", StringComparison.Ordinal) ? id[6..] : id == "sortasc" ? "Ascending" : id == "sortdesc" ? "Descending" : null;
-        if (sort != null)
+        if (MenuLetters.SortField(id) is { } sort)
             return gesture.Equals(ContextMenuBuilder.SortHotkey(sort), StringComparison.OrdinalIgnoreCase) || gesture.Equals(Shortcuts.Get($"sort.{sort}~2"), StringComparison.OrdinalIgnoreCase);
-        var shortcut = ShortcutOf.GetValueOrDefault(id, id);
-        return Shortcuts.All.Any(d => d.Id == shortcut) && Shortcuts.Is(shortcut, gesture) || gesture.Equals(item.InputGestureText, StringComparison.OrdinalIgnoreCase);
+        if (AreaOf((ItemsControl)item.Parent) is { } area && AreaKeys.ForEntry(area, id) is { } action)
+            return !action.MenuOnly && action.Keys.Any(k => k.StartsWith('=') ? k[1..] == gesture : Shortcuts.Is(k, gesture));
+        return gesture.Equals(item.InputGestureText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Runs a menu's entry by its id, the menu never shown (an action's key where only its menu knows how).</summary>
+    public static bool Invoke(ContextMenu menu, string id)
+    {
+        var item = menu.Items.OfType<MenuItem>().FirstOrDefault(m => IdOf(m) == id && m.IsEnabled && !m.HasItems);
+        if (item == null) return false;
+        ((IInvokeProvider)new MenuItemAutomationPeer(item)).Invoke();
+        return true;
     }
 
     private static void Run(ContextMenu menu, MenuItem item)

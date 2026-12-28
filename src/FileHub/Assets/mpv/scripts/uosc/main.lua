@@ -1142,6 +1142,9 @@ mp.register_script_message('set', function(name, value)
 	external[name] = value
 	Elements:trigger('external_prop_' .. name, value)
 end)
+mp.register_script_message('filehub-badges', function(json) -- FileHub: key tips
+	if Elements.controls then Elements.controls:filehub_badges(utils.parse_json(json) or {}) end
+end)
 mp.register_script_message('toggle-elements', function(elements) Elements:toggle(comma_split(elements)) end)
 mp.register_script_message('set-min-visibility', function(visibility, elements)
 	local fraction = tonumber(visibility)

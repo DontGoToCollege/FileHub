@@ -9,7 +9,7 @@
         <Grid x:Name="HeaderBar" Margin="4,4,4,0" Background="Transparent">
             <!-- snap layout: the active tile's mark -->
             <Border x:Name="ActiveLine" Height="2" Margin="-4,-4,-4,0" VerticalAlignment="Top" Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
-            <Button x:Name="BackToFiles" Style="{StaticResource CommandButton}" HorizontalAlignment="Left" Visibility="Collapsed" Click="BackToFiles_Click">
+            <Button common:KeyDispatcher.TipKey="viewerleave" x:Name="BackToFiles" Style="{StaticResource CommandButton}" HorizontalAlignment="Left" Visibility="Collapsed" Click="BackToFiles_Click">
                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72B;" Style="{StaticResource Glyph}" Margin="0,0,8,0"/><TextBlock Text="Back to files"/></StackPanel>
             </Button>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

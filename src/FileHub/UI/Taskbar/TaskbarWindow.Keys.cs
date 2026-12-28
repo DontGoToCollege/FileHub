@@ -103,6 +103,44 @@ public partial class TaskbarWindow : IKeySurface
         }, DispatcherPriority.Loaded);
     }
 
+    public Area? KeyArea() => Area.Taskbar;
+
+    /// <summary>A menu's action by its own key, on the outlined window (or the preview's). Null: not one of these.</summary>
+    private KeyResult? Act(string id, TaskItem? t)
+    {
+        // a group button is several windows: which one a single-window key means isn't known, so none
+        var window = t is { IsPin: false } && (t.Members == null || _tile >= 0) ? t : null;
+        void Send(TaskItem w, int command)
+        {
+            if (App.TestMode) Log.Info($"Test taskbar: {id} {w.Title}");
+            else TaskList.Command(w.Hwnd, command);
+        }
+        switch (id)
+        {
+            case "barrestore" or "barmin" or "barmax" or "barclose":
+                if (window == null) return KeyResult.NotHere;
+                if (_tile >= 0 && id == "barclose") ClosePreview();
+                Send(window, id == "barrestore" ? 0xF120 : id == "barmin" ? 0xF020 : id == "barmax" ? 0xF030 : 0xF060);
+                break;
+            case "barcloseall":
+                var same = t is { IsPin: false } ? TaskList.Items.Where(w => string.Equals(w.Exe, t.Exe, StringComparison.OrdinalIgnoreCase)).ToList() : new();
+                if (same.Count < 2) return KeyResult.NotHere;   // the menu has no Close all for one window
+                foreach (var w in same) Send(w, 0xF060);
+                break;
+            case "barpin":
+                if (t == null) return KeyResult.NotHere;
+                if (Pins.PinFor(t) is { } pin) Pins.Remove(pin);
+                else if ((t.IsPin ? t.PinPath : Pins.PathFor(t)) is { Length: > 0 } path) Pins.Add(path, Pins.All.Count);
+                else return KeyResult.NotHere;
+                break;
+            case "bartaskmgr": if (App.TestMode) Log.Info("Test taskbar: Task Manager"); else TaskbarManager.Run("taskmgr.exe"); break;
+            case "bardesktop": if (App.TestMode) Log.Info("Test taskbar: show the desktop"); else TaskbarManager.ShowDesktop(); break;
+            case "barsettings": TaskbarSettingsWindow.Open(); break;
+            default: return null;
+        }
+        return KeyResult.Used;
+    }
+
     public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
         if (_tile >= 0 && !ThumbnailPreview.IsOpen) _tile = -1;   // the pointer closed it
@@ -112,6 +150,7 @@ public partial class TaskbarWindow : IKeySurface
         int step = gesture == "Shift+Tab" || gesture == (Vertical ? "Up" : "Left") ? -1 : gesture == "Tab" || gesture == (Vertical ? "Down" : "Right") ? 1 : 0;
         // the arrow that points from the bar into the screen, where previews open
         bool away = gesture == Edge switch { TaskbarEdge.Bottom => "Up", TaskbarEdge.Top => "Down", TaskbarEdge.Left => "Right", _ => "Left" };
+        if (Act(action.Id, _tile >= 0 ? ThumbnailPreview.At(_tile) : at.Tag as TaskItem) is { } did) return did;
         if (_tile >= 0) return PreviewKey(action.Id, step, away);
         switch (action.Id)
         {
@@ -205,7 +244,6 @@ public partial class TaskbarWindow : IKeySurface
             case "barfirst": ThumbnailPreview.Mark(_tile = 0); break;
             case "barlast": ThumbnailPreview.Mark(_tile = count - 1); break;
             case "baropen": if (on != null) { ClosePreview(); SwitchTo(on); } break;
-            case "barclose": if (on != null) { ClosePreview(); TaskList.Command(on.Hwnd, 0xF060); } break;
             case "barleave": ClosePreview(); break;
             default: return KeyResult.NotHere;
         }

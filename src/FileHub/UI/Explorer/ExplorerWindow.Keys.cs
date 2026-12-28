@@ -19,6 +19,24 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
             if (d is ExplorerPane p) { PaneFocused(SlotOf(p)); return; }
     }
 
+    bool IKeyTipHost.Elsewhere(DependencyObject at)
+    {
+        // the other pane's buttons and another tab's close button: the action's key wouldn't act on them
+        for (var d = at; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+            if (d is ExplorerPane p && p != _active?.Pane || d is ListBoxItem { IsSelected: false, DataContext: not FileItem }) return true;
+        return false;
+    }
+
+    IKeyTipDrawer? IKeyTipHost.Drawer() => _active?.Pane.Media.VideoBadges();
+
+    /// <summary>The viewer's area while its keys are live (by what it shows), else the Explorer's.</summary>
+    public Area? KeyArea()
+    {
+        if (_active?.Pane is not { } pane || !KeyStack().Contains("viewer")) return Area.Explorer;
+        var media = pane.PreviewViewerWithKeys ?? pane.Media;
+        return media.IsPdfShown ? Area.Pdf : media.IsVideoShown || media.IsAudioShown ? Area.Video : pane.MediaItem != null ? Area.Picture : Area.Explorer;
+    }
+
     /// <summary>A box that's being typed in (a password box isn't a TextBoxBase).</summary>
     private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || PdfView.IsFieldEditor(Keyboard.FocusedElement);
 
@@ -116,6 +134,13 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
                 case "listplay":
                     return If(gesture == "Space" && pane.ViewerState == ViewerState.Split && !pane.FileList.TypingAhead && (media.IsVideoShown || media.IsAudioShown) && media.VideoCommand("toggle"));
             }
+            // Open in new window's own key opens the folder picked in the list, as its menu entry does; Ctrl+N the one shown
+            if (action.Id == "newwindow" && gesture == Shortcuts.Get("newwindow~2") && !text && pane.FileList.Inner.IsKeyboardFocusWithin
+                && pane.FileList.SelectedItems is [{ IsDirectory: true, IsVirtual: false } chosen])
+            {
+                App.ShowExplorer(chosen.FullPath, newWindow: true);
+                return KeyResult.Used;
+            }
             if (action.Place == "list") return pane.FileList.RunKey(action, gesture, repeat);
             // a preview card only copies: the other viewer keys would reach the side pane behind it
             if (action.Place is "video" or "pdf" or "viewer") return If(!text && (card == null ? RunMediaShortcut(action.Id, pane) : action.Id == "viewercopy" && card.PictureCommand("copy")));
@@ -181,6 +206,16 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
             case "viewercopy": return pane.Media.PictureCommand("copy");
             case "viewerhud": return pane.Media.ToggleHud();
             case "viewerslideshow": return pane.Media.ToggleSlideshow();
+            case "viewercrop": return pane.Media.CropByKey(video: false);
+            case "viewervideocrop": return pane.Media.CropByKey(video: true);
+            case "vieweropenwith": return pane.ViewerCommand("openwith");
+            case "viewerfolder": return pane.ViewerCommand("showinfolder");
+            case "viewerproperties": return (m.IsVideoShown || m.IsAudioShown) && pane.ViewerCommand("properties");
+            case "pdfhighlight": return m.IsPdfShown && m.PictureCommand("highlight");
+            case "pdfunderline": return m.IsPdfShown && m.PictureCommand("underline");
+            case "pdfstrike": return m.IsPdfShown && m.PictureCommand("strikeout");
+            case "pdfnote": return m.IsPdfShown && m.PictureCommand("editnote");
+            case "pdfcopylink": return m.IsPdfShown && m.PictureCommand("copylink");
             case "viewerprint": return pane.Media.IsPdfShown && pane.Media.PictureCommand("print");
             case "viewersave": return pane.Media.IsPdfShown && pane.Media.PictureCommand("save");
             case "viewersaveas": return pane.Media.IsPdfShown && pane.Media.PictureCommand("saveas");

@@ -89,6 +89,7 @@ public sealed class AudioView : Grid
             var b = new Button { Name = name, Content = glyphText, ToolTip = tip, Focusable = false, FontSize = size };
             b.SetResourceReference(StyleProperty, "IconButton");
             System.Windows.Automation.AutomationProperties.SetName(b, tip);
+            Common.KeyDispatcher.SetTipKey(b, name switch { "AudioPrevBtn" => "viewerprevfile", "AudioPlayBtn" => "viewerplay", "AudioNextBtn" => "viewernextfile", _ => Common.KeyDispatcher.None });
             b.Click += (_, _) => click();
             return b;
         }
@@ -97,6 +98,7 @@ public sealed class AudioView : Grid
             var t = new ToggleButton { Name = name, Content = glyphText, ToolTip = tip, Focusable = false };
             t.SetResourceReference(StyleProperty, "IconToggle");
             System.Windows.Automation.AutomationProperties.SetName(t, tip);
+            Common.KeyDispatcher.SetTipKey(t, name == "AudioMuteBtn" ? "viewermute" : Common.KeyDispatcher.None);
             return t;
         }
         _prev = Btn("AudioPrevBtn", "\uE892", "Previous file", () => Step("prev"));

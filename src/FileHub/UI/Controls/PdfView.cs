@@ -352,6 +352,12 @@ public sealed partial class PdfView : Grid
         {
             case "fit": SetFit(Fit.Width); break;
             case "fitpage": SetFit(Fit.Page); break;
+            case "highlight" when !_readOnly: PickTool(PdfMarkKind.Highlight); break;
+            case "underline" when !_readOnly: PickTool(PdfMarkKind.Underline); break;
+            case "strikeout" when !_readOnly: PickTool(PdfMarkKind.Strikeout); break;
+            case "editnote" when !_readOnly && _markOpen && CanMark && _selMark is { Kind: PdfMarkKind.Note or PdfMarkKind.Text } note:
+                Select(note); StartText(note.Kind, note.Page, FileHub.Core.Pdf.PdfAnnots.Origin(note.Area, note.Turn), note); break;
+            case "copylink": CopyLink(Mouse.GetPosition(_surface)); break;   // with no link there: nothing, not the toolbar toggle
             case "actual": SetZoom(1); break;
             case "zoomin": SetZoom(_zoom * 1.2); break;
             case "zoomout": SetZoom(_zoom / 1.2); break;

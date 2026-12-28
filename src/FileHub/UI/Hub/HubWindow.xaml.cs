@@ -246,8 +246,14 @@ public partial class HubWindow : Window, IKeySurface
         return stack;
     }
 
+    public Area? KeyArea() => Area.Hub;
+
+    // the Explorer's own list actions: a Hub result has no tab to open in and nothing to compress beside
+    private static readonly HashSet<string> ExplorerOnly = new() { "opentab", "openwith", "openterminal", "openhub", "compress", "showinexplorer", "pin" };
+
     public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
+        if (ExplorerOnly.Contains(action.Id)) return KeyResult.NotHere;
         static KeyResult If(bool used) => used ? KeyResult.Used : KeyResult.NotHere;
         var search = ShownSearch;
         switch (action.Id)

@@ -12,9 +12,21 @@ namespace FileHub.UI.Tools;
 internal static class CompressMenu
 {
     /// <summary>The entries for these files and folders; none for what isn't on a drive (phones, the bin, inside an archive).</summary>
+    private static bool Fits(IReadOnlyList<FileHub.UI.Common.FileItem> items) =>
+        items.Count > 0 && !items.Any(i => i.IsVirtual || i.IsDevice || i.InArchive || !FastCopy.IsPlain(i.FullPath.TrimEnd('\\')));
+
+    /// <summary>"Compress to zip" by its key: what the menu entry makes, under a free name beside the items.</summary>
+    public static void Zip(FrameworkElement owner, IReadOnlyList<FileHub.UI.Common.FileItem> items)
+    {
+        if (!Fits(items)) return;
+        var paths = items.Select(i => i.FullPath.TrimEnd('\\')).ToList();
+        Run(Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero, paths,
+            Path.GetDirectoryName(paths[0])!.TrimEnd('\\') + "\\" + ZipMake.NameFor(paths, items[0].IsDirectory) + ".zip");
+    }
+
     public static void AddTo(ItemsControl menu, FrameworkElement owner, IReadOnlyList<FileHub.UI.Common.FileItem> items)
     {
-        if (items.Count == 0 || items.Any(i => i.IsVirtual || i.IsDevice || i.InArchive || !FastCopy.IsPlain(i.FullPath.TrimEnd('\\')))) return;
+        if (!Fits(items)) return;
         var paths = items.Select(i => i.FullPath.TrimEnd('\\')).ToList();
         string name = ZipMake.NameFor(paths, items[0].IsDirectory), beside = Path.GetDirectoryName(paths[0])!.TrimEnd('\\') + "\\" + name;
         IntPtr Hwnd() => Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;

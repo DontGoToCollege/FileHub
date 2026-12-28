@@ -67,7 +67,6 @@ internal sealed class PdfToolbar : Border
         }
         _delete = Plain("PdfMarkDelete", "\uE74D", "Delete", "Delete markup");
         _delete.Click += (_, _) => Delete?.Invoke();
-        Common.KeyDispatcher.SetTipKey(_delete, "viewerdelete");
         _row.Children.Add(_delete);
         var list = Plain("PdfComments", "\uE90A", "List of comments and markup", "Comments");
         list.Click += (_, _) => Comments?.Invoke();
@@ -92,6 +91,7 @@ internal sealed class PdfToolbar : Border
         var b = new Button { Name = name, Content = content, ToolTip = tip, Focusable = false };
         b.SetResourceReference(StyleProperty, content is string { Length: 1 } || content is Grid ? "IconButton" : "CommandButton");
         AutomationProperties.SetName(b, says);
+        Common.KeyDispatcher.SetTipKey(b, name == "PdfMarkDelete" ? "viewerdelete" : Common.KeyDispatcher.None);
         return b;
     }
 

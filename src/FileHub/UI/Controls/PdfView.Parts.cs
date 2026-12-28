@@ -93,6 +93,7 @@ public sealed partial class PdfView
     private Button TextButton(string name, string text, Action click)
     {
         var b = new Button { Name = name, Content = text, Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(12, 4, 12, 4) };
+        Common.KeyDispatcher.SetTipKey(b, Common.KeyDispatcher.None);
         b.Click += (_, _) => click();
         return b;
     }
@@ -127,7 +128,7 @@ public sealed partial class PdfView
         Tool("PdfPrint", "\uE749", "Print", "Print", () => ShowPrint(), true);
         Tool("PdfProperties", "\uE946", "Document properties", "Document properties", ToggleProperties, true);
         foreach (Button b in _bar.Children.OfType<Button>())
-            if (TipKeys.TryGetValue(b.Name, out var id)) Common.KeyDispatcher.SetTipKey(b, id);
+            Common.KeyDispatcher.SetTipKey(b, TipKeys.GetValueOrDefault(b.Name, Common.KeyDispatcher.None));
         AddFormTools();
     }
 

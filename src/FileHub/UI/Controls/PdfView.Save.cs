@@ -53,7 +53,7 @@ public sealed partial class PdfView
             b.SetResourceReference(StyleProperty, glyph ? "IconButton" : "CommandButton");
             AutomationProperties.SetName(b, says);
             b.Click += (_, _) => { KeysBack?.Invoke(); click(); };   // Ctrl+Z and Delete then mean the file shown
-            if (TipKeys.TryGetValue(name, out var id)) Common.KeyDispatcher.SetTipKey(b, id);
+            Common.KeyDispatcher.SetTipKey(b, TipKeys.GetValueOrDefault(name, Common.KeyDispatcher.None));
             _bar.Children.Add(b);
             _formButtons.Add(b);
             return b;

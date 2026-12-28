@@ -338,7 +338,7 @@ public partial class MediaPane
     /// <summary>The video's right-click menu (built from mpv's current tracks, speed and mute).</summary>
     internal ContextMenu VideoMenu()
     {
-        var menu = new ContextMenu();
+        var menu = new ContextMenu().For(Core.Keys.Area.Video);
         var p = Player;
         MenuItem Item(ItemsControl to, string header, Action a, bool check = false, string? keys = null)
         {
@@ -454,7 +454,7 @@ public partial class MediaPane
             ["firstFrameMs"] = _firstFrameMs, ["warm"] = _firstWarm, ["silenced"] = _silenced, ["chosenMute"] = AppSettings.Current.Viewer.Muted,
             ["time-pos"] = P("time-pos"), ["duration"] = P("duration"), ["pause"] = P("pause"), ["mute"] = P("mute"), ["volume"] = P("volume"), ["speed"] = P("speed"),
             ["video-params"] = P("video-params"), ["video-target-params"] = P("video-target-params"), ["hwdec-current"] = P("hwdec-current"),
-            ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["menu"] = P("user-data/uosc/menu/type"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,
+            ["estimated-frame-number"] = P("estimated-frame-number"), ["mouse-pos"] = P("mouse-pos"), ["menu"] = P("user-data/uosc/menu/type"), ["badges"] = P("user-data/filehub/badged"), ["osd-dimensions"] = P("osd-dimensions"), ["display-hidpi-scale"] = P("display-hidpi-scale"), ["track-list"] = tracks,
         };
     }
 }

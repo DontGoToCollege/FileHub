@@ -59,25 +59,26 @@ public sealed class PdfPagesWindow : Window, IKeySurface
         SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
 
-        static string? Keys(string id) => Core.Settings.Shortcuts.Get(id) is { Length: > 0 } k ? k : null;
         Button Tool(Panel on, string id, string text, string? tip, Action click)
         {
             var b = new Button { Name = id, Content = text, ToolTip = tip, Focusable = false, Margin = new Thickness(3), Padding = new Thickness(10, 3, 10, 3) };
             AutomationProperties.SetName(b, text);
+            Common.KeyDispatcher.SetTipKey(b, id switch { "PagesLeft" => "viewerrotateleft", "PagesRight" => "viewerrotate", "PagesDelete" => "viewerdelete",
+                "PagesUndo" => "undo", "PagesRedo" => "viewerredo", "PagesSaveAs" => "viewersaveas", "PagesCancel" => "=Esc", _ => Common.KeyDispatcher.None });
             b.Click += (_, _) => click();
             on.Children.Add(b);
             return b;
         }
         var top = new WrapPanel { Margin = new Thickness(6, 6, 6, 2) };
-        _left = Tool(top, "PagesLeft", "Rotate left", Keys("viewerrotateleft"), () => Turn(3));
-        _right = Tool(top, "PagesRight", "Rotate right", Keys("viewerrotate"), () => Turn(1));
-        _delete = Tool(top, "PagesDelete", "Delete", Keys("viewerdelete"), DeletePicked);
+        _left = Tool(top, "PagesLeft", "Rotate left", "Rotate left", () => Turn(3));
+        _right = Tool(top, "PagesRight", "Rotate right", "Rotate right", () => Turn(1));
+        _delete = Tool(top, "PagesDelete", "Delete", "Delete", DeletePicked);
         _insert = Tool(top, "PagesInsert", "Insert PDF…", "Add another PDF's pages after the selected page", () => Choose("PDF files|*.pdf", files => _ = Add(files, After())));
         _picture = Tool(top, "PagesPicture", "Insert picture…", "Add a picture as a page", () => Choose("Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp", AddPictures));
         _blank = Tool(top, "PagesBlank", "Blank page", "Add an empty page", AddBlank);
         _extract = Tool(top, "PagesExtract", "Extract…", "Save the selected pages as a new file", () => { if (Ask(" (pages)") is { } to) _ = Extract(to); });
-        _undoButton = Tool(top, "PagesUndo", "Undo", Keys("undo"), () => Step(_undo, _redo));
-        _redoButton = Tool(top, "PagesRedo", "Redo", Keys("viewerredo"), () => Step(_redo, _undo));
+        _undoButton = Tool(top, "PagesUndo", "Undo", "Undo", () => Step(_undo, _redo));
+        _redoButton = Tool(top, "PagesRedo", "Redo", "Redo", () => Step(_redo, _undo));
 
         var bottom = new DockPanel { Margin = new Thickness(6, 2, 6, 6), LastChildFill = false };
         var ends = new StackPanel { Orientation = Orientation.Horizontal };
@@ -576,6 +577,8 @@ public sealed class PdfPagesWindow : Window, IKeySurface
     static PdfPagesWindow() => KeyDispatcher.Install();
 
     public IReadOnlyList<string> KeyStack() => Keyboard.FocusedElement is TextBox ? new[] { "pdfpages", "text" } : new[] { "pdfpages" };
+
+    public Area? KeyArea() => Area.Pages;
 
     public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {

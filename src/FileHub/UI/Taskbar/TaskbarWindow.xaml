@@ -1,6 +1,7 @@
 <Window x:Class="FileHub.UI.Taskbar.TaskbarWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:FileHub.UI.Common"
         xmlns:local="clr-namespace:FileHub.UI.Taskbar"
         Title="FileHub taskbar" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         ShowActivated="False" Background="{DynamicResource TaskbarBackgroundBrush}" Foreground="{DynamicResource TextBrush}"
@@ -36,7 +37,7 @@
         </Style>
 
         <DataTemplate DataType="{x:Type local:TaskItem}">
-            <Button x:Name="btn" Tag="{Binding}" Focusable="False" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Title}"
+            <Button common:KeyDispatcher.TipKey="-" x:Name="btn" Tag="{Binding}" Focusable="False" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Title}"
                     MouseEnter="Task_MouseEnter" MouseLeave="Task_MouseLeave" Click="Task_Click"
                     PreviewMouseRightButtonUp="Task_RightClick"
                     PreviewMouseLeftButtonDown="Task_MouseDown" PreviewMouseMove="Task_MouseMove">
@@ -84,7 +85,7 @@
     <DockPanel x:Name="Root" Background="Transparent" LastChildFill="True">
         <!-- the inner edge, for resizing while unlocked -->
         <Border x:Name="Grip" DockPanel.Dock="Top" Height="4" Background="Transparent" Visibility="Collapsed"/>
-        <Button x:Name="StartButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Width="44" Click="Start_Click"
+        <Button common:KeyDispatcher.TipKey="-" x:Name="StartButton" DockPanel.Dock="Left" Style="{StaticResource BarButton}" Width="44" Click="Start_Click"
                 PreviewMouseRightButtonUp="Start_RightClick" ToolTip="Start" AutomationProperties.Name="Start">
             <!-- Windows 11's logo: its blue gradient over four squares, clipped at whole pixels in DrawStartLogo -->
             <Rectangle x:Name="StartGlyph" Width="20" Height="20">
@@ -96,9 +97,9 @@
                 </Rectangle.Fill>
             </Rectangle>
         </Button>
-        <Border x:Name="DesktopButton" DockPanel.Dock="Right" Width="8" Background="Transparent" BorderThickness="1,0,0,0"
+        <Border common:KeyDispatcher.TipKey="bardesktop" x:Name="DesktopButton" DockPanel.Dock="Right" Width="8" Background="Transparent" BorderThickness="1,0,0,0"
                 BorderBrush="{DynamicResource DividerBrush}" ToolTip="Show the desktop" MouseLeftButtonUp="Desktop_Click"/>
-        <Button x:Name="ClockButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Padding="8,0" Click="Clock_Click" AutomationProperties.Name="Clock">
+        <Button common:KeyDispatcher.TipKey="-" x:Name="ClockButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Padding="8,0" Click="Clock_Click" AutomationProperties.Name="Clock">
             <!-- fixed line heights, then nudged up: Segoe UI leaves more room under its text than above, so the centred clock looked low/high next to the icons -->
             <!-- shrinks (never grows) to fit a slim side bar or a thin bar instead of being cut off -->
             <Viewbox StretchDirection="DownOnly">
@@ -110,7 +111,7 @@
             </Viewbox>
         </Button>
         <WrapPanel x:Name="TrayPanel" DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-        <Button x:Name="TrayChevron" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Click="Chevron_Click" ToolTip="Show hidden icons" AutomationProperties.Name="Show hidden icons">
+        <Button common:KeyDispatcher.TipKey="-" x:Name="TrayChevron" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Click="Chevron_Click" ToolTip="Show hidden icons" AutomationProperties.Name="Show hidden icons">
             <TextBlock x:Name="ChevronGlyph" Style="{StaticResource Glyph}" FontSize="13" Text="&#xE70E;"/>
         </Button>
         <ItemsControl x:Name="Tasks" Focusable="False">

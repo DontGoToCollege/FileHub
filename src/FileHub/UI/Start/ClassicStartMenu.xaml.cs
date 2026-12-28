@@ -118,10 +118,17 @@ public partial class ClassicStartMenu : Window, IKeySurface
         _ => new[] { "start" },
     };
 
+    public Area? KeyArea() => Area.Start;
+
     public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
+        var picked = Focused is DependencyObject at ? (Ancestor<ListBox>(at) is { } box ? box.SelectedItem : AllTree.SelectedItem) as AppEntry : null;
         switch (action.Id)
         {
+            case "startlocation" or "startpin" when picked != null && !picked.Target.StartsWith("::"):
+                _menuTarget = picked;
+                if (action.Id == "startpin") Pin_Click(this, new RoutedEventArgs()); else OpenLocation_Click(this, new RoutedEventArgs());
+                return KeyResult.Used;
             case "startclose":   // Esc clears the search first, then closes
                 if (SearchBox.Text.Length > 0) { SearchBox.Text = ""; SearchBox.Focus(); } else HideMenu(restoreFocus: true);
                 return KeyResult.Used;
@@ -699,6 +706,7 @@ public partial class ClassicStartMenu : Window, IKeySurface
             if (name == "") { Places.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x30, 0x80, 0x80, 0x80)), Margin = new Thickness(10, 6, 10, 6) }); continue; }
             if (target.Length == 0) continue;
             var b = new Button { Content = name, Style = (Style)Resources["Flat"] };
+            Common.KeyDispatcher.SetTipKey(b, Common.KeyDispatcher.None);
             b.Click += (_, _) => { HideMenu(); Open(target); };
             Places.Children.Add(b);
         }

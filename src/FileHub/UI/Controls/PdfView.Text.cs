@@ -59,7 +59,7 @@ public sealed partial class PdfView
         _surface.MouseLeftButtonUp += (_, e) => { Up(e.GetPosition(_surface)); _surface.ReleaseMouseCapture(); };
         _surface.LostMouseCapture += (_, _) => { _pressed = false; _dragScroll?.Stop(); if (_drag != null) { _drag = null; _surface.InvalidateVisual(); } };
         _surface.MouseLeave += (_, _) => { if (!_pressed) Hover(null); };
-        _surface.ContextMenu = new ContextMenu();
+        _surface.ContextMenu = FileHub.UI.Common.MenuKeys.For(new ContextMenu(), FileHub.Core.Keys.Area.Pdf);
         _surface.ContextMenuOpening += (_, e) =>
         {
             if (_layout == null) { e.Handled = true; return; }
@@ -276,7 +276,7 @@ public sealed partial class PdfView
         yield return ("Copy", KeyText("viewercopy"), HasSelection, () => CopySelection());
         yield return ("Select all", "Ctrl+A", true, SelectAll);
         if (LinkAt(at)?.Uri is { } uri)
-            yield return ("Copy link address", "", true, () => { if (App.TestMode) _copied = uri; else FileOperations.CopyText(uri); });
+            yield return ("Copy link address", "", true, () => CopyLink(at));
         if (_markOpen && CanMark && HasSelection)
         {
             yield return ("Highlight", "", true, () => MarkSelection(PdfMarkKind.Highlight));
@@ -294,6 +294,14 @@ public sealed partial class PdfView
         }
         yield return ("Print…", KeyText("viewerprint"), true, () => ShowPrint());
         yield return ("Document properties", KeyText("viewerinfo"), true, ToggleProperties);
+    }
+
+    /// <summary>The address of the link at a point of the pages' area goes to the clipboard; false with no link there.</summary>
+    private bool CopyLink(Point at)
+    {
+        if (LinkAt(at)?.Uri is not { } uri) return false;
+        if (App.TestMode) _copied = uri; else FileOperations.CopyText(uri);
+        return true;
     }
 
     private static string KeyText(string id) => Core.Settings.Shortcuts.Get(id);

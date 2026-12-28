@@ -26,6 +26,7 @@ namespace FileHub.UI.Explorer
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 12, 0),
             };
             var cancel = new Button { Name = "PickCancel", Content = "Cancel", MinWidth = 90, Margin = new Thickness(0, 6, 10, 6) };
+            UI.Common.KeyDispatcher.SetTipKey(cancel, UI.Common.KeyDispatcher.None);
             cancel.Click += (_, _) => Close();
             var bar = new DockPanel();
             DockPanel.SetDock(cancel, Dock.Right);

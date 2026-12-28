@@ -271,7 +271,7 @@ public partial class ExplorerPane
                 ActionHistory.Trim();
             }
         };
-        menu.Items.Add(keep);
+        menu.Items.Add(keep.Id("historylength"));
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 
@@ -285,30 +285,30 @@ public partial class ExplorerPane
         var nw = new MenuItem { Header = "Open folders from the Start menu and other programs in a new window", IsCheckable = true, IsChecked = x.OpenFoldersInNewWindow,
                                 ToolTip = "The Start menu, scripts, shortcuts and folders opened in Windows each get their own window. Off: they open as a tab in the last window." };
         nw.Click += (_, _) => { x.OpenFoldersInNewWindow = nw.IsChecked; AppSettings.Current.Save(); };
-        menu.Items.Add(nw);
+        menu.Items.Add(nw.Id("settings.newwindow"));
         var own = new MenuItem { Header = "Open folders in a new tab", IsCheckable = true, IsChecked = x.OpenEachFolderInNewTab,
                                  ToolTip = "Double-clicking a folder here opens it in a new tab. Off: it opens in the same tab." };
         own.Click += (_, _) => { x.OpenEachFolderInNewTab = own.IsChecked; AppSettings.Current.Save(); };
-        menu.Items.Insert(0, own);
+        menu.Items.Insert(0, own.Id("settings.newtab"));
         var cd = new MenuItem { Header = "Copy files when moved to another drive", IsCheckable = true, IsChecked = x.CopyAcrossDrives,
                                 ToolTip = "Like Windows: dragging files to another drive copies them and leaves the originals (hold Shift to move). Off: they move." };
         cd.Click += (_, _) => { x.CopyAcrossDrives = cd.IsChecked; AppSettings.Current.Save(); };
-        menu.Items.Insert(1, cd);
+        menu.Items.Insert(1, cd.Id("settings.copyacross"));
         var fh = new MenuItem { Header = "Open folders in FileHub instead of Windows Explorer", IsCheckable = true, IsChecked = x.OpenFoldersInFileHub };
         fh.Click += (_, _) => { x.OpenFoldersInFileHub = fh.IsChecked; AppSettings.Current.Save(); App.ApplySettings(); };
-        menu.Items.Add(fh);
+        menu.Items.Add(fh.Id("settings.infilehub"));
         var zf = new MenuItem { Header = "Open archives (.zip, .7z, .rar…) as folders", IsCheckable = true, IsChecked = x.OpenZipAsFolder,
                                 ToolTip = "Double-click an archive to look inside it here (.7z, .rar, .tar, .iso and .cab need 7-Zip from Hub → Dependencies). Off: its default program opens it." };
         zf.Click += (_, _) => { x.OpenZipAsFolder = zf.IsChecked; AppSettings.Current.Save(); };
-        menu.Items.Add(zf);
+        menu.Items.Add(zf.Id("settings.zip"));
         var om = new MenuItem { Header = "Open pictures and videos in FileHub", IsCheckable = true, IsChecked = x.OpenMediaInFileHub,
                                 ToolTip = "Enter or a double-click on a picture opens it in FileHub's viewer, filling the window. Off: its default program opens it." };
         om.Click += (_, _) => { x.OpenMediaInFileHub = om.IsChecked; AppSettings.Current.Save(); };
-        menu.Items.Add(om);
+        menu.Items.Add(om.Id("settings.media"));
         menu.Items.Add(new Separator());
         var all = new MenuItem { Header = "All settings…" };
         all.Click += (_, _) => App.ShowHub(null, "general");
-        menu.Items.Add(all);
+        menu.Items.Add(all.Id("settings.all"));
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 

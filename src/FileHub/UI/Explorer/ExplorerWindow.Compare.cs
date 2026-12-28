@@ -61,6 +61,7 @@ public sealed class PaneCompare
         Button Make(string name, string text, string tip, Action click)
         {
             var b = new Button { Name = name, Content = text, ToolTip = tip, Margin = new Thickness(6, 0, 0, 0), IsEnabled = false };
+            UI.Common.KeyDispatcher.SetTipKey(b, name == "CompareClose" ? "compare" : UI.Common.KeyDispatcher.None);
             b.Click += (_, _) => click();
             return b;
         }

@@ -172,7 +172,7 @@ public partial class TaskbarWindow
         var pin = Pins.PinFor(t);
         foreach (var (category, items) in t.IsPin ? JumpList.For(t) : JumpList.For(t.Hwnd))
         {
-            if (category.Length > 0) m.Items.Add(new MenuItem { Header = category, IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            if (category.Length > 0) m.Items.Add(new MenuItem { Header = category, IsEnabled = false, FontWeight = FontWeights.SemiBold }.Id("#category"));
             foreach (var j in items)
             {
                 if (j.Separator) { m.Items.Add(new Separator()); continue; }
@@ -185,7 +185,7 @@ public partial class TaskbarWindow
         string target = t.IsPin ? t.PinPath : Pins.PathFor(t);
         if (target.Length > 0)
         {
-            var app = Add(m, pin?.Title ?? Pins.AppName(t.Exe), () => TaskbarManager.Run(target));
+            var app = Add(m, pin?.Title ?? Pins.AppName(t.Exe), () => TaskbarManager.Run(target)).Id("taskbarapp");
             if (t.Icon != null) app.Icon = new Image { Source = t.Icon, Width = 16, Height = 16 };
         }
         if (pin != null) Add(m, "Unpin from taskbar", () => Pins.Remove(pin));

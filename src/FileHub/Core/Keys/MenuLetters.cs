@@ -3,60 +3,39 @@ using FileHub.Core.Settings;
 namespace FileHub.Core.Keys;
 
 /// <summary>
-/// The letter of every entry in a menu: an action's usual one, else one from its name, left hand only. Never one twice in
-/// a level. Ids are the entry's command, or its label without spaces; "#…" marks a list that varies, "win:…" a Windows entry.
+/// The letter of every entry in a menu: an action's is its key in the menu's area (<see cref="AreaKeys"/>), any other
+/// entry's comes from its name, never one an action of the area answers to. Never one twice in a level. Ids are the
+/// entry's command, or its label without spaces; "#…" marks a list that varies, "win:…" a Windows entry.
 /// </summary>
 public static class MenuLetters
 {
     public sealed record Entry(string Id, string Label, bool Varying = false, bool Enabled = true);
 
-    private const string Left = "QWERTASDFGZXCVB";
-    private static readonly string[] Digits = { "1", "2", "3", "4", "5" };
-    private static readonly string[] Spare = Left.Select(c => c.ToString()).Concat(Left.Select(c => "Shift+" + c)).Concat(Digits).ToArray();
+    private const string Left = "QWERTASDFGZXCVB", Right = "YUIOPHJKLNM", Digits = "12345";
 
-    /// <summary>Every key a menu takes (a bare one with no entry does nothing).</summary>
-    public static readonly HashSet<string> Keys = new(Spare, StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] Spare = Left.Select(c => c.ToString()).Concat(Left.Select(c => "Shift+" + c))
+        .Concat((Right + Digits).Select(c => c.ToString())).Concat(Right.Select(c => "Shift+" + c)).ToArray();
 
-    /// <summary>One action keeps one letter in every menu.</summary>
-    private static readonly Dictionary<string, string> Usual = Table(
-        ("E", "open view restore markuptools play pause expandgroups"), ("Shift+E", "newtab restoreall edittext"),
-        ("W", "newwindow openwith new win:new newsignature"), ("Shift+W", "showmoreoptions devicemore"),
-        ("X", "cut zipextract"), ("Shift+X", "contextmenu"),
-        ("C", "copy copyimage copyto fav.choose collapsegroups screenshot"), ("Shift+C", "copypath copylinkaddress"),
-        ("V", "paste pasteinto"), ("Shift+V", "viewtree"),
-        ("Q", "properties documentproperties"), ("Shift+Q", "checksums checksumsandcompare"),
-        ("D", "delete deletemarkup view6 tree.view6 sortdesc speed fav.addprogram"), ("Shift+D", "findduplicates"),
-        ("R", "rename refresh rotateright underline fav.remove"), ("Shift+R", "rotateleft print"),
-        ("S", "copysend sendto subtitles save"), ("Shift+S", "pin pintostart unpinfromstart slideshow"),
-        ("T", "openterminal newfile win:.txt mute strikethrough"), ("Shift+T", "timeperpicture"),
-        ("F", "openhub convertto newfolder win:newfolder fullwindow backtofiles find"), ("Shift+F", "spacemap fullscreen leavefullscreen"),
-        ("B", "compare crop emptybin"), ("Shift+B", "mergepdfs"),
-        ("Z", "compress snapleft undo"), ("Shift+Z", "redo"),
-        ("A", "showinexplorer sortby selectall sortasc audiotrack fav.add"), ("Shift+A", "sorttree showinfolder openfolder openfilelocation fav.addself"),
-        ("G", "colourtag groupby highlight"), ("Shift+G", "grouptree"),
-        ("1", "compress.7z view1 tree.view1"), ("2", "compress.lock view2 tree.view2"), ("3", "view3 tree.view3"), ("4", "view4 tree.view4"), ("5", "view5 tree.view5"),
-        ("X", "snapright"));
-
-    private static Dictionary<string, string> Table(params (string Letter, string Ids)[] rows)
+    /// <summary>A bare letter or digit, or one with Shift: a menu takes these even with no entry for them.</summary>
+    public static bool IsMenuKey(string gesture)
     {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (letter, ids) in rows) foreach (var id in ids.Split(' ')) map.Add(id, letter);
-        return map;
+        var key = gesture.StartsWith("Shift+", StringComparison.Ordinal) ? gesture[6..] : gesture;
+        return key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]) || key == "Oem3";
     }
 
-    /// <summary>The letter an action has in every menu: the owner's, else FileHub's usual one; "" when it comes from its name.</summary>
-    public static string Get(string id) => AppSettings.Current.General.MenuLetters.TryGetValue(id, out var v) ? v : Usual.GetValueOrDefault(id, "");
-
-    /// <summary>The owner's own letter for an entry ("T", "Shift+T"); null goes back to FileHub's.</summary>
-    public static void Set(string id, string? letter)
+    /// <summary>The letter of a sort (or "Ascending", "Descending") in Sort by: the key its Ctrl+Alt hotkey ends with.</summary>
+    public static string Sort(string field)
     {
-        var own = AppSettings.Current.General.MenuLetters;
-        if (letter == null || letter == Usual.GetValueOrDefault(id, "")) own.Remove(id);
-        else own[id] = letter;
+        var keys = new[] { AppSettings.Current.Explorer.SortHotkeys.GetValueOrDefault(field, ""), Shortcuts.Get($"sort.{field}~2") };
+        foreach (var k in keys) if (k.StartsWith("Ctrl+Alt+", StringComparison.Ordinal) && k.Length == 10) return k[9..];
+        return keys.FirstOrDefault(k => k.Length > 0) ?? "";
     }
 
-    /// <summary>One level's letters, "" for none. Greyed entries keep their usual letter and take no other.</summary>
-    public static string[] Assign(IReadOnlyList<Entry> level)
+    /// <summary>The field a sort entry sorts by, or null.</summary>
+    public static string? SortField(string id) => id.StartsWith("#sort.", StringComparison.Ordinal) ? id[6..] : id == "sortasc" ? "Ascending" : id == "sortdesc" ? "Descending" : null;
+
+    /// <summary>One level's letters as gestures, "" for none. A greyed action keeps its letter; other greyed entries have none.</summary>
+    public static string[] Assign(IReadOnlyList<Entry> level, Area? area)
     {
         var got = Enumerable.Repeat("", level.Count).ToArray();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -64,24 +43,31 @@ public static class MenuLetters
         {
             foreach (var k in wanted) if (got[i].Length == 0 && k.Length > 0 && used.Add(k)) got[i] = k;
         }
-        IEnumerable<int> Open(Func<Entry, bool> which) => Enumerable.Range(0, level.Count).Where(i => got[i].Length == 0 && level[i].Enabled && which(level[i]));
+        for (int i = 0; i < level.Count; i++)
+        {
+            if (area is { } a && AreaKeys.ForEntry(a, level[i].Id) is { } action) Take(i, new[] { AreaKeys.Letter(a, action) });
+            else if (SortField(level[i].Id) is { } field) Take(i, new[] { Sort(field) });
+        }
+        // the leftover letters: none that does something in the area
+        var taken = area is { } x ? AreaKeys.Taken(x) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> Free(IEnumerable<string> keys) => keys.Where(k => !taken.Contains(k));
+        bool Own(Entry e) => area is { } a && AreaKeys.ForEntry(a, e.Id) != null || SortField(e.Id) != null;
+        IEnumerable<int> Open(Func<Entry, bool> which) => Enumerable.Range(0, level.Count).Where(i => got[i].Length == 0 && level[i].Enabled && !Own(level[i]) && which(level[i]));
         static bool Windows(Entry e) => e.Id.StartsWith("win:", StringComparison.Ordinal);
 
-        var own = AppSettings.Current.General.MenuLetters;
-        for (int i = 0; i < level.Count; i++) if (own.TryGetValue(level[i].Id, out var k)) Take(i, new[] { k });
-        for (int i = 0; i < level.Count; i++) Take(i, new[] { Get(level[i].Id) });
-        foreach (int i in Open(e => e.Varying)) Take(i, Digits);
-        foreach (int i in Open(e => !e.Varying && !Windows(e))) Take(i, FromName(level[i].Label).Concat(Spare));
-        foreach (int i in Open(e => e.Varying)) Take(i, Spare);
-        foreach (int i in Open(Windows)) Take(i, FromName(level[i].Label).Concat(Spare));
+        foreach (int i in Open(e => e.Varying)) Take(i, Free(Digits.Select(c => c.ToString())));
+        foreach (int i in Open(e => !e.Varying && !Windows(e))) Take(i, Free(FromName(level[i].Label).Concat(Spare)));
+        foreach (int i in Open(e => e.Varying)) Take(i, Free(Spare));
+        foreach (int i in Open(Windows)) Take(i, Free(FromName(level[i].Label).Concat(Spare)));
         return got;
     }
 
-    /// <summary>The first letters of the words, then the other letters, then the same with Shift.</summary>
+    /// <summary>The first letters of the words, then the other letters, then the same with Shift; left hand before right.</summary>
     private static IEnumerable<string> FromName(string label)
     {
         var words = label.ToUpperInvariant().Split(new[] { ' ', '-', '_', '/', '(', '.' }, StringSplitOptions.RemoveEmptyEntries);
-        var letters = words.Select(w => w[0]).Concat(words.SelectMany(w => w)).Where(Left.Contains).Select(c => c.ToString()).Distinct().ToList();
-        return letters.Concat(letters.Select(c => "Shift+" + c));
+        var letters = words.Select(w => w[0]).Concat(words.SelectMany(w => w)).Where(char.IsAsciiLetterUpper).Distinct().ToList();
+        var ordered = letters.Where(Left.Contains).Concat(letters.Where(Right.Contains)).Select(c => c.ToString()).ToList();
+        return ordered.Concat(ordered.Select(c => "Shift+" + c));
     }
 }

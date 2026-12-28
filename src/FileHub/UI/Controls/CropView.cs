@@ -85,6 +85,7 @@ public sealed class CropView : Grid
         _save.SetResourceReference(StyleProperty, "AccentButton");
         _save.ToolTip = "Save (Enter)"; _cancel.ToolTip = "Cancel (Esc)";
         AutomationProperties.SetName(_save, "Save crop"); AutomationProperties.SetName(_cancel, "Cancel crop");
+        Common.KeyDispatcher.SetTipKey(_save, "=Enter"); Common.KeyDispatcher.SetTipKey(_cancel, "=Esc");
         _save.Click += (_, _) => SaveRequested?.Invoke();
         _cancel.Click += (_, _) => CancelRequested?.Invoke();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { _copy, _save, _cancel, _busy } };
@@ -118,6 +119,7 @@ public sealed class CropView : Grid
     {
         var b = new Button { Content = "\uE7AD", FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = says, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0) };
         AutomationProperties.SetName(b, says);
+        Common.KeyDispatcher.SetTipKey(b, Common.KeyDispatcher.None);
         return b;
     }
 

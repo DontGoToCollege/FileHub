@@ -135,6 +135,14 @@ public partial class ExplorerPane
         return true;
     }
 
+    /// <summary>A viewer button's command from its key; false with nothing shown.</summary>
+    public bool ViewerCommand(string cmd)
+    {
+        if (MediaItem == null) return false;
+        VideoAction(cmd);
+        return true;
+    }
+
     /// <summary>uosc's FileHub buttons (<c>script-message filehub &lt;cmd&gt;</c>) and the video menu's window commands.</summary>
     private void VideoAction(string cmd)
     {

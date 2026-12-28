@@ -29,6 +29,19 @@ function Controls:init()
 	self:init_options()
 end
 
+-- FileHub: the key badges on the buttons while its key tips are up ({} takes them off)
+function Controls:filehub_badges(badges)
+	local done = {}
+	for _, control in ipairs(self.controls) do
+		if control.element then
+			control.element.filehub_badge = badges[control.filehub_name]
+			if control.element.filehub_badge then done[#done + 1] = control.filehub_name .. '=' .. control.element.filehub_badge end
+		end
+	end
+	mp.set_property('user-data/filehub/badged', table.concat(done, ' '))
+	request_render()
+end
+
 function Controls:destroy()
 	self:destroy_elements()
 	Element.destroy(self)
@@ -88,6 +101,9 @@ function Controls:init_options()
 		local tooltip = config_tooltip[2]
 		config = shorthands[config_tooltip[1]]
 			and split(shorthands[config_tooltip[1]], ' *%? *')[1] or config_tooltip[1]
+		-- FileHub: the button's name for its key badge
+		local filehub_name = config:match('script%-message filehub (%S+)') or config:match('script%-binding uosc/([%w%-]+)')
+			or config:match('^cycle:[%w_]+:([%w%-]+)') or config
 		local config_badge = split(config, ' *# *')
 		config = config_badge[1]
 		local badge = config_badge[2]
@@ -124,7 +140,7 @@ function Controls:init_options()
 		end
 
 		-- Create a control element
-		local control = {dispositions = dispositions, kind = kind}
+		local control = {dispositions = dispositions, kind = kind, filehub_name = filehub_name}
 
 		if kind == 'space' then
 			control.sizing = 'space'

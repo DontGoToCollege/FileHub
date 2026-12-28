@@ -301,6 +301,8 @@ public partial class ExplorerPane
     /// <param name="woken">after a wake: runs once, never re-checking (a drive still reported asleep looped here)</param>
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel, bool woken = false)
     {
+        // Ctrl+B, G and the rest on a phone or in the bin: only what their menus offer there
+        if (cmd is "compress" or "pin" or "openterminal" or "openwith" or "showinexplorer" or "openhub" or "newtab" && InBin) return;
         // a --press key never writes the owner's clipboard, nor pastes what is on it
         if (KeyInput.Sent && cmd is "copy" or "cut" or "copypath" or "paste" or "pasteinto") { Log.Info($"Test clipboard: {cmd} of {sel.Count} (not touched)"); return; }
         if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies (DeviceActions)
@@ -315,7 +317,7 @@ public partial class ExplorerPane
         var paths = sel.Where(i => !i.IsVirtual).Select(i => i.FullPath).ToList();
         string? folder = Tab.IsVirtual ? null : Tab.Path;
         // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
-        if (!woken && cmd is "open" or "openwith" or "crop" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo" or "redo"
+        if (!woken && cmd is "open" or "openwith" or "compress" or "crop" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo" or "redo"
             && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
             && !(cmd == "open" && sel.All(i => i.IsDirectory)))
         {
@@ -348,7 +350,7 @@ public partial class ExplorerPane
                         if (FileOperations.Copy(Hwnd, all, dest) && Window.GetWindow(this) is ExplorerWindow w) w.OpenTab(dest);
                     }
                     return;
-                case "cut" or "newfile" or "properties" or "openterminal" or "showinexplorer" or "openwith" or "copypath":
+                case "cut" or "newfile" or "properties" or "openterminal" or "showinexplorer" or "openwith" or "copypath" or "compress" or "pin":
                     return;
             }
         }
@@ -356,7 +358,9 @@ public partial class ExplorerPane
         {
             case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
             case "crop": if (sel.Count == 1) { OpenInViewer(sel[0]); if (woken) Media.ViewNow(); Media.CropWhenShown(sel[0].FullPath); } break;
-            case "openwith": if (paths.Count > 0) ShellUtil.OpenWith(paths[0], Hwnd); break;
+            case "openwith": if (paths.Count == 1 && !sel[0].IsDirectory) ShellUtil.OpenWith(paths[0], Hwnd); break;   // one file, as in the menu
+            case "compress": Tools.CompressMenu.Zip(this, sel); break;
+            case "pin": if (sel.Count == 1 && paths.Count == 1) { if (App.IsPinnedToStart(paths[0])) App.UnpinFromStart(paths[0]); else App.PinToStart(paths[0]); } break;
             case "newtab": if (sel.Count > 0 && sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(sel[0].FullPath); break;
             case "newwindow": if (sel.Count > 0 && sel[0].IsDirectory) App.ShowExplorer(sel[0].FullPath, newWindow: true); break;
             case "cut": if (paths.Count > 0) FileOperations.CopyToClipboard(paths, true); break;

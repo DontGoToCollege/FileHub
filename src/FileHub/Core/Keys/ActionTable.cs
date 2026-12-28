@@ -32,7 +32,7 @@ public static class ActionTable
         A("subtitles.key", "subtitles", "*", repeats: true),
         A("crop.key", "crop", "*"), A("slideshow.key", "slideshow", "*", repeats: true),
         // the quick preview: the shown file's ids are the list's and the viewer's ("preview" + the command)
-        A("previewclose", "preview", "=Esc,quickpreview", also: true), A("previewopen", "preview", "open", also: true),
+        A("previewclose", "preview", "=Esc,quickpreview", also: true), A("previewopen", "preview", "open,open2", also: true),
         A("previewdelete", "preview", "delete", also: true), A("previewpermanentdelete", "preview", "permanentdelete", also: true), A("previewrename", "preview", "rename", also: true),
         A("previewprev", "preview", "=Left,=Up"), A("previewnext", "preview", "=Right,=Down"),
         A("previewpageup", "preview", "=PageUp"), A("previewpagedown", "preview", "=PageDown"), A("previewtop", "preview", "=Home"), A("previewbottom", "preview", "=End"),
@@ -50,8 +50,9 @@ public static class ActionTable
         A("viewerjumpfwd", "video", repeats: true), A("viewerjumpback", "video", repeats: true), A("viewernextfile", "video", repeats: true), A("viewerprevfile", "video", repeats: true),
         A("viewervolup", "video", repeats: true), A("viewervoldown", "video", repeats: true), A("viewerframe", "video", repeats: true), A("viewerframeback", "video", repeats: true),
         A("viewerfaster", "video"), A("viewerslower", "video"), A("viewermute", "video"), A("viewersubs", "video"), A("viewernextsub", "video"),
-        A("viewernextaudio", "video"), A("viewershot", "video"),
+        A("viewernextaudio", "video"), A("viewershot", "video"), A("viewervideocrop", "video"), A("viewerproperties", "video"),
 
+        A("pdfhighlight", "pdf"), A("pdfunderline", "pdf"), A("pdfstrike", "pdf"), A("pdfnote", "pdf"), A("pdfcopylink", "pdf"),
         A("viewerfitpage", "pdf"), A("viewerprint", "pdf"), A("viewersave", "pdf"), A("viewersaveas", "pdf"), A("viewerredo", "pdf"), A("viewermarkup", "pdf"),
 
         // in Full window and fullscreen Back leaves the viewer instead of the folder
@@ -61,10 +62,12 @@ public static class ActionTable
         A("viewerrotate", "viewer"), A("viewerrotateleft", "viewer"), A("viewerinfo", "viewer"), A("viewercopy", "viewer"), A("viewerhud", "viewer"),
         A("viewerzoomin", "viewer", repeats: true), A("viewerzoomin2", "viewer", repeats: true), A("viewerzoomout", "viewer", repeats: true), A("viewerzoomout2", "viewer", repeats: true),
         A("viewerfliph", "viewer"), A("viewerflipv", "viewer"), A("viewerslideshow", "viewer"),
+        A("viewercrop", "viewer"), A("vieweropenwith", "viewer"), A("viewerfolder", "viewer"),
 
         // Space in the list beside a playing video or sound is play/pause, before it is the quick preview
         A("listplay", "list", "viewerplay", also: true),
-        A("quickpreview", "list"), A("properties", "list"), A("open", "list"), A("permanentdelete", "list"), A("delete", "list"), A("rename", "list"),
+        A("quickpreview", "list"), A("properties", "list", "properties,properties2"), A("open", "list", "open,open2"),
+        A("opentab", "list"), A("openwith", "list"), A("openterminal", "list"), A("openhub", "list"), A("compress", "list"), A("showinexplorer", "list"), A("pin", "list"), A("permanentdelete", "list"), A("delete", "list"), A("rename", "list"),
         A("refresh", "list", also: true), A("uplist", "list"), A("copy", "list"), A("cut", "list"), A("paste", "list"), A("selectall", "list"),
         A("newfolder", "list", also: true), A("up", "list", also: true), A("back", "list", also: true), A("forward", "list", also: true),
 
@@ -74,7 +77,8 @@ public static class ActionTable
         A("settingsopen", "settingsresults", "=Enter"), A("settingsback", "settingsresults", "=Esc"),
 
         // both Start menus
-        A("startclose", "start", "=Esc"), A("startopen", "startlist", "=Enter"), A("starttop", "startlist", "=Up"), A("starttype", "startlist", TypingKeys),
+        A("startclose", "start", "=Esc"), A("startopen", "startlist", "=Enter,open,open2", also: true), A("startlocation", "startlist", "showinexplorer", also: true), A("startpin", "startlist", "pin", also: true),
+        A("startcopy", "startlist", "copy", also: true), A("startopenwith", "startlist", "openwith", also: true), A("startproperties", "startlist", "properties,properties2", also: true), A("startcopypath", "startlist", "copypath", also: true), A("startterminal", "startlist", "openterminal", also: true), A("starttop", "startlist", "=Up"), A("starttype", "startlist", TypingKeys),
 
         // the PDF page manager
         A("pagesclose", "pdfpages", "=Esc"), A("pagesdelete", "pdfpages", "viewerdelete,=Delete,=Shift+Delete", also: true),
@@ -87,7 +91,9 @@ public static class ActionTable
         // FileHub's taskbar and its thumbnail previews, once the "focus" key has lent them the keyboard
         A("barmove", "taskbar", "=Left,=Right,=Up,=Down,=Tab,=Shift+Tab", repeats: true), A("barfirst", "taskbar", "=Home"), A("barlast", "taskbar", "=End"),
         A("baropen", "taskbar", "=Enter,=Space"), A("barmenu", "taskbar", "=Apps,=Shift+F10"), A("barwindowmenu", "taskbar", "=Shift+Apps"),
-        A("barclose", "taskbar", "=Delete"), A("barleave", "taskbar", "=Esc"),
+        A("barclose", "taskbar", "barclose,=Delete"), A("barleave", "taskbar", "=Esc"),
+        A("barrestore", "taskbar"), A("barmin", "taskbar"), A("barmax", "taskbar"), A("barcloseall", "taskbar"), A("barpin", "taskbar"),
+        A("bartaskmgr", "taskbar"), A("bardesktop", "taskbar"), A("barsettings", "taskbar"),
         // the space map's blocks
         A("spacemove", "spacemap", "=Left,=Right,=Up,=Down", repeats: true), A("spaceopen", "spacemap", "=Enter"), A("spacemenu", "spacemap", "=Apps,=Shift+F10"),
         A("spaceup", "spacemap", "uplist,up", also: true), A("spaceback", "spacemap", "back,back2", also: true),

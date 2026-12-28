@@ -10,7 +10,8 @@ public static class Shortcuts
     public sealed record Def(string Id, string Group, string Label, string Default);
 
     public const string Global = "Anywhere in Windows", Window = "Explorer window", List = "File list (Explorer and Hub results)", Hub = "File Hub",
-        MediaViewer = "Media viewer (while it has focus or fills the window)";
+        MediaViewer = "Media viewer (while it has focus or fills the window)",
+        Bar = "Taskbar (while it has the keys)";
 
     public static readonly Def[] All =
     {
@@ -54,7 +55,7 @@ public static class Shortcuts
         new("view5", Window, "View: List", "Ctrl+Shift+5"),
         new("view6", Window, "View: Details", "Ctrl+Shift+6"),
         new("address2", Window, "Address bar (second key)", "Alt+D"),
-        new("search2", Window, "Search box (second key)", "Ctrl+E"),
+        new("search2", Window, "Search box (second key)", ""),
         new("undo2", Window, "Undo (second key)", "Alt+Z"),
         new("back2", Window, "Back (keyboard Back key)", "BrowserBack"),
         new("forward2", Window, "Forward (keyboard Forward key)", "BrowserForward"),
@@ -74,6 +75,24 @@ public static class Shortcuts
         new("delete", List, "Recycle", "Delete"),
         new("permanentdelete", List, "Delete permanently", "Shift+Delete"),
         new("openfolder", Hub, "Open the result's folder", "Ctrl+Enter"),
+        new("open2", List, "Open (second key)", "Ctrl+E"),
+        new("properties2", List, "Properties (second key)", "Ctrl+Q"),
+        new("opentab", List, "Open in new tab", "Ctrl+Shift+E"),
+        new("openwith", List, "Open with", "Ctrl+Shift+Q"),
+        new("openterminal", List, "Open in Terminal", "Ctrl+G"),
+        new("openhub", List, "Search this folder in File Hub", "Ctrl+Shift+G"),
+        new("compress", List, "Compress to zip", "Ctrl+B"),
+        new("showinexplorer", List, "Show in Windows Explorer (Start menu: open file location)", "Ctrl+Shift+A"),
+        new("pin", List, "Pin to or unpin from FileHub Start", "Ctrl+Shift+S"),
+        new("barrestore", Bar, "Restore the window", "E"),
+        new("barmin", Bar, "Minimize the window", "Z"),
+        new("barmax", Bar, "Maximize the window", "A"),
+        new("barclose", Bar, "Close the window", "C"),
+        new("barcloseall", Bar, "Close all windows of the app", "Shift+C"),
+        new("barpin", Bar, "Pin to or unpin from the taskbar", "Shift+S"),
+        new("bartaskmgr", Bar, "Task Manager", "T"),
+        new("bardesktop", Bar, "Show the desktop", "D"),
+        new("barsettings", Bar, "Taskbar settings", "S"),
         // left out of KeyboardHook.SetAppKeys: plain keys keep Windows' normal path while typing (media viewer plan, section 6)
         new("viewerfull", MediaViewer, "Full window (in Full window: fullscreen)", "F"),
         new("viewerframeless", MediaViewer, "Frameless Full window (no title bar or frame)", "T"),
@@ -124,6 +143,16 @@ public static class Shortcuts
         new("viewernextsub", MediaViewer, "Video: next subtitle track", "V"),
         new("viewernextaudio", MediaViewer, "Video: next audio track", "A"),
         new("viewershot", MediaViewer, "Video: screenshot (to Pictures\\Screenshots)", "S"),
+        new("viewercrop", MediaViewer, "Pictures: crop", "C"),
+        new("viewervideocrop", MediaViewer, "Video: crop", "R"),
+        new("viewerproperties", MediaViewer, "Video: Windows' properties", "Shift+R"),
+        new("vieweropenwith", MediaViewer, "Open the shown file with", "Shift+T"),
+        new("viewerfolder", MediaViewer, "Show the shown file in its folder", "Shift+B"),
+        new("pdfhighlight", MediaViewer, "PDF: highlight", "G"),
+        new("pdfunderline", MediaViewer, "PDF: underline", "V"),
+        new("pdfstrike", MediaViewer, "PDF: strikethrough", "Shift+V"),
+        new("pdfnote", MediaViewer, "PDF: edit the selected note's text", "Shift+E"),
+        new("pdfcopylink", MediaViewer, "PDF: copy the link under the pointer", "Shift+C"),
     };
 
     public static Def Find(string id) => All.First(d => d.Id == id);
@@ -136,7 +165,7 @@ public static class Shortcuts
         ["preview"] = "Alt+V", ["redo"] = "Ctrl+Shift+Z", ["tab6"] = "Alt+1", ["tab7"] = "Alt+2", ["tab8"] = "Alt+3", ["tab9"] = "Alt+4",
         ["view6"] = "Ctrl+Shift+Oem3", ["collapsegroups"] = "Ctrl+Shift+W", ["expandgroups"] = "Ctrl+Shift+X",
         ["open"] = "Alt+E", ["properties"] = "Alt+Q", ["uplist"] = "Alt+W", ["delete"] = "Ctrl+D", ["permanentdelete"] = "Shift+Alt+D",
-        ["openfolder"] = "Ctrl+Shift+E",
+        ["openfolder"] = "Ctrl+Shift+E", ["rename"] = "Ctrl+R",
         ["viewerfullscreen"] = "Shift+F", ["snapleft"] = "Ctrl+Shift+Q", ["snapright"] = "Ctrl+Shift+E", ["viewernext"] = "X", ["viewerprev"] = "Z",
         ["viewerfit"] = "Oem3", ["viewerfitpage"] = "Shift+Oem3", ["viewerzoomin"] = "W", ["viewerzoomout"] = "Q",
         ["viewerfliph"] = "Shift+G", ["viewerflipv"] = "Shift+V", ["viewerprint"] = "Ctrl+R", ["viewerredo"] = "Ctrl+Shift+Z",
@@ -153,14 +182,17 @@ public static class Shortcuts
 
     private static string Default(string id) => id.EndsWith("~2", StringComparison.Ordinal) ? DefaultSecond(id[..^2]) : Find(id).Default;
 
+    // first keys that arrived with "one key per action": like second keys, they never take a key the owner had given away
+    private static readonly HashSet<string> Later = new("open2 properties2 opentab openwith openterminal openhub compress showinexplorer pin barrestore barmin barmax barclose barcloseall barpin bartaskmgr bardesktop barsettings viewercrop viewervideocrop viewerproperties vieweropenwith viewerfolder pdfhighlight pdfunderline pdfstrike pdfnote pdfcopylink".Split(' '));
+
     /// <summary>The key bound to id; "&lt;id&gt;~2" asks for its second key.</summary>
     public static string Get(string id)
     {
         var g = AppSettings.Current.General;
         if (id == "hub") return g.HubHotkey;
         if (g.Shortcuts.TryGetValue(id, out var v)) return v;
-        if (!id.EndsWith("~2", StringComparison.Ordinal)) return Find(id).Default;
-        // a key the owner has given to something else isn't taken back by a second key that arrived later
+        if (!id.EndsWith("~2", StringComparison.Ordinal) && !Later.Contains(id)) return Find(id).Default;
+        // a key the owner has given to something else isn't taken back by a key that arrived later
         var second = Default(id);
         bool taken = second.Length > 0 && (g.HubHotkey.Equals(second, StringComparison.OrdinalIgnoreCase)
             || g.Shortcuts.Values.Any(x => x.Equals(second, StringComparison.OrdinalIgnoreCase))

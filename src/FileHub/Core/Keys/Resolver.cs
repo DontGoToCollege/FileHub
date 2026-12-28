@@ -76,12 +76,16 @@ public static class Resolver
         return a.Repeats || key is "Left" or "Right" or "Up" or "Down" or "PageUp" or "PageDown";
     }
 
+    /// <summary>Is the key one that some action of these places is bound to (not a surface that just looks at every key)?</summary>
+    public static bool Binds(IReadOnlyList<string> stack, string gesture, IEnumerable<KeyAction> actions, Func<string, string> keyOf) =>
+        Resolve(stack, gesture, null, actions, keyOf).Any(h => h.Action.Keys.Split(',').Any(s => Bound(s, keyOf).Contains(gesture, StringComparer.OrdinalIgnoreCase)));
+
     /// <summary>Should the keyboard hook take the key from other programs while these places have the keys? Never a bare
     /// letter, F1-F24 always, in a text box all of FileHub's; else only what means something here.</summary>
     public static bool Takes(IReadOnlyList<string> stack, string gesture, IEnumerable<KeyAction> actions, Func<string, string> keyOf)
     {
         if (gesture.Length == 1 && char.IsLetter(gesture[0])) return false;
         if (IsFunctionKey(KeyOf(gesture)) || stack.Any(id => Places.Find(id).Box)) return true;
-        return Resolve(stack.Append("app").ToArray(), gesture, null, actions, keyOf).Any(h => h.Action.Keys.Split(',').Any(s => Bound(s, keyOf).Contains(gesture, StringComparer.OrdinalIgnoreCase)));
+        return Binds(stack.Append("app").ToArray(), gesture, actions, keyOf);
     }
 }

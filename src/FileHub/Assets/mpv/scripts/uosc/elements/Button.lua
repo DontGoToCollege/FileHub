@@ -59,12 +59,13 @@ function Button:render()
 	-- Tooltip on hover
 	if is_hover and self.tooltip then ass:tooltip(self, self.tooltip) end
 
-	-- Badge
+	-- Badge (FileHub: a key badge takes the track count's place while key tips are up)
 	local icon_clip
-	if self.badge then
+	local badge = self.filehub_badge or self.badge
+	if badge then
 		local badge_font_size = self.font_size * 0.6
 		local badge_opts = {size = badge_font_size, color = background, opacity = visibility}
-		local badge_width = text_width(self.badge, badge_opts)
+		local badge_width = text_width(badge, badge_opts)
 		local width, height = math.ceil(badge_width + (badge_font_size / 7) * 2), math.ceil(badge_font_size * 0.93)
 		local bx, by = self.bx - 1, self.by - 1
 		ass:rect(bx - width, by - height, bx, by, {
@@ -74,7 +75,7 @@ function Button:render()
 			border = self.active and 0 or 1,
 			border_color = background,
 		})
-		ass:txt(bx - width / 2, by - height / 2, 5, self.badge, badge_opts)
+		ass:txt(bx - width / 2, by - height / 2, 5, badge, badge_opts)
 
 		local clip_border = math.max(self.font_size / 20, 1)
 		local clip_path = assdraw.ass_new()

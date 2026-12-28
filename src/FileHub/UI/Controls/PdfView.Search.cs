@@ -37,6 +37,7 @@ public sealed partial class PdfView
             var b = new Button { Name = name, Content = glyph, ToolTip = tip, Focusable = false };
             b.SetResourceReference(StyleProperty, "IconButton");
             AutomationProperties.SetName(b, says);
+            Common.KeyDispatcher.SetTipKey(b, name == "PdfFindPrev" ? "=Shift+F3" : name == "PdfFindNext" ? "=F3" : "=Esc");
             b.Click += (_, _) => click();
             row.Children.Add(b);
             return b;

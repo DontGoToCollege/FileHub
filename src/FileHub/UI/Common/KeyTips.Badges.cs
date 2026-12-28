@@ -12,12 +12,13 @@ public static partial class KeyTips
     {
         private readonly List<Target> _targets;
         private readonly string[] _codes;
+        private readonly bool[] _own;
         public string Typed { get; private set; } = "";
 
-        public Badges(FrameworkElement root, List<Target> targets, string[] codes) : base(root)
+        public Badges(FrameworkElement root, List<Target> targets, string[] codes, bool[] own) : base(root)
         {
             IsHitTestVisible = false;
-            _targets = targets; _codes = codes;
+            _targets = targets; _codes = codes; _own = own;
         }
 
         public void Type(string typed) { Typed = typed; InvalidateVisual(); }
@@ -33,8 +34,8 @@ public static partial class KeyTips
             var placed = new List<Rect>();
             for (int i = 0; i < _codes.Length; i++)
             {
-                if (!_codes[i].StartsWith(Typed, StringComparison.Ordinal)) continue;
-                var text = new FormattedText(_codes[i], CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 11, ink, dpi);
+                if (_codes[i].Length == 0 || _targets[i].Area.IsEmpty || Typed.Length > 0 && (_own[i] || !_codes[i].StartsWith(Typed, StringComparison.Ordinal))) continue;
+                var text = new FormattedText(_own[i] ? FileHub.Core.Keys.AreaKeys.Pretty(_codes[i]) : _codes[i], CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 11, ink, dpi);
                 if (Typed.Length > 0) text.SetForegroundBrush(dim, 0, Typed.Length);
                 double w = Math.Max(16, text.Width + 8), h = text.Height + 1;
                 var area = _targets[i].Area;

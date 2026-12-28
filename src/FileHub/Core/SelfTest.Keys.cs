@@ -40,8 +40,8 @@ public static partial class SelfTest
         Eq("keys: every action's place exists", () => string.Join(",", table.Select(a => a.Place).Concat(Places.All.Select(p => p.Parent).OfType<string>()).Where(p => Places.All.All(x => x.Id != p))), "");
         Eq("keys: every source is a shortcut", () => string.Join(",", table.SelectMany(a => a.Keys.Split(',')).Where(k => k != "*" && !k.StartsWith('=') && Shortcuts.All.All(d => d.Id != k))), "");
         Eq("keys: every shortcut has a place", () => string.Join(",", Shortcuts.All.Where(d => d.Group != Shortcuts.Hub && ActionTable.PlaceOf(d.Id) == "hub").Select(d => d.Id)), "");
-        Eq("keys: defaults unique within a place", () => string.Join(",", Shortcuts.All.GroupBy(d => (ActionTable.PlaceOf(d.Id), d.Default.ToUpperInvariant())).Where(g => g.Count() > 1).Select(g => g.Key.Item2)), "");
-        Eq("keys: a global default is nobody else's", () => string.Join(",", Shortcuts.All.Where(d => d.Group == Shortcuts.Global && Shortcuts.All.Count(x => x.Default == d.Default) > 1).Select(d => d.Id)), "");
+        Eq("keys: defaults unique within a place", () => string.Join(",", Shortcuts.All.Where(d => d.Default.Length > 0).GroupBy(d => (ActionTable.PlaceOf(d.Id), d.Default.ToUpperInvariant())).Where(g => g.Count() > 1).Select(g => g.Key.Item2)), "");
+        Eq("keys: a global default is nobody else's", () => string.Join(",", Shortcuts.All.Where(d => d.Group == Shortcuts.Global && d.Default.Length > 0 && Shortcuts.All.Count(x => x.Default == d.Default) > 1).Select(d => d.Id)), "");
         Eq("keys: nested places", () => $"{Places.Nested("video", "explorer")} {Places.Nested("pdf", "markup")} {Places.Nested("list", "viewer")}", "True True False");
 
         Eq("keys: video seeks before the picture steps", () => Hits("video,pdf,viewer,explorer", "Right"), "viewerseekfwd pdfsidebar viewernext");
@@ -68,7 +68,7 @@ public static partial class SelfTest
 
         Eq("keys: a mark takes every delete key", () => string.Join(" ", new[] { "Shift+Delete", "Ctrl+Delete", "Ctrl+Shift+Alt+Delete", "Backspace" }.Select(g => Hits("markup,explorer", g))), "markdelete markdelete markdelete markdelete");
         Eq("keys: the PDF's scrolling keys", () => $"{Hits("pdf,viewer,explorer", "Shift+Space")}|{Hits("pdf,viewer,explorer", "Ctrl+A")}|{Hits("video,pdf,viewer,explorer", "Up")}", "pdfpageup|pdfselectall|viewervolup pdfsidebar pdflineup");
-        Eq("keys: the Hub, AltGr in a box is typing", () => $"{Hits("text,hub", "Ctrl+Alt+E")}|{Hits("text,hub", "Ctrl+Alt+F")}|{Hits("text,hub", "Ctrl+E")} {Hits("text,hub", "Ctrl+F")} {Hits("text,hub", "F1")}", "||hubsearch hubsearch hubhelp");
+        Eq("keys: the Hub, AltGr in a box is typing", () => $"{Hits("text,hub", "Ctrl+Alt+E")}|{Hits("text,hub", "Ctrl+Alt+F")}|{Hits("text,hub", "Ctrl+E")} {Hits("text,hub", "Ctrl+F")} {Hits("text,hub", "F1")}", "|| hubsearch hubhelp");
         Eq("keys: the Hub's Esc, from the search box too", () => $"{Hits("searchpage,text,hub", "Esc")} {Hits("searchpage,text,hub,list", "Ctrl+Enter")}", "hubclear openfolder");
         Eq("keys: the quick preview before the list", () => $"{Hits("preview,list,explorer", "Delete")}|{Hits("preview,markup,pdf,viewer,list,explorer", "Delete")}|{Hits("preview,text,list,explorer", "Esc")}", "previewdelete delete|previewdelete markdelete delete|previewclose");
         Eq("keys: the Start menus", () => $"{Hits("start,text", "Esc")} {Hits("start,startlist", "Shift+A")} {Hits("start,startlist", "Enter")} {Hits("start,startlist", "Up")}", "startclose starttype startopen starttop");

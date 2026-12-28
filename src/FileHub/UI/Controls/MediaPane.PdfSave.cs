@@ -80,6 +80,7 @@ public partial class MediaPane
             void Add(string name, string says, Action run)
             {
                 var b = new Button { Name = name, Content = says, Focusable = false, Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(2) };
+                Common.KeyDispatcher.SetTipKey(b, Common.KeyDispatcher.None);
                 b.Click += (_, _) => run();
                 row.Children.Add(b);
             }

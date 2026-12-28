@@ -22,6 +22,9 @@ public interface IKeySurface
 
     /// <summary>Something any key ends (a drag); true when this key did only that.</summary>
     bool BeforeKey(Key key) => false;
+
+    /// <summary>The area whose keys the window's badges show now (Core\Keys\AreaKeys); null: none of them.</summary>
+    Area? KeyArea() => null;
 }
 
 /// <summary>
@@ -64,7 +67,8 @@ public static class KeyDispatcher
         bool repeat = KeyInput.Repeat(e);
         var window = surface as Window;
         // the key tips see every key first: up, they're a wall
-        if (window != null && KeyTips.Down(window, key, mods, repeat, e.Timestamp)) { _held = (key, KeyTips.ActionId); e.Handled = true; return; }
+        bool Binds(string g) => Resolver.Binds([.. surface.KeyStack(), "app"], g, ActionTable.All(AppSettings.Current.Explorer.SortHotkeys), Shortcuts.Get);
+        if (window != null && KeyTips.Down(window, key, mods, repeat, e.Timestamp, Binds)) { _held = (key, KeyTips.ActionId); e.Handled = true; return; }
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
         if (surface.BeforeKey(key)) { _held = (key, ""); e.Handled = true; return; }
         if (!repeat) _held = (key, null);
@@ -124,16 +128,24 @@ public static class KeyDispatcher
 
     // ------------------------------------------------------------------ key text
 
-    /// <summary>"Back (Alt+Left)", with the keys bound now; just the name when there are none.</summary>
-    public static string? Tip(string? name, string id) => Shortcuts.Get(id) is { Length: > 0 } keys ? $"{name} ({keys.Replace("OemPlus", "+").Replace("OemMinus", "-")})" : name;
+    /// <summary>"Back (Alt+A)", with the key the action says now in the control's area; just the name when there is none.</summary>
+    public static string? Tip(string? name, string id, Area? area = null)
+    {
+        var action = area is { } a ? AreaKeys.ForButton(a, id) : null;
+        var keys = action != null ? AreaKeys.Shown(action) : id.StartsWith('=') ? id[1..] : Shortcuts.Get(id);
+        return keys.Length > 0 ? $"{name} ({keys.Replace("OemPlus", "+").Replace("OemMinus", "-").Replace("OemQuotes", "'").Replace("Oem3", "`").Replace("Oem1", ";")})" : name;
+    }
 
-    /// <summary>On a button with a ToolTip: the shortcut id whose keys the tip ends with.</summary>
+    /// <summary>TipKey of a button that has no action: its badge is a leftover letter.</summary>
+    public const string None = "-";
+
+    /// <summary>Every button names its action here: the shortcut id (or "=Esc"), whose key is its badge and ends its tooltip.</summary>
     public static readonly DependencyProperty TipKeyProperty = DependencyProperty.RegisterAttached("TipKey", typeof(string), typeof(KeyDispatcher),
         new PropertyMetadata(null, (d, e) =>
         {
-            if (d is not FrameworkElement f || e.NewValue is not string id) return;
+            if (d is not FrameworkElement f || e.NewValue is not string id || id == None) return;
             string? name = null;
-            f.ToolTipOpening += (_, _) => { name ??= f.ToolTip as string; f.ToolTip = Tip(name, id); };
+            f.ToolTipOpening += (_, _) => { name ??= f.ToolTip as string; f.ToolTip = Tip(name, id, (Window.GetWindow(f) as IKeySurface)?.KeyArea() ?? Area.Explorer); };
         }));
     public static void SetTipKey(DependencyObject d, string value) => d.SetValue(TipKeyProperty, value);
     public static string GetTipKey(DependencyObject d) => (string)d.GetValue(TipKeyProperty);

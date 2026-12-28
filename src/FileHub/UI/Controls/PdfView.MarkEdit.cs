@@ -40,7 +40,7 @@ public sealed partial class PdfView
         _markBar.Used += () => { if (_draft == null) KeysBack?.Invoke(); };
         var change = new MenuItem { Header = "New signature…" };
         change.Click += (_, _) => NewSignature();
-        _markBar.Sign.ContextMenu = new ContextMenu { Items = { change } };
+        _markBar.Sign.ContextMenu = FileHub.UI.Common.MenuKeys.For(new ContextMenu { Items = { change } }, FileHub.Core.Keys.Area.Pdf);
         _sidebar.CommentsWanted += ListComments;
         _sidebar.CommentPicked += GoToMark;
         _sidebar.IsVisibleChanged += (_, _) => ListComments();
