@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using FileHub.Core.Shell;
 using FileHub.Platform;
+using FileHub.UI.Common;
 using FileHub.UI.Explorer;
 
 namespace FileHub.UI.Tools;
@@ -23,7 +24,7 @@ internal static class ConvertMenu
         foreach (var f in formats)
         {
             if (video && f.Kind == "audio" && sub.Items.Count == 1) sub.Items.Add(new Separator());
-            var mi = new MenuItem { Header = f.Name + (video && f.Kind == "audio" ? ", sound only" : "") };
+            var mi = new MenuItem { Header = f.Name + (video && f.Kind == "audio" ? ", sound only" : "") }.Id("#convert");
             mi.Click += (_, _) => Start(owner, paths, f);
             sub.Items.Add(mi);
         }

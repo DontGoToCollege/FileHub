@@ -71,13 +71,16 @@ public partial class ExplorerPane
     private bool InBin => Tab.Path == RecycleBin.Path;
     private static List<BinItem> BinItems(IEnumerable<string> dataPaths) => dataPaths.Select(RecycleBin.ForDataPath).OfType<BinItem>().ToList();
 
+    /// <summary>--menu open (test mode): the right-click menu of the selection, or of empty space.</summary>
+    public void TestContextMenu(bool background) => OnContextMenu(background ? Array.Empty<FileItem>() : FileList.SelectedItems, background);
+
     private void OnContextMenu(IReadOnlyList<FileItem> items, bool background)
     {
         var sel = background ? Array.Empty<FileItem>() : items;
         if (InBin)   // recycled items: Windows' file menu would act on the hidden $R copies, so the bin has its own
         {
             var bin = new ContextMenu();
-            void Add(string header, string cmd, bool enabled = true) { var mi = new MenuItem { Header = header, IsEnabled = enabled }; mi.Click += (_, _) => ExecuteFor(cmd, sel); bin.Items.Add(mi); }
+            void Add(string header, string cmd, bool enabled = true) { var mi = new MenuItem { Header = header, IsEnabled = enabled }.Id(cmd); mi.Click += (_, _) => ExecuteFor(cmd, sel); bin.Items.Add(mi); }
             if (sel.Count > 0) { Add("Restore", "restore"); Add("Delete for good", "delete"); bin.Items.Add(new Separator()); }
             Add("Restore all items", "restoreall"); Add("Empty Recycle Bin", "emptybin"); Add("Refresh", "refresh");
             bin.PlacementTarget = FileList; bin.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; bin.IsOpen = true;
@@ -86,7 +89,7 @@ public partial class ExplorerPane
         if (InZip)   // nothing here is on disk: Windows' menu and the file commands don't apply
         {
             var zm = new ContextMenu();
-            void Add(string header, string cmd) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => ExecuteFor(cmd, sel); zm.Items.Add(mi); }
+            void Add(string header, string cmd) { var mi = new MenuItem { Header = header }.Id(cmd); mi.Click += (_, _) => ExecuteFor(cmd, sel); zm.Items.Add(mi); }
             if (sel.Count > 0) { Add("Open", "open"); Add("Copy", "copy"); }
             AddZipEntries(sel, Add);
             Add($"Extract {(sel.Count > 0 ? "selected" : "all")} to \"{ZipExtractFolderName()}\"", "zipextract");

@@ -332,14 +332,14 @@ public partial class SearchPage : UserControl
         {
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = "Saved searches", IsEnabled = false });
-            foreach (var sv in s.Saved.ToList()) menu.Items.Add(Item("  " + sv.Name.Replace("_", "__"), () => RunQuery(sv.Query)));
+            foreach (var sv in s.Saved.ToList()) menu.Items.Add(Item("  " + sv.Name.Replace("_", "__"), () => RunQuery(sv.Query)).Id("#saved"));
             var remove = new MenuItem { Header = "Remove a saved search" };
-            foreach (var sv in s.Saved.ToList()) remove.Items.Add(Item(sv.Name.Replace("_", "__"), () => { s.Saved.Remove(sv); AppSettings.Current.Save(); App.NotifySavedSearchesChanged(); }));
+            foreach (var sv in s.Saved.ToList()) remove.Items.Add(Item(sv.Name.Replace("_", "__"), () => { s.Saved.Remove(sv); AppSettings.Current.Save(); App.NotifySavedSearchesChanged(); }).Id("#saved"));
             menu.Items.Add(remove);
         }
         menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = s.History.Count > 0 ? "Recent searches" : "No recent searches yet", IsEnabled = false });
-        foreach (var q in s.History.ToList()) menu.Items.Add(Item("  " + q.Replace("_", "__"), () => RunQuery(q)));
+        foreach (var q in s.History.ToList()) menu.Items.Add(Item("  " + q.Replace("_", "__"), () => RunQuery(q)).Id("#recent"));
         if (s.History.Count > 0) menu.Items.Add(Item("Clear recent searches", () => { s.History.Clear(); AppSettings.Current.Save(); }));
         menu.PlacementTarget = HistoryBtn; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true;
     }

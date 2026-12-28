@@ -160,6 +160,11 @@ public partial class App
                 if (held) i++;
                 Dispatcher.BeginInvoke(() => TestPress(chord, held)); any = true; break;
             }
+            case "--menu" when TestMode && i + 1 < args.Length:   // open [background] | dump <file> | close (TestMenu)
+            {
+                string does = args[++i]; string? with = i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : null;
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => TestMenu(does, with)); any = true; break;
+            }
             case "--post-key" when TestMode && i + 1 < args.Length:
                 { string name = args[++i]; Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => TestPostKey(name)); }
                 any = true; break;

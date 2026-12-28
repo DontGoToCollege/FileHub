@@ -36,8 +36,9 @@ public partial class App
     /// Media viewer keys and the quick preview's (Space) stay out (plain letters must type), except bare F1-F24, which never
     /// type (F11 went to AutoHotkey).</summary>
     private List<(uint Mods, uint Vk, string Gesture)> ReadAppKeys(AppSettings s) => _appKeys =
-        Shortcuts.All.Where(d => d.Group != Shortcuts.Global).Select(d => (Group: d.Id == "quickpreview" ? Shortcuts.MediaViewer : d.Group, Gesture: Shortcuts.Get(d.Id)))
-            .Concat(s.Explorer.SortHotkeys.Values.Select(g => (Group: Shortcuts.Window, Gesture: g)))
+        Shortcuts.All.Where(d => d.Group != Shortcuts.Global).SelectMany(d => new[] { Shortcuts.Get(d.Id), Shortcuts.Get(d.Id + "~2") }
+                .Select(g => (Group: d.Id == "quickpreview" ? Shortcuts.MediaViewer : d.Group, Gesture: g)))
+            .Concat(s.Explorer.SortHotkeys.SelectMany(h => new[] { h.Value, Shortcuts.Get("sort." + h.Key + "~2") }).Select(g => (Group: Shortcuts.Window, Gesture: g)))
             .Select(g => HotkeyManager.TryParse(g.Gesture, out uint m, out uint v) && (g.Group != Shortcuts.MediaViewer || (m == 0 && v is >= 0x70 and <= 0x87)) ? (Mods: m, Vk: v, g.Gesture) : (Mods: 0u, Vk: 0u, g.Gesture))
             .Where(k => k.Vk != 0).DistinctBy(k => (k.Mods, k.Vk)).ToList();
 

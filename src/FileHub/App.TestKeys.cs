@@ -79,6 +79,38 @@ public partial class App
         _ => e.GetType().Name,
     };
 
+    /// <summary>--menu open [background] | dump &lt;file&gt; | close: the front pane's right-click menu; dump writes every level of
+    /// whichever menu is open, a line an entry: level, id, letter, enabled, label.</summary>
+    private static void TestMenu(string does, string? with)
+    {
+        if (does == "open") ExplorerWindow.Front?.ActivePane?.TestContextMenu(with == "background");
+        var menu = MenuKeys.Current;
+        if (menu is not { IsOpen: true }) { Log.Warn("--menu: no menu open"); return; }
+        if (does == "dump" && with != null)
+        {
+            var lines = new List<string>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            MenuKeys.Label(menu);
+            double ms = clock.Elapsed.TotalMilliseconds;
+            void Walk(ItemsControl level, string path)
+            {
+                foreach (var (item, id, letter) in MenuKeys.Label(level))
+                {
+                    lines.Add(string.Join('\t', path, id, letter, item.IsEnabled ? "1" : "0", (item.Header as string ?? (item.Header as TextBlock)?.Text ?? "").Replace('\t', ' ')));
+                    if (!item.HasItems || !item.IsEnabled) continue;
+                    item.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, item));   // Windows' submenus fill themselves only when opened
+                    Walk(item, path + "/" + id);
+                }
+            }
+            Walk(menu, "top");
+            System.IO.File.WriteAllLines(with, lines);
+            Log.Info($"Test menu dump: {lines.Count} entries, letters in {ms:0.0} ms");
+            return;
+        }
+        if (does == "close") menu.IsOpen = false;
+        Current.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => Log.Info($"Test menu {does}: open={menu.IsOpen} entries={menu.Items.Count}|"));
+    }
+
     /// <summary>What the typed-in box holds and which windows are up, for the surfaces that aren't an Explorer window.</summary>
     private static string TestWindows() => $"box={(Keyboard.FocusedElement as TextBox)?.Text.ReplaceLineEndings(" ")}; windows={string.Join(",", Current.Windows.Cast<Window>().Where(x => x.IsVisible).Select(x => x.GetType().Name))};";
 
@@ -111,7 +143,9 @@ public partial class App
         Key key = name.Length == 1 && char.IsAsciiDigit(name[0]) ? Key.D0 + (name[0] - '0')
             : name.StartsWith("Num", StringComparison.Ordinal) && name.Length == 4 ? Key.NumPad0 + (name[3] - '0')
             : (Key)(new KeyConverter().ConvertFromInvariantString(name) ?? Key.None);
-        var target = Keyboard.FocusedElement as UIElement ?? ExplorerWindow.Front;
+        // an open menu has the keys; on the test's hidden desktop it isn't handed the focus as a real one is, so it's told directly
+        var open = MenuKeys.Current is { IsOpen: true } shown ? shown : null;
+        var target = open ?? Keyboard.FocusedElement as UIElement ?? ExplorerWindow.Front;
         if (key == Key.None || target == null || PresentationSource.FromVisual(target) is not { } source) { Log.Warn("--press: can't send " + chord); return; }
         bool used = false;
         // the input manager turns an untaken preview into KeyDown: that one's Handled is only seen from here
@@ -123,7 +157,11 @@ public partial class App
             if (mods.HasFlag(ModifierKeys.Alt) && !mods.HasFlag(ModifierKeys.Control) || key == Key.F10)
                 typeof(KeyEventArgs).GetMethod("MarkSystem", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(e, null);
             InputManager.Current.PostProcessInput += watch;
-            try { InputManager.Current.ProcessInput(e); }
+            try
+            {
+                if (open == null) InputManager.Current.ProcessInput(e);   // it would send the key to the focused element instead
+                else { open.RaiseEvent(e); used = e.Handled; }
+            }
             finally { InputManager.Current.PostProcessInput -= watch; }
             string? text = key is >= Key.A and <= Key.Z ? (mods == ModifierKeys.Shift ? name.ToUpperInvariant() : name.ToLowerInvariant()) : key == Key.Space ? " " : key is >= Key.D0 and <= Key.D9 ? name : null;
             if (!used && text != null && mods is ModifierKeys.None or ModifierKeys.Shift && Keyboard.FocusedElement is UIElement at)

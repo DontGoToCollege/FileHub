@@ -40,9 +40,14 @@ public static class KeyDispatcher
         if (_installed) return;
         _installed = true;
         KeyInput.Watch();
+        MenuKeys.Install();
         foreach (var type in new[] { typeof(Window), typeof(System.Windows.Controls.ContextMenu) })
         {
-            EventManager.RegisterClassHandler(type, Keyboard.PreviewKeyDownEvent, new KeyEventHandler((s, e) => { if (s is IKeySurface surface) Dispatch(surface, e); }));
+            EventManager.RegisterClassHandler(type, Keyboard.PreviewKeyDownEvent, new KeyEventHandler((s, e) =>
+            {
+                if (s is IKeySurface surface) Dispatch(surface, e);
+                else if (s is System.Windows.Controls.ContextMenu menu) Dispatch(MenuKeys.Surface(menu), e);
+            }));
             EventManager.RegisterClassHandler(type, Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((s, _) => KeysAt(s as IKeySurface)), true);
         }
     }

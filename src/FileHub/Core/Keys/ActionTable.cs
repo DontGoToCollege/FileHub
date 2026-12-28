@@ -27,6 +27,7 @@ public static class ActionTable
     // the order of the old handlers, which decides between two actions bound to the same keys
     private static readonly KeyAction[] Fixed =
     {
+        A("menu.key", "menu", "*"),   // a menu's letters and its entries' shortcuts (MenuKeys)
         A("subtitles.key", "subtitles", "*", repeats: true),
         A("crop.key", "crop", "*"), A("slideshow.key", "slideshow", "*", repeats: true),
         // the quick preview: the shown file's ids are the list's and the viewer's ("preview" + the command)
@@ -34,7 +35,7 @@ public static class ActionTable
         A("previewdelete", "preview", "delete", also: true), A("previewpermanentdelete", "preview", "permanentdelete", also: true), A("previewrename", "preview", "rename", also: true),
         A("previewprev", "preview", "=Left,=Up"), A("previewnext", "preview", "=Right,=Down"),
         A("previewpageup", "preview", "=PageUp"), A("previewpagedown", "preview", "=PageDown"), A("previewtop", "preview", "=Home"), A("previewbottom", "preview", "=End"),
-        A("markdelete", "markup", "viewerdelete," + AnyDelete + ",=Backspace"), A("markescape", "markup", "=Esc"),
+        A("markdelete", "markup", "viewerdelete,delete,permanentdelete," + AnyDelete + ",=Backspace"),   // the list's delete keys too: none reaches a file A("markescape", "markup", "=Esc"),
         A("tileleave", "tile", "viewerleave", also: true), A("tilefullscreen", "tile", "viewerfullscreen", also: true),
         A("pdfundo", "pdf", "undo,undo2", also: true), A("pdfredo", "pdf", "redo", also: true), A("pdffind", "pdf", "search", also: true),
         A("pdfsidebar", "pdf", "=Up,=Down,=Left,=Right,=PageUp,=PageDown,=Home,=End,=Space,=Enter", repeats: true),
@@ -91,14 +92,17 @@ public static class ActionTable
 
     /// <summary>The table with the owner's sort hotkeys (Sort options), which come before the window's shortcuts.</summary>
     public static IEnumerable<KeyAction> All(IEnumerable<KeyValuePair<string, string>>? sortHotkeys = null) =>
-        Fixed.Concat((sortHotkeys ?? []).Where(h => h.Value.Length > 0).Select(h => new KeyAction("sort." + h.Key, "explorer", "=" + h.Value))).Concat(Window);
+        Fixed.Concat((sortHotkeys ?? []).Where(h => h.Value.Length > 0).Select(h => new KeyAction("sort." + h.Key, "explorer",
+            "=" + h.Value + (Shortcuts.DefaultSecond("sort." + h.Key).Length > 0 ? ",sort." + h.Key + "~2" : "")))).Concat(Window);
 
     /// <summary>The place a shortcut id belongs to, for the Shortcuts page.</summary>
     public static string PlaceOf(string shortcutId)
     {
         var d = Shortcuts.Find(shortcutId);
         if (d.Group == Shortcuts.Global) return "global";
-        return All().FirstOrDefault(a => !a.Also && a.Keys.Split(',').Contains(shortcutId))?.Place ?? "hub";
+        var own = All().Where(a => !a.Also).ToArray();
+        // the action named like the shortcut first: a mark's delete also listens to the list's delete keys
+        return (own.FirstOrDefault(a => a.Id == shortcutId) ?? own.FirstOrDefault(a => a.Keys.Split(',').Contains(shortcutId)))?.Place ?? "hub";
     }
 
     /// <summary>One of the "Media viewer" keys (crop mode swallows them).</summary>

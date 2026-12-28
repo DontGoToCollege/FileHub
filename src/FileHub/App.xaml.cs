@@ -68,6 +68,7 @@ public partial class App : Application
             return;
         }
         StartupLog.Lap("single instance");
+        UI.Common.KeyDispatcher.Install();   // menus anywhere (Start, taskbar, Hub) need it before any Explorer window
         Paths.PrepareDataDir();
         StartupLog.Lap("data folder");
         // full speed while starting (Windows parks a windowless tray app on its slow cores), back to normal after 30 s

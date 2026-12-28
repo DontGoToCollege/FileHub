@@ -439,6 +439,7 @@ public static partial class SelfTest
         SizingPaneChecks();
         QuickPreviewChecks();
         KeyChecks();
+        MenuChecks();
         RawChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");
         Eq("what a paste takes first", () => $"{Core.Shell.PasteAsFile.Choose(true, true, true)}{Core.Shell.PasteAsFile.Choose(false, true, true)}{Core.Shell.PasteAsFile.Choose(false, false, true)}{Core.Shell.PasteAsFile.Choose(false, false, false)}", "ftp-");

@@ -125,23 +125,57 @@ public static class Shortcuts
 
     public static Def Find(string id) => All.First(d => d.Id == id);
 
+    /// <summary>The second, left-hand keys of the actions whose own key is on the right. Saved as "&lt;id&gt;~2" once changed.
+    /// "sort.Ascending" and "sort.Descending" are the order's sort hotkeys (Explorer.SortHotkeys holds their first keys).</summary>
+    private static readonly Dictionary<string, string> Seconds = new()
+    {
+        ["newwindow"] = "Ctrl+Shift+R", ["newfolder"] = "Ctrl+Shift+F", ["back"] = "Alt+A", ["forward"] = "Alt+S", ["up"] = "Alt+W",
+        ["preview"] = "Alt+V", ["redo"] = "Ctrl+Shift+Z", ["tab6"] = "Alt+1", ["tab7"] = "Alt+2", ["tab8"] = "Alt+3", ["tab9"] = "Alt+4",
+        ["view6"] = "Ctrl+Shift+Oem3", ["collapsegroups"] = "Ctrl+Shift+W", ["expandgroups"] = "Ctrl+Shift+X",
+        ["open"] = "Alt+E", ["properties"] = "Alt+Q", ["uplist"] = "Alt+W", ["delete"] = "Ctrl+D", ["permanentdelete"] = "Shift+Alt+D",
+        ["openfolder"] = "Ctrl+Shift+E",
+        ["viewerfullscreen"] = "Shift+F", ["snapleft"] = "Ctrl+Shift+Q", ["snapright"] = "Ctrl+Shift+E", ["viewernext"] = "X", ["viewerprev"] = "Z",
+        ["viewerfit"] = "Oem3", ["viewerfitpage"] = "Shift+Oem3", ["viewerzoomin"] = "W", ["viewerzoomout"] = "Q",
+        ["viewerfliph"] = "Shift+G", ["viewerflipv"] = "Shift+V", ["viewerprint"] = "Ctrl+R", ["viewerredo"] = "Ctrl+Shift+Z",
+        ["viewerdelete"] = "Ctrl+D", ["viewerslideshow"] = "G", ["viewerinfo"] = "Shift+Q", ["viewerhud"] = "Shift+C",
+        // videos: Z and X seek as they step pictures, Q and W are the volume as they are the zoom
+        ["viewerseekfwd"] = "X", ["viewerseekback"] = "Z", ["viewerjumpfwd"] = "Shift+X", ["viewerjumpback"] = "Shift+Z",
+        ["viewernextfile"] = "Shift+D", ["viewerprevfile"] = "Shift+A", ["viewervolup"] = "W", ["viewervoldown"] = "Q",
+        ["viewerframe"] = "E", ["viewerframeback"] = "Shift+E", ["viewerfaster"] = "Shift+W", ["viewerslower"] = "Shift+S", ["viewermute"] = "B",
+        ["sort.Ascending"] = "Ctrl+Alt+Q", ["sort.Descending"] = "Ctrl+Alt+A",
+    };
+
+    /// <summary>The second key an action comes with ("" when it has none).</summary>
+    public static string DefaultSecond(string id) => Seconds.GetValueOrDefault(id, "");
+
+    private static string Default(string id) => id.EndsWith("~2", StringComparison.Ordinal) ? DefaultSecond(id[..^2]) : Find(id).Default;
+
+    /// <summary>The key bound to id; "&lt;id&gt;~2" asks for its second key.</summary>
     public static string Get(string id)
     {
         var g = AppSettings.Current.General;
         if (id == "hub") return g.HubHotkey;
-        return g.Shortcuts.TryGetValue(id, out var v) ? v : Find(id).Default;
+        if (g.Shortcuts.TryGetValue(id, out var v)) return v;
+        if (!id.EndsWith("~2", StringComparison.Ordinal)) return Find(id).Default;
+        // a key the owner has given to something else isn't taken back by a second key that arrived later
+        var second = Default(id);
+        bool taken = second.Length > 0 && (g.HubHotkey.Equals(second, StringComparison.OrdinalIgnoreCase)
+            || g.Shortcuts.Values.Any(x => x.Equals(second, StringComparison.OrdinalIgnoreCase))
+            || AppSettings.Current.Explorer.SortHotkeys.Values.Any(x => x.Equals(second, StringComparison.OrdinalIgnoreCase)));
+        return taken ? "" : second;
     }
 
     public static void Set(string id, string gesture)
     {
         var g = AppSettings.Current.General;
         if (id == "hub") g.HubHotkey = gesture;
-        else if (gesture == Find(id).Default) g.Shortcuts.Remove(id);
+        else if (gesture == Default(id)) g.Shortcuts.Remove(id);
         else g.Shortcuts[id] = gesture;
     }
 
-    /// <summary>True when the pressed gesture is the one bound to id.</summary>
-    public static bool Is(string id, string gesture) => string.Equals(Get(id), gesture, StringComparison.OrdinalIgnoreCase);
+    /// <summary>True when the pressed gesture is one of the two bound to id.</summary>
+    public static bool Is(string id, string gesture) => gesture.Length > 0 &&
+        (string.Equals(Get(id), gesture, StringComparison.OrdinalIgnoreCase) || string.Equals(Get(id + "~2"), gesture, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The first of ids bound to the gesture, or null.</summary>
     public static string? Match(string gesture, params string[] ids)

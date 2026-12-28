@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using FileHub.Core.Shell;
 using FileHub.Platform;
+using FileHub.UI.Common;
 
 namespace FileHub.UI.Tools;
 
@@ -19,11 +20,11 @@ internal static class CompressMenu
         IntPtr Hwnd() => Window.GetWindow(owner) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
         foreach (string ext in Library.SevenZip.Installed ? new[] { ".zip", ".7z" } : new[] { ".zip" })
         {
-            var mi = new MenuItem { Header = $"Compress to {(name + ext).Replace("_", "__")}" };
+            var mi = new MenuItem { Header = $"Compress to {(name + ext).Replace("_", "__")}" }.Id(ext == ".zip" ? "compress" : "compress.7z");
             mi.Click += (_, _) => Run(Hwnd(), paths, beside + ext);
             menu.Items.Add(mi);
         }
-        var locked = new MenuItem { Header = "Compress with a password…" };
+        var locked = new MenuItem { Header = "Compress with a password…" }.Id("compress.lock");
         locked.Click += (_, _) => RunLocked(Hwnd(), paths, beside);
         menu.Items.Add(locked);
     }

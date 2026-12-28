@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using FileHub.Core.Settings;
 using FileHub.Platform;
+using FileHub.UI.Common;
 using Screen = System.Windows.Forms.Screen;
 using PlacementMode = System.Windows.Controls.Primitives.PlacementMode;
 
@@ -478,7 +479,7 @@ public partial class TaskbarWindow : Window
             foreach (var j in items)
             {
                 if (j.Separator) { m.Items.Add(new Separator()); continue; }
-                var mi = Add(m, j.Title, j.Launch);
+                var mi = Add(m, j.Title, j.Launch).Id("#jump");
                 if (j.Icon != null) mi.Icon = new Image { Source = j.Icon, Width = 16, Height = 16 };
             }
             m.Items.Add(new Separator());

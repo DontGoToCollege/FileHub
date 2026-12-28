@@ -9,7 +9,7 @@ public static partial class SelfTest
 {
     private static void KeyChecks()
     {
-        static string Default(string id) => Shortcuts.Find(id).Default;
+        static string Default(string id) => id.EndsWith("~2") ? Shortcuts.DefaultSecond(id[..^2]) : Shortcuts.Find(id).Default;
         static IEnumerable<KeyAction> Table(params (string Field, string Keys)[] sorts) => ActionTable.All(sorts.Select(s => KeyValuePair.Create(s.Field, s.Keys))).ToArray();
         var table = Table();
         // the actions a key reaches, in order, without the ones that look at any key (crop, preview, PDF scrolling…)

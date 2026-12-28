@@ -22,8 +22,17 @@ public static class Resolver
         if (IsText(gesture)) return true;
         if (!typing.Box) return false;
         // the box's own editing keys, and no file is ever undone from a text box
-        return gesture is "Ctrl+C" or "Ctrl+X" or "Ctrl+V" or "Ctrl+A" or "Ctrl+Z" or "Ctrl+Y" || a.Id is "undo" or "undo2" or "redo"
+        return gesture is "Ctrl+C" or "Ctrl+X" or "Ctrl+V" or "Ctrl+A" or "Ctrl+Z" or "Ctrl+Y" or "Ctrl+Shift+Z" || a.Id is "undo" or "undo2" or "redo"
             || a.Id.StartsWith("sort.", StringComparison.Ordinal) && !Has(gesture, "Ctrl") && !Has(gesture, "Alt") && !Has(gesture, "Win");
+    }
+
+    /// <summary>The keys that call a source of an action: a fixed one, or both keys bound to a shortcut id.</summary>
+    private static IEnumerable<string> Bound(string source, Func<string, string> keyOf)
+    {
+        if (source == "*") yield break;
+        if (source.StartsWith('=')) { yield return source[1..]; yield break; }
+        yield return keyOf(source);
+        if (!source.EndsWith("~2", StringComparison.Ordinal)) yield return keyOf(source + "~2");
     }
 
     /// <summary>
@@ -44,9 +53,11 @@ public static class Resolver
                 foreach (var source in a.Keys.Split(','))
                 {
                     if (source == "*") { any = true; continue; }
-                    var bound = source.StartsWith('=') ? source[1..] : keyOf(source);
-                    exact |= string.Equals(bound, gesture, StringComparison.OrdinalIgnoreCase);
-                    other |= alt != null && string.Equals(bound, alt, StringComparison.OrdinalIgnoreCase);
+                    foreach (var bound in Bound(source, keyOf))
+                    {
+                        exact |= string.Equals(bound, gesture, StringComparison.OrdinalIgnoreCase);
+                        other |= alt != null && string.Equals(bound, alt, StringComparison.OrdinalIgnoreCase);
+                    }
                 }
                 if ((any || exact) && (typing == null || typing.Id == id || !Blocked(typing, a, gesture))) yield return (a, gesture);
                 if (alt != null && alt != gesture && (any || !exact && other) && (typing == null || typing.Id == id || !Blocked(typing, a, alt))) yield return (a, alt);
@@ -71,6 +82,6 @@ public static class Resolver
     {
         if (gesture.Length == 1 && char.IsLetter(gesture[0])) return false;
         if (IsFunctionKey(KeyOf(gesture)) || stack.Any(id => Places.Find(id).Box)) return true;
-        return Resolve(stack, gesture, null, actions, keyOf).Any(h => h.Action.Keys.Split(',').Any(s => s != "*" && string.Equals(s.StartsWith('=') ? s[1..] : keyOf(s), gesture, StringComparison.OrdinalIgnoreCase)));
+        return Resolve(stack, gesture, null, actions, keyOf).Any(h => h.Action.Keys.Split(',').Any(s => Bound(s, keyOf).Contains(gesture, StringComparer.OrdinalIgnoreCase)));
     }
 }

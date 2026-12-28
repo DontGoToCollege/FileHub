@@ -157,8 +157,8 @@ public partial class ExplorerPane
     private void New_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        var f = new MenuItem { Header = "Folder", InputGestureText = Shortcuts.Get("newfolder") }; f.Click += (_, _) => Execute("newfolder"); menu.Items.Add(f);
-        var t = new MenuItem { Header = "Text Document" }; t.Click += (_, _) => Execute("newfile"); menu.Items.Add(t);
+        var f = new MenuItem { Header = "Folder", InputGestureText = Shortcuts.Get("newfolder") }.Id("newfolder"); f.Click += (_, _) => Execute("newfolder"); menu.Items.Add(f);
+        var t = new MenuItem { Header = "Text Document" }.Id("newfile"); t.Click += (_, _) => Execute("newfile"); menu.Items.Add(t);
         OpenFlyout(menu, (FrameworkElement)sender);
     }
 
@@ -241,11 +241,11 @@ public partial class ExplorerPane
     {
         var menu = new ContextMenu();
         var next = ActionHistory.NextUndo;
-        var undo = new MenuItem { Header = Trimmed(next == null ? "Nothing to undo" : "Undo: " + next.Text), InputGestureText = Shortcuts.Get("undo2"), IsEnabled = next != null };
+        var undo = new MenuItem { Header = Trimmed(next == null ? "Nothing to undo" : "Undo: " + next.Text), InputGestureText = Shortcuts.Get("undo2"), IsEnabled = next != null }.Id("undo");
         undo.Click += (_, _) => Execute("undo");
         menu.Items.Add(undo);
         var last = ActionHistory.NextRedo;
-        var redo = new MenuItem { Header = Trimmed(last == null ? "Nothing to redo" : "Redo: " + last.Text), InputGestureText = Shortcuts.Get("redo"), IsEnabled = last != null };
+        var redo = new MenuItem { Header = Trimmed(last == null ? "Nothing to redo" : "Redo: " + last.Text), InputGestureText = Shortcuts.Get("redo"), IsEnabled = last != null }.Id("redo");
         redo.Click += (_, _) => Execute("redo");
         menu.Items.Add(redo);
         if (ActionHistory.Entries.Count > 0) menu.Items.Add(new Separator());
@@ -256,7 +256,7 @@ public partial class ExplorerPane
             {
                 Header = Trimmed((h.Undone ? "(undone) " : "") + h.Text), InputGestureText = h.When.ToString("t"), IsEnabled = h.CanUndo,
                 ToolTip = h.Text + (h.CanUndo ? "\nClick to undo" : h.Undone ? "" : "\nCan't be undone"),
-            };
+            }.Id("#history");
             mi.Click += (_, _) => { if (ActionHistory.Undo(entry, Hwnd)) Touched(ExplorerTab.RecentlyGone); };
             menu.Items.Add(mi);
         }
@@ -317,7 +317,7 @@ public partial class ExplorerPane
         var menu = new ContextMenu();
         foreach (var (label, mode, id) in ContextMenuBuilder.ViewModes)
         {
-            var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id), IsChecked = Tab.View == mode }; var m = mode; mi.Click += (_, _) => Tab.SetView(m); menu.Items.Add(mi);
+            var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id), IsChecked = Tab.View == mode }.Id(id); var m = mode; mi.Click += (_, _) => Tab.SetView(m); menu.Items.Add(mi);
         }
         menu.Items.Add(new Separator());
         var cols = new MenuItem { Header = "Columns" };
