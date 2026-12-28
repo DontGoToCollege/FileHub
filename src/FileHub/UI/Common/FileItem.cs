@@ -100,7 +100,7 @@ public sealed class FileItem : ObservableObject
         get
         {
             if (_sharp != null) return _sharp;
-            if (_icon == null && !_requested && !IsVirtual)
+            if (!_requested && !IsVirtual)
             {
                 _requested = true;
                 int px = _iconPx;

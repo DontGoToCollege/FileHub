@@ -517,12 +517,17 @@ public sealed class ImageLoader : IDisposable
         }
     }
 
-    /// <summary>Returns a cached image immediately, otherwise queues a load and returns null.</summary>
+    /// <summary>Returns a cached image immediately, otherwise queues a load and returns null. On a sleeping drive the type's
+    /// icon comes back at once; a thumbnail still loads and replaces it through the callback.</summary>
     public BitmapSource? Request(string path, bool isDirectory, int size, bool thumbnail, long modified, Action<BitmapSource?> callback)
     {
         string key = ShellImaging.KeyFor(path, isDirectory, size, thumbnail, modified);
         var cached = _imaging.TryGetCached(key);
         if (cached != null) return cached;
+        // a sleeping drive's plain icons are never cached under their own path (they'd outlive the sleep), so loading them
+        // in the background drew every row blank, then one by one, on each visit
+        var standIn = DriveState.IsAsleep(path) ? ShellImaging.TypeIcon(path, isDirectory, size) : null;
+        if (standIn != null && key[0] != 't') return standIn;
         lock (_lock)
         {
             if (_pending.TryGetValue(key + "|" + path, out var req)) req.Callback += callback;   // joins the waiting load, which moves up (it's in view again)
@@ -540,7 +545,7 @@ public sealed class ImageLoader : IDisposable
             }
             _signal.Release();
         }
-        return null;
+        return standIn;
     }
 
     /// <summary>The 512 px pictures <paramref name="view"/> wants now, in place of what it wanted before. Loaded after

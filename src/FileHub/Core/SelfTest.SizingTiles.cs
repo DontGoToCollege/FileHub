@@ -31,6 +31,14 @@ public static partial class SelfTest
             try { var item = FileItem.FromPath(@"Q:\a.jpg"); item.AskSharp().Callback(null); return item.CanSharpen; }
             finally { Platform.DriveState.TestAsleep = was; }
         }, true);
+        Eq("a sleeping drive's folder icon comes at once, not blank first", () =>
+        {
+            var was = Platform.DriveState.TestAsleep;
+            Platform.DriveState.TestAsleep = 'Q';
+            using var loader = new Shell.ImageLoader(new Shell.ShellImaging(null!), 1);
+            try { return loader.Request(@"Q:\a", true, 20, false, 0, _ => { }) != null; }
+            finally { Platform.DriveState.TestAsleep = was; }
+        }, true);
         Eq("pictures in physical pixels", () => $"{Sizing.Pixels(20, 1.25)} {Sizing.Pixels(128, 1.5)} {Sizing.Pixels(256, 1)}", "25 192 256");
     }
 }
