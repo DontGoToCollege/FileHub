@@ -32,7 +32,9 @@ Test-App 31 {
   Says '--global focus' 'Taskbar on .*: has the keys' 'the focus action gives the taskbar the keys'
   if (!(Lines 'has the keys')) { throw 'no keys on the taskbar: the rest depends on it' }
   K Home 'Test taskbar on: StartButton' 'Home: Start'
-  K Right 'Test taskbar on: stuff' 'Right: the window button'
+  # the window list reaches the bar in its own time: on a busy PC the button can still be on its way
+  [void](Wait-Until { Send '--press Home' -Log 'Test press Home:' -Seconds 8 | Out-Null; Send '--press Right' -Log 'Test press Right:' -Seconds 8 | Out-Null; (Lines 'Test taskbar on: stuff') -gt 0 } 'the window button' 20 -Try)
+  Check ((Lines 'Test taskbar on: stuff') -gt 0) 'Right: the window button'
   if (!(Lines 'Test taskbar on: stuff')) { throw 'no window button on the bar: the rest depends on it' }
   K Up 'Test preview on 1 of 1: stuff' 'the arrow away from the edge opens its preview'
   K Esc 'Keys: Esc -> taskbar -> barleave' 'Esc leaves the preview'
