@@ -13,7 +13,7 @@
         </Grid.RowDefinitions>
 
         <!-- ===================== toolbar: nav buttons, address, search -->
-        <Grid x:Name="ToolbarRow" Margin="8,6,8,4">
+        <Grid x:Name="ToolbarRow" Margin="8,6,8,4" Background="Transparent">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -24,6 +24,10 @@
             <Rectangle x:Name="TileLine" Grid.ColumnSpan="4" Height="2" Margin="-8,-6,-8,0" VerticalAlignment="Top" Fill="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
             <Button x:Name="TileCloseBtn" Grid.Column="3" Style="{StaticResource IconButton}" Content="&#xE711;" Margin="6,0,0,0" ToolTip="Close tile (Ctrl+W)" AutomationProperties.Name="Close tile" Visibility="Collapsed" Click="TileClose_Click" WindowChrome.IsHitTestVisibleInChrome="True"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,6,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                <!-- snap layout: a folder tile drags by this and by the row's empty parts -->
+                <Border x:Name="TileGrip" Width="16" Height="32" Background="Transparent" Cursor="SizeAll" ToolTip="Drag to move this tile" Visibility="Collapsed">
+                    <TextBlock Text="&#xE784;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Border>
                 <Button x:Name="BackBtn" Style="{StaticResource IconButton}" Content="&#xE72B;" ToolTip="Back (Alt+Left)" Click="Back_Click"/>
                 <Button x:Name="FwdBtn" Style="{StaticResource IconButton}" Content="&#xE72A;" ToolTip="Forward (Alt+Right)" Click="Forward_Click"/>
                 <Button x:Name="UpBtn" Style="{StaticResource IconButton}" Content="&#xE74A;" ToolTip="Up (Alt+Up)" Click="Up_Click"/>

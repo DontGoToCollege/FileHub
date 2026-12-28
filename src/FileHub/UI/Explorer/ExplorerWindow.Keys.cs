@@ -163,7 +163,7 @@ public partial class ExplorerWindow
                 pane.Media.ApplyChrome();
                 return true;
             case "viewerleave": return pane.LeaveViewer();
-            case "snapleft" or "snapright": return (GetWindow(pane) as ExplorerWindow)?.Snap(pane, id == "snapleft") == true;
+            case "snapleft" or "snapright": return (GetWindow(pane) as ExplorerWindow)?.Snap(pane, id == "snapleft" ? Controls.TileSide.Left : Controls.TileSide.Right) == true;
             case "viewernext": pane.StepMedia(1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
             case "viewerprev": pane.StepMedia(-1); return pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
             // pictures only: with none shown the key keeps its usual meaning (Ctrl+C copies the file)
@@ -196,7 +196,7 @@ public partial class ExplorerWindow
         {
             case "tearoff": if (_active != null) TearOff(_active); break;
             case "focusleft" or "focusright": PaneFocused(id == "focusright" ? 1 : 0); break;
-            case "snapleft" or "snapright": if (ActivePane is { } sp) Snap(sp, id == "snapleft"); break;
+            case "snapleft" or "snapright": if (ActivePane is { } sp) Snap(sp, id == "snapleft" ? Controls.TileSide.Left : Controls.TileSide.Right); break;
             case "closetile": if (_tiled && _active != null) CloseTab(_active); break;
             case "closewindow": Close(); break;
             case var z when z.StartsWith("size=", StringComparison.Ordinal): if (z[5..].Split('x') is [var sw, var sh]) { Width = double.Parse(sw); Height = double.Parse(sh); } break;

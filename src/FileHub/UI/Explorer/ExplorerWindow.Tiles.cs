@@ -1,4 +1,4 @@
-/// <summary>The Explorer window's snap layout: pictures and videos side by side with their folders, one tile per tab (add, close, swap, which tile has the keys, fullscreen, and leaving the layout).</summary>
+/// <summary>The Explorer window's snap layout: pictures, videos and folders tiled, one tile per tab (add, close, move, swap, which tile has the keys, fullscreen, and leaving the layout).</summary>
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,23 +22,27 @@ public partial class ExplorerWindow
     public bool TilesFullscreen => _tilesFullscreen;
 
     private static bool Viewing(ExplorerPane p) => p.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
-    private bool TilesFit(int count) => TileLayout.Fits(count, Tiles.RenderSize, 5, TileLayout.Upright(Tiles.RenderSize));
+
+    private int ActiveTile => _active == null ? 0 : Math.Max(0, _shown.IndexOf(_active));
+
+    // a new tile beside one of those there (Tiles.RoomFor says which); _shown stays in the layout's reading order
+    private void AddTile(TabEntry t, (int At, TileSide Side) spot) => _shown.Insert(Tiles.Layout.Split(spot.At, spot.Side), t);
 
     /// <summary>A tab can be added without pushing a tile out; says so when it can't.</summary>
     private bool RoomForTile()
     {
-        if (!_tiled || TilesFit(_shown.Count + 1)) return true;
+        if (!_tiled || Tiles.RoomFor(ActiveTile, null) != null) return true;
         Note(WindowFull);
         return false;
     }
 
-    /// <summary>Snap left / right: the shown picture or video goes to that side and its folder opens on the other. False
+    /// <summary>Snap: the shown picture or video goes to that side and its folder opens in the other half. False
     /// when this pane has no picture or video filling it, so the key keeps its usual meaning.</summary>
-    public bool Snap(ExplorerPane pane, bool left)
+    public bool Snap(ExplorerPane pane, TileSide side)
     {
         var entry = Tabs.FirstOrDefault(t => t.Pane == pane);
         if (entry == null || !Viewing(pane) || pane.MediaItem is not { } item || !(MediaPane.IsPicture(item) || MediaPane.IsVideo(item))) return false;
-        if (!TilesFit(_tiled ? _shown.Count + 1 : 2)) { Note(WindowFull); return true; }
+        if (Tiles.RoomFor(_tiled ? _shown.IndexOf(entry) : 0, TileLayout.Opposite(side), lone: !_tiled) is not { } spot) { Note(WindowFull); return true; }
         // the file's own folder (also from search results); the Recycle Bin's files sit elsewhere on disk
         string? dir = pane.Tab.Path == RecycleBin.Path ? RecycleBin.Path : Path.GetDirectoryName(item.FullPath);
         if (dir == null) return false;
@@ -47,12 +51,24 @@ public partial class ExplorerWindow
         var folder = new TabEntry(new ExplorerTab(dir));
         folder.Pane.SetTile(true);
         Tabs.Insert(Tabs.IndexOf(entry) + 1, folder);
-        TileLayout.Snap(_shown, entry, folder, left);
+        AddTile(folder, spot);
         ShowTiles();
         folder.Tab.RequestSelect(item.FullPath);
         FocusTile(folder);
         Dispatcher.BeginInvoke(() => Log.Info($"Snap: {_shown.Count} tiles in {clock.ElapsedMilliseconds} ms"), DispatcherPriority.ContextIdle);
         return true;
+    }
+
+    /// <summary>A dragged tile onto the side of another: it moves there and that one gives up the half.</summary>
+    private void MoveTile(TabEntry entry, int target, TileSide side)
+    {
+        int from = _shown.IndexOf(entry);
+        if (!_tiled || from < 0 || target < 0 || target >= _shown.Count || target == from) return;
+        int to = Tiles.Layout.MoveTile(from, target, side);
+        _shown.RemoveAt(from);
+        _shown.Insert(to, entry);
+        ShowTiles();
+        FocusTile(entry);
     }
 
     private void EnterTiles(TabEntry source)
@@ -61,9 +77,10 @@ public partial class ExplorerWindow
         _tiled = true;
         _fullPane = null;   // the window looks after every tile now
         _dual = false; _slot = 0; DualToggle.IsChecked = false;
-        Tiles.Only = null; Tiles.MinTile = TileLayout.MinTile; Tiles.AutoRows = true;
+        Tiles.Only = null; Tiles.MinTile = TileLayout.MinTile;
         TabRow.Visibility = Visibility.Collapsed;
         _shown.Clear(); _shown.Add(source);
+        Tiles.Show(new UIElement[] { source.Pane });   // one tile to split, also out of a dual pane
         source.Pane.SetTile(true);
         WatchTiles(true);
     }
@@ -79,7 +96,7 @@ public partial class ExplorerWindow
         // one player stays: the remaining tile's, else one that shows nothing
         var spare = Videos.FirstOrDefault(h => h.User == keep.Pane.Media) ?? Videos.FirstOrDefault(h => h.User?.Needs(h) != true) ?? Videos.LastOrDefault();
         foreach (var h in Videos.Where(h => h != spare).ToList()) RetirePlayer(h);
-        Tiles.MinTile = default; Tiles.AutoRows = false;
+        Tiles.MinTile = default;
         keep.Pane.SetTile(false);
         if (viewing) { _fullPane = keep.Pane; Tiles.Only = keep.Pane; }
         else
@@ -99,21 +116,21 @@ public partial class ExplorerWindow
     private void ShowTiles()
     {
         CancelSnapDrag();
-        Tiles.Show(_shown.Select(t => (UIElement)t.Pane).ToList(), even: true);
+        Tiles.Show(_shown.Select(t => (UIElement)t.Pane).ToList());
         foreach (var t in _shown) t.Pane.Media.Sharing = _shown.Count;   // one picture memory budget between them
         ApplyFrameless();
     }
 
-    /// <summary>Activate while tiled: a tab that isn't a tile becomes one after the active tile, or takes its place when the window is full.</summary>
+    /// <summary>Activate while tiled: a tab that isn't a tile becomes one beside the active tile (or the largest with room), or takes the active one's place when the window is full.</summary>
     private void ActivateTile(TabEntry entry)
     {
         _active?.Pane.PersistColumns();
         if (!_shown.Contains(entry))
         {
-            int at = _active == null ? -1 : _shown.IndexOf(_active);
-            bool fits = TilesFit(_shown.Count + 1);
+            int at = ActiveTile;
+            var spot = Tiles.RoomFor(at, null);
             entry.Pane.SetTile(true);
-            if (fits || at < 0) _shown.Insert(at + 1, entry);
+            if (spot is { } s) AddTile(entry, s);
             else
             {
                 _shown[at].Pane.SetViewerState(ViewerState.Closed, animate: false);
@@ -136,6 +153,7 @@ public partial class ExplorerWindow
         Tabs.Remove(entry);
         foreach (var h in Videos.Where(h => h.User == entry.Pane.Media).ToList()) RetirePlayer(h);   // the tile's mpv goes with it
         if (at < 0) return;
+        Tiles.Layout.Remove(at);
         _shown.RemoveAt(at);
         if (entry == _active) _active = null;
         if (_shown.Count == 1) { LeaveTiles(); return; }
@@ -190,27 +208,21 @@ public partial class ExplorerWindow
 
     private MediaPane? _dragPane;   // the pane being dragged, once the press has become a drag
     private SnapPreview? _preview;
-    private (TileDrop Drop, int Target) _drop;
+    private (TileDrop Drop, int Target, TileSide Side) _drop;
     private Rect _shape;            // the drop shape's strong part, in the panel
     private bool _saidFull;
 
     private (IReadOnlyList<Rect> Tiles, int From) DragTiles(MediaPane m) =>
         _tiled ? (Tiles.Rects(), _shown.FindIndex(t => t.Pane.Media == m)) : (new[] { new Rect(Tiles.RenderSize) }, 0);
 
-    /// <summary>The top-middle zone and the pane's own tile in screen pixels (null: not tiled), for a press to know where
-    /// it started.</summary>
+    /// <summary>The top strip (null: not tiled) and the pane's own tile in screen pixels, for a press to know where it
+    /// started.</summary>
     public (Rect? Top, Rect? Tile) SnapZonesOnScreen(MediaPane m)
     {
         var (tiles, from) = DragTiles(m);
-        if (!_tiled || from < 0) return (null, null);
+        if (from < 0) return (null, null);
         Rect OnScreen(Rect r) => new(Tiles.PointToScreen(r.TopLeft), Tiles.PointToScreen(r.BottomRight));
-        return (OnScreen(TileLayout.OnlyZone(tiles)), OnScreen(tiles[from]));
-    }
-
-    public bool SnapOverOther(MediaPane m, Point screen)
-    {
-        var (tiles, from) = DragTiles(m);
-        return TileLayout.DropAt(tiles, from, Tiles.PointFromScreen(screen), m.SnapTopCounts).Drop is TileDrop.Swap or TileDrop.Only;
+        return (_tiled ? OnScreen(TileLayout.OnlyZone(tiles)) : null, OnScreen(tiles[from]));
     }
 
     public void SnapDragOver(MediaPane m, Point screen)
@@ -231,41 +243,41 @@ public partial class ExplorerWindow
         }
         var (tiles, from) = DragTiles(m);
         if (from < 0) return;
-        bool fits = TilesFit(tiles.Count + 1);
-        var at = Tiles.PointFromScreen(screen);
-        _drop = SnapDrag.Target(tiles, from, at, fits, m.SnapTopCounts, m.SnapSideCounts);
-        if (_drop.Drop == TileDrop.None)
-        {
-            _preview!.Away();
-            if (!fits && !_saidFull && TileLayout.DropAt(tiles, from, at, m.SnapTopCounts, m.SnapSideCounts).Drop != TileDrop.None) { _saidFull = true; Note(WindowFull); }
-            return;
-        }
-        Rect faint;
+        _drop = TileLayout.DropAt(tiles, from, Tiles.PointFromScreen(screen), m.SnapTopCounts, m.SnapSideCounts);
+        bool own = _drop.Drop == TileDrop.Edge && _drop.Target == from;
+        if (own && !m.CanSnapDrag) _drop = (TileDrop.None, -1, default);   // a folder on itself
+        Rect faint = default;
         if (_drop.Drop == TileDrop.Only) _shape = faint = new Rect(Tiles.RenderSize);   // the whole window
         else if (_drop.Drop == TileDrop.Swap) { _shape = tiles[_drop.Target]; faint = tiles[from]; }
-        else
+        else if (_drop.Drop == TileDrop.Edge)
         {
-            // the layout it really makes: the folder goes in beside the dragged tile (TileLayout.Snap)
-            var after = Tiles.Preview(tiles.Count + 1);
-            int mine = _drop.Drop == TileDrop.Before ? from : from + 1;
-            _shape = after[mine]; faint = after[mine == from ? from + 1 : from];
+            // the layout it really makes: onto itself the folder takes the other half, onto another tile it splits that one
+            var two = own ? Tiles.Trial(-1, from, TileLayout.Opposite(_drop.Side), lone: !_tiled) : Tiles.Trial(from, _drop.Target, _drop.Side);
+            if (two is { } t) (_shape, faint) = own ? (t.Kept, t.Moved) : (t.Moved, t.Kept);
+            else
+            {
+                _drop = (TileDrop.None, -1, default);
+                if (!_saidFull) { _saidFull = true; Note(WindowFull); }
+            }
         }
+        if (_drop.Drop == TileDrop.None) { _preview!.Away(); return; }
         _preview!.ShowAt(new Rect(Tiles.PointToScreen(default), Tiles.PointToScreen(new Point(Tiles.ActualWidth, Tiles.ActualHeight))), _shape, faint);
     }
 
     public void SnapDragDrop(MediaPane m, Point screen)
     {
         SnapDragOver(m, screen);
-        var (drop, target) = _drop;
+        var (drop, target, side) = _drop;
         SnapDragEnd(m);
         var entry = Tabs.FirstOrDefault(t => t.Pane.Media == m);
         if (entry == null || drop == TileDrop.None) return;
         if (drop == TileDrop.Only) KeepOnly(entry);
         else if (drop == TileDrop.Swap) { SwapTiles(_shown.IndexOf(entry), target); FocusTile(entry); }
-        else Snap(entry.Pane, left: drop == TileDrop.Before);
+        else if (!_tiled || target == _shown.IndexOf(entry)) Snap(entry.Pane, side);
+        else MoveTile(entry, target, side);
     }
 
-    /// <summary>The top-middle drop: every other tile closes (unsaved PDF changes ask first; cancel leaves all as it was)
+    /// <summary>The top strip's drop: every other tile closes (unsaved PDF changes ask first; cancel leaves all as it was)
     /// and this one fills the window, its video playing on. Tabs that aren't tiles stay.</summary>
     private void KeepOnly(TabEntry keep, bool asked = false)
     {
@@ -297,7 +309,7 @@ public partial class ExplorerWindow
         var at = Tiles.TranslatePoint(_shape.TopLeft, this);
         return new Dictionary<string, object?>
         {
-            ["dragging"] = _dragPane != null, ["drop"] = _drop.Drop.ToString(), ["target"] = _drop.Target,
+            ["dragging"] = _dragPane != null, ["drop"] = _drop.Drop == TileDrop.Edge ? _drop.Side.ToString() : _drop.Drop.ToString(), ["target"] = _drop.Target,
             ["shape"] = _preview?.On == true ? $"{at.X:0.##},{at.Y:0.##} {_shape.Width:0.##}x{_shape.Height:0.##}" : null,
             ["overlay"] = _preview?.Handle.ToInt64() ?? 0, ["overlayVisible"] = _preview?.IsVisible == true,
             ["overlayForeground"] = _preview != null && Native.GetForegroundWindow() == _preview.Handle,

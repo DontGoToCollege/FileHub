@@ -146,7 +146,7 @@ public partial class ExplorerPane
             case "next" or "prev": StepMedia(cmd == "next" ? 1 : -1, inSplit: true); break;
             case "crop": Media.StartCrop(); break;
             case "showinfolder": if (MediaItem is { } s) ShowInFolder(s.FullPath); break;
-            case "snapleft" or "snapright": (Window.GetWindow(this) as ExplorerWindow)?.Snap(this, cmd == "snapleft"); break;
+            case "snapleft" or "snapright": (Window.GetWindow(this) as ExplorerWindow)?.Snap(this, cmd == "snapleft" ? TileSide.Left : TileSide.Right); break;
             case "openwith" or "properties": if (MediaItem is { } i) ExecuteFor(cmd, new[] { i }); break;
             default: Log.Info($"Viewer: unknown FileHub button '{cmd}'"); break;
         }

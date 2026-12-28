@@ -39,6 +39,7 @@ public partial class ExplorerPane : UserControl
         DataContext = tab;
         _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); _ = Tab.SearchAsync(SearchBox.Text); };
 
+        Media.WireBarDrag(ToolbarRow, s => s == ToolbarRow || s == TileGrip);   // a folder tile drags by it
         FileList.ItemActivated += OnItemActivated;
         FileList.ContextMenuRequested += OnContextMenu;
         FileList.SelectionChanged += UpdateSelectionStatus;

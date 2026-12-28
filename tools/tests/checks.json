@@ -34,6 +34,8 @@
       "run": "& tools/tests/reread-app.ps1", "pass": "REREAD: 0 bad", "minutes": 8 },
     { "name": "Camera RAW at full size, and in a slideshow", "where": "here", "covers": ["*/Core/Shell/Raw*", "*/Core/Shell/PictureDecoder*", "*/UI/Controls/MediaPane.Picture*", "*Slideshow*", "*/UI/Controls/QuickPreviewCard*", "*/Core/Shell/ShellImaging*"], "minutes": 8,
       "run": "& tools/tests/raw-app.ps1", "pass": "RAW: 0 bad" },
+    { "name": "Tiled layout: drop on any side, folder tiles drag by their toolbar, tabs and closing", "where": "here", "covers": ["*/UI/Controls/Tile*", "*/UI/Controls/SnapDrag*", "*/UI/Controls/SnapPreview*", "*/UI/Controls/MediaPane.Edges*", "*/UI/Explorer/ExplorerWindow.Tiles*", "*/UI/Explorer/ExplorerPane.Tile*"],
+      "run": "& tools/tests/tiles-app.ps1", "pass": ": 21 passed", "minutes": 4 },
     { "name": "Slideshow", "where": "here", "covers": ["*Slideshow*", "*/UI/Controls/MediaPane.Picture*"],
       "run": "& tools/tests/slideshow-app.ps1", "pass": "SLIDESHOW: 0 bad" },
     { "name": "The video controls still hear the mouse after many videos", "where": "here", "covers": ["*/Core/Shell/Mpv*"],

@@ -172,6 +172,8 @@ Token sizes are rough guesses for one subagent, from the amount of code to read 
 
 ## 7. Your decisions (my reading and recommendation first)
 
+> **7.1 replaced by the owner (2026-12-27):** no more automatic grid. "Drop on any window's left, right, top or bottom to split it there; drop in its middle to swap. Folders drag by their top bar, and the blue shape sits under your mouse." The "Layout rule" in section 2 is gone with it (see `docs\notes\media-viewer.md`).
+
 1. **Third tile and up: FileHub picks the arrangement** (the pictures above), and left/right only decides what comes first. You said "intelligently scale", so I read it that way. The other way is that each drop cuts just that tile in half: more literal, but videos get tiny quickly. *Recommend: automatic, with swapping by drag.*
 2. **Second Esc closes that tile's tab**, including the tab you started from. Ctrl+Shift+T brings it back. *Recommend: yes, as you said.*
 3. **Esc in fullscreen acts on the tile, F11 leaves fullscreen**, once two or more are open. *Recommend: yes.*

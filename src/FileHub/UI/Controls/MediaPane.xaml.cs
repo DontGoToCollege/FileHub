@@ -62,7 +62,7 @@ public partial class MediaPane : UserControl
         Unloaded += (_, _) => { var item = _current; var resume = VideoResume(); Release(); _reshow = item; _resume = resume; SetFullSpeed(false); DetachHost(); };
         _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _rest.Tick += (_, _) => LoadVideo();
-        WireBarDrag();
+        WireBarDrag(HeaderBar);
         Loaded += (_, _) => { SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; if (_current == null) Show(i); } };   // something else may have been shown meanwhile
     }
 

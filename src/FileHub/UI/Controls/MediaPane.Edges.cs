@@ -33,7 +33,7 @@ public partial class MediaPane
     internal void SnapDown(Point screen)
     {
         SnapLost();
-        if (CanSnapDrag && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null)
+        if ((CanSnapDrag || _tile && _state == ViewerState.Closed) && (_snapWindow = Window.GetWindow(this) as ExplorerWindow) != null)   // or a folder tile, by its toolbar
         {
             var (top, tile) = _snapWindow.SnapZonesOnScreen(this);
             _snap.Arm(screen, top, tile);
@@ -44,7 +44,7 @@ public partial class MediaPane
     internal bool SnapMove(Point screen)
     {
         if (!SnapArmed || _snapWindow is not { } w) return false;
-        if (!_snap.Move(screen, VisualTreeHelper.GetDpi(this).DpiScaleX, w.SnapOverOther(this, screen))) return false;
+        if (!_snap.Move(screen, VisualTreeHelper.GetDpi(this).DpiScaleX)) return false;
         if (_snap.State == SnapDrag.Phase.Dragging) w.SnapDragOver(this, screen);
         return true;
     }
@@ -69,23 +69,23 @@ public partial class MediaPane
     /// <summary>The mouse capture went: no release is coming.</summary>
     internal void SnapLost() { SnapCancel(); _snap.Reset(); }
 
-    /// <summary>A tile's bar (the header row, its empty part: buttons keep their own presses) drags the tile too, also with
-    /// a zoomed picture.</summary>
-    private void WireBarDrag()
+    /// <summary>A tile's bar drags the tile: the viewer's header row (its empty part: buttons keep their own presses), also
+    /// with a zoomed picture, and a folder tile's toolbar, from where <paramref name="empty"/> says.</summary>
+    internal void WireBarDrag(FrameworkElement bar, Func<object, bool>? empty = null)
     {
-        Point At(MouseEventArgs e) => HeaderBar.PointToScreen(e.GetPosition(HeaderBar));
+        Point At(MouseEventArgs e) => bar.PointToScreen(e.GetPosition(bar));
         bool noMenu = false;
-        HeaderBar.MouseLeftButtonDown += (_, e) =>
+        bar.MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ClickCount != 1) return;
+            if (e.ClickCount != 1 || empty?.Invoke(e.OriginalSource) == false) return;
             SnapDown(At(e));
-            if (SnapArmed) { HeaderBar.CaptureMouse(); e.Handled = true; }
+            if (SnapArmed) { bar.CaptureMouse(); e.Handled = true; }
         };
-        HeaderBar.MouseMove += (_, e) => { if (SnapArmed) SnapMove(At(e)); };
-        HeaderBar.MouseLeftButtonUp += (_, e) => { if (!SnapArmed) return; SnapUp(At(e)); HeaderBar.ReleaseMouseCapture(); e.Handled = true; };
-        HeaderBar.LostMouseCapture += (_, _) => SnapLost();
-        HeaderBar.PreviewMouseRightButtonDown += (_, e) => { noMenu = SnapDragging; if (noMenu) { SnapCancel(); e.Handled = true; } };
-        HeaderBar.PreviewMouseRightButtonUp += (_, e) => { if (noMenu) e.Handled = true; noMenu = false; };
+        bar.MouseMove += (_, e) => { if (SnapArmed) SnapMove(At(e)); };
+        bar.MouseLeftButtonUp += (_, e) => { if (!SnapArmed) return; SnapUp(At(e)); bar.ReleaseMouseCapture(); e.Handled = true; };
+        bar.LostMouseCapture += (_, _) => SnapLost();
+        bar.PreviewMouseRightButtonDown += (_, e) => { noMenu = SnapDragging; if (noMenu) { SnapCancel(); e.Handled = true; } };
+        bar.PreviewMouseRightButtonUp += (_, e) => { if (noMenu) e.Handled = true; noMenu = false; };
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
@@ -96,7 +96,7 @@ public partial class MediaPane
     /// <summary>--viewer pointer move|down|altdown|dbl|up|leave|rdown|rup|capture fx fy, and --viewer drag|holddrag|bardrag
     /// fx0 fy0 fx1 fy1 ms (fractions of the stage, past its edges too): the mouse over the video (posted to its window, as
     /// real input arrives) or the picture (its handlers), without the real mouse. holddrag keeps the button down; bardrag
-    /// drags the tile's bar (its logic, not its WPF events).</summary>
+    /// drags the tile's bar (its logic, not its WPF events; a folder tile: fractions of the whole pane).</summary>
     public void TestPointer(string cmd, string[] a)
     {
         double F(int i) => double.Parse(a[i], CultureInfo.InvariantCulture);
@@ -118,7 +118,10 @@ public partial class MediaPane
         double x0 = F(0), y0 = F(1), x1 = F(2), y1 = F(3); int ms = (int)F(4), steps = Math.Max(2, ms / 15), n = 0;
         if (cmd == "bardrag")
         {
-            Point P(double fx, double fy) => StageHost.PointToScreen(new Point(fx * StageHost.ActualWidth, fy * StageHost.ActualHeight));
+            DependencyObject box = this;   // a folder tile has no stage
+            while (box is not ExplorerPane && VisualTreeHelper.GetParent(box) is { } up) box = up;
+            var of = StageHost.IsVisible ? StageHost : (FrameworkElement)box;
+            Point P(double fx, double fy) => of.PointToScreen(new Point(fx * of.ActualWidth, fy * of.ActualHeight));
             SnapDown(P(x0, y0)); SnapMove(P(x1, y1)); SnapUp(P(x1, y1));
             return;
         }

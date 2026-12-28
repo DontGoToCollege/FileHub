@@ -31,7 +31,7 @@ public partial class ExplorerPane
             SetListFrame(true);
             if (IsFull(_viewerState)) _beforeFull = AppSettings.Current.Explorer.ShowPreviewPane ? ViewerState.Split : ViewerState.Closed;
         }
-        TileCloseBtn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        TileCloseBtn.Visibility = TileGrip.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         FwdBtn.Visibility = RefreshBtn.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         if (_viewerState != ViewerState.Closed) Divider.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         ApplyChrome();

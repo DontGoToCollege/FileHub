@@ -1,4 +1,4 @@
-/// <summary>Arranges an Explorer window's panes side by side from TileLayout and owns the dividers between them. A pane that stays shown is never taken out of the tree, only given another rectangle.</summary>
+/// <summary>Arranges an Explorer window's panes from TileLayout and owns the dividers between them. A pane that stays shown is never taken out of the tree, only given another rectangle.</summary>
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -17,10 +17,7 @@ public sealed class TilePanel : Panel
     private List<DividerPlace> _places = new();
     private Size _size;
     private UIElement? _only;
-    private (double[], double[][]) _beforeDrag;
-
-    /// <summary>Rows instead of columns while the panel is taller than wide (the snap layout; the dual pane stays side by side).</summary>
-    public bool AutoRows { get; set; }
+    private double[] _beforeDrag = Array.Empty<double>();
 
     /// <summary>No lines between the tiles (frameless, fullscreen): they touch, and each divider lies unseen over the
     /// seam, the only sign of it the resize cursor.</summary>
@@ -47,29 +44,28 @@ public sealed class TilePanel : Panel
 
     public IReadOnlyList<UIElement> Shown => _tiles;
 
+    /// <summary>The tiles' shape: split, move and remove through it, then Show the tiles in its reading order.</summary>
+    public TileLayout Layout => _layout;
+
     /// <summary>The tiles' places now, in their order.</summary>
     public Rect[] Rects() => _layout.Arrange(_size, Gap, Scale);
 
-    /// <summary>The places the snap layout would give that many tiles (sizes even), for the drag's drop shape.</summary>
-    public Rect[] Preview(int count)
-    {
-        var l = new TileLayout { Rows = TileLayout.Upright(_size) };
-        l.Reset(count);
-        return l.Arrange(_size, Gap, Scale);
-    }
+    /// <summary>TileLayout.Trial and RoomFor at the panel's size; <paramref name="lone"/>: as if one tile filled it.</summary>
+    public (Rect Moved, Rect Kept)? Trial(int from, int to, TileSide side, bool lone = false) => (lone ? new TileLayout() : _layout).Trial(from, to, side, _size, Gap, Scale);
+    public (int At, TileSide Side)? RoomFor(int at, TileSide? side, bool lone = false) => (lone ? new TileLayout() : _layout).RoomFor(at, side, _size, Gap, Scale);
 
     /// <summary>One tile over the whole panel, the others and the dividers hidden (Full window); null: all of them.</summary>
     public UIElement? Only { get => _only; set { _only = value; Apply(); } }
 
-    /// <summary>The tiles in their order. The same number keeps the dividers where they are (unless
-    /// <paramref name="even"/>); another number makes the sizes even.</summary>
-    public void Show(IReadOnlyList<UIElement> tiles, bool even = false)
+    /// <summary>The tiles in their order. The same number keeps the shape and the dividers where they are; another number
+    /// (one the Layout wasn't told about) puts them side by side at even sizes.</summary>
+    public void Show(IReadOnlyList<UIElement> tiles)
     {
         foreach (var gone in _tiles.Except(tiles).ToList()) Release(gone);
         foreach (var t in tiles) if (!Children.Contains(t)) Children.Add(t);
-        bool recount = even || tiles.Count != _layout.Count;
         _tiles.Clear(); _tiles.AddRange(tiles);
-        if (recount) { _layout.Reset(_tiles.Count); MakeBars(); }
+        if (tiles.Count != _layout.Count) _layout.Reset(_tiles.Count);
+        if (_bars.Count != Math.Max(0, _tiles.Count - 1)) MakeBars();
         Apply();
     }
 
@@ -140,31 +136,28 @@ public sealed class TilePanel : Panel
         InvalidateArrange();
     }
 
-    private void Orient(Size size) => _layout.Rows = AutoRows && TileLayout.Upright(size);
-
     private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
     protected override Size MeasureOverride(Size available)
     {
         var size = new Size(double.IsInfinity(available.Width) ? 0 : available.Width, double.IsInfinity(available.Height) ? 0 : available.Height);
-        Orient(size);
         var rects = _layout.Arrange(size, Gap, Scale);
-        for (int i = 0; i < _tiles.Count; i++)
+        // the Layout changes just before Show, and the window can be laid out in between: only what both have
+        for (int i = 0; i < Math.Min(_tiles.Count, rects.Length); i++)
             if (Children.Contains(_tiles[i])) _tiles[i].Measure(_tiles[i] == _only ? size : rects[i].Size);
         var places = _layout.Dividers(size, Gap, Scale);
-        for (int i = 0; i < _bars.Count; i++) _bars[i].Measure(Hit(places[i]).Size);
+        for (int i = 0; i < Math.Min(_bars.Count, places.Count); i++) _bars[i].Measure(Hit(places[i]).Size);
         return size;
     }
 
     protected override Size ArrangeOverride(Size final)
     {
         _size = final;
-        Orient(final);
         var rects = _layout.Arrange(final, Gap, Scale);
-        for (int i = 0; i < _tiles.Count; i++)
+        for (int i = 0; i < Math.Min(_tiles.Count, rects.Length); i++)
             if (Children.Contains(_tiles[i])) _tiles[i].Arrange(_tiles[i] == _only ? new Rect(final) : rects[i]);
         _places = _layout.Dividers(final, Gap, Scale);
-        for (int i = 0; i < _bars.Count; i++)
+        for (int i = 0; i < Math.Min(_bars.Count, _places.Count); i++)
         {
             _bars[i].ResizeDirection = _places[i].Vertical ? GridResizeDirection.Columns : GridResizeDirection.Rows;   // the cursor turns with the window
             _bars[i].Arrange(Hit(_places[i]));

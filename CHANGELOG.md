@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.252
+
+The tiled Explorer window now lets you arrange tiles yourself instead of using a fixed grid.
+
+### Changed
+- **Drop a picture or video on any side of its tile** (left, right, top or bottom): it goes there and its folder opens in the other half.
+- **Drag a tile onto another tile:** onto one of its sides to move it there, onto its middle to swap the two.
+- **Folder tiles can be dragged too,** by the grip or an empty part of their toolbar.
+- **"Close the others" is now a thin strip** at the very top, and drags start in any direction.
+- A new tab splits the active tile; closing a tile gives its space to its neighbours.
+
 ## 0.3.251
 
 From two chats: "Filehub video player bugs" (video controls, subtitle search) and the any screen size and scaling work.

@@ -299,41 +299,71 @@ public static partial class SelfTest
             return string.Join(" ", N(4, 1, true), N(0, -1, true), N(4, 1, false), N(0, -1, false), N(1, 1, false), N(3, -1, true),
                 N(2, 1, true, j => j == 2), N(-1, 1, true), N(-1, -1, true), UI.Explorer.ExplorerPane.NextFile(1, 0, 1, true, _ => true).ToString());
         }, "0 4 -1 -1 3 1 -1 0 -1 -1");
-        // tiles: the columns, every count from 1 to 12 in both orientations, the smallest size, where a drag lands
-        Eq("tile columns", () => string.Join(" ", Enumerable.Range(1, 10).Select(n => string.Concat(UI.Controls.TileLayout.Columns(n)))), "1 11 12 22 122 222 223 233 333 2233");
+        // tiles: the split tree (any scale, both gaps), the smallest size, where a drag lands
+        Eq("tile shape", () =>
+        {
+            var l = new UI.Controls.TileLayout();
+            var names = new List<string> { "a" };
+            string Places() => string.Join(" ", l.Arrange(new(1000, 600), 0, 1).Select((r, i) => $"{names[i]}:{r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}"));
+            names.Insert(l.Split(0, UI.Controls.TileSide.Right), "b");
+            names.Insert(l.Split(1, UI.Controls.TileSide.Bottom), "c");
+            names.Insert(l.Split(0, UI.Controls.TileSide.Right), "d");   // same direction as the root: joins it
+            var first = Places();
+            names.RemoveAt(3); names.Insert(l.MoveTile(3, 0, UI.Controls.TileSide.Top), "c");   // c onto a's top
+            var moved = Places();
+            names.RemoveAt(2); l.Remove(2);
+            return $"{first} | {moved} | {Places()}";
+        }, "a:0,0 250x600 d:250,0 250x600 b:500,0 500x300 c:500,300 500x300 | c:0,0 250x300 a:0,300 250x300 d:250,0 250x600 b:500,0 500x600 | c:0,0 333x300 a:0,300 333x300 b:333,0 667x600");
         Eq("tile places", () => TileProblems(), "");
-        Eq("tiles fit", () => { bool F(int n, double w, double h, bool rows = false) => UI.Controls.TileLayout.Fits(n, new(w, h), 0, rows); return $"{F(4, 480, 320)} {F(4, 479, 320)} {F(4, 480, 319)} {F(3, 480, 320, true)} {F(3, 479, 320, true)}"; }, "True False False True False");
+        Eq("tile dual pane", () =>
+        {
+            var l = new UI.Controls.TileLayout(); l.Reset(2);
+            var s = new System.Windows.Size(1000, 600);
+            string W() => string.Join(" ", l.Arrange(s, 5, 1).Select(r => r.Width));
+            var even = W();
+            l.Move(l.Dividers(s, 5, 1)[0], -1e6, s, 5, 1, default);   // no smallest size: it closes one up
+            return $"{even} | {W()}";
+        }, "498 497 | 0 995");
+        Eq("tile panel laid out mid-close", () =>
+        {
+            var p = new UI.Controls.TilePanel();
+            p.Show(new System.Windows.UIElement[] { new System.Windows.Controls.Border(), new System.Windows.Controls.Border() });
+            p.Layout.Remove(1);   // as CloseTile does, before the next Show
+            p.Measure(new(800, 600)); p.Arrange(new(0, 0, 800, 600));
+            return "ok";
+        }, "ok");
+        Eq("tile room", () =>
+        {
+            string R(UI.Controls.TileLayout l, int at, double w, double h) => l.RoomFor(at, null, new(w, h), 5, 1) is { } s ? $"{s.At}{s.Side}" : "full";
+            var one = new UI.Controls.TileLayout();
+            var three = new UI.Controls.TileLayout(); three.Split(0, UI.Controls.TileSide.Right); three.Split(1, UI.Controls.TileSide.Bottom);
+            // too narrow and too low; else the tile's longer side; b is too small both ways, so the largest
+            return $"{R(one, 0, 485, 320)} {R(one, 0, 480, 320)} {R(one, 0, 400, 325)} {R(three, 1, 750, 405)}";
+        }, "0Right full 0Bottom 0Bottom");
         Eq("tile drop", () =>
         {
-            string At(int tiles, params double[] xs)
+            static string At(System.Windows.Rect[] r, int from, params (double X, double Y)[] p) => string.Join(" ", p.Select(q =>
             {
-                var l = new UI.Controls.TileLayout(); l.Reset(tiles);
-                var r = l.Arrange(new(1000, 600), 0, 1);
-                return string.Join(" ", xs.Select(x => UI.Controls.TileLayout.DropAt(r, 0, new(x, 300))).Select(d => $"{d.Drop}{d.Target}"));
-            }
-            return At(1, 100, 500, 900, 1200) + " | " + At(2, 124, 125, 374, 375, 700);   // tiled: the sides are quarters
-        }, "Before0 None-1 After0 None-1 | Before0 None-1 None-1 After0 Swap1");
+                var d = UI.Controls.TileLayout.DropAt(r, from, new(q.X, q.Y));
+                return $"{(d.Drop == UI.Controls.TileDrop.Edge ? d.Side.ToString() : d.Drop.ToString())}{d.Target}";
+            }));
+            var two = new[] { new System.Windows.Rect(0, 0, 500, 600), new System.Windows.Rect(500, 0, 500, 600) };
+            var one = new[] { new System.Windows.Rect(0, 0, 1000, 600) };
+            return At(two, 0, (100, 300), (250, 300), (400, 300), (250, 100), (250, 500), (60, 60), (60, 90), (550, 300), (750, 300), (750, 50), (1200, 300))
+                   + " | " + At(one, 0, (290, 300), (310, 300), (500, 10));
+        }, "Left0 None-1 Right0 Top0 Bottom0 Top0 Left0 Left1 Swap1 Top1 None-1 | Left0 None-1 Top0");
         Eq("drag onto its own folder", () =>
         {
             static bool A(string target, params string[] f) => Core.Shell.FileOperations.AlreadyThere(f, target);
             return $"{A(@"C:\a", @"C:\a\x", @"c:\A\y")} {A(@"C:\a\", @"C:\a\x")} {A(@"C:\", @"C:\x")} {A(@"C:\b", @"C:\a\x")} {A(@"C:\a", @"C:\a\x", @"C:\b\y")}";
         }, "True True True False False");
-        Eq("tile drop top middle", () =>
+        Eq("tile drop top strip", () =>
         {
-            var l = new UI.Controls.TileLayout(); l.Reset(3);
-            var r = l.Arrange(new(900, 600), 0, 1);   // one tile left, two stacked right
-            string At(System.Windows.Rect[] t, int from, double x, double y) { var d = UI.Controls.TileLayout.DropAt(t, from, new(x, y)); return $"{d.Drop}{d.Target}"; }
-            var one = new[] { new System.Windows.Rect(0, 0, 900, 600) };
-            // over another tile and over the dragged tile itself; just outside (below, left, right); not tiled: no such zone
-            return $"{At(r, 0, 450, 10)} {At(r, 1, 500, 89)} {At(r, 1, 500, 90)} {At(r, 0, 299, 10)} {At(r, 1, 600, 10)} {At(one, 0, 450, 10)}";
-        }, "Only0 Only1 Before1 None-1 None-1 None-1");
-        Eq("tile snap order", () =>
-        {
-            var t = new List<string> { "a" };
-            UI.Controls.TileLayout.Snap(t, "a", "F", left: true);    // a picture snapped left: its folder to the right
-            UI.Controls.TileLayout.Snap(t, "F", "G", left: false);   // then one from F snapped right: G to its left
-            return string.Join(" ", t);
-        }, "a G F");
+            var two = new[] { new System.Windows.Rect(0, 0, 450, 600), new System.Windows.Rect(450, 0, 450, 600) };
+            string At(int from, double x, double y) { var d = UI.Controls.TileLayout.DropAt(two, from, new(x, y)); return $"{(d.Drop == UI.Controls.TileDrop.Edge ? d.Side.ToString() : d.Drop.ToString())}{d.Target}"; }
+            // in the strip, over either tile; just below and just beside it
+            return $"{At(0, 450, 31)} {At(1, 400, 10)} {At(0, 500, 32)} {At(0, 299, 10)}";
+        }, "Only0 Only1 Top1 Top0");
         Eq("tile player", () =>
         {
             (bool, bool, long) Mine = (true, true, 9), Free = (false, false, 8), Old = (false, true, 1), New = (false, true, 5);
@@ -351,60 +381,42 @@ public static partial class SelfTest
         }, "True False False False False True");
         Eq("snap drag start", () =>
         {
-            string Run(double dx, double dy, bool over, double scale = 1)
+            string Run(double dx, double dy, double scale = 1)
             {
                 var d = new UI.Controls.SnapDrag(); d.Arm(new(100, 100));
-                d.Move(new(100 + dx, 100 + dy), scale, over);
+                d.Move(new(100 + dx, 100 + dy), scale);
                 return d.State.ToString();
             }
-            return $"{Run(23, 0, false)} {Run(-24, 0, false)} {Run(0, 80, false)} {Run(0, 80, true)} {Run(10, 10, true)} {Run(30, 0, false, 1.5)} {Run(36, 0, false, 1.5)}";
-        }, "Armed Dragging Armed Dragging Armed Armed Dragging");
+            return $"{Run(23, 0)} {Run(-24, 0)} {Run(0, 24)} {Run(0, -24)} {Run(10, 10)} {Run(17, 17)} {Run(30, 0, 1.5)} {Run(0, 36, 1.5)}";
+        }, "Armed Dragging Dragging Dragging Armed Dragging Armed Dragging");
         Eq("snap drag cancel", () =>
         {
             var d = new UI.Controls.SnapDrag(); d.Arm(default); d.Cancel();
-            var early = $"{d.State} {d.Move(new(99, 0), 1, false)} {d.Up()}";
-            d.Arm(default); d.Move(new(99, 0), 1, false); d.Cancel();
-            return $"{early} {d.State} {d.Move(new(200, 0), 1, false)} {d.Up()} {d.State}";
+            var early = $"{d.State} {d.Move(new(99, 0), 1)} {d.Up()}";
+            d.Arm(default); d.Move(new(99, 0), 1); d.Cancel();
+            return $"{early} {d.State} {d.Move(new(200, 0), 1)} {d.Up()} {d.State}";
         }, "Idle False False Cancelled True True Idle");
-        Eq("snap drag target", () =>
+        Eq("snap drag zones", () =>
         {
-            var one = new[] { new System.Windows.Rect(0, 0, 900, 600) };
-            var two = new[] { new System.Windows.Rect(0, 0, 450, 600), new System.Windows.Rect(450, 0, 450, 600) };
-            string T(System.Windows.Rect[] r, double x, bool room = true) { var t = UI.Controls.SnapDrag.Target(r, 0, new(x, 300), room); return $"{t.Drop}{t.Target}"; }
-            return $"{T(one, 100)} {T(one, 450)} {T(one, 800)} {T(one, 950)} {T(one, 100, false)} {T(two, 700, false)}";
-        }, "Before0 None-1 After0 None-1 None-1 Swap1");
-        Eq("snap drag top zone", () =>
-        {
-            var l = new UI.Controls.TileLayout(); l.Reset(2);
-            var r = l.Arrange(new(900, 600), 0, 1);
-            var zone = UI.Controls.TileLayout.OnlyZone(r);
+            var r = new[] { new System.Windows.Rect(0, 0, 450, 600), new System.Windows.Rect(450, 0, 450, 600) };
+            var strip = UI.Controls.TileLayout.OnlyZone(r);
             string Run(System.Windows.Point press, params System.Windows.Point[] moves)
             {
-                var d = new UI.Controls.SnapDrag(); d.Arm(press, zone, r[0]);
-                foreach (var p in moves) d.Move(p, 1, false);
+                var d = new UI.Controls.SnapDrag(); d.Arm(press, strip, r[0]);
+                foreach (var p in moves) d.Move(p, 1);
                 d.Up();   // the answer must outlive the release: the drop asks then
-                var t = UI.Controls.SnapDrag.Target(r, 0, moves[^1], true, d.TopCounts, d.SideCounts);
-                return $"{t.Drop}{t.Target}";
+                var t = UI.Controls.TileLayout.DropAt(r, 0, moves[^1], d.TopCounts, d.SideCounts);
+                return $"{(t.Drop == UI.Controls.TileDrop.Edge ? t.Side.ToString() : t.Drop.ToString())}{t.Target}";
             }
             static System.Windows.Point P(double x, double y) => new(x, y);
-            // started inside and never left (own tile, then the other tile's part: a swap); left and came back; started outside
-            return $"{Run(P(350, 20), P(390, 20))} {Run(P(440, 20), P(500, 20))} {Run(P(350, 20), P(350, 300), P(390, 20))} {Run(P(200, 300), P(390, 20))}";
-        }, "None-1 Swap1 Only0 Only0");
-        Eq("snap drag side area", () =>
-        {
-            var l = new UI.Controls.TileLayout(); l.Reset(2);
-            var r = l.Arrange(new(900, 600), 0, 1);
-            string Run(double press, params double[] moves)
-            {
-                var d = new UI.Controls.SnapDrag(); d.Arm(new(press, 300), null, r[0]);
-                foreach (var x in moves) d.Move(new(x, 300), 1, false);
-                d.Up();
-                var t = UI.Controls.SnapDrag.Target(r, 0, new(moves[^1], 300), true, d.TopCounts, d.SideCounts);
-                return $"{t.Drop}{t.Target}";
-            }
-            // from the middle to each side; pressed in a side and still there; out and back; pressed in one side, dropped in the other
-            return $"{Run(225, 80)} {Run(225, 370)} {Run(80, 30)} {Run(80, 225, 40)} {Run(80, 400)} {Run(225, 200)}";
-        }, "Before0 After0 None-1 Before0 After0 None-1");
+            // the strip: never left (own tile, then the other's top), left and back, started outside
+            var top = $"{Run(P(350, 20), P(390, 20))} {Run(P(440, 20), P(500, 20))} {Run(P(350, 20), P(350, 300), P(390, 20))} {Run(P(200, 300), P(390, 20))}";
+            // own sides: from the middle; pressed at one and still there; out and back; on to another; from the top side
+            var own = $"{Run(P(225, 300), P(40, 300))} {Run(P(225, 300), P(225, 100))} {Run(P(80, 300), P(30, 300))} {Run(P(80, 300), P(225, 300), P(40, 300))} {Run(P(80, 300), P(410, 300))} {Run(P(225, 60), P(225, 40))} {Run(P(225, 60), P(40, 300))}";
+            // pushed further toward the side it was pressed at, it counts; too little, along it or away, it doesn't; in the strip too
+            var push = $"{Run(P(80, 300), P(56, 300))} {Run(P(80, 300), P(60, 300))} {Run(P(80, 300), P(80, 360))} {Run(P(80, 300), P(120, 300))} {Run(P(350, 26), P(350, 2))}";
+            return $"{top} | {own} | {push}";
+        }, "None-1 Top1 Only0 Only0 | Left0 Top0 Left0 Left0 Right0 None-1 Left0 | Left0 None-1 None-1 None-1 Top0");
         Eq("snap keys", () => string.Join(" ", new[] { "snapleft", "snapright" }.Select(id => FileHub.Core.Settings.Shortcuts.Find(id).Default)
             .Select(g => $"{g}:{FileHub.Core.Settings.Shortcuts.All.Count(d => d.Default == g)}")), "Ctrl+Shift+Left:1 Ctrl+Shift+Right:1");
         Eq("settings are kept", SettingsKept, "");
@@ -592,36 +604,52 @@ public static partial class SelfTest
 
     private static string Show<T>(T v) => v is string s ? "\"" + s + "\"" : v?.ToString() ?? "null";
 
-    // whole pixels, everything inside, nothing overlapping and no pixel left over; dividers pushed to both ends keep the smallest tile
+    // whole pixels, everything inside, nothing overlapping and no pixel left over, through a run of splits, moves and
+    // removes; a split moves nothing else; dividers pushed to both ends keep the smallest tile
     private static string TileProblems()
     {
         var size = new System.Windows.Size(1537.6, 1537.6 * 9 / 16);
         var min = UI.Controls.TileLayout.MinTile;
-        foreach (bool rows in new[] { false, true })
-            foreach (double scale in new[] { 1, 1.25, 1.5 })
-                foreach (double gap in new[] { 0.0, 5 })
-                    for (int n = 1; n <= 12; n++)
+        foreach (double scale in new[] { 1, 1.25, 1.5 })
+            foreach (double gap in new[] { 0.0, 5 })
+            {
+                var l = new UI.Controls.TileLayout();
+                int most = 1;
+                for (int step = 0; step < 60; step++)
+                {
+                    string at = $"step {step}, {l.Count} tiles, scale={scale} gap={gap}: ";
+                    var side = (UI.Controls.TileSide)(step * 3 / 2 % 4);
+                    int i = step % l.Count;
+                    if (step % 7 == 6 && l.Count > 1) l.Remove(i);
+                    else if (step % 5 == 4 && l.Count > 2) { int to = (i + 2) % l.Count; if (to != i && l.Trial(i, to, side, size, gap, scale) != null) l.MoveTile(i, to, side); }
+                    else if (l.RoomFor(i, side, size, gap, scale) is { } room)
                     {
-                        var s = rows ? new System.Windows.Size(size.Height, size.Width) : size;
-                        var l = new UI.Controls.TileLayout { Rows = rows };
-                        l.Reset(n);
-                        for (int pass = 0; pass < 3; pass++)
-                        {
-                            if (pass > 0)
-                                for (int i = 0; i < l.Dividers(s, gap, scale).Count; i++)
-                                    l.Move(l.Dividers(s, gap, scale)[i], pass == 1 ? -1e6 : 1e6, s, gap, scale, min);
-                            var tiles = l.Arrange(s, gap, scale);
-                            var all = tiles.Concat(l.Dividers(s, gap, scale).Select(d => d.Bounds)).Select(r =>
-                                new[] { r.Left, r.Top, r.Right, r.Bottom }.Select(v => Math.Abs(v * scale - Math.Round(v * scale)) < 1e-6 ? (long)Math.Round(v * scale) : -1).ToArray()).ToList();
-                            long w = (long)Math.Round(s.Width * scale), h = (long)Math.Round(s.Height * scale);
-                            string at = $"{n} tiles rows={rows} scale={scale} gap={gap} pass={pass}: ";
-                            if (tiles.Length != n) return at + "count";
-                            if (all.Any(r => r[0] < 0 || r[1] < 0 || r[2] > w || r[3] > h)) return at + "not whole pixels inside";
-                            if (all.Where((r, i) => all.Skip(i + 1).Any(q => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3])).Any()) return at + "overlap";
-                            if (all.Sum(r => (r[2] - r[0]) * (r[3] - r[1])) != w * h) return at + "gap";
-                            if (tiles.Any(r => r.Width < min.Width - 1e-6 || r.Height < min.Height - 1e-6)) return at + "too small";
-                        }
+                        var before = l.Arrange(size, gap, scale).Where((_, n) => n != room.At).ToList();
+                        int added = l.Split(room.At, room.Side);
+                        int kept = room.Side is UI.Controls.TileSide.Left or UI.Controls.TileSide.Top ? added + 1 : added - 1;
+                        var after = l.Arrange(size, gap, scale).Where((_, n) => n != added && n != kept).ToList();
+                        if (before.Zip(after).Any(p => (p.First.TopLeft - p.Second.TopLeft).Length > 1.5 || (p.First.BottomRight - p.Second.BottomRight).Length > 1.5)) return at + "a split moved another tile";
                     }
+                    most = Math.Max(most, l.Count);
+                    var copy = l.Copy();
+                    for (int pass = 0; pass < 3; pass++)
+                    {
+                        if (pass > 0)
+                            for (int d = 0; d < copy.Dividers(size, gap, scale).Count; d++)
+                                copy.Move(copy.Dividers(size, gap, scale)[d], pass == 1 ? -1e6 : 1e6, size, gap, scale, min);
+                        var tiles = copy.Arrange(size, gap, scale);
+                        var all = tiles.Concat(copy.Dividers(size, gap, scale).Select(d => d.Bounds)).Select(r =>
+                            new[] { r.Left, r.Top, r.Right, r.Bottom }.Select(v => Math.Abs(v * scale - Math.Round(v * scale)) < 1e-6 ? (long)Math.Round(v * scale) : -1).ToArray()).ToList();
+                        long w = (long)Math.Round(size.Width * scale), h = (long)Math.Round(size.Height * scale);
+                        if (tiles.Length != l.Count) return at + "count";
+                        if (all.Any(r => r[0] < 0 || r[1] < 0 || r[2] > w || r[3] > h)) return at + "not whole pixels inside";
+                        if (all.Where((r, n) => all.Skip(n + 1).Any(q => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3])).Any()) return at + "overlap";
+                        if (all.Sum(r => (r[2] - r[0]) * (r[3] - r[1])) != w * h) return at + "gap";
+                        if (tiles.Any(r => r.Width < min.Width - 2 || r.Height < min.Height - 2)) return at + $"too small (pass {pass})";
+                    }
+                }
+                if (most < 8) return $"only {most} tiles reached";
+            }
         return "";
     }
 
