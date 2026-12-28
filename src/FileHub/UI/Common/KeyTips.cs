@@ -70,10 +70,13 @@ public static partial class KeyTips
         _alt = null;
         // a key the hook posted (Alt+Left) can be read before the Alt that came first: its time still tells. A window that
         // moved or was resized while Alt was down was dragged with it
-        if (armed is not { } a || a.Window != window || _otherKeyAt != 0 && unchecked(_otherKeyAt - a.Time) >= 0
+        if (armed is not { } a || a.Window != window || Spoiled(a.Time, _otherKeyAt) || Spoiled(a.Time, KeyboardHook.AltChordAt)
             || !Bounds(window).Equals(a.At) || Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed) return;
         if (Show(window)) e.Handled = true;   // else Windows' own Alt (the window menu)
     }
+
+    /// <summary>Did another key go down after Alt did (both message times; 0: none yet)?</summary>
+    public static bool Spoiled(int altAt, int otherAt) => otherAt != 0 && unchecked(otherAt - altAt) >= 0;
 
     /// <summary>A key while the badges are up.</summary>
     private static void Take(Key key, ModifierKeys mods)

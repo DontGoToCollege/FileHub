@@ -14,18 +14,23 @@ internal static class OpenSaveStrips
     {
         var ui = System.Windows.Application.Current.Dispatcher;
         // programs put on the list to leave alone lose their strip; every other settings change leaves them be
+        int had = Strips.Count;
         foreach (var (hwnd, s) in Strips.Where(x => !on || OpenSaveText.LeftAlone(x.Value.Program, AppSettings.Current.General.OpenSaveSkip)).ToList())
         {
             Strips.Remove(hwnd);
             s.Close();
         }
+        if (Strips.Count != had) App.RefreshHotkeys();
         if (on == (_watcher != null)) return;
         if (!on) { _watcher!.Stop(); _watcher = null; return; }
         OpenSaveWatcher? mine = null;
         mine = _watcher = new OpenSaveWatcher(
             (info, state) => ui.BeginInvoke(() => { if (mine == _watcher) Changed(info, state); }),
-            hwnd => ui.BeginInvoke(() => { if (mine == _watcher && Strips.Remove(hwnd, out var s)) { Log.Info("Open/Save window closed"); s.Close(); } }));
+            hwnd => ui.BeginInvoke(() => { if (mine == _watcher && Strips.Remove(hwnd, out var s)) { Log.Info("Open/Save window closed"); s.Close(); App.RefreshHotkeys(); } }));
     }
+
+    /// <summary>Is there a strip for the "focus" key to reach?</summary>
+    public static bool Any => Strips.Count > 0;
 
     /// <summary>The strip that has the keys, or null.</summary>
     public static OpenSaveStrip? Keyed => All().FirstOrDefault(s => s.HasKeys);
@@ -42,6 +47,7 @@ internal static class OpenSaveStrips
             if (!state.Visible || OpenSaveText.LeftAlone(info.Program, AppSettings.Current.General.OpenSaveSkip)) return;
             Strips[info.Hwnd] = strip = new OpenSaveStrip(info);
             Log.Info($"{info.Kind} window of {info.Program}: strip shown");
+            App.RefreshHotkeys();
         }
         strip.Follow(state);
     }

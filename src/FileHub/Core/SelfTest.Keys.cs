@@ -18,6 +18,25 @@ public static partial class SelfTest
         string Hits(string stack, string gesture, string? alt = null, IEnumerable<KeyAction>? with = null) =>
             string.Join(" ", Resolver.Resolve(stack.Split(','), gesture, alt, with ?? table, Default).Where(h => !h.Action.Keys.Contains('*')).Select(h => h.Action.Id));
 
+        Eq("keys: the probe lets Alt+Tab and Alt+Esc switch windows", () => string.Join(" ", new[] { (0x09u, true), (0x1Bu, true), (0x09u, false), (0x1Bu, false), (0x41u, true) }.Select(x => KeyboardHook.SwitchesWindows(x.Item1, x.Item2))), "True True False False False");
+        // what the hook's list costs, worked out again each time the keys move to another place (App.SendAppKeys). Only told:
+        // a busy PC must not fail it. shortcut: not cached while under about 5 ms
+        var gestures = Shortcuts.All.Where(d => d.Group != Shortcuts.Global).SelectMany(d => new[] { Shortcuts.Get(d.Id), Shortcuts.Get(d.Id + "~2") }).Where(g => g.Length > 0).Distinct().ToArray();
+        var clock = new System.Diagnostics.Stopwatch();
+        int taken = 0;
+        var cost = new[] { "list,explorer", "video,pdf,viewer,explorer", "searchpage,hub" }.Select(stack =>
+        {
+            double best = double.MaxValue;
+            for (int i = 0; i < 5; i++)   // the first go is the compiler's
+            {
+                clock.Restart();
+                var now = ActionTable.All().ToArray();
+                taken = gestures.Count(g => Resolver.Takes(stack.Split(','), g, now, Shortcuts.Get));
+                best = Math.Min(best, clock.Elapsed.TotalMilliseconds);
+            }
+            return $"{stack}: {taken} of {gestures.Length} in {best:0.00} ms";
+        }).ToArray();
+        Lines.Add("INFO keys: the hook's list, " + string.Join("; ", cost));
         Eq("keys: every action's place exists", () => string.Join(",", table.Select(a => a.Place).Concat(Places.All.Select(p => p.Parent).OfType<string>()).Where(p => Places.All.All(x => x.Id != p))), "");
         Eq("keys: every source is a shortcut", () => string.Join(",", table.SelectMany(a => a.Keys.Split(',')).Where(k => k != "*" && !k.StartsWith('=') && Shortcuts.All.All(d => d.Id != k))), "");
         Eq("keys: every shortcut has a place", () => string.Join(",", Shortcuts.All.Where(d => d.Group != Shortcuts.Hub && ActionTable.PlaceOf(d.Id) == "hub").Select(d => d.Id)), "");

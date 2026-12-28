@@ -25,5 +25,6 @@ public static partial class SelfTest
             dragged.MouseLeftButtonDown += (_, _) => { }; dragged.LostMouseCapture += (_, _) => { };
             return $"{KeyTips.Clickable(plain)} {KeyTips.Clickable(clicked)} {KeyTips.Clickable(dragged)}";
         }, "False True False");
+        Eq("keytips: a key seen after Alt went down spoils the tap", () => string.Join(" ", new[] { (100, 0), (100, 90), (100, 100), (int.MaxValue - 5, int.MinValue + 5) }.Select(x => KeyTips.Spoiled(x.Item1, x.Item2))), "False False True True");
     }
 }

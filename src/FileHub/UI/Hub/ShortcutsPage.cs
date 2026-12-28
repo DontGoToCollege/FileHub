@@ -211,7 +211,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         var button = target == Probe ? _probe : _keys[target];
         button.Focus();
         KeyDispatcher.Recorder = button;
-        App.RecordShortcut(Recorded);
+        App.RecordShortcut(Recorded, target == Probe);
         Render();
     }
 
@@ -232,7 +232,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         {
             if (gesture == "Tab") { StopRecording(); _probe.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); return; }
             Tell(gesture, key is >= Key.NumPad0 and <= Key.NumPad9 ? ListEditorWindow.FormatGesture(mods, Key.D0 + (key - Key.NumPad0)) : null);
-            App.RecordShortcut(Recorded);   // and on to the next
+            App.RecordShortcut(Recorded, probing: true);   // and on to the next
             return;
         }
         StopRecording();

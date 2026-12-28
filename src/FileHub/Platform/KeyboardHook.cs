@@ -56,6 +56,15 @@ public sealed class KeyboardHook : IDisposable
     /// handed to it on the UI thread, once; a bare Win tap comes as (Windows, Key.None).</summary>
     public Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? Record { get => _record; set => _record = value; }
 
+    /// <summary>Recording only to say what a key does: Alt+Tab and Alt+Esc still switch windows.</summary>
+    public volatile bool Probing;
+
+    public static bool SwitchesWindows(uint vk, bool alt) => alt && vk is 0x09 or 0x1B;   // Tab, Esc
+
+    /// <summary>When a key other than Alt last went down with Alt held (message time). Another program's Alt+key hotkey keeps
+    /// that key from FileHub's windows, and Alt's release alone would read as a tap.</summary>
+    public static volatile int AltChordAt;
+
     private volatile Action<uint, string>? _keyCapture;
     /// <summary>While set, plain keys (no Ctrl, Alt or Win held) are swallowed and handed to it on the UI thread with
     /// the text they type: the Classic Start menu reads the keyboard this way while the taskbar keeps the foreground.</summary>
@@ -157,6 +166,8 @@ public sealed class KeyboardHook : IDisposable
         try
         {
             var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
+            if (((int)wParam is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN) && info.vkCode is not (0x12 or 0xA4 or 0xA5) && Native.IsKeyDown(Native.VK_MENU))
+                AltChordAt = (int)info.time;
             if ((info.flags & Native.LLKHF_INJECTED) != 0) return Native.CallNextHookEx(_hook, nCode, wParam, lParam);
             int msg = (int)wParam;
             bool down = msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN;
@@ -179,7 +190,7 @@ public sealed class KeyboardHook : IDisposable
                         return (IntPtr)1;
                     }
                 }
-                else if (rec != null && down && !IsModifier(vk))
+                else if (rec != null && down && !IsModifier(vk) && !(Probing && SwitchesWindows(vk, Native.IsKeyDown(Native.VK_MENU))))
                 {
                     _recChord = true; _record = null; _swallowUpVk = vk;
                     var mods = System.Windows.Input.ModifierKeys.None;

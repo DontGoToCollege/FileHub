@@ -21,10 +21,11 @@ public partial class App
 
     /// <summary>Hub → Shortcuts: the next key combination pressed anywhere (Win ones too) goes to record, through the
     /// keyboard hook (installed for the recording if no setting needs it); null stops recording.</summary>
-    public static void RecordShortcut(Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? record)
+    public static void RecordShortcut(Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? record, bool probing = false)
     {
         var hook = Instance._hook;
         if (hook == null || TestMode) return;   // a test copy never installs the hook; its --press keys reach the page itself
+        hook.Probing = probing;
         hook.Record = record;
         if (record != null) hook.Install();
         else if (!Instance._hookWanted) hook.Uninstall();
@@ -83,7 +84,7 @@ public partial class App
         if (!TaskbarManager.TakeKeys(strip?.Back ?? was) && strip != null) strip.RunKey(new KeyAction("stripclose", "strip", "=Esc"), "Esc", false);
     }
 
-    /// <summary>The taskbar came or went without a whole ApplySettings.</summary>
+    /// <summary>The taskbar or an Open/Save strip came or went without a whole ApplySettings.</summary>
     public static void RefreshHotkeys() => Instance.ApplyHotkeys(Settings);
 
     /// <summary>Settings side effect (ApplySettings): the hook's chords and app keys, and the Hub's hotkey.</summary>
@@ -101,7 +102,7 @@ public partial class App
         if (s.StartMenu.ReplaceWinE && HotkeyManager.TryParse(Shortcuts.Get("explorer"), out uint exMods, out uint exVk)) chords.Add((exMods, exVk, () => ShowExplorer()));
         if (s.StartMenu.ReplaceWinKey && !startTap && HotkeyManager.TryParse(startKeys, out uint stMods, out uint stVk)) chords.Add((stMods, stVk, ToggleStartMenu));
         // only while there is something it can reach; the tray menu has no key until it is given one
-        if ((s.Taskbar.Enabled || s.General.OpenSaveStrip) && HotkeyManager.TryParse(Shortcuts.Get("focus"), out uint fMods, out uint fVk)) chords.Add((fMods, fVk, () => RunGlobal("focus")));
+        if ((s.Taskbar.Enabled || OpenSaveStrips.Any) && HotkeyManager.TryParse(Shortcuts.Get("focus"), out uint fMods, out uint fVk)) chords.Add((fMods, fVk, () => RunGlobal("focus")));
         if (HotkeyManager.TryParse(Shortcuts.Get("traymenu"), out uint tMods, out uint tVk)) chords.Add((tMods, tVk, () => RunGlobal("traymenu")));
         bool hookActive = false;
         if (app._hook != null && !TestMode)   // a test copy must never take the owner's Win key or hotkeys
