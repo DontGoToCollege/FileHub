@@ -1,7 +1,7 @@
 # The tiled layout in the running app (background test mode): a picture dragged to each side of the window, a folder tile dragged by its
 # toolbar onto another's side and middle, the drop shape, a new tab, closing tiles, the top strip, the Snap key and the dual pane.
 # (a proving copy has no FileHub-Library of its own: the real project's)
-param([string]$Library = "$(if ($env:TESTS_PROJECT) { $env:TESTS_PROJECT } else { "$PSScriptRoot\..\.." })\FileHub-Library", [string]$Exe)
+param([string]$Library = "$(if ($env:TESTS_PROJECT) { $env:TESTS_PROJECT } else { "$PSScriptRoot\..\.." })\FileHub-Library", [string]$Exe, [switch]$Bad)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib.ps1" -Name tiles -Library (Resolve-Path -LiteralPath $Library).ProviderPath -Exe $Exe
 Clear-Test
@@ -24,7 +24,7 @@ function Shape($state) {
   if (!$w.tiles) { $r = @($r | Sort-Object X) }   # the panes come sorted by name
   $(if (!$w.tiles) { 'untiled ' }) + (($r | ForEach-Object { "$($_.Kind) $([Math]::Round(($_.X - $x0) / $wide, 2)),$([Math]::Round(($_.Y - $y0) / $high, 2)) $([Math]::Round($_.W / $wide, 2))x$([Math]::Round($_.H / $high, 2))" }) -join ' | ')
 }
-function Is([string]$want, [string]$what) { $script:got = ''; [void](Wait-Until { $script:got = Shape (State); $script:got -eq $want } $what 6 -Try); Check ($script:got -eq $want) $what $script:got }
+function Is([string]$want, [string]$what) { $script:got = ''; [void](Wait-Until { $script:got = Shape (State); $script:got -like $want } $what 6 -Try); Check ($script:got -like $want) $what $script:got }
 function Full { Send '--viewer select a.png'; Send '--viewer full'; [void](Wait-Until { (State).stage -in 'sharp', 'full' } 'the picture' 10 -Try) }
 function Cmd([string]$c) { Send "--window-command $c" }
 function BarDrag($x0, $y0, $x1, $y1) { Send "--viewer bardrag $x0 $y0 $x1 $y1 1" }
@@ -57,7 +57,9 @@ Test-App 21 {
   Cmd 'tile=3'; BarDrag 0.5 0.02 0.75 -0.5; Is 'F 0,0 0.5x0.5 | F 0.5,0 0.5x0.5 | P 0,0.5 1x0.5' 'dropped in the middle of the picture: they swap'
   Cmd 'tile=1'; BarDrag 0.5 0.02 0.05 0.5; Is 'F 0,0 0.5x0.5 | F 0.5,0 0.5x0.5 | P 0,0.5 1x0.5' 'a folder tile dropped on itself does nothing'
   Cmd 'newtab'; Is 'F 0,0 0.25x0.5 | F 0.25,0 0.25x0.5 | F 0.5,0 0.5x0.5 | P 0,0.5 1x0.5' 'a new tab splits the active tile along its longer side'
-  Cmd 'closetile'; Is 'F 0,0 0.33x0.5 | F 0.33,0 0.67x0.5 | P 0,0.5 1x0.5' 'closing it shares its space among its row'
+  if (!$Bad) { Cmd 'closetile' }   # -Bad: the tile stays, so the check must notice
+  # a third of 1200 with the divider starts at exactly 0.335: either rounding is right
+  Is 'F 0,0 0.33x0.5 | F 0.3[34],0 0.6[67]x0.5 | P 0,0.5 1x0.5' 'closing it shares its space among its row'
   Cmd 'tile=1'; BarDrag 0.5 0.02 1.5 0.03; Is 'untiled F 0,0 1x1' 'dropped on the strip at the top: only that one stays'
   Cmd 'dual'; Is 'untiled F 0,0 0.5x1 | F 0.5,0 0.5x1' 'the dual pane is two halves side by side'
   Cmd 'dual'; Full; Cmd 'snapright'; Is 'F 0,0 0.5x1 | P 0.5,0 0.5x1' 'the Snap right key'
