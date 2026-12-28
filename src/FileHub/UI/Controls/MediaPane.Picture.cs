@@ -246,7 +246,13 @@ public partial class MediaPane
         if (_current is not { } item || _view?.Kind != "asleep" || _shownKey is not { } key) return;
         _view.Waking();
         string path = item.FullPath;
-        DriveState.WhenAwake(new[] { path }, Dispatcher, () => { if (key == _shownKey) Decode(key, path); });   // once, never re-checking
+        DriveState.WhenAwake(new[] { path }, Dispatcher, () =>   // once, never re-checking
+        {
+            if (key != _shownKey) return;
+            _showClock.Restart(); _placeholderMs = 0;   // the load's own time, not how long the card sat there
+            _readInfo?.Invoke(true);
+            Decode(key, path);
+        });
     }
 
     private IntPtr Hwnd => Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;

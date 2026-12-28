@@ -86,9 +86,15 @@ public partial class MediaPane
     private void PlayNow()
     {
         if (_video is not { } item || _videoStage is not ("asleep" or "play" or "stopped")) return;
-        if (_videoStage == "asleep") _view?.Waking();
+        bool slept = _videoStage == "asleep";
+        if (slept) _view?.Waking();
         _videoStage = "waking";
-        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () => { if (_video == item && _videoStage == "waking") LoadVideo(); });
+        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () =>
+        {
+            if (_video != item || _videoStage != "waking") return;
+            if (slept) _readInfo?.Invoke(true);
+            LoadVideo();
+        });
     }
 
     /// <summary>The shown video goes (another file, nothing, the viewer closing): mpv stops, the picture view is back.</summary>

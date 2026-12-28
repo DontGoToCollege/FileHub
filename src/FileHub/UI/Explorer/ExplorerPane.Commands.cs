@@ -25,7 +25,10 @@ public partial class ExplorerPane
     private IntPtr Hwnd => Window.GetWindow(this) is { } w ? new WindowInteropHelper(w).Handle : IntPtr.Zero;
 
 
-    private void OnItemActivated(FileItem item)
+    private void OnItemActivated(FileItem item) => OnItemActivated(item, woken: false);
+
+    /// <param name="woken">after a menu's wake: the "Open:" clock already runs, from before it</param>
+    private void OnItemActivated(FileItem item, bool woken)
     {
         if (item.FullPath.StartsWith(ExplorerTab.WpdPrefix, StringComparison.Ordinal))
         {
@@ -38,7 +41,7 @@ public partial class ExplorerPane
             else OpenDeviceFile(item);
             return;
         }
-        if (!item.IsDirectory) FileOpenLog.Begin(item.FullPath);
+        if (!item.IsDirectory && !woken) FileOpenLog.Begin(item.FullPath);
         if (item.IsDirectory)
         {
             if ((KeyInput.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
@@ -47,18 +50,22 @@ public partial class ExplorerPane
         // opened to pick a file for another program: that file is the answer, nothing opens
         else if (Window.GetWindow(this) is ExplorerWindow { Picking: true } pick) { if (!pick.Pick(item)) StatusText.Text = "That file isn't on a drive, so it can't be picked."; }
         else if (item.InArchive) { if (ExtractOrSay(new[] { item }) is [var file]) ShellUtil.Open(file, Hwnd); }
-        // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
-        // PDFs too, by their own switch (only with PDFium: without it there's no viewer)
-        else if ((AppSettings.Current.Explorer.OpenPdfInFileHub && MediaPane.IsPdf(item)
-            || (AppSettings.Current.Explorer.OpenMediaInFileHub || IsTile) && (PictureDecoder.Handles(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1)
+        else if (OpensInViewer(item))
         {
             OpenInViewer(item);
-            // a sleeping drive: the viewer is up at once with the saved thumbnail and its "Waking" mark, then the file loads
-            if (DriveState.IsAsleep(item.FullPath)) Media.ViewNow();
+            // a sleeping drive: the viewer is up at once with the saved thumbnail and its "Waking" mark, then the file loads.
+            // Always asked: the drive may have woken by itself while the card showed (nothing happens when it's loaded)
+            Media.ViewNow();
         }
         else if (AppSettings.Current.Explorer.OpenZipAsFolder && ZipFolder.CanBrowse(item.FullPath) && !DriveState.IsAsleep(item.FullPath)) Tab.Navigate(item.FullPath);
         else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
     }
+
+    // pictures, videos and audio files open in FileHub's viewer (without mpv, its error state offers Install)
+    // PDFs too, by their own switch (only with PDFium: without it there's no viewer)
+    private bool OpensInViewer(FileItem item) =>
+        (AppSettings.Current.Explorer.OpenPdfInFileHub && MediaPane.IsPdf(item)
+            || (AppSettings.Current.Explorer.OpenMediaInFileHub || IsTile) && (PictureDecoder.Handles(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1;
 
     private void OpenInViewer(FileItem item)
     {
@@ -322,7 +329,8 @@ public partial class ExplorerPane
         // file actions on a sleeping drive: wake it first (the shell would otherwise hold the window while it spins up)
         if (!woken && cmd is "open" or "openwith" or "compress" or "crop" or "paste" or "pasteinto" or "delete" or "permanentdelete" or "properties" or "newfolder" or "newfile" or "showinexplorer" or "openterminal" or "undo" or "redo"
             && (paths.Count > 0 ? paths : folder != null ? new List<string> { folder } : new()) is { Count: > 0 } touched && DriveState.AsleepDrives(touched).Length > 0
-            && !(cmd == "open" && sel.All(i => i.IsDirectory)))
+            // a folder opens from the index; one file for the viewer shows at once and wakes it from there
+            && !(cmd == "open" && (sel.All(i => i.IsDirectory) || sel is [{ IsDirectory: false, InArchive: false } one] && OpensInViewer(one))))
         {
             // Properties on a sleeping drive: FileHub's own window from the index; its button wakes the drive for Windows' window
             if (cmd == "properties")
@@ -331,6 +339,7 @@ public partial class ExplorerPane
                 App.Present(w);
                 return;
             }
+            if (cmd == "open") foreach (var i in sel.Where(i => !i.IsDirectory).Take(10)) FileOpenLog.Begin(i.FullPath);   // the clock, and "was asleep", from before the wake
             WakeThen(touched, cmd switch { "delete" or "permanentdelete" => "delete", "paste" or "pasteinto" => "paste", "properties" => "show properties", _ => cmd == "open" ? "open" : "run that" }, () => ExecuteFor(cmd, sel, woken: true));
             return;
         }
@@ -359,7 +368,7 @@ public partial class ExplorerPane
         }
         switch (cmd)
         {
-            case "open": KeyInput.Plain(() => { foreach (var i in sel.Take(10)) OnItemActivated(i); }); break;
+            case "open": KeyInput.Plain(() => { foreach (var i in sel.Take(10)) OnItemActivated(i, woken); }); break;
             case "crop": if (sel.Count == 1) { OpenInViewer(sel[0]); if (woken) Media.ViewNow(); Media.CropWhenShown(sel[0].FullPath); } break;
             case "openwith": if (paths.Count == 1 && !sel[0].IsDirectory) ShellUtil.OpenWith(paths[0], Hwnd); break;   // one file, as in the menu
             case "compress": Tools.CompressMenu.Zip(this, sel); break;

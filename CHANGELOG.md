@@ -11,6 +11,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - The log now records how long each opened file took to be on screen, and whether its drive was asleep.
 
 ### Fixed
+- After a sleeping drive wakes, the opened file's details, tags and album art are filled in, also for files FileHub hasn't indexed yet.
 - The network, volume and battery icons on FileHub's taskbar each open their own Windows page (right-click: network status, volume mixer, power), and a double-click no longer opens and closes it again.
 
 ## 0.3.260

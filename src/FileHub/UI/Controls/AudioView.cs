@@ -50,6 +50,8 @@ public sealed class AudioView : Grid
     public event Action<string>? ToolRequested;
     /// <summary>This view starts to be heard (Play, resume, unmute): a tiled window silences its other tiles.</summary>
     public event Action? SoundStarted;
+    /// <summary>Play woke the file's sleeping drive: what was left unread can be read now.</summary>
+    public event Action? Woke;
     /// <summary>Holding the engine and not muted: pausing it is what silences this view.</summary>
     public bool Audible => Mine && !_muted && (_stage == "loading" || _engine?.Flag("pause") == false);
     public bool IsShown => _item != null;
@@ -161,6 +163,12 @@ public sealed class AudioView : Grid
         string path = item.FullPath; long ticks = item.ModifiedUtc.Ticks;
         bool asleep = DriveState.IsAsleep(path);
         _stage = !Library.Mpv.Installed ? "missing" : asleep ? "asleep" : "play";
+        LoadArt(path, ticks, gen, asleep);
+        UpdateButtons();
+        if (play && _stage == "play") Play();
+    }
+
+    private void LoadArt(string path, long ticks, int gen, bool asleep) =>
         Task.Run(() =>
         {
             // a sleeping drive: only what thumbs.db has, nothing read from the disk
@@ -174,9 +182,6 @@ public sealed class AudioView : Grid
             if (t.Result.art is not { } b) return;
             _art.Source = b; _art.Visibility = Visibility.Visible; _note.Visibility = Visibility.Collapsed;
         }), TaskScheduler.Default);
-        UpdateButtons();
-        if (play && _stage == "play") Play();
-    }
 
     /// <summary>Title, artist and album from the file's metadata (the pane's props); the file name when it has no title.</summary>
     public void SetTags(IEnumerable<KeyValuePair<string, string>> props)
@@ -207,8 +212,14 @@ public sealed class AudioView : Grid
     public void Play()
     {
         if (_item is not { } item || _stage is not ("play" or "asleep" or "error")) return;
-        if (_stage == "asleep") { _stage = "waking"; UpdateButtons(); }
-        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () => { if (_item == item) Load(item); });
+        bool slept = _stage == "asleep";
+        if (slept) { _stage = "waking"; UpdateButtons(); }
+        DriveState.WhenAwake(new[] { item.FullPath }, Dispatcher, () =>
+        {
+            if (_item != item) return;
+            if (slept) { LoadArt(item.FullPath, item.ModifiedUtc.Ticks, _gen, asleep: false); Woke?.Invoke(); }
+            Load(item);
+        });
     }
 
     private void Load(FileItem item)

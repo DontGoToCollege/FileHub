@@ -61,7 +61,7 @@ public partial class SpaceMapWindow : Window, IKeySurface
     private Treemap.Cell? _smallCell;
     private Row? _hotRow;
     private string _shownRoot = "";
-    private FileIndex? _shownIndex;
+    private WeakReference<FileIndex>? _shownIndex;   // weak: a replaced index must be let go
     private bool _rendering, _again;
 
     public SpaceMapWindow(string folder)
@@ -78,7 +78,7 @@ public partial class SpaceMapWindow : Window, IKeySurface
         UpButton.Click += (_, _) => GoUp();
         GoButton.Click += (_, _) => EditPath();
         PathBox.KeyDown += PathBox_KeyDown;
-        PathBox.LostKeyboardFocus += (_, _) => ClosePath();
+        PathBox.LostKeyboardFocus += (_, e) => { if (e.NewFocus is not System.Windows.Controls.ContextMenu) ClosePath(); };   // its own right-click menu: stays
 
         Map.Hovered += Hover;
         Map.Clicked += c => { if ((c.IsDir ? c : c.Parent) is { } f) Go(f.PathFrom(_shownRoot)); };
@@ -242,7 +242,7 @@ public partial class SpaceMapWindow : Window, IKeySurface
         var size = new Size(Map.ActualWidth, Map.ActualHeight);
         if (size.Width < 4 || size.Height < 4) return;
         double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        bool dark = ThemeManager.IsDark, list = root != _shownRoot || index != _shownIndex;
+        bool dark = ThemeManager.IsDark, list = root != _shownRoot || !(_shownIndex != null && _shownIndex.TryGetTarget(out var was) && was == index);
         if (list) TotalText.Text = "reading…";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var made = await Task.Run(() =>
@@ -268,7 +268,7 @@ public partial class SpaceMapWindow : Window, IKeySurface
         if (made.Cells == null) { _shownRoot = ""; TotalText.Text = ""; List.ItemsSource = null; Map.Show(new(), null, size); return; }
 
         string? selected = list ? null : (List.SelectedItem as Row)?.Name;
-        _shownRoot = root; _shownIndex = index;
+        _shownRoot = root; _shownIndex = new(index);
         _cellByName.Clear(); _smallCell = null;
         foreach (var c in made.Cells.Where(c => c.Parent == null))
             if (c.IsSmall) _smallCell = c;
@@ -319,7 +319,11 @@ public partial class SpaceMapWindow : Window, IKeySurface
         Add(isDir ? "Open in FileHub" : "Open", () =>
         {
             if (isDir) App.ShowExplorer(path);
-            else DriveState.WhenAwake(new[] { path }, Dispatcher, () => Core.Shell.ShellUtil.Open(path, IntPtr.Zero));   // a real action: it may wake the drive
+            else
+            {
+                Core.Shell.FileOpenLog.Begin(path);   // before the wake, so it's logged as it was
+                DriveState.WhenAwake(new[] { path }, Dispatcher, () => Core.Shell.ShellUtil.Open(path, IntPtr.Zero));   // a real action: it may wake the drive
+            }
         });
         Add("Show in folder", () => App.ShowExplorer(Path.GetDirectoryName(path), selectPath: path));
         menu.IsOpen = true;

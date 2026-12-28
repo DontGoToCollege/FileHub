@@ -23,6 +23,7 @@ public partial class MediaPane
             _audio = new AudioView();
             _audio.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // previous/next go where the video's buttons do
             _audio.SoundStarted += TakeSound;
+            _audio.Woke += () => _readInfo?.Invoke(true);
             // its buttons and sliders handle their own presses, so these are clicks on the view itself
             _audio.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) e.Handled = CloseAt(e.GetPosition(_audio), _audio.ActualWidth, _audio.ActualHeight); };
             StageHost.Children.Add(_audio);

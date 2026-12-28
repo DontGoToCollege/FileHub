@@ -86,6 +86,7 @@ public sealed partial class PdfView : Grid
     /// <summary>Ends the helper and drops every picture; where you were is remembered.</summary>
     public void Close()
     {
+        _firstMs = -1;   // the next one hasn't shown, also while its Open still waits
         Commit();   // what's typed in a field goes to the draft, not away
         if (_path != null && _layout != null)
         {

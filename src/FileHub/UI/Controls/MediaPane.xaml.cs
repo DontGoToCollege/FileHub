@@ -121,7 +121,7 @@ public partial class MediaPane : UserControl
     {
         bool mine = _current?.FullPath == item.FullPath;
         bool shown = mine && (_video != null ? _videoStage == "video" : IsAudioShown ? _audio!.Stage == "playing"
-            : IsPdfShown ? _pdf!.FirstShown : StageHost.Visibility == Visibility.Visible && _sharpMs >= 0);
+            : IsPdf(item) ? IsPdfShown && _pdf!.FirstShown : StageHost.Visibility == Visibility.Visible && _sharpMs >= 0);
         bool thumb = mine && StageHost.Visibility == Visibility.Visible && (_video != null ? _videoThumb != null : _view?.Source != null);
         FileOpenLog.Viewer(item.FullPath, thumb, shown);
     }
@@ -173,12 +173,13 @@ public partial class MediaPane : UserControl
         CropIfWanted();
 
         string path = item.FullPath; bool dir = item.IsDirectory; long mod = item.ModifiedUtc.Ticks; string ext = item.Extension;
-        Task.Run(() =>
+        // woken: run again from a wake's callback, never re-checking (what the index didn't know is read now)
+        void Read(bool woken) => Task.Run(() =>
         {
             var img = pic || vid || aud || pdf ? null : App.Imaging.GetImage(path, dir, 256, true, mod);
             Dictionary<string, string>? extra = null;
             string? text = null;
-            bool asleep = DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
+            bool asleep = !woken && DriveState.IsAsleep(path);   // a sleeping drive: what the index knows, nothing read from the disk
             if (dir && IsPreview) extra = IndexedContents(path);
             if (!dir)
             {
@@ -217,7 +218,11 @@ public partial class MediaPane : UserControl
                 if (text != null) { TextPreview.Text = text; TextPreview.Visibility = Visibility.Visible; }
             });
         });
+        _readInfo = Read;
+        Read(false);
     }
+
+    private Action<bool>? _readInfo;   // the shown file's thumbnail, tags and details, read off the window's thread
 
     private PictureView? _view;
     private string? _shownKey, _nextKey, _prevKey;

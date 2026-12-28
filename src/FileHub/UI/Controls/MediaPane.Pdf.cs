@@ -97,6 +97,7 @@ public partial class MediaPane
             _view?.Clear();
             ShowPdfView();
             LayoutStage();
+            _readInfo?.Invoke(true);
             _pdf!.Open(path);
         });
     }
