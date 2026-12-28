@@ -80,6 +80,18 @@ public static partial class SelfTest
             var m = new SettingsFile(file).Load();
             Must(m.Version == 5 && m.Viewer.Volume == 40 && m.StartMenu.Style == StartMenuStyle.Classic && !m.StartMenu.SearchContent && m.Index.ContentExtensions.SequenceEqual(new[] { "txt", "pdf", "zip", "cbz", "7z", "rar" }), "migrations from version 1");
 
+            // moving the data folder: paths into it follow, in values and keys; look-alike neighbours and unknown keys stay
+            File.WriteAllText(file, """{"StartMenu":{"Pinned":[{"Label":"a","Path":"c:\\old\\FileHub-Data\\Pins\\a & b.lnk"},{"Path":"C:\\Old\\FileHub-Data2\\x"}]},"Explorer":{"FolderViews":{"C:\\Old\\FileHub-Data":{"SortBy":"Size"}}},"Newer":7}""");
+            File.WriteAllText(Path.Combine(dir, "tags.json"), """{"C:\\Old\\FileHub-Data\\signature.png":"Red"}""");
+            Platform.Paths.Repoint(dir, @"C:\Old\FileHub-Data", @"D:\New\FileHub-Data");
+            var moved = JsonNode.Parse(File.ReadAllText(file))!;
+            Must((string?)moved["StartMenu"]!["Pinned"]![0]!["Path"] == @"D:\New\FileHub-Data\Pins\a & b.lnk" && (string?)moved["StartMenu"]!["Pinned"]![1]!["Path"] == @"C:\Old\FileHub-Data2\x"
+                && moved["Explorer"]!["FolderViews"]![@"D:\New\FileHub-Data"] != null && (int?)moved["Newer"] == 7, "a moved data folder's paths in settings");
+            Must(Shell.Tags.Parse(File.ReadAllText(Path.Combine(dir, "tags.json"))) is { Value: var tagged } && tagged.ContainsKey(@"D:\New\FileHub-Data\signature.png"), "a moved data folder's paths in tags");
+            File.WriteAllText(file, "{ broken C:\\Old\\FileHub-Data");
+            Platform.Paths.Repoint(dir, @"C:\Old\FileHub-Data", @"D:\New\FileHub-Data");
+            Must(File.ReadAllText(file) == "{ broken C:\\Old\\FileHub-Data", "a damaged file is left alone by a move");
+
             Must(Shell.Tags.Parse("""{"C:\\a":"Red"}""") is { Value.Count: 1 } && Shell.Tags.Parse("{ broken") == null, "tags parse");
         }
         catch (Exception e) { bad.Add(e.ToString()); }

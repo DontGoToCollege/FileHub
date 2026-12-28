@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text.Json.Nodes;
+using FileHub.Core.Settings;
 
 namespace FileHub.Platform;
 
@@ -119,7 +121,7 @@ public static class Paths
         if (Override != null) return;
         if (DataDir == Legacy && !File.Exists(LocationFile))
         {
-            try { MoveTree(Legacy, Portable); DataDir = Portable; Log.Info($"Data moved from {Legacy} to {Portable}"); }
+            try { MoveTree(Legacy, Portable); DataDir = Portable; Repoint(Portable, Legacy, Portable); Log.Info($"Data moved from {Legacy} to {Portable}"); }
             catch (Exception ex) { Log.Warn($"Data stays in {Legacy}; moving it next to the exe failed: {ex.Message}"); }
         }
 
@@ -130,6 +132,7 @@ public static class Paths
         try { MoveTree(from, to); }
         catch (Exception ex) { Log.Error($"Moving the data folder to {to} failed; it stays in {from}", ex); return; }
         DataDir = to;
+        Repoint(to, from, to);
         try
         {
             if (string.Equals(to, Portable, StringComparison.OrdinalIgnoreCase)) File.Delete(LocationFile);
@@ -137,6 +140,34 @@ public static class Paths
         }
         catch (Exception ex) { Log.Error("Couldn't record the new data location next to FileHub.exe", ex); }
         Log.Info($"Data moved from {from} to {to}");
+    }
+
+    /// <summary>After a move: paths that settings.json and tags.json (in <paramref name="dir"/>) store under the old data folder,
+    /// such as Start menu pins into Pins\, now point into the new one. A file that can't be rewritten is left as it is.</summary>
+    internal static void Repoint(string dir, string from, string to)
+    {
+        from = from.TrimEnd('\\'); to = to.TrimEnd('\\');
+        string New(string s) => s.StartsWith(from, StringComparison.OrdinalIgnoreCase) && (s.Length == from.Length || s[from.Length] == '\\') ? to + s[from.Length..] : s;
+        JsonNode? Walk(JsonNode? node)
+        {
+            if (node is JsonArray a) return new JsonArray(a.Select(Walk).ToArray());
+            if (node is JsonValue v && v.TryGetValue(out string? text)) return JsonValue.Create(New(text));
+            if (node is not JsonObject o) return node?.DeepClone();
+            var copy = new JsonObject();
+            foreach (var (key, value) in o) copy[New(key)] = Walk(value);   // keys are paths too (tags, folder views)
+            return copy;
+        }
+        foreach (var name in new[] { "settings.json", "tags.json" })
+        {
+            string file = Path.Combine(dir, name);
+            try
+            {
+                if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not { } old) continue;
+                var moved = Walk(old)!;
+                if (moved.ToJsonString() != old.ToJsonString()) SafeJsonFile.Write(file, moved.ToJsonString(new() { WriteIndented = true }));
+            }
+            catch (Exception ex) { Log.Error($"Couldn't point {name} at the new data folder", ex); }
+        }
     }
 
     /// <summary>Validates a folder picked in Settings and records it for the move at the next start. Returns an error, or null.</summary>

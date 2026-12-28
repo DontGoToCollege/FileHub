@@ -6,6 +6,8 @@
       "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe", "pass": "a window opened", "minutes": 4 },
     { "name": "Self-test: plain logic", "where": "here", "covers": ["src/FileHub/Core/SelfTest*", "*/Core/Pdf/*", "*/Core/Settings/*", "*/Core/Shell/Library*", "*/Core/Shell/RawPreview*", "*/Core/Update/UpdatePlan*", "*/Core/Indexing/RereadTimes*", "*/Core/Shell/ZipPassword*", "*/UI/Common/Sizing*"],
       "run": "& tools/tests/redo-self.ps1", "pass": "SELF-TEST: exit 0", "minutes": 10 },
+    { "name": "Moving the data folder: stored paths into it follow", "where": "here", "covers": ["*/Platform/Log.cs"],
+      "run": "& tools/tests/move-data.ps1", "pass": "MOVE DATA: 0 bad", "minutes": 5 },
     { "name": "The version by the name: folder windows and the Hub", "where": "here", "covers": ["src/FileHub/FileHub.csproj", "src/FileHub/app.manifest", "src/FileHub/App.xaml.cs", "*/UI/Hub/HubWindow*", "*/UI/Explorer/ExplorerWindow*"],
       "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe -Names", "pass": "the version stands by every name", "minutes": 4 },
     { "name": "Undo and redo", "where": "here", "covers": ["*/Shell/ActionHistory*", "*/Shell/FastCopy*", "*/Shell/FastFileWork*", "*/Shell/FastDelete*", "*/Shell/FileOperations*", "*/Shell/RecycleBin*", "*/Shell/FileJob*"],

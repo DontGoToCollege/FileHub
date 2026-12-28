@@ -62,6 +62,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `memory-app.ps1` | memory and dead places in the index after a flood of files, a big tree moved about and 60 re-listings | this PC, background test mode, *lib* |
 | `start-check.ps1 -Exe <FileHub.exe>` | does this build start and open a window? `-Names`: does the version stand by the name in its windows? Exit code 0 or 1, a few seconds; swarms run it after joining | this PC, a test copy of its own |
 | `sandbox.ps1` (`sandbox-agent.ps1` inside) | only for what can't safely run on this PC and has no test PC to go to: starts a Windows Sandbox on a desktop of its own that runs any script dropped into `<Work>\cmd`; `-Stop` closes it | this PC |
+| `move-data.ps1` | the data folder moved away and back by a throwaway copy of the build: stored paths into it follow | this PC, test mode, `-Exe <FileHub.exe>` |
 | `sandbox-lib.ps1` | helpers for the scripts below; copy it beside them (`<Work>`, with FileHub in `<Work>\after` and an older one in `\before`) | inside the Sandbox |
 | `sandbox-emptybin.ps1`, `sandbox-emptybin-cut.ps1` | Empty Recycle Bin: the question, timings, another user's bin, link targets, files in use; killed and cancelled at every stage | inside the Sandbox, never on this PC |
 | `sandbox-bins.ps1` | Empty Recycle Bin with a bin of an odd owner (this build and `\before`) and with a bin folder that is, or becomes, a link; every window is written down and answered | inside the Sandbox, never on this PC |

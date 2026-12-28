@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.260
+
+### Fixed
+- Moving FileHub's data folder (and moving it back) no longer breaks Start menu pins that are kept inside it: they showed plain icons and didn't open. Saved paths into the data folder, including colour tags, now move with it.
+
 ## 0.3.259
 
 ### Fixed
