@@ -1,4 +1,4 @@
-# Hotkeys: every action reachable, one dispatcher (planned 2026-12-27, not built)
+# Hotkeys: every action reachable, one dispatcher (planned 2026-12-27; built 2026-12-28, stages 1a-5, for 0.3.254)
 
 Goal (owner): everything in FileHub has a key, mostly left-hand, fully rebindable, with no odd combinations just to
 avoid clashes, and no bugs from one place's key acting in another. Today's behaviour, which stage 1 must keep, is in

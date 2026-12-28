@@ -43,13 +43,14 @@ or `dotnet build src\FileHub\FileHub.csproj` for a debug build. Building also co
 | **Sleeping hard drives** (`Platform/DriveState`) | A drive whose disk is spun down (asked without waking it; shown with a moon in the navigation pane) is browsed from the index: listings, navigation tree, address bar, icons, saved thumbnails, sorting, grouping and FileHub's own Properties window. Only a real action (opening a file, rename, move, paste, delete, new folder, undo, Windows' Properties) wakes it, in the background, so the window never hangs while it spins up. |
 | **Background** | Tray icon, single instance (second launch forwards its arguments), global hotkey for the Hub (default `Ctrl+Alt+Space`), updates that install themselves (`Core/Update`; a switch in Hub → General), optional start with Windows (a sign-in task, so it's up as you sign in), light/dark theme following Windows. |
 
-## Coming next: a key for everything
-Being worked on, **not in any release yet**. The full design is in [docs/plans/hotkeys.md](docs/plans/hotkeys.md).
-- Every action reachable from the keyboard, mostly with the left hand, and every key changeable.
-- One place's key never acts in another (a PDF's Delete can't reach the file).
-- A letter for each menu entry, and a second, left-hand key for today's right-hand defaults.
-- Tap **Alt** to see the key for every visible button.
-- A new Shortcuts page: browse by place, search, or press a key to see what it does.
+## A key for everything
+Everything in FileHub can be done from the keyboard, mostly with the left hand, and you can change every key. A key belongs to where you are: Delete on a mark in a PDF removes the mark, never the file.
+
+- **Key tips:** tap **Alt** and a letter appears on every button. Type it to press the button; Esc or Alt again puts them away.
+- **Menu letters:** right-click menus show a letter beside each entry (C copy, X cut, V paste, D delete, R rename and so on). Press the letter, or the action's own shortcut.
+- **Second, left-hand keys** for the ones on the right, for example Alt+E opens, Ctrl+D deletes, Alt+A goes back, Alt+W goes up, and Z and X step through pictures. The old keys still work. Typing a letter in a file list still jumps to a name.
+- **Win+Alt+Q** gives the keyboard to what never takes it: the strip under another program's Open or Save window, or FileHub's own taskbar. Press it again, or Esc, to go back. The tray icon's menu can be given a shortcut of its own.
+- **Hub, Shortcuts:** every action listed by where it works. Search them, press a key to see what it does, change a key, add a second one, or reset one action, one group or everything. Two actions on the same key in the same place are pointed out.
 
 ## Open and Save windows of other programs
 While FileHub runs, Windows' own Open and Save windows get a slim strip below them:
