@@ -112,8 +112,10 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
             bool full = pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen, viewer = media.IsKeyboardFocusWithin;
             if (action.Place == "preview")
             {
+                // Plain only for opening (the Ctrl of Ctrl+E isn't a new tab): Delete pumps messages, and keys read then keep theirs
                 var did = KeyResult.NotHere;
-                KeyInput.Plain(() => did = pane.QuickPreviewKey(action, gesture, repeat));
+                if (action.Id == "previewopen") KeyInput.Plain(() => did = pane.QuickPreviewKey(action, gesture, repeat));
+                else did = pane.QuickPreviewKey(action, gesture, repeat);
                 return did;
             }
             switch (action.Id)

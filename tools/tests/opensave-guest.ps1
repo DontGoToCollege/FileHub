@@ -104,7 +104,7 @@ try {
   $r = New-Object W+R; [void][W]::GetWindowRect($s, [ref]$r)
   Check 'click on the greyed owner: the strip stays over it' ([W]::At([int](($r.l + $r.r) / 2), [int](($r.t + $r.b) / 2)) -eq $s); Close-Dlg $d
 
-  foreach ($app in @(@('mspaint', ''), @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', '--no-first-run --user-data-dir=C:\Test\edge about:blank'))) {
+  foreach ($app in @(@('mspaint', ''), @('C:\Edge\msedge.exe', '--no-first-run --user-data-dir=C:\Test\edge about:blank'))) {
     $name = [IO.Path]::GetFileNameWithoutExtension($app[0])
     if (!(Get-Command $app[0] -ea 0)) { Say "SKIP $name`: not in this Sandbox"; continue }
     $p = if ($app[1]) { Start-Process $app[0] $app[1] -PassThru } else { Start-Process $app[0] -PassThru }; Start-Sleep 8

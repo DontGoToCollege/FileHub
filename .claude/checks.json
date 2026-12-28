@@ -1,6 +1,13 @@
 {
   "rules": [
     {
+      "find": "^(?!.*previewopen).*KeyInput\\.Plain\\(.*QuickPreviewKey",
+      "in": [
+        "src/FileHub/*.cs"
+      ],
+      "why": "KeyInput.Plain only round what opens something (previewopen): Delete pumps messages, and other keys lose their modifiers."
+    },
+    {
       "find": "StatusChanged\\s*\\+=",
       "in": [
         "src/FileHub/*.cs"

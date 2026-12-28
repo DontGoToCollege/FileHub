@@ -24,6 +24,15 @@ public static class OpenSaveText
         return s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s[..^4] : s;
     }
 
+    /// <summary>Is one of <paramref name="wanted"/> above <paramref name="from"/> and below <paramref name="stop"/>? The
+    /// z-order can change under the walk and send it round for good, so it gives up (no: the next look tries again).</summary>
+    public static bool Above(IntPtr from, IntPtr stop, Func<IntPtr, IntPtr> up, ICollection<IntPtr> wanted, int steps = 5000)
+    {
+        for (var w = up(from); w != IntPtr.Zero && w != stop && steps-- > 0; w = up(w))
+            if (wanted.Contains(w)) return true;
+        return false;
+    }
+
     /// <summary>The breadcrumb's text without Windows' "Address: " (in whatever language).</summary>
     public static string Crumb(string text) => text.IndexOf(": ", StringComparison.Ordinal) is var i and >= 0 ? text[(i + 2)..] : text;
 

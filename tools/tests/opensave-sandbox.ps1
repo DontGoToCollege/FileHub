@@ -8,11 +8,16 @@ New-Item -ItemType Directory -Force "$Work\app" | Out-Null
 Copy-Item "$App\FileHub.exe" "$Work\app\FileHub.exe"
 Copy-Item "$PSScriptRoot\opensave-guest.ps1" $Work
 Remove-Item "$Work\result.txt" -ErrorAction SilentlyContinue
+# the Sandbox has no Edge of its own: this PC's, read-only
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application"
+# the browser removed: its core files are still Edge
+if (!(Test-Path "$edge\msedge.exe")) { $edge = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeCore\*\msedge.exe" -ea 0 | Sort-Object { [version]$_.Directory.Name } | Select-Object -Last 1 -ExpandProperty DirectoryName }
+$edgeMap = if (Test-Path "$edge\msedge.exe") { "<MappedFolder><HostFolder>$edge</HostFolder><SandboxFolder>C:\Edge</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>" }
 @"
 <Configuration>
   <Networking>Disable</Networking><ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>
   <AudioInput>Disable</AudioInput><VideoInput>Disable</VideoInput><MemoryInMB>4096</MemoryInMB>
-  <MappedFolders><MappedFolder><HostFolder>$((Resolve-Path $Work).Path)</HostFolder><SandboxFolder>C:\Share</SandboxFolder></MappedFolder></MappedFolders>
+  <MappedFolders><MappedFolder><HostFolder>$((Resolve-Path $Work).Path)</HostFolder><SandboxFolder>C:\Share</SandboxFolder></MappedFolder>$edgeMap</MappedFolders>
   <LogonCommand><Command>powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Share\opensave-guest.ps1</Command></LogonCommand>
 </Configuration>
 "@ | Set-Content "$Work\test.wsb" -Encoding utf8

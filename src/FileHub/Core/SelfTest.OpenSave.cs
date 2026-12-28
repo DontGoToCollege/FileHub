@@ -19,6 +19,9 @@ public static partial class SelfTest
 
         var work = new ScreenBox(0, 0, 1000, 700);
         string At(ScreenBox w, int list = 0) { var (b, over) = OpenSaveText.Place(w, work, 40, list, 150); return $"{b.Left},{b.Top} {b.Width}x{b.Height}{(over ? " over" : "")}"; }
+        // windows 1, 2, 3 bottom to top; then a z-order that loops
+        Eq("opensave above", () => OpenSaveText.Above(1, 9, w => w < 3 ? w + 1 : 0, new[] { (IntPtr)3 }) && !OpenSaveText.Above(1, 2, w => w < 3 ? w + 1 : 0, new[] { (IntPtr)3 }), true);
+        Eq("opensave above, looping", () => { int n = 0; return !OpenSaveText.Above(1, 9, w => ++n > 100_000 ? 0 : 3 - w, new[] { (IntPtr)7 }) && n < 10_000; }, true);
         Eq("opensave place below", () => At(new ScreenBox(100, 100, 600, 400)), "100,500 600x40");
         Eq("opensave place above", () => At(new ScreenBox(100, 290, 600, 400)), "100,250 600x40");
         Eq("opensave place title bar", () => At(new ScreenBox(0, 0, 1000, 700)), "0,0 850x40 over");

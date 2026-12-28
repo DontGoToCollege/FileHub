@@ -126,11 +126,8 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
     private bool Buried()
     {
         var owners = new HashSet<IntPtr>();
-        for (var o = GetWindow(_dialog.Hwnd, 4 /*GW_OWNER*/); o != IntPtr.Zero; o = GetWindow(o, 4)) owners.Add(o);
-        if (owners.Count == 0) return false;
-        for (var w = GetWindow(_hwnd, 3 /*GW_HWNDPREV*/); w != IntPtr.Zero && w != _dialog.Hwnd; w = GetWindow(w, 3))
-            if (owners.Contains(w)) return true;
-        return false;
+        for (var o = GetWindow(_dialog.Hwnd, 4 /*GW_OWNER*/); o != IntPtr.Zero && owners.Add(o); o = GetWindow(o, 4)) { }
+        return owners.Count > 0 && OpenSaveText.Above(_hwnd, _dialog.Hwnd, w => GetWindow(w, 3 /*GW_HWNDPREV*/), owners);
     }
 
     private void Settle()
