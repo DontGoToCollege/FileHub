@@ -25,6 +25,7 @@ public static partial class SelfTest
         (Area.Pdf, "pdf", "edittext deletemarkup copy selectall copylinkaddress highlight underline strikethrough find markuptools newsignature save undo redo print documentproperties"),
         (Area.Hub, "results", "open openwith openterminal openhub cut copy rename delete copysend compress copypath showinexplorer pin colourtag openfolder properties contextmenu"),
         (Area.Start, "results", "open openfilelocation openwith openterminal cut copy rename delete copypath showinexplorer pin properties"),
+        (Area.Start, "favourites and tags", "fav.choose fav.add fav.addself fav.addprogram fav.remove notag showeverythingwithatag newtag edittags"),
         (Area.Start, "tile", "open openfilelocation movetofront moveearlier movelater unpinfromstart startmenusettings"),
         (Area.Taskbar, "window", "restore minimize maximize closewindow"), (Area.Taskbar, "app", "#category #jump #jump taskbarapp pintotaskbar closeallwindows"),
         (Area.Taskbar, "bar", "autohidethetaskbar lockthetaskbar matchtaskbarsizesacrossmonitors positiononthismonitor windowbuttons showseconds showdate taskmanager showthedesktop taskbarsettings gobacktowindowstaskbar"),

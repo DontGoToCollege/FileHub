@@ -2,7 +2,9 @@
 # badges, uosc's too) and real menus are dumped and compared with the table below, a button or entry that names no action
 # or an action the table doesn't know fails, and the keys are pressed. Background test mode, hidden desktop. Nothing opens
 # a program: badge presses are only harmless ones. -Bad rebinds one key in each area: it fails only if every area noticed.
-param([string]$Library, [string]$Exe, [switch]$Bad)
+# -Only Start,Taskbar runs just those areas (a repair rerun); -Keep leaves the copy's folder and log to be read.
+param([string]$Library, [string]$Exe, [switch]$Bad, [string]$Only, [switch]$Keep)
+function Want([string]$area) { !$Only -or ($Only -split '[, ]') -contains $area }
 if (!$Library) { $Library = "$(if ($env:TESTS_PROJECT) { $env:TESTS_PROJECT } else { "$PSScriptRoot\..\.." })\FileHub-Library" }
 # an agent's copy has no library of its own: the project's
 if (!(Test-Path "$Library\mpv") -and $PSScriptRoot -match '^(.+?)\\\.claude\\worktrees\\') { $Library = "$($Matches[1])\FileHub-Library" }
@@ -16,10 +18,10 @@ $viewer = 'viewerfull=F viewerfullscreen=Shift+F viewerleave=Esc viewerinfo=Shif
 $zoom = 'viewerprev=Z viewernext=X viewerzoomout=Q viewerzoomin=W viewerfit=Oem3 viewer100=1 viewerrotate=R viewerrotateleft=Shift+R '
 $viewerEntries = 'fullwindow=F fullscreen=Shift+F leavefullscreen=Shift+F backtofiles=Esc openwith=Shift+T showinfolder=Shift+B snapleft=Ctrl+Shift+Q snapright=Ctrl+Shift+E '
 $Buttons = @{
-  Explorer = Table 'cut=X copy=C paste=V rename=R delete=D back=Alt+A forward=Alt+S up=Alt+W refresh=F5 openterminal=G preview=Alt+V newtab=T closetab=W dual=Shift+D collapsegroups=Shift+W expandgroups=Shift+X'
+  Explorer = Table 'cut=X copy=C paste=V rename=R delete=D back=Alt+A forward=Alt+S up=Alt+W refresh=F5 openterminal=G preview=Alt+V newtab=T closetab=W dual=Shift+D collapsegroups=Shift+W expandgroups=Shift+X search=F address=Alt+D'
   Picture  = Table "$viewer $zoom viewercrop=C viewerfliph=Shift+G viewerflipv=Shift+V viewercopy=Ctrl+C"
   Video    = Table "$viewer viewerplay=K viewermute=B viewerprevfile=Shift+A viewernextfile=Shift+D viewervideocrop=R =G=G =Shift+G=Shift+G"
-  Pdf      = Table "$viewer $zoom viewerfitpage=Shift+Oem3 search=Ctrl+F viewermarkup=E viewerprint=Ctrl+R viewersave=Ctrl+S"
+  Pdf      = Table "$viewer $zoom viewerfitpage=Shift+Oem3 search=Ctrl+F viewermarkup=E viewerprint=Ctrl+R viewersave=Ctrl+S viewersaveas=Ctrl+Shift+S pdfhighlight=G pdfunderline=V pdfstrike=Shift+V"
   Pages    = Table 'viewerrotate=R viewerrotateleft=Shift+R viewerdelete=Delete undo=Ctrl+Z viewerredo=Ctrl+Shift+Z viewersaveas=Ctrl+Shift+S =Esc=Esc'
   Hub      = Table 'search=F help=F1 =Esc=Esc'
   Start    = @{}
@@ -63,7 +65,8 @@ function Badges([string]$area, [string]$where, [string[]]$must, [switch]$Close) 
       elseif ($seen[$id] -ne $true) { $seen[$id] = "$code on $name" }
     }
     # round a viewer beside the list stand the Explorer's own buttons, on leftover letters; any other unknown id is wrong
-    elseif (!($area -in 'Picture', 'Video', 'Pdf' -and $Buttons.Explorer.ContainsKey($id))) { $wrong += "$id isn't in the $area table ($code on $name)" }
+    # and in the Explorer, the side pane's Full window button stands beside the list
+    elseif (!($area -in 'Picture', 'Video', 'Pdf' -and $Buttons.Explorer.ContainsKey($id)) -and !($area -eq 'Explorer' -and $id -eq 'viewerfull')) { $wrong += "$id isn't in the $area table ($code on $name)" }
   }
   # a second button of an action in another pane has a leftover letter: one with the action's key is enough
   $wrong += @($seen.Keys | Where-Object { $seen[$_] -ne $true } | ForEach-Object { "$_ is $($seen[$_]), not $($Buttons[$area][$_])" })
@@ -74,10 +77,10 @@ function Badges([string]$area, [string]$where, [string[]]$must, [switch]$Close) 
 # opens a menu, checks every entry of every level, closes it
 function Menu([string]$area, [string]$open, [string]$where, [string[]]$must) {
   $file = "$S\menu.txt"; Remove-Item $file -ErrorAction SilentlyContinue
-  if ($open -ne '-') { Send "--menu open $open".TrimEnd() | Out-Null; Wait-Quiet }
+  if ($open -ne '-') { Send $(if ($open) { "--menu open `"$open`"" } else { '--menu open' }) | Out-Null; Wait-Quiet }
   Send "--menu dump `"$file`"" | Out-Null
   [void](Wait-Until { Test-Path $file } "$where menu dump" 8 -Try)
-  if (!(Test-Path $file)) { Check $false "$where menu" 'it did not open'; return }
+  if (!(Test-Path $file)) { Check $false "$where menu" "it did not open: $(P F24)"; return }   # says where the pane and the keys are
   $wrong = @(); $ids = @{}
   foreach ($line in Get-Content $file -Encoding UTF8) {
     $level, $id, $letter, $on, $label, $in, $kind = $line -split "`t"
@@ -86,7 +89,7 @@ function Menu([string]$area, [string]$open, [string]$where, [string[]]$must) {
     if ($kind -eq 'action') { $ids[$id] = $true; if (!$Entries[$area].ContainsKey($id)) { $wrong += "$id isn't in the table" } elseif ($letter -cne $Entries[$area][$id]) { $wrong += "$id is $letter, not $($Entries[$area][$id])" } }
     elseif ($Entries[$area].ContainsKey($id)) { $wrong += "$id has no action, though the table gives it $($Entries[$area][$id])" }
   }
-  $wrong += @($must | Where-Object { !$ids[$_] } | ForEach-Object { "no $_ entry" })
+  $wrong += @($must | Where-Object { !($ids.Keys -like $_) } | ForEach-Object { "no $_ entry" })
   Verdict (!$wrong) "$where menu says the table's keys" "$($wrong -join '; ')  --  $((Get-Content $file | ForEach-Object { ($_ -split "`t")[1] }) -join ' ')"
   Send '--menu close' | Out-Null
 }
@@ -139,7 +142,7 @@ function New-Pdf($path) {
 }
 
 $why = @()
-Test-App 1 {
+Test-App 1 -Keep:$Keep {
   $more = @{ Index = @{ GetLibrary = $false }; Explorer = @{ ShowPreviewPane = $true; SortHotkeys = @{ Name = 'Ctrl+Alt+1'; Ascending = 'Ctrl+Alt+PageUp' } }; StartMenu = @{ Style = 'Tiles' }
              Taskbar = @{ Enabled = $true; Pins = @(); GroupWindows = $false; WindowsShown = 'AllMonitors'; TrayIcons = @{ 'FileHub-Network' = $false } } }
   # -Bad: one key of each area means something else
@@ -158,8 +161,9 @@ Test-App 1 {
   Start-Copy; Send "`"$G`""; Send '--window-command size=1500x900'
 
   # ------------------------------------------------------------ File Explorer
+  if (Want 'Explorer') {
   V 'select words.txt'; Focus list
-  Badges Explorer 'Explorer' @('cut', 'copy', 'paste', 'rename', 'delete', 'refresh', 'openterminal', 'preview', 'newtab', 'closetab', 'dual')
+  Badges Explorer 'Explorer' @('cut', 'copy', 'paste', 'rename', 'delete', 'refresh', 'openterminal', 'preview', 'newtab', 'closetab', 'dual', 'search', 'address')
   # a bare letter with no badge must not be an action: Z is Undo only with Ctrl
   $undo = Count '-> undo'; P Z | Out-Null; Check ((Count '-> undo') -eq $undo) 'Explorer badges: a bare Z undoes nothing'
   # Shift+R is nobody's key: it mustn't press R's badge (Rename), as Shift+W mustn't close the tab or Shift+X cut
@@ -174,6 +178,7 @@ Test-App 1 {
     Menu Explorer '-' "toolbar $b" @()
   }
   Focus tree; Menu Explorer 'tree' 'tree' @('open', 'rename', 'delete')
+  Go $G
   Focus list; V 'select zzsub'
   K Ctrl+E 'used \|.*at=zzsub' 'Ctrl+E opens'
   K Alt+A 'used \|.*at=stuff' 'Alt+A is Back'
@@ -187,7 +192,10 @@ Test-App 1 {
   Ran Ctrl+B compress 'Ctrl+B compresses'
   Check (Wait-Until { @(Get-ChildItem $G -Filter *.zip).Count -eq 1 } 'the zip' 10 -Try) 'Ctrl+B makes one zip beside the file'
 
+  }
+
   # ------------------------------------------------------------ pictures: Full window, then the side pane
+  if (Want 'Picture') {
   Go $P; V 'select a.png'; Focus list; P Enter | Out-Null; Wait-Quiet; Focus viewer
   Badges Picture 'picture, Full window:' @('viewerprev', 'viewernext', 'viewerzoomin', 'viewerzoomout', 'viewerrotate', 'viewercrop', 'viewercopy', 'vieweropenwith', 'viewerfolder', 'viewerleave')
   K X 'used \|.*shown=b.png' 'typing the Next badge steps on'
@@ -212,7 +220,10 @@ Test-App 1 {
   Focus preview
   K Shift+B 'used \|.*preview=False' 'preview card: Shift+B shows it in its folder'
 
+  }
+
   # ------------------------------------------------------------ video
+  if (Want 'Video') {
   Go $M; V 'select v1.avi'; Focus list; P Enter | Out-Null
   Check (Wait-Until { (Stage) -match '"stage":\s*"video"' } 'the video' 30 -Try) 'the video plays'
   Focus viewer
@@ -236,7 +247,10 @@ Test-App 1 {
   Badges Video 'audio, Full window:' @('viewerplay', 'viewermute', 'viewerprevfile', 'viewernextfile') -Close
   P Esc | Out-Null; Wait-Quiet
 
+  }
+
   # ------------------------------------------------------------ PDF
+  if (Want 'Pdf') {
   Go $D2; V 'select plain.pdf'; Focus list; P Enter | Out-Null
   Check (Wait-Until { (Stage) -match '"stage":\s*"pdf"' } 'the PDF' 20 -Try) 'the PDF opens'
   Wait-Quiet; Focus viewer
@@ -244,25 +258,29 @@ Test-App 1 {
   Menu Pdf 'pdf' 'PDF' @('selectall', 'find', 'markuptools', 'print', 'documentproperties')
   Ran G pdfhighlight 'G highlights (arms the tool with nothing selected)'
   Ran V pdfunderline 'V underlines'
-  Badges Pdf 'PDF with markup tools' @() -Close
+  Badges Pdf 'PDF with markup tools' @('pdfhighlight', 'pdfunderline', 'pdfstrike') -Close
   Ran Ctrl+A pdfselectall 'Ctrl+A selects the text'
   Menu Pdf 'pdf' 'PDF with a selection' @('copy', 'highlight', 'underline', 'strikethrough')
   P Esc | Out-Null; P Esc | Out-Null; P Esc | Out-Null; Wait-Quiet
   V 'select plain.pdf'; Check (Wait-Until { (Stage) -match '"stage":\s*"pdf"' } 'the PDF beside the list' 20 -Try) 'the PDF shows beside the list'
   Wait-Quiet; Focus viewer
-  Badges Pdf 'PDF, side pane:' @('viewerzoomin', 'viewerzoomout', 'viewermarkup') -Close
+  Badges Pdf 'PDF, side pane:' @('viewerzoomin', 'viewerzoomout', 'viewermarkup', 'search') -Close
+  Check ((Show-Log 'KeyTips: shown' 1) -notmatch '\| Ctrl\+F=TextBox') 'PDF: Ctrl+F is the PDF''s Find, not the search box''s too'
   Menu Pdf 'pdf' 'PDF, side pane' @('selectall', 'find')
 
   # ------------------------------------------------------------ the page manager
   V 'pdf pages open'
   Check (Wait-Until { (Stage) -match '"pages": 2' } 'the page manager' 15 -Try) 'the page manager opens'
-  Wait-Quiet; Focus 'Pages:PagesList'
+  Wait-Quiet; Focus 'Pages:PagesList'; P Ctrl+A | Out-Null   # Rotate is greyed with no page picked
   Badges Pages 'page manager' @('viewerrotate', 'viewerrotateleft', 'viewersaveas', '=Esc') -Close
   Focus 'Pages:PagesList'
   Ran Ctrl+Shift+S pagessaveas 'page manager: Ctrl+Shift+S is Save as'
   P Esc | Out-Null; Wait-Quiet
 
-  # ------------------------------------------------------------ the Hub and the Start menu
+  }
+
+  # ------------------------------------------------------------ the Hub
+  if (Want 'Hub') {
   Send '--hub zzsub' | Out-Null
   Focus 'File Hub:SearchBox'
   [void](Wait-Until { (Send '--post-key Down' -Log 'Test post Down:' -Seconds 8) -match 'keys=ListView' } 'Hub results' 15 -Try)
@@ -271,6 +289,10 @@ Test-App 1 {
   Focus 'File Hub:Results'
   Ran Ctrl+Shift+C copypath 'Hub: Ctrl+Shift+C copies the path'
   Ran Ctrl+Shift+E openfolder 'Hub: Ctrl+Shift+E opens the folder'
+  }
+
+  # ------------------------------------------------------------ the Start menu
+  if (Want 'Start') {
   Send '--start' | Out-Null
   Menu Start 'Start:tile' 'Start tile' @('open', 'unpinfromstart')
   Menu Start 'Start:folder' 'Start folder tile' @('open')
@@ -280,6 +302,7 @@ Test-App 1 {
   Badges Start 'Start menu, home' @() -Close
   Send '--set-text Start:SearchBox zzsub' | Out-Null
   [void](Wait-Until { (Send '--post-key Down' -Log 'Test post Down:' -Seconds 8) -match 'keys=ListBox' } 'Start results' 15 -Try)
+  P Up | Out-Null   # back to the found folder: Down went on to "Search the web", which has no menu and no location
   Focus 'Start:ResultsList'
   $n = Count 'Test menu: Windows entries loaded'
   Menu Start 'start' 'Start results' @('open', 'openfilelocation')
@@ -291,13 +314,18 @@ Test-App 1 {
   Ran Ctrl+Shift+A startlocation 'Start: Ctrl+Shift+A opens the file location'
   Verdict ((Count 'Test menu: Windows entries loaded') -eq $n) 'Start: a key loads none of Windows'' entries'
 
+  }
+
   # ------------------------------------------------------------ the taskbar (its closes and programs are only logged in test mode)
+  if (Want 'Taskbar') {
+  Go $G
   Send '--global focus' -Log ': has the keys' -Seconds 15 | Out-Null
   P Home | Out-Null
   [void](Wait-Until { P Right | Out-Null; (Count 'Test taskbar on: stuff') -gt 0 } 'the window button' 20 -Try)
   Badges Taskbar 'taskbar' @() -Close
   P Apps | Out-Null; Wait-Quiet
-  Menu Taskbar '-' 'taskbar app' @('pintotaskbar', 'closewindow')
+  # one window: Close window; after the other areas FileHub has several up: Close all windows
+  Menu Taskbar '-' 'taskbar app' @('pintotaskbar', 'close*')
   P Shift+Apps | Out-Null; Wait-Quiet
   Menu Taskbar '-' 'taskbar window' @('restore', 'minimize', 'maximize', 'closewindow')
   Menu Taskbar 'FileHub taskbar:Root' 'taskbar background' @('taskmanager', 'showthedesktop', 'taskbarsettings')
@@ -305,8 +333,12 @@ Test-App 1 {
   Ran C barclose 'taskbar: C closes the window'
   Check ((Count 'Test taskbar: barclose') -eq 1) 'the close went to the outlined window'
 
+  }
+
   # ------------------------------------------------------------ Classic Start
+  if (Want 'Start') {
   Stop-Copy
+  if ($Keep) { Get-Content "$D\logs\*.log" | Set-Content "$S\first.log" }
   $more.StartMenu = @{ Style = 'Classic'; Pinned = @(@{ Label = 'stuff'; Path = $G }) }
   New-Data $more
   [IO.File]::WriteAllText("$D\settings.json", ([IO.File]::ReadAllText("$D\settings.json") -replace '^\{', '{"Version":99,'))
@@ -317,8 +349,10 @@ Test-App 1 {
   Menu Start 'Start:PinnedList' 'Classic Start pin' @('unpinfromstart', 'openfilelocation')
   Menu Start 'Start:PowerMore' 'Classic Start power' @()
 
+  }
+
   # -Bad is a failure only when every area saw its rebound key; one that didn't makes this run pass, which -Prove refuses
-  if ($Bad) {
+  if ($Bad -and !$Only) {
     $areas = @{ Explorer = '^Explorer.*\bcopy is '; picture = '^picture.*viewercrop is '; video = '^video.*viewermute is '; PDF = '^PDF.*highlight is '; 'page manager' = '^page manager.*viewersaveas is '
                 Hub = '^Hub.*openfolder'; Start = '^Start.*\bpin\w* is '; taskbar = '^taskbar.*(barclose|closewindow)' }
     $missed = @($areas.Keys | Where-Object { !($why -match $areas[$_]) })

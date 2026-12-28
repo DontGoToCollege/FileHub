@@ -135,7 +135,8 @@ public static partial class KeyTips
         var own = new bool[targets.Count];
         var used = new Dictionary<string, AreaAction>(StringComparer.OrdinalIgnoreCase);
         if (area is { } a)
-            for (int i = 0; i < targets.Count; i++)
+            // a mode's own fixed keys first: while cropping, Esc is Cancel's, not Back to files'
+            foreach (int i in Enumerable.Range(0, targets.Count).OrderBy(i => targets[i].Key?.StartsWith('=') != true))
                 if (targets[i].Key is { } key && key != KeyDispatcher.None && AreaKeys.ForButton(a, key) is { } action && (window as IKeyTipHost)?.Elsewhere(targets[i].Element) != true
                     && AreaKeys.Letter(a, action) is { Length: > 0 } letter && (!used.TryGetValue(letter, out var other) || other == action))
                 {

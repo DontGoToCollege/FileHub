@@ -21,7 +21,9 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
 
     bool IKeyTipHost.Elsewhere(DependencyObject at)
     {
-        // the other pane's buttons and another tab's close button: the action's key wouldn't act on them
+        // the other pane's buttons and another tab's close button: the action's key wouldn't act on them; nor on the search
+        // box while a PDF has the keys, where Ctrl+F is its own Find
+        if (at is TextBox { Name: "SearchBox" } && KeyArea() == Area.Pdf) return true;
         for (var d = at; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
             if (d is ExplorerPane p && p != _active?.Pane || d is ListBoxItem { IsSelected: false, DataContext: not FileItem }) return true;
         return false;

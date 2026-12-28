@@ -91,7 +91,7 @@ internal sealed class PdfToolbar : Border
         var b = new Button { Name = name, Content = content, ToolTip = tip, Focusable = false };
         b.SetResourceReference(StyleProperty, content is string { Length: 1 } || content is Grid ? "IconButton" : "CommandButton");
         AutomationProperties.SetName(b, says);
-        Common.KeyDispatcher.SetTipKey(b, name == "PdfMarkDelete" ? "viewerdelete" : Common.KeyDispatcher.None);
+        Common.KeyDispatcher.SetTipKey(b, name switch { "PdfMarkDelete" => "viewerdelete", "PdfHighlight" => "pdfhighlight", "PdfUnderline" => "pdfunderline", "PdfStrikeout" => "pdfstrike", _ => Common.KeyDispatcher.None });
         return b;
     }
 

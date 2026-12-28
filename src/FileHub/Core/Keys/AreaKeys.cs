@@ -127,7 +127,7 @@ public static class AreaKeys
             "findduplicates spacemap contextmenu showmoreoptions checksumsandcompare checksums mergepdfs fav.choose fav.add fav.addself fav.addprogram fav.remove notag showeverythingwithatag newtag edittags",
         [Area.Start] = "removefromthislist runasadministrator movetofront moveearlier movelater startmenusettings removefromstart restart sleep signout lock hibernate shutdown " +
             "newtab newwindow viewtree sorttree grouptree openhub cut pasteinto rename delete copysend copyto sendto compress compress.7z compress.lock convertto crop " +
-            "showinexplorer colourtag checksumsandcompare mergepdfs findduplicates spacemap contextmenu showmoreoptions savedevice devicemore",
+            "showinexplorer colourtag checksumsandcompare mergepdfs findduplicates spacemap contextmenu showmoreoptions savedevice devicemore fav.choose fav.add fav.addself fav.addprogram fav.remove notag showeverythingwithatag newtag edittags",
         [Area.Taskbar] = "autohidethetaskbar lockthetaskbar matchtaskbarsizesacrossmonitors positiononthismonitor windowbuttons showseconds showdate gobacktowindowstaskbar taskbarapp iconandtitle iconsonly groupwindowsofthesameapp onlythismonitorswindows allwindowsoneverytaskbar",
     };
 

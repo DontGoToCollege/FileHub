@@ -35,7 +35,7 @@
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" ToolTip="Refresh" common:KeyDispatcher.TipKey="refresh" Click="Refresh_Click" x:Name="RefreshBtn"/>
             </StackPanel>
 
-            <Border Grid.Column="1" x:Name="AddressBorder" WindowChrome.IsHitTestVisibleInChrome="True" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="32" Margin="0,0,8,0" MouseLeftButtonDown="Address_MouseDown" PreviewMouseLeftButtonDown="Address_PreviewMouseDown" Cursor="IBeam">
+            <Border Grid.Column="1" x:Name="AddressBorder" common:KeyDispatcher.TipKey="address" WindowChrome.IsHitTestVisibleInChrome="True" Background="{DynamicResource InputBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Height="32" Margin="0,0,8,0" MouseLeftButtonDown="Address_MouseDown" PreviewMouseLeftButtonDown="Address_PreviewMouseDown" Cursor="IBeam">
                 <Grid>
                     <ScrollViewer x:Name="CrumbScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Cursor="Arrow" VerticalAlignment="Center">
                         <ItemsControl x:Name="Crumbs" Margin="4,0">
@@ -56,7 +56,7 @@
             </Border>
 
             <Grid Grid.Column="2" WindowChrome.IsHitTestVisibleInChrome="True">
-                <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_KeyDown" Padding="30,5,28,5" ToolTipService.Placement="Bottom" ToolTipService.InitialShowDelay="1200">
+                <TextBox x:Name="SearchBox" common:KeyDispatcher.TipKey="search" TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_KeyDown" Padding="30,5,28,5" ToolTipService.Placement="Bottom" ToolTipService.InitialShowDelay="1200">
                     <TextBox.ToolTip><TextBlock MaxWidth="340" TextWrapping="Wrap"><Run Text="Search this folder using the index. Syntax: ext:jpg size:>1mb dm:thisweek content:text regex:… ("/><Run x:Name="HelpKey" Text="F1"/><Run Text=" for help)"/></TextBlock></TextBox.ToolTip>
                 </TextBox>
                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
