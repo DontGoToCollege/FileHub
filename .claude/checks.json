@@ -1,6 +1,13 @@
 {
   "rules": [
     {
+      "find": "(^\\s*|\\)\\s*)WpdService\\.CopyTo\\(",
+      "in": [
+        "src/FileHub/*.cs"
+      ],
+      "why": "WpdService.CopyTo says false when the phone isn't there: ignoring it lets an empty file replace one of the same name."
+    },
+    {
       "find": "<LogonCommand>(?!.*net stop audiosrv)",
       "in": [
         "tools/tests/*.ps1"

@@ -97,8 +97,9 @@ public static class DeviceActions
                 try
                 {
                     string target = Path.Combine(dest, f.Name), tmp = target + ".fhpart";
-                    using (var fs = File.Create(tmp)) WpdService.CopyTo(f.FullPath, fs);
-                    if (new FileInfo(tmp).Length != f.Size) { File.Delete(tmp); fail++; continue; }   // the phone stopped part way
+                    bool whole;
+                    using (var fs = File.Create(tmp)) whole = WpdService.CopyTo(f.FullPath, fs);
+                    if (!whole || new FileInfo(tmp).Length != f.Size) { File.Delete(tmp); fail++; continue; }   // the phone stopped part way
                     File.Move(tmp, target, true);
                     if (f.ModifiedUtc != default) File.SetLastWriteTimeUtc(target, f.ModifiedUtc);
                     ok++;

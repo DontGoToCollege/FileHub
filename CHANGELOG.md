@@ -10,6 +10,9 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - The test Sandboxes make no sound on this PC.
 - Dragging photos or videos from a phone to another program no longer freezes FileHub while they copy.
 - Opening a window no longer waits for Windows to list the connected phones.
+- "Save to" from a phone no longer replaces a file with an empty one when the copy fails.
+
+Try by hand: with a phone plugged in, drag a video from it to another program, and use "Save to" on a photo.
 
 ## 0.3.256
 
