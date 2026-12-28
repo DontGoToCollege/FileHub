@@ -74,6 +74,13 @@ public static class VideoCropPlan
         return CropMath.Even(new((int)Math.Round(shown.X / sar), shown.Y, (int)Math.Round(shown.W / sar), shown.H), w, h);
     }
 
+    /// <summary>The cut rectangle's size once turned (only W and H mean anything).</summary>
+    public static CropBox Made(CropBox box, int turn) => turn % 180 == 0 ? box : box with { W = box.H, H = box.W };
+
+    /// <summary>The filters that turn the picture, each ending in a comma. FFmpeg has already turned a flagged video
+    /// upright, so this is only the turn asked for, and the new file carries no flag.</summary>
+    private static string Turning(int turn) => turn switch { 90 => "transpose=clock,", 180 => "hflip,vflip,", 270 => "transpose=cclock,", _ => "" };
+
     /// <summary>The encoders worth a try, best first: the graphics card's, Windows', then software.</summary>
     public static string[] Encoders(VideoInfo v)
     {
@@ -111,7 +118,7 @@ public static class VideoCropPlan
     }
 
     /// <summary>The whole FFmpeg run: the picture stream re-encoded, everything else copied.</summary>
-    public static string[] Args(string input, string output, VideoInfo v, CropBox box, string encoder)
+    public static string[] Args(string input, string output, VideoInfo v, CropBox box, string encoder, int turn = 0)
     {
         string ext = Path.GetExtension(output).ToLowerInvariant();
         bool mp4 = ext is ".mp4" or ".m4v" or ".mov";
@@ -120,7 +127,7 @@ public static class VideoCropPlan
         if (ext == ".mkv") a.AddRange(new[] { "-map", "0:t?" });
         if (mp4) foreach (var c in v.Covers) a.AddRange(new[] { "-map", $"0:{c}" });
         a.AddRange(new[] { "-map_metadata", "0", "-map_chapters", "0", "-c", "copy" });
-        a.AddRange(Picture(v, box, encoder, mp4));
+        a.AddRange(Picture(v, box, encoder, mp4, turn: turn));
         if (ext == ".mov") a.AddRange(new[] { "-movflags", "+use_metadata_tags" });   // a phone's place and camera tags
         a.Add(output);
         return a.ToArray();
@@ -128,9 +135,9 @@ public static class VideoCropPlan
 
     /// <summary>How the picture stream is cut and encoded again: filter, encoder, colours.</summary>
     /// <param name="first">a filter that comes before the cut ("" or ending in a comma)</param>
-    internal static List<string> Picture(VideoInfo v, CropBox box, string encoder, bool mp4, string first = "")
+    internal static List<string> Picture(VideoInfo v, CropBox box, string encoder, bool mp4, string first = "", int turn = 0)
     {
-        var a = new List<string> { "-filter:v:0", $"{first}crop={box.W}:{box.H}:{box.X}:{box.Y}:exact=1,format={PixelFormat(v, encoder)}", "-fps_mode:v:0", "passthrough" };
+        var a = new List<string> { "-filter:v:0", $"{first}crop={box.W}:{box.H}:{box.X}:{box.Y}:exact=1,{Turning(turn)}format={PixelFormat(v, encoder)}", "-fps_mode:v:0", "passthrough" };
         a.AddRange(EncoderArgs(encoder, Bits(v, box, encoder), v.Deep));
         foreach (var (flag, value) in new[] { ("-color_primaries:v:0", v.Primaries), ("-color_trc:v:0", v.Transfer), ("-colorspace:v:0", v.Space), ("-color_range:v:0", v.Range) })
             if (value.Length > 0 && value != "unknown" && value != "reserved") a.AddRange(new[] { flag, value });

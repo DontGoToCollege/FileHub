@@ -2,6 +2,13 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.253
+
+Cropping a video can now turn it too.
+
+### Added
+- **Rotate left and Rotate right** in a video's crop bar, a quarter turn each time. The picture and the crop box turn together, and **Save** (or Save as copy) writes the video that way. Turning without cropping can be saved too.
+
 ## 0.3.252
 
 The tiled Explorer window now lets you arrange tiles yourself instead of using a fixed grid.

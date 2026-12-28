@@ -11,6 +11,8 @@ public sealed class VideoCropJob
     public required string Path { get; init; }
     /// <summary>On the frame as shown (square pixels, upright).</summary>
     public required CropBox Box { get; init; }
+    /// <summary>Degrees clockwise (0, 90, 180, 270) the cut picture is turned afterwards.</summary>
+    public int Turn { get; init; }
     public required bool AsCopy { get; init; }
     public string Status { get; internal set; } = "Waiting…";
     /// <summary>The file's size and date when the box was drawn: another crop may replace it while this one waits.</summary>
@@ -96,9 +98,10 @@ public static class VideoCropper
         if (Probe(path) is not { } v) return new(null, "FFmpeg can't read this video.");
         if (v.DolbyVisionProfile == 5) return new(null, "This is a Dolby Vision video that only Dolby Vision players show in the right colours, so it can't be cropped.");
         var box = VideoCropPlan.StoredBox(job.Box, v);
+        var made = VideoCropPlan.Made(box, job.Turn);   // the new picture's size
 
         job.Status = "Choosing an encoder…";
-        string? encoder = (TestEncoder is { } only ? new[] { only } : VideoCropPlan.Encoders(v)).FirstOrDefault(e => Works(e, v, box, ct));
+        string? encoder = (TestEncoder is { } only ? new[] { only } : VideoCropPlan.Encoders(v)).FirstOrDefault(e => Works(e, v, made, ct));
         if (encoder == null) return new(null, v.Deep
             ? "This is an HDR or 10-bit video, and this PC has no encoder that keeps it that way. Cropping it would wash out its colours, so it wasn't done."
             : "No video encoder works on this PC for this size.");
@@ -107,7 +110,7 @@ public static class VideoCropper
         try
         {
             job.Status = "Cropping…";
-            var (code, _, error) = Tool("ffmpeg.exe", VideoCropPlan.Args(path, temp, v, box, encoder), ct, line =>
+            var (code, _, error) = Tool("ffmpeg.exe", VideoCropPlan.Args(path, temp, v, box, encoder, job.Turn), ct, line =>
             {
                 if (line.StartsWith("out_time_us=", StringComparison.Ordinal) && long.TryParse(line[12..], out long us) && v.Duration > 0)
                     job.Percent = Math.Clamp(us / 1e4 / v.Duration, 0, 99);
@@ -115,7 +118,7 @@ public static class VideoCropper
             ct.ThrowIfCancellationRequested();
             if (code != 0) return new(null, "FFmpeg couldn't crop it: " + (error.Trim().Split('\n').LastOrDefault()?.Trim() ?? $"exit code {code}"));
             job.Status = "Checking the new file…";
-            if (Check(temp, v, box, ct) is { } bad) return new(null, "The new file didn't pass the check, so nothing was changed: " + bad);
+            if (Check(temp, v, made, ct) is { } bad) return new(null, "The new file didn't pass the check, so nothing was changed: " + bad);
             ct.ThrowIfCancellationRequested();
 
             CropResult result;
@@ -135,7 +138,7 @@ public static class VideoCropper
                 }
                 finally { reopen(); }
             }
-            if (result.Saved != null) Log.Info($"Video crop: {System.IO.Path.GetFileName(path)} {box} with {encoder} at {VideoCropPlan.Bits(v, box, encoder) / 1000} kb/s → {System.IO.Path.GetFileName(result.Saved)}, {clock.ElapsedMilliseconds} ms");
+            if (result.Saved != null) Log.Info($"Video crop: {System.IO.Path.GetFileName(path)} {box} turned {job.Turn} with {encoder} at {VideoCropPlan.Bits(v, box, encoder) / 1000} kb/s → {System.IO.Path.GetFileName(result.Saved)}, {clock.ElapsedMilliseconds} ms");
             return result;
         }
         finally { if (File.Exists(temp)) CropFiles.Drop(temp); }

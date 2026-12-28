@@ -32,7 +32,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `dialog-steer.ps1` | takes Windows' own Save and Open windows to another folder from outside | inside the test PC, on its desktop |
 | `opensave-sandbox.ps1` (runs `opensave-guest.ps1`) | the strip under Open and Save windows: save, open and folder windows, Paint, Edge, pick mode, the switch, FileHub killed | this PC, in Windows Sandbox |
 | `opensave-word-timing.ps1` | how long each click and keypress on the strip takes under Word's Save As window | this PC, real input, owner away |
-| `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video | this PC, background test mode, *lib* |
+| `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video, and turning videos while cropping | this PC, background test mode, *lib* |
 | `tiles-app.ps1` | the tiled layout: a picture dragged to each side, folder tiles dragged by their toolbar (move, swap, top strip), the drop shape, new tab, closing, Snap key, dual pane | this PC, background test mode, *lib* |
 | `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
 | `video-hud-app.ps1` | the video controls still hear the mouse after 36 videos in a row | this PC, background test mode, *lib* |

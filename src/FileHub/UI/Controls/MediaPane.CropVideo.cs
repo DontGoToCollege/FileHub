@@ -48,7 +48,7 @@ public partial class MediaPane
 
     private async void SaveVideoCrop(CropView crop, FileItem item)
     {
-        var job = new VideoCropJob { Path = item.FullPath, Box = crop.Box, AsCopy = crop.AsCopy };
+        var job = new VideoCropJob { Path = item.FullPath, Box = crop.UnturnedBox, Turn = crop.Rot, AsCopy = crop.AsCopy };
         var dispatcher = Dispatcher;
         CancelCrop();
         UI.Tools.CropProgressWindow.Add(job);

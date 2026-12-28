@@ -164,7 +164,7 @@ public partial class MediaPane
         return gesture is not ("Tab" or "Shift+Tab" or "Space") && Explorer.ExplorerWindow.IsMediaGesture(gesture);
     }
 
-    /// <summary>--viewer crop start|save|cancel|copy=0|box=x,y,w,h|drag=fx0,fy0,fx1,fy1|nobin=1|encoder=name|stop.</summary>
+    /// <summary>--viewer crop start|save|cancel|copy=0|box=x,y,w,h|drag=fx0,fy0,fx1,fy1|turn=90|-90|nobin=1|encoder=name|stop.</summary>
     internal void CropTest(string what)
     {
         var (cmd, arg) = what.Split('=', 2) is [var c, var a] ? (c, a) : (what, "");
@@ -177,6 +177,7 @@ public partial class MediaPane
             case "copy": _crop?.TestCopy(n[0] != 0); break;
             case "box": _crop?.SetBox(new((int)n[0], (int)n[1], (int)n[2], (int)n[3])); break;
             case "drag": _crop?.TestDrag(n[0], n[1], n[2], n[3]); break;
+            case "turn": _crop?.Turn((int)n[0]); break;
             case "nobin": _testWithoutBin = n[0] != 0; break;
             case "encoder": VideoCropper.TestEncoder = arg.Length > 0 ? arg : null; break;
             case "stop": UI.Tools.CropProgressWindow.CancelFirst(); break;

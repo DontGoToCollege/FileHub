@@ -87,6 +87,14 @@ public static class CropMath
         return s;
     }
 
+    /// <summary>The rectangle <paramref name="b"/> of a w×h picture, after the picture is turned <paramref name="deg"/>
+    /// degrees clockwise (quarter turns, either way).</summary>
+    public static CropBox Turned(CropBox b, int w, int h, int deg)
+    {
+        bool swaps = deg % 180 != 0;
+        return ToSource(b, swaps ? h : w, swaps ? w : h, -deg, false, false);
+    }
+
     /// <summary>"name (cropped).ext", then "(cropped 2)" and on: never a name that's taken.</summary>
     public static string CopyName(string path, string ext, Func<string, bool> taken)
     {

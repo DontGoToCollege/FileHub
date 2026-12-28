@@ -26,7 +26,9 @@ public sealed class CropView : Grid
     private readonly Button _save = new() { Content = "Save", Padding = new Thickness(16, 4, 16, 4), Margin = new Thickness(0, 0, 6, 0) };
     private readonly Button _cancel = new() { Content = "Cancel", Padding = new Thickness(12, 4, 12, 4) };
     private readonly TextBlock _busy = new() { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 4, 0), Visibility = Visibility.Collapsed };
-    private readonly int _w, _h, _rot, _dw, _dh;   // the frame's own size, its turn, and the size as shown
+    private readonly Button _turnLeft = TurnButton("Rotate left"), _turnRight = TurnButton("Rotate right");   // a video's only
+    private readonly int _w, _h;   // the frame's own size
+    private int _rot, _dw, _dh;   // its turn, and the size as shown
     private readonly bool _flipX, _flipY, _even, _copyOnly;
     private double _s = 1, _ox, _oy;
     private CropEdge? _held;
@@ -35,6 +37,8 @@ public sealed class CropView : Grid
 
     /// <summary>The rectangle in pixels of the picture as shown.</summary>
     public CropBox Box { get; private set; }
+    /// <summary>The same rectangle on the frame before its turn (for a video, which is cut first and turned after).</summary>
+    public CropBox UnturnedBox => CropMath.Turned(Box, _dw, _dh, -_rot);
     public int Rot => _rot;
     public bool FlipX => _flipX;
     public bool FlipY => _flipY;
@@ -84,6 +88,13 @@ public sealed class CropView : Grid
         _save.Click += (_, _) => SaveRequested?.Invoke();
         _cancel.Click += (_, _) => CancelRequested?.Invoke();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { _copy, _save, _cancel, _busy } };
+        if (even)   // a video: pictures are turned in the viewer
+        {
+            _turnLeft.RenderTransformOrigin = new Point(0.5, 0.5); _turnLeft.RenderTransform = new ScaleTransform(-1, 1);
+            _turnLeft.Click += (_, _) => { Turn(-90); Focus(); };   // Enter still saves
+            _turnRight.Click += (_, _) => { Turn(90); Focus(); };
+            row.Children.Insert(0, _turnLeft); row.Children.Insert(1, _turnRight);
+        }
         var bar = new Viewbox
         {
             Child = new Border { Background = dark, CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6, 8, 6), Child = row },
@@ -101,6 +112,25 @@ public sealed class CropView : Grid
         MouseWheel += (_, e) => e.Handled = true;
         ContextMenuOpening += (_, e) => e.Handled = true;
         MouseRightButtonUp += (_, e) => e.Handled = true;
+    }
+
+    private static Button TurnButton(string says)
+    {
+        var b = new Button { Content = "\uE7AD", FontFamily = new FontFamily("Segoe MDL2 Assets"), ToolTip = says, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0) };
+        AutomationProperties.SetName(b, says);
+        return b;
+    }
+
+    /// <summary>A quarter turn (±90) of the frame; the rectangle stays over the same content.</summary>
+    public void Turn(int by)
+    {
+        if (!_even || Saving) return;
+        var turned = CropMath.Turned(Box, _dw, _dh, by);
+        _rot = (_rot + by + 360) % 360;
+        (_dw, _dh) = (_dh, _dw);
+        _held = null;
+        Box = CropMath.Even(turned, _dw, _dh);
+        Layout();
     }
 
     private void Layout()
@@ -177,7 +207,7 @@ public sealed class CropView : Grid
     {
         _busy.Text = text ?? "";
         _busy.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        _save.IsEnabled = _cancel.IsEnabled = text == null;
+        _save.IsEnabled = _cancel.IsEnabled = _turnLeft.IsEnabled = _turnRight.IsEnabled = text == null;
         _copy.IsEnabled = text == null && !_copyOnly;
     }
 
