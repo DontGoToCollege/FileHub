@@ -24,7 +24,7 @@ Test-App 20 -Keep:$Snap {
   if ($page -notmatch 'Shortcuts page: (\d+) actions in (\d+) places, ready in (\d+) ms: (.*)$') { throw 'The page never said it was built (the old one?)' }
   $actions = [int]$Matches[1]; $places = [int]$Matches[2]; $ms = [int]$Matches[3]; $ids = $Matches[4] -split ' '
   "page: $actions actions, $places places, $ms ms"
-  Check ($actions -ge 110 -and $places -ge 6 -and !('newtab', 'viewerfit', 'openfolder', 'sort.Name', 'hub' | Where-Object { $_ -notin $ids })) 'every action is listed, by place' $page
+  Check ($actions -ge 110 -and $places -ge 6 -and !('newtab', 'viewerfit', 'openfolder', 'sort.Name', 'hub', 'keytips', 'focus', 'traymenu' | Where-Object { $_ -notin $ids })) 'every action is listed, by place' $page
   Check ($ms -lt 300) 'the page opens at once' "$ms ms"
   Check ('newtab~2' -in $ids -and 'closetab~2' -notin $ids) 'a second key shows where there is one'
   if ($Snap) { Send "--snap `"File Hub`" `"$S\page.png`""; [void](Wait-Until { Test-Path "$S\page.png" } 'the picture' 10 -Try) }

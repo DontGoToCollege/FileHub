@@ -1,8 +1,10 @@
 # On the host, with a test PC borrowed and "on-testpc.ps1 -With ui.ps1, hands-guest.ps1" run: what only a real mouse and keyboard can show, on the
 # published exe. FileHub's taskbar in place of Windows' and back, the Start menu and a window right after the start, the slideshow's keys and its place
-# in the right-click menu, the screen kept awake, P in the file list, and a file dragged out of an archive with a password.
-#   hands.ps1 [-Only slides,drag] [-Shots <folder for pictures>]     the start and the end always run
-param([string[]]$Only = @('slides', 'drag'), [string]$Shots)
+# in the right-click menu, the screen kept awake, P in the file list, a file dragged out of an archive with a password, and what --press can't
+# show of the keys: the keyboard hook beside another program's hotkeys, Win+Alt+Q, the Alt tap and AltGr, a busy window's Ctrl+C, a letter after a
+# right-click, a text box's own Ctrl keys, and Delete twice with the mouse answering in between.
+#   hands.ps1 [-Only slides,drag,keys] [-Shots <folder for pictures>]     the start and the end always run
+param([string[]]$Only = @('slides', 'drag', 'keys'), [string]$Shots)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\host.ps1"
 $ESC = 0x1B; $ENT = 0x0D; $LEFT = 0x25; $UP = 0x26; $RIGHT = 0x27; $SPC = 0x20; $WIN = 0x5B; $KeyP = 0x50; $KeyE = 0x45
@@ -82,6 +84,83 @@ if ($Only -contains 'drag') {
   Must 'and that drag drops nothing' (!(Invoke-TestPC { Test-Path C:\Work\to\secret.txt }))
   Invoke-TestDrag $f[0] $f[1] 600 600 -Steps 40
   Must 'the next drag brings the file' ((Until { if (Test-Path C:\Work\to\secret.txt) { Get-Content C:\Work\to\secret.txt } } 15) -eq 'the secret') ((Log '.' 4) -join ' | ')
+}
+
+if ($Only -contains 'keys') {
+  [void](Copy-ToTestPC "$PSScriptRoot\hands-keys-guest.ps1")
+  $guest = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Test\hands-keys-guest.ps1'
+  Invoke-TestPC { [void][IO.Directory]::CreateDirectory('C:\Work\keys'); foreach ($f in 'cat.txt', 'k-one.txt', 'k-pear.txt', 'k-two.txt') { [IO.File]::WriteAllText("C:\Work\keys\$f", $f) } }
+  function Folders { [int](Invoke-TestPC { @(Get-ChildItem C:\Work\keys -Directory).Count }) }
+  function Hot { "$(Invoke-TestPC { Get-Content C:\Test\hot.txt -ErrorAction SilentlyContinue })" }
+  function Lies([string]$Name) { [bool](Invoke-TestPC { param($n) $t = [Diagnostics.Stopwatch]::StartNew(); while (!(Test-Path "C:\Work\keys\$n") -and $t.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 50 }; Test-Path "C:\Work\keys\$n" } $Name) }
+  Start-TestApp conhost.exe "$guest other"
+  if ("$(Until { Get-Content C:\Test\hot.on -ErrorAction SilentlyContinue } 30)" -ne 'ok') { throw "the other program didn't get its hotkeys" }
+  Open 'C:\Work\keys'; Press "'k-one.txt'"; Calm
+
+  # the hook: FileHub's key is FileHub's while it is in front, and the other program's while that is
+  Keys 0x11, 0x10, 0x4E 800; Calm
+  Must 'in front, FileHub takes Ctrl+Shift+N from a program that registered it' ((Folders) -eq 1 -and !(Hot)) "folders: $(Folders); other: $(Hot)"
+  Keys $ESC 500
+  Invoke-TestClick 1690 140; Start-Sleep 1; Keys 0x11, 0x10, 0x4E 800
+  Must 'with the other program in front, the key is its own' ((Folders) -eq 1 -and (Hot) -match 'CSN') "folders: $(Folders); other: $(Hot)"
+  Press "'k-two.txt'"; Calm
+
+  # key tips: a bare Alt tap, not AltGr (Ctrl with the right Alt), not another program's Alt+key
+  $n = Said 'KeyTips: shown'; Send-TestKeys 0x12
+  Must 'a tap of Alt shows the key tips' (Says 'KeyTips: shown' $n 5) ((Log '.' 4) -join ' | ')
+  if ($Shots) { Save-TestScreen "$Shots\keytips.png" }
+  Keys $ESC 500
+  $n = Said 'KeyTips: shown'; Keys 0x11, 0xA5 1500; Must 'AltGr shows none' ((Said 'KeyTips: shown') -eq $n)
+  Keys 0x12, 0x4A 1500
+  Must "another program's Alt+J is no Alt tap" ((Said 'KeyTips: shown') -eq $n -and (Hot) -match 'AltJ') "other: $(Hot)"
+  Keys $ESC 500; Press "'k-one.txt'"; Calm
+
+  # Ctrl+C while the window is too busy to read it until the keys are up again: it must not arrive as a C (a jump to cat.txt)
+  Desk "Set-Clipboard 'nothing'"
+  Start-TestApp conhost.exe "$guest busy"
+  if ("$(Until { Get-Content C:\Test\busy.on -ErrorAction SilentlyContinue })" -ne 'held') { throw 'FileHub could not be held busy' }
+  Keys 0x11, 0x43 500
+  Invoke-TestPC { Set-Content C:\Test\busy.off 1 }; Calm
+  Desk "(Get-Clipboard -Format FileDropList).Name | Set-Content C:\Test\clip.txt"
+  Invoke-TestPC { Remove-Item C:\Test\selected.txt -ErrorAction SilentlyContinue }
+  Start-TestApp C:\Test\FileHub.exe '--selected C:\Test\selected.txt'; $s = "$(Until { Get-Content C:\Test\selected.txt -ErrorAction SilentlyContinue })"
+  $c = "$(Invoke-TestPC { Get-Content C:\Test\clip.txt -ErrorAction SilentlyContinue })"
+  Must 'Ctrl+C on a busy window copies the file when it gets to it' ($c -eq 'k-one.txt' -and $s -match 'k-one\.txt') "clipboard: $c; selected: $s"
+
+  # a global chord: Win+Alt+Q gives the taskbar the keys
+  $n = Said 'has the keys'; Send-TestKeys $WIN, 0x12, 0x51
+  Must 'Win+Alt+Q gives the keyboard to the taskbar' (Says 'has the keys' $n 5) ((Log '.' 4) -join ' | ')
+  Keys $ESC 800; Calm
+
+  # a letter after a real right-click (reading the screen would close the menu)
+  Press "'k-pear.txt'" -Button 2; Start-Sleep 1.5; Keys 0x52 800; Send-TestText 'plum'; Start-Sleep 1; Keys $ENT 800; Calm
+  Must 'right-click, then R: renamed' (Lies 'plum.txt')
+  # a text box keeps its own Ctrl keys: Ctrl+Z there undoes typing, never the rename before it; Ctrl+A and Ctrl+C are the text's
+  Press "'cat.txt'"; Press "'plum.txt'"; Calm; Keys 0x71 800; Keys 0x11, 0x5A 800; Keys $ESC 800; Calm
+  Must 'Ctrl+Z in the rename box undoes no file' (Lies 'plum.txt')
+  Desk "Set-Clipboard 'nothing'"; Press "'cat.txt'"; Press "'plum.txt'"; Calm
+  Keys 0x71 800; Keys 0x11, 0x41 300; Send-TestText 'whole.txt'; Start-Sleep 1; Keys 0x11, 0x41 300; Keys 0x11, 0x43 500; Keys $ENT 800; Calm
+  Desk "Get-Clipboard -Raw | Set-Content C:\Test\clip.txt"
+  $c = "$(Invoke-TestPC { Get-Content C:\Test\clip.txt -ErrorAction SilentlyContinue })".Trim()
+  Must "and Ctrl+A, Ctrl+C there are the text's" ((Lies 'whole.txt') -and $c -eq 'whole.txt') "clipboard: $c"
+  # New, then Folder, on the empty part of the list
+  $p = At "'k-two.txt'"; Invoke-TestClick $p[0] ($p[1] + 250) -Button 2; Start-Sleep 1.5; if ($Shots) { Save-TestScreen "$Shots\newmenu.png" }
+  Keys 0x57 1000; Keys 0x46 1500; Calm
+  Must 'right-click the background, then W and F: a new folder' ((Folders) -eq 2) "folders: $(Folders)"
+  Keys $ESC 500
+
+  # Delete, the question answered with the mouse, Delete again: the second press must not count as the first one still held
+  Invoke-TestPC { $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer'; if (!(Test-Path $k)) { $null = New-Item $k -Force }; Set-ItemProperty $k ConfirmFileDelete 1 -Type DWord }
+  foreach ($f in 'cat.txt', 'k-two.txt') {
+    Press "'$f'"; Calm
+    $n = @(Seen ' opened Delete$').Count; Keys 0x2E 500
+    $asked = Until ([scriptblock]::Create("@(Get-Content C:\Test\bars.txt | Select-String ' opened Delete$').Count -gt $n")) 8
+    Must "Delete on $f asks" $asked ((Log '.' 4) -join ' | ')
+    if (!$asked) { break }
+    Calm; Press '#DeleteYes'; Calm
+    Must "yes, by mouse: $f is gone" (Until ([scriptblock]::Create("!(Test-Path 'C:\Work\keys\$f')")) 10)
+  }
+  Invoke-TestPC { Set-Content C:\Test\hot.stop 1 }
 }
 
 # ---- the end

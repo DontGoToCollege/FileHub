@@ -130,7 +130,8 @@ public static partial class KeyTips
         window.LocationChanged += Away;
         window.IsVisibleChanged += Hidden;
         _on = new(window, layer, badges, targets, codes);
-        if (App.TestMode) Log.Info($"KeyTips: shown {codes.Length} of {targets.Count} in {window.GetType().Name} in {clock.ElapsedMilliseconds} ms: {string.Join(" | ", codes.Zip(targets, (c, t) => $"{c}={t.Name}"))} |");
+        // outside test mode only the count: names can be the owner's files. The test PC's hands check reads it.
+        Log.Info(App.TestMode ? $"KeyTips: shown {codes.Length} of {targets.Count} in {window.GetType().Name} in {clock.ElapsedMilliseconds} ms: {string.Join(" | ", codes.Zip(targets, (c, t) => $"{c}={t.Name}"))} |" : $"KeyTips: shown {codes.Length}");
         return true;
     }
 
