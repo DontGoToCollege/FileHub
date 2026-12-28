@@ -114,3 +114,17 @@ Left hand only: `1-5 QWERT ASDFG ZXCVB`, plus Shift+letter. One action keeps one
 - WPF menu and popup focus was read from code, not run: stage 1a confirms it with `--press` before relying on it.
 - Left-hand keys are saved by letter, so on AZERTY or Dvorak they move; positional binding is not planned.
 - Windows' own dialogs, message boxes and the Start button's right-click menu cannot take these keys.
+
+## Run log: baseline (set 2026-12-28 01:00, clock time)
+| Stage | Goal | Actual |
+|---|---|---|
+| 1a | 3h30 (app code 1h15, key tests 45m, running tests 50m, review 30m, release 10m) | |
+| 1b | 2h30 | |
+| 2 | 2h30 | |
+| 3 | 2h30 | |
+| 4 | 2h | |
+| 5 | 1h30 | |
+| All | 14h30 one stage after another | |
+
+The goals assumed one stage at a time with a release each. The owner then chose an unattended overnight run
+(2026-12-28 01:08): stages in parallel lanes where the files allow, one grouped release, no approval stops.
