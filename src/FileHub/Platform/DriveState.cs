@@ -48,7 +48,7 @@ public static class DriveState
         Task.Run(() =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var r in roots) Wake(r[0]);
+            Parallel.ForEach(roots, r => Wake(r[0]));   // together: the wait is the slowest disk's, not the sum
             foreach (var r in roots) Volatile.Write(ref CheckedAt[char.ToUpperInvariant(r[0]) - 'A'], 0);   // ask again next time
             Log.Info($"Woke {sleeping} in {sw.ElapsedMilliseconds} ms");
             ui.BeginInvoke(then);

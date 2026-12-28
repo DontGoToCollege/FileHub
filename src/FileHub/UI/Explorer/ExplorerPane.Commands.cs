@@ -51,8 +51,9 @@ public partial class ExplorerPane
         else if ((AppSettings.Current.Explorer.OpenPdfInFileHub && MediaPane.IsPdf(item)
             || (AppSettings.Current.Explorer.OpenMediaInFileHub || IsTile) && (PictureDecoder.Handles(item.Extension) && (PictureDecoder.ViewerFirst(item.Extension) || DefaultApps.CurrentExe("." + item.Extension) == "") || MediaPane.IsVideo(item) || MediaPane.IsAudio(item))) && FileList.SelectedItems.Count <= 1)
         {
-            if (DriveState.IsAsleep(item.FullPath)) WakeThen(new[] { item.FullPath }, $"view {item.Name}", () => { OpenInViewer(item); Media.ViewNow(); });
-            else OpenInViewer(item);
+            OpenInViewer(item);
+            // a sleeping drive: the viewer is up at once with the saved thumbnail and its "Waking" mark, then the file loads
+            if (DriveState.IsAsleep(item.FullPath)) Media.ViewNow();
         }
         else if (AppSettings.Current.Explorer.OpenZipAsFolder && ZipFolder.CanBrowse(item.FullPath) && !DriveState.IsAsleep(item.FullPath)) Tab.Navigate(item.FullPath);
         else WakeThen(new[] { item.FullPath }, $"open {item.Name}", () => ShellUtil.Open(item.FullPath, Hwnd));
