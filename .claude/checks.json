@@ -27,6 +27,77 @@
         "src/FileHub/*.xaml"
       ],
       "why": "Size for the window's own monitor (ScreenFit.MonitorOf)."
+    },
+    {
+      "find": "GW_CHILD|FindWindowEx|EnumChildWindows|GetWindow\\([^;)]*,\\s*5\\b",
+      "in": [
+        "src/FileHub/UI/Controls/*.cs",
+        "src/FileHub/UI/Explorer/*.cs"
+      ],
+      "why": "Never call mpv's window on the UI thread: only MpvPlayer's resize thread reaches mpv's child window."
+    },
+    {
+      "find": "(?i)shell:libraries|\\.library-ms|FOLDERID_\\w*Librar|\"Libraries\"",
+      "in": [
+        "src/FileHub/*.cs",
+        "src/FileHub/*.xaml"
+      ],
+      "why": "No Libraries anywhere, and no toggle for them (owner's settled choice)."
+    },
+    {
+      "find": "(?i)hwaccel|av_?hwdevice|d3d11va|dxva2",
+      "in": [
+        "src/FileHub/*.cs"
+      ],
+      "why": "Thumbnails use no GPU decode (owner's settled choice). The video player's --hwdec is a different thing."
+    },
+    {
+      "find": "IndexingStatus",
+      "in": [
+        "src/FileHub/UI/Start/*"
+      ],
+      "why": "The Start menu shows no indexing status (owner's rule)."
+    },
+    {
+      "find": "^(?!.*\\b(_drivePoll|deadline)\\b).*(\\bPeriodicTimer\\b|\\bDispatcherTimer\\b|\\bnew (System\\.(Threading|Timers)\\.)?Timer\\(|\\bTimer\\??\\s+\\w+\\s*=\\s*new\\b)",
+      "in": [
+        "src/FileHub/Core/Indexing/*.cs",
+        "src/FileHub/Core/Database/*.cs"
+      ],
+      "why": "Never add periodic whole-index work, it hitched the whole PC: full passes run once per start and on IndexChanged (docs/notes/indexing.md). A timer that does something else gets named in this rule."
+    },
+    {
+      "find": "\\bMessageBox\\.Show\\b",
+      "in": [
+        "src/FileHub/Core/*.cs"
+      ],
+      "why": "File work never shows a MessageBox of its own: it asks through FileJob.Ask, or the job can't end until the box is closed (docs/notes/copying.md)."
+    },
+    {
+      "find": "SHEmptyRecycleBin|Clear-RecycleBin|filedelete\\W+purge",
+      "in": [
+        "tools/*.ps1"
+      ],
+      "except": [
+        "*/sandbox-*.ps1",
+        "*/emptybin-*.ps1",
+        "*guest.ps1"
+      ],
+      "why": "Never empty the Recycle Bin on this PC: only the scripts that run inside the test PC or Sandbox may."
+    },
+    {
+      "find": "\\b(Start|Stop|Get|Restore|Checkpoint)-VM\\w*\\s+(-(Name|VMName)\\s+)?['\"]|-VMName\\s+['\"]",
+      "in": [
+        "tools/*.ps1"
+      ],
+      "why": "Test scripts never name the VM: Get-TestVM gives the one this chat borrowed."
+    },
+    {
+      "find": "(?i)\\bmeta\\.db\\b",
+      "in": [
+        "tools/*"
+      ],
+      "why": "Never open the live meta.db from a script (a read likely corrupted it once). A script that reads a copy of its own gets an except here."
     }
   ]
 }

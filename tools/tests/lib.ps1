@@ -149,5 +149,9 @@ function Stop-Copy {
     try { [void][TestDesk]::Run($Exe, '--test --exit', '', 15000) }
     finally { if (!$script:app.WaitForExit(15000)) { Stop-Process -Id $script:app.Id -Force; Check $false 'FileHub closes when told to' "stopped our own copy, $($script:app.Id)" } }
   }
-  finally { Exit-Turn }
+  finally {
+    Exit-Turn
+    # Log.OffUiThread writes this when the copy broke a rule of the project
+    Log | Select-String 'RULE BROKEN' -SimpleMatch | Select-Object -First 1 | ForEach-Object { Check $false 'no rule of the project broken while running' $_.Line }
+  }
 }

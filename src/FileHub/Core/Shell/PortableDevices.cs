@@ -55,6 +55,7 @@ public sealed class PortableDevice : IDisposable
 
     public PortableDevice(string pnpId, string friendlyName)
     {
+        Platform.Log.OffUiThread("Opening a phone (WPD)");
         FriendlyName = friendlyName;
         var info = (IPortableDeviceValues)new PortableDeviceValues();
         info.SetStringValue(Keys.ClientName, "FileHub");

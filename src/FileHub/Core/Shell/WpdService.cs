@@ -462,16 +462,20 @@ public static class WpdService
 
     /// <summary>Runs <paramref name="f"/> on the WPD STA thread. Navigation runs at Send (highest) so it jumps ahead of
     /// queued background thumbnail work; on a COM failure the device is dropped so the next call reopens it.</summary>
-    private static T? Run<T>(Func<T> f, string pnp, DispatcherPriority priority = DispatcherPriority.Send) => Sta().Invoke(() =>
+    private static T? Run<T>(Func<T> f, string pnp, DispatcherPriority priority = DispatcherPriority.Send)
     {
-        try { return f(); }
-        catch (Exception e)
+        Log.OffUiThread("A wait for the phone (WPD)");
+        return Sta().Invoke(() =>
         {
-            Log.Warn("WPD: " + e.Message);
-            if (_open.Remove(pnp, out var d)) try { d.Dispose(); } catch { }
-            return default;
-        }
-    }, priority);
+            try { return f(); }
+            catch (Exception e)
+            {
+                Log.Warn("WPD: " + e.Message);
+                if (_open.Remove(pnp, out var d)) try { d.Dispose(); } catch { }
+                return default;
+            }
+        }, priority);
+    }
 
     /// <summary>The open device for a pnp id, opened and cached on first use (call only on the STA thread).</summary>
     private static PortableDevice? Device(string pnp)

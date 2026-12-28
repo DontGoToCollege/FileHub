@@ -12,6 +12,16 @@ public static class Log
     public static void Warn(string message) => Write("WARN", message);
     public static void Error(string message, Exception? ex = null) => Write("ERROR", ex == null ? message : message + Environment.NewLine + ex);
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _broken = new();
+
+    /// <summary>A rule checked while running: this call never runs on the UI thread. Breaking it writes "RULE BROKEN" and the
+    /// call stack once per run (the app tests fail on that line); it never throws.</summary>
+    public static void OffUiThread(string what)
+    {
+        if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true && _broken.TryAdd(what, true))
+            Error($"RULE BROKEN: {what} on the UI thread{Environment.NewLine}{Environment.StackTrace}");
+    }
+
     // a runaway loop logging the same line (0.3.173: 530,000 "Woke E:" lines in a minute) writes it once, then a count
     private static string _last = "";
     private static int _repeats;
