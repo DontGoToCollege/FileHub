@@ -240,7 +240,7 @@ public sealed partial class IndexService : IDisposable
                 d.IndexAt = null; changed = true;
             }
             // its saved contents and thumbnails stay under the letter unless another drive now has it
-            if (d.RowsAt is { } rows && KeyAt(rows) is { } other && other != d.Key) { Move(rows + ":\\", DriveRegistry.Parked(d)); d.RowsAt = null; }
+            if (d.RowsAt is { } rows && KeyAt(rows) is { } other && other != d.Key) { Move(rows + ":\\", DriveRegistry.Parked(d)); d.RowsAt = null; Drives.SaveRows(d); }
         }
         // 2. each drive plugged in comes back under its letter
         var refresh = new List<string>();
@@ -260,7 +260,7 @@ public sealed partial class IndexService : IDisposable
                 changed = true;
             }
             d.Letter = at; d.Label = p.label; d.Kind = p.kind; d.LastSeenUtc = DateTime.UtcNow; d.Online = true;
-            if (d.RowsAt != at) { Move(d.RowsAt is { } was ? was + ":\\" : DriveRegistry.Parked(d), root); d.RowsAt = at; }
+            if (d.RowsAt != at) { Move(d.RowsAt is { } was ? was + ":\\" : DriveRegistry.Parked(d), root); d.RowsAt = at; Drives.SaveRows(d); }
             if (d.IndexAt != at)
             {
                 int stale = index.FindDirectory(root);

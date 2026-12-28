@@ -100,6 +100,34 @@ public static class Tags
         if (any) Save();
     }
 
+    /// <summary>Carries tags along when a drive's letter changes or it is parked ("D:\" or "::key\", both ending in '\').</summary>
+    public static void DriveMoved(string from, string to)
+    {
+        var t = All();
+        lock (Lock) if (!Carry(t, from, to)) return;
+        Save();
+    }
+
+    /// <summary>Never drops a tag: a different one already at the new path (another drive's) is kept under "::displaced\".
+    /// Apart from <see cref="Moved"/>, whose safe-save memory would copy a tagged drive root's colour when letters swap.</summary>
+    internal static bool Carry(Dictionary<string, string> t, string from, string to)
+    {
+        var moving = t.Where(kv => kv.Key.StartsWith(from, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var kv in moving) t.Remove(kv.Key);
+        foreach (var (key, tag) in moving)
+        {
+            string at = to + key[from.Length..];
+            if (t.TryGetValue(at, out var there) && there != tag)
+            {
+                string aside = at;
+                do aside = "::displaced\\" + aside; while (t.ContainsKey(aside));
+                t[aside] = there;
+            }
+            t[at] = tag;
+        }
+        return moving.Count > 0;
+    }
+
     private static readonly object SaveLock = new();
     private static bool _readOnly;   // tags.json couldn't be opened: never write over it
 

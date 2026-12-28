@@ -47,6 +47,17 @@ public sealed class DriveRegistry
         catch (Exception ex) { Log.Warn("drives.json not saved: " + ex.Message); }
     }
 
+    /// <summary>Records on disk where one drive's rows are, straight after they moved, so a kill doesn't move them twice.
+    /// Only that: the rest (which file lists are in the index) is saved once the sync is done.</summary>
+    public void SaveRows(DriveRecord d)
+    {
+        var disk = Load();
+        var on = disk.Find(d.Key);
+        if (on == null) disk.Drives.Add(on = new DriveRecord { Key = d.Key, Letter = d.Letter, Label = d.Label, Kind = d.Kind });
+        on.RowsAt = d.RowsAt;
+        disk.Save();
+    }
+
     /// <summary>Path prefix a drive's database rows are parked under while another drive has its letter.</summary>
     public static string Parked(DriveRecord d) => "::" + d.Key + "\\";
 
