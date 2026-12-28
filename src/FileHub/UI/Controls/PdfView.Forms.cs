@@ -1,3 +1,4 @@
+using FileHub.UI.Common;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -301,7 +302,7 @@ public sealed partial class PdfView
     private void EditorKey(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        var mods = Keyboard.Modifiers;
+        var mods = KeyInput.Modifiers;
         if (_draft != null) { DraftKey(e, key, mods); return; }
         if (key == Key.Tab && mods is ModifierKeys.None or ModifierKeys.Shift) { e.Handled = true; TabOn(mods == ModifierKeys.Shift); }
         else if (key == Key.Escape && mods == ModifierKeys.None)

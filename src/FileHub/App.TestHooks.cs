@@ -107,14 +107,14 @@ public partial class App
                             or "volumeby" or "speed" or "speedby" or "sid" or "aid" or "frame" or "frameback" or "subs" or "nextsub" or "nextaudio" or "screenshot":
                             if (!vp.Media.VideoCommand(vCmd, vArg)) Log.Warn($"--viewer {vCmd}: no video shown");
                             break;
-                        case "key" when i + 1 < args.Length:   // a key as the window routes it: key <gesture> [viewer|list] (which has the keys)
+                        case "key" when i + 1 < args.Length:   // key <gesture> [viewer|list]: that part gets the keys, then as --press
                         {
                             string gesture = args[++i], focus = i + 1 < args.Length && args[i + 1] is "viewer" or "list" ? args[++i] : "";
-                            var win = UI.Explorer.ExplorerWindow.Front!;
-                            if (vp.QuickPreviewKey(gesture)) { Log.Info($"Test viewer key {gesture}: the quick preview"); break; }
-                            if (gesture == "Esc" && win.CancelSnapDrag()) { Log.Info("Test viewer key Esc: the drag"); break; }
-                            if (win.IsTiled && gesture == "Esc") { win.TileEsc(); Log.Info("Test viewer key Esc: the tile"); break; }
-                            Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(UI.Explorer.ExplorerWindow.MarkupKey(vp, gesture, focus == "viewer") ? "used by the markup" : UI.Explorer.ExplorerWindow.MediaKey(vp, gesture, focus == "viewer", focus == "list") ? "used" : focus == "list" && Core.Settings.Shortcuts.Is("quickpreview", gesture) && vp.FileList.QuickPreviewKey() ? "opened the quick preview" : "not used")}");
+                            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
+                            {
+                                if (focus != "") TestFocus(focus);
+                                TestPress(gesture, false, used => Log.Info($"Test viewer key {gesture} ({(focus == "" ? "no focus" : focus)}): {(used ? "used" : "not used")}"));
+                            });
                             break;
                         }
                         case "press" when i + 1 < args.Length && Enum.TryParse(args[i + 1], out System.Windows.Input.Key pressed):   // a real key event through the window: press <Key>
@@ -151,6 +151,21 @@ public partial class App
             }
             case "--subtitle-answers" when TestMode && i + 1 < args.Length:   // <folder>: OpenSubtitles' answers come from its files, no request goes out
                 Core.Shell.Mpv.SubtitleWeb = Core.Shell.Mpv.NewSubtitleWeb(new MadeUpAnswers(args[++i])); any = true; break;
+            case "--focus" when TestMode && i + 1 < args.Length:
+                { string part = args[++i]; Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => TestFocus(part)); }   // after the focus moves already queued
+                any = true; break;
+            case "--press" when TestMode && i + 1 < args.Length:   // <chord> [--repeat]: a key through the real handlers (TestPress)
+            {
+                string chord = args[++i]; bool held = i + 1 < args.Length && args[i + 1] == "--repeat";
+                if (held) i++;
+                Dispatcher.BeginInvoke(() => TestPress(chord, held)); any = true; break;
+            }
+            case "--pick" when TestMode && i + 1 < args.Length:   // <folder>: a "Pick in FileHub" window on it
+            {
+                var pick = NewPickWindow(args[++i]); pick.StartPick("a test", f => Log.Info("Test picked " + f));
+                TestTakeFocus(pick);   // the active window is the front one, which the next switches drive
+                any = true; break;
+            }
             case "--window-command" when TestMode && i + 1 < args.Length:
                 UI.Explorer.ExplorerWindow.Front?.TestCommand(args[++i]); any = true; break;
             case "--open-bench" when TestMode && i + 2 < args.Length && int.TryParse(args[i + 2], out int opens):   // <folder> <times>: opens a window on it and closes it again; each open's steps are in the log

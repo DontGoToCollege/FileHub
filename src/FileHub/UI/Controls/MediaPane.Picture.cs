@@ -259,6 +259,7 @@ public partial class MediaPane
     {
         if (_current is not { } item || !IsPicture(item)) return;
         string path = item.FullPath;
+        if (KeyInput.Sent) { Log.Info($"Test clipboard: copy image {Path.GetFileName(path)} (not touched)"); return; }
         DriveState.WhenAwake(new[] { path }, Dispatcher, () => Task.Run(() => PictureDecoder.Decode(path, PictureDecoder.MaxTexture, CancellationToken.None))
             .ContinueWith(t => Dispatcher.BeginInvoke(() =>
             {

@@ -31,7 +31,7 @@ public partial class ExplorerPane
         {
             if (item.IsDirectory)
             {
-                if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
+                if ((KeyInput.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow dw) dw.OpenTab(item.FullPath);
                 else Tab.Navigate(item.FullPath, title: item.Name);
             }
             else if (Window.GetWindow(this) is ExplorerWindow { Picking: true }) StatusText.Text = "That file isn't on a drive, so it can't be picked.";
@@ -40,7 +40,7 @@ public partial class ExplorerPane
         }
         if (item.IsDirectory)
         {
-            if ((Keyboard.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
+            if ((KeyInput.Modifiers == ModifierKeys.Control || AppSettings.Current.Explorer.OpenEachFolderInNewTab && !IsTile) && Window.GetWindow(this) is ExplorerWindow ew) ew.OpenTab(item.FullPath);
             else Tab.Navigate(item.FullPath);
         }
         // opened to pick a file for another program: that file is the answer, nothing opens
@@ -298,6 +298,8 @@ public partial class ExplorerPane
     /// <param name="woken">after a wake: runs once, never re-checking (a drive still reported asleep looped here)</param>
     private void ExecuteFor(string cmd, IReadOnlyList<FileItem> sel, bool woken = false)
     {
+        // a --press key never writes the owner's clipboard, nor pastes what is on it
+        if (KeyInput.Sent && cmd is "copy" or "cut" or "copypath" or "paste" or "pasteinto") { Log.Info($"Test clipboard: {cmd} of {sel.Count} (not touched)"); return; }
         if (sel.Any(i => i.IsDevice))   // a phone etc.: read-only; its files work through local copies (DeviceActions)
         {
             switch (cmd)

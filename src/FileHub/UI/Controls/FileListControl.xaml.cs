@@ -1,3 +1,4 @@
+using FileHub.Core.Keys;
 using System.Collections;
 using System.IO;
 using System.Windows;
@@ -16,7 +17,7 @@ namespace FileHub.UI.Controls;
 /// The shared file list used by the Explorer panes and the Hub: details (columns) or tile views,
 /// virtualization, inline rename, type-ahead, drag &amp; drop, keyboard commands and context menu hooks.
 /// </summary>
-public partial class FileListControl : UserControl
+public partial class FileListControl : UserControl, IKeySurface
 {
     public static readonly DependencyProperty TileWidthProperty = DependencyProperty.Register(nameof(TileWidth), typeof(double), typeof(FileListControl), new PropertyMetadata(110.0));
     public static readonly DependencyProperty TileHeightProperty = DependencyProperty.Register(nameof(TileHeight), typeof(double), typeof(FileListControl), new PropertyMetadata(110.0));
@@ -467,21 +468,28 @@ public partial class FileListControl : UserControl
 
     // ---------------------------------------------------------------- keyboard
 
+    // Explorer's window dispatches the keys of its own lists; in another window (the Hub's results) the list does it
     private void List_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (RenamePopup.IsOpen) return;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
-        // Hub → Shortcuts bindings (Explorer's window takes its own ones first; the Hub's results list has only these)
-        string? cmd = FileHub.Core.Settings.Shortcuts.Match(FileHub.UI.Common.ListEditorWindow.FormatGesture(Keyboard.Modifiers, key),
-            "quickpreview", "properties", "open", "permanentdelete", "delete", "rename", "refresh", "uplist", "copy", "cut", "paste", "selectall", "newfolder", "up", "back", "forward");
-        if (cmd == null) return;
-        if (cmd == "quickpreview") { e.Handled = e.IsRepeat ? QuickPreview != null && !TypingAhead : QuickPreviewKey(); return; }
-        if (cmd == "uplist") cmd = "up";
-        e.Handled = true;
-        if (cmd == "open") { if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); return; }
-        if (cmd == "rename" && SelectedItems.Count <= 1) { BeginRename(SelectedItem); return; }   // several: the page's batch rename
-        if (cmd == "selectall") { SelectAll(); return; }
-        CommandRequested?.Invoke(cmd);
+        if (!RenamePopup.IsOpen && Window.GetWindow(this) is not IKeySurface) KeyDispatcher.Dispatch(this, e);
+    }
+
+    public IReadOnlyList<string> KeyStack() => new[] { "list" };
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
+    {
+        if (RenamePopup.IsOpen) return KeyResult.NotHere;
+        var cmd = action.Id == "uplist" ? "up" : action.Id;
+        switch (cmd)
+        {
+            case "listplay": return KeyResult.NotHere;   // Explorer's, with its video
+            case "quickpreview": return QuickPreviewKey() ? KeyResult.Used : KeyResult.NotHere;
+            case "open": if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); break;
+            case "rename" when SelectedItems.Count <= 1: BeginRename(SelectedItem); break;   // several: the page's batch rename
+            case "selectall": SelectAll(); break;
+            default: CommandRequested?.Invoke(cmd); break;
+        }
+        return KeyResult.Used;
     }
 
     /// <summary>Opens the quick preview of what's selected; false (or null, in the Hub): the key keeps its usual meaning.</summary>

@@ -574,7 +574,7 @@ public sealed class PdfPagesWindow : Window
     {
         base.OnPreviewKeyDown(e);
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (Key_(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), Keyboard.FocusedElement is TextBox)) e.Handled = true;
+        if (Key_(ListEditorWindow.FormatGesture(KeyInput.Modifiers, key), Keyboard.FocusedElement is TextBox)) e.Handled = true;
     }
 
     private bool Key_(string gesture, bool typing)

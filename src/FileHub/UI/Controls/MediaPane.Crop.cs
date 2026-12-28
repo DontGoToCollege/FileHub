@@ -161,7 +161,7 @@ public partial class MediaPane
         if (_crop is not { } crop || !(viewerHasKeys || crop.IsKeyboardFocusWithin || IsFull(_state))) return false;
         if (gesture == "Esc") { if (!crop.Saving) CancelCrop(); return true; }
         if (gesture == "Enter") { if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) return false; SaveCrop(); return true; }
-        return gesture is not ("Tab" or "Shift+Tab" or "Space") && Explorer.ExplorerWindow.IsMediaGesture(gesture);
+        return gesture is not ("Tab" or "Shift+Tab" or "Space") && FileHub.Core.Keys.ActionTable.IsMediaGesture(gesture);
     }
 
     /// <summary>--viewer crop start|save|cancel|copy=0|box=x,y,w,h|drag=fx0,fy0,fx1,fy1|turn=90|-90|nobin=1|encoder=name|stop.</summary>

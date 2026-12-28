@@ -157,7 +157,7 @@ public partial class ExplorerPane
     private void New_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        var f = new MenuItem { Header = "Folder", InputGestureText = "Ctrl+Shift+N" }; f.Click += (_, _) => Execute("newfolder"); menu.Items.Add(f);
+        var f = new MenuItem { Header = "Folder", InputGestureText = Shortcuts.Get("newfolder") }; f.Click += (_, _) => Execute("newfolder"); menu.Items.Add(f);
         var t = new MenuItem { Header = "Text Document" }; t.Click += (_, _) => Execute("newfile"); menu.Items.Add(t);
         OpenFlyout(menu, (FrameworkElement)sender);
     }
@@ -211,6 +211,7 @@ public partial class ExplorerPane
         if (win.ShowDialog() != true) return;
         ex.SortHotkeys = win.Rows.Where(r => !string.IsNullOrEmpty(r.Hotkey)).ToDictionary(r => r.Id, r => r.Hotkey!);
         AppSettings.Current.Save();
+        App.RefreshAppKeys();
         Tab.SetSortChoices(win.Rows.Where(r => r.CanHide && r.Shown).Select(r => r.Id).ToList());
     }
 
@@ -237,7 +238,7 @@ public partial class ExplorerPane
     {
         var menu = new ContextMenu();
         var next = ActionHistory.NextUndo;
-        var undo = new MenuItem { Header = Trimmed(next == null ? "Nothing to undo" : "Undo: " + next.Text), InputGestureText = "Alt+Z", IsEnabled = next != null };
+        var undo = new MenuItem { Header = Trimmed(next == null ? "Nothing to undo" : "Undo: " + next.Text), InputGestureText = Shortcuts.Get("undo2"), IsEnabled = next != null };
         undo.Click += (_, _) => Execute("undo");
         menu.Items.Add(undo);
         var last = ActionHistory.NextRedo;

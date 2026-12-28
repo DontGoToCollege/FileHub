@@ -65,6 +65,7 @@ public sealed class ChecksumWindow : Window
         _check.TextChanged += (_, _) => UpdateVerdict();
 
         var close = new Button { Content = "Close", IsCancel = true, MinWidth = 90, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        close.Click += (_, _) => Close();   // IsCancel closes only a modal window by itself
         var root = new StackPanel { Margin = new Thickness(16) };
         root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 620 });
         root.Children.Add(checkPanel);

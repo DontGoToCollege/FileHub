@@ -14,7 +14,7 @@ public partial class ExplorerWindow
 {
     // While tiled, _shown is the tiles in their order and _active the one that gets the keys. The tab strip is hidden;
     // tabs that aren't tiles wait in it. A tile is in its folder (Closed) or in the viewer (Full or Fullscreen).
-    private bool _tiled, _tilesFullscreen, _escUsed;
+    private bool _tiled, _tilesFullscreen;
     private const string WindowFull = "The window is full";
 
     public bool IsTiled => _tiled;

@@ -279,15 +279,4 @@ public partial class ExplorerWindow : Window
     }
 
     private void NewTab_Click(object sender, RoutedEventArgs e) => OpenTab(_active?.Tab.Path);
-
-    // video ids first: with a video shown ← → seek, with a picture they step (each returns false when it doesn't apply)
-    private static readonly string[] MediaIds =
-    {
-        "viewerplay", "viewerplay2", "viewerseekfwd", "viewerseekback", "viewerjumpfwd", "viewerjumpback", "viewernextfile", "viewerprevfile",
-        "viewervolup", "viewervoldown", "viewerframe", "viewerframeback", "viewerfaster", "viewerslower", "viewermute", "viewersubs", "viewernextsub",
-        "viewernextaudio", "viewershot",
-        "snapleft", "snapright", "viewerfull", "viewerfullscreen", "viewerframeless", "viewerleave", "viewernext", "viewerprev", "viewerfit", "viewerfitpage", "viewer100", "viewerrotate", "viewerrotateleft", "viewerinfo", "viewercopy", "viewerprint", "viewerhud",
-        "viewerzoomin", "viewerzoomin2", "viewerzoomout", "viewerzoomout2", "viewerfliph", "viewerflipv",
-        "viewersave", "viewersaveas", "viewerredo", "viewermarkup", "viewerslideshow",
-    };
 }

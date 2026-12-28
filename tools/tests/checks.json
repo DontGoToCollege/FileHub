@@ -17,7 +17,7 @@
     { "name": "Crop", "where": "here", "covers": ["*Crop*", "*/UI/Controls/MediaPane.Video*", "*/Shell/PictureDecoder*"],
       "run": "& tools/tests/crop-app.ps1", "pass": ": 10 passed" },
     { "name": "Keys: the parity cases through the real handlers", "where": "here", "covers": ["*/Core/Keys/*", "*/UI/Common/KeyDispatcher*", "*/UI/Explorer/*Keys*", "*/Core/Settings/Shortcuts*", "*/Platform/KeyboardHook*"],
-      "run": "& tools/tests/keys-app.ps1", "pass": "KEYS: 0 bad", "minutes": 8 },
+      "run": "& tools/tests/keys-app.ps1", "bad": "& tools/tests/keys-app.ps1 -Bad", "pass": "KEYS: 0 bad", "minutes": 8 },
     { "name": "Update itself: swapped, refused and killed at every stage", "where": "here", "covers": ["*/Core/Update/*", "*/Core/Shell/GitHubRelease*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Platform/Log.cs", "*/UI/Hub/UpdateCard*", "*/UI/Hub/GeneralPage*"],
       "run": "& tools/tests/update-app.ps1", "pass": "UPDATE: \\d+ runs, 0 bad", "minutes": 20 },
     { "name": "An update waits for unfinished work: a copy, a conversion, a crop, an unsaved PDF", "where": "here", "covers": ["*/Core/Update/*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Core/Shell/FileJob*", "*/Core/Shell/VideoCropper*", "*/Core/Pdf/PdfDocs*", "*/UI/Hub/UpdateCard*", "*/UI/TrayIcon*"],

@@ -36,6 +36,7 @@ public partial class ExplorerPane : UserControl
         InitializeComponent();
         OpenLog.Lap("pane");
         Tab = tab;
+        SearchBox.ToolTipOpening += (_, _) => HelpKey.Text = Shortcuts.Get("help");
         DataContext = tab;
         _searchTimer.Tick += (_, _) => { _searchTimer.Stop(); _ = Tab.SearchAsync(SearchBox.Text); };
 

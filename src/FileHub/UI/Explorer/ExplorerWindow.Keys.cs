@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using FileHub.Core.Keys;
 using FileHub.Core.Settings;
 using FileHub.UI.Common;
 using FileHub.UI.Controls;
@@ -9,22 +10,8 @@ using FileHub.UI.Controls;
 namespace FileHub.UI.Explorer;
 
 /// <summary>The Explorer window's keyboard shortcuts, media keys and mouse back/forward buttons.</summary>
-public partial class ExplorerWindow
+public partial class ExplorerWindow : IKeySurface
 {
-    /// <summary>The owner's sort hotkeys (Sort options): "sort:&lt;key&gt;" or "sortdir:asc/desc", or null.</summary>
-    private static string? SortHotkeyCommand(Key key)
-    {
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return null;
-        // in a text box, Ctrl+Alt is AltGr (typing characters) and plain keys are typing
-        var mods = Keyboard.Modifiers;
-        if (InTextBox && (mods == ModifierKeys.None || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt) || mods == ModifierKeys.Shift)) return null;
-        string g = ListEditorWindow.FormatGesture(mods, key);
-        foreach (var (k, v) in AppSettings.Current.Explorer.SortHotkeys)
-            if (string.Equals(v, g, StringComparison.OrdinalIgnoreCase))
-                return k == "Ascending" ? "sortdir:asc" : k == "Descending" ? "sortdir:desc" : "sort:" + k;
-        return null;
-    }
-
     /// <summary>A box that's being typed in (a password box isn't a TextBoxBase).</summary>
     private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || PdfView.IsFieldEditor(Keyboard.FocusedElement);
 
@@ -39,89 +26,87 @@ public partial class ExplorerWindow
         base.OnPreviewTextInput(e);
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    static ExplorerWindow() => KeyDispatcher.Install();
+
+    /// <summary>Any key ends a snap drag; Esc does only that.</summary>
+    bool IKeySurface.BeforeKey(Key key) => CancelSnapDrag() && key == Key.Escape;
+
+    /// <summary>Where the keys are: the focused part of the active pane, plus what has them without focus (a viewer that
+    /// fills the window, crop mode, a slideshow, the quick preview, the tiles).</summary>
+    public IReadOnlyList<string> KeyStack()
     {
-        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
+        var stack = new List<string>(8);
+        if (SearchWithKeys != null) stack.Add("subtitles");
+        if (_active?.Pane is { } pane)
+        {
+            var focus = Keyboard.FocusedElement;
+            bool text = InTextBox, full = pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen, viewer = pane.Media.IsKeyboardFocusWithin;
+            if (!text) { stack.Add("crop"); stack.Add("slideshow"); }
+            // the quick preview's keys, also from its own read-only text; not while its password box is typed in
+            if (pane.QuickPreviewOpen && focus is not (TextBox { IsReadOnly: false } or PasswordBox)) stack.Add("preview");
+            if (text) stack.Add("text");
+            if (!text && (full || viewer)) stack.Add("markup");   // a PDF's marks take Delete and Esc first
+            if (!text && _tiled) stack.Add("tile");
+            if (full || viewer) { stack.Add("video"); stack.Add("pdf"); stack.Add("viewer"); }
+            if (!text && pane.FileList.Inner.IsKeyboardFocusWithin) stack.Add("list");
+        }
+        stack.Add("explorer");
+        return stack;
+    }
+
+    public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
+    {
+        static KeyResult If(bool used) => used ? KeyResult.Used : KeyResult.NotHere;
         var pane = _active?.Pane;
-        // any key ends a snap drag; Esc does only that
-        if (key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt) && CancelSnapDrag() && key == Key.Escape)
-        { _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        // uosc's subtitle search is open over a video: the keys are its until it closes
-        if (SearchWithKeys is { } search)
+        bool text = InTextBox;
+        // a focused divider's arrows, and Esc while it is dragged, are the divider's
+        if (Keyboard.FocusedElement is GridSplitter divider && (gesture is "Left" or "Right" or "Up" or "Down" || divider.IsDragging && gesture == "Esc")) return KeyResult.Widget;
+        if (action.Id == "closepick")
         {
-            if (search.SubtitleKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key))) { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-            // a character (AltGr's too) is no shortcut: left alone, it arrives in OnPreviewTextInput
-            if ((Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Shift || ctrl && alt) && key is not (>= Key.F1 and <= Key.F24 or >= Key.BrowserBack and <= Key.LaunchApplication2))
-            { base.OnPreviewKeyDown(e); return; }
+            if (!Picking || text) return KeyResult.NotHere;
+            Close();
+            return KeyResult.Used;
         }
-        if (pane != null && !InTextBox && (pane.Media.CropKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), false) || pane.Media.SlideKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key))))
-        { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        // the quick preview's keys, also from its own read-only text; not while its password box is typed in
-        if (pane != null && !(Keyboard.FocusedElement is TextBox { IsReadOnly: false } or PasswordBox) && pane.QuickPreviewKey(ListEditorWindow.FormatGesture(Keyboard.Modifiers, key), e.IsRepeat))
-        { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        // Hub → Shortcuts bindings; in a text box plain, Shift and AltGr keys are typing, and Ctrl+Z and Ctrl+Y there are the typing's
-        bool inText = InTextBox;
-        var mods = Keyboard.Modifiers;
-        bool typing = inText && ((mods is ModifierKeys.None or ModifierKeys.Shift) && key is not (>= Key.F1 and <= Key.F24 or Key.BrowserBack or Key.BrowserForward) || mods.HasFlag(ModifierKeys.Control | ModifierKeys.Alt));   // Ctrl+Alt is AltGr
-        string? bound = typing ? null
-            : Shortcuts.Match(ListEditorWindow.FormatGesture(mods, key), "reopentab", "newtab", "closetab", "nexttab", "prevtab", "undo", "redo", "dual", "newfolder",
-                "newwindow", "address", "search", "preview", "copypath", "refresh", "back", "forward", "up",
-                "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9", "view1", "view2", "view3", "view4", "view5", "view6",
-                "address2", "search2", "undo2", "back2", "forward2", "help", "collapsegroups", "expandgroups", "compare");
-        if (bound is "undo" or "redo" && inText && mods == ModifierKeys.Control) bound = null;
-        bool viewerFull = pane?.ViewerState is ViewerState.Full or ViewerState.Fullscreen;
-        // a PDF's markup takes Delete and Esc first: with something selected, Delete is never the file's
-        if (!inText && pane != null && MarkupKey(pane, ListEditorWindow.FormatGesture(mods, key), pane.Media.IsKeyboardFocusWithin))
-        { if (key == Key.Escape) _escUsed = true; e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        if (viewerFull && bound is "back" or "back2") bound = "viewerleave";   // Alt+Left leaves Full window instead of going back a folder
-        // Ctrl+Z undoes (and Ctrl+Y redoes) in a PDF form while its viewer has the keys
-        if (bound is "undo" or "undo2" or "redo" && !inText && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfUndo(bound == "redo")) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        // Ctrl+F finds in the PDF while its viewer has the keys (in Full window and fullscreen it always does)
-        if (bound == "search" && pane != null && (viewerFull || pane.Media.IsKeyboardFocusWithin) && pane.Media.PdfFind()) { e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        string g = ListEditorWindow.FormatGesture(mods, key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (key - Key.NumPad0) : key);   // numpad digits act as top-row ones
-        // snap layout: Esc acts on the active tile (not the window), F11 works from a folder tile too
-        bool leave = bound == "viewerleave" || bound == null && Shortcuts.Is("viewerleave", g);
-        if (!e.IsRepeat) _escUsed = false;
-        else if (leave && !inText && (_tiled || _escUsed)) { e.Handled = true; base.OnPreviewKeyDown(e); return; }   // a held Esc counts once
-        if (_tiled && pane != null && !inText && Keyboard.FocusedElement is not GridSplitter { IsDragging: true })   // a divider being dragged takes its own Esc
+        if (action.Id.StartsWith("sort.", StringComparison.Ordinal))
         {
-            if (leave) { _escUsed = true; TileEsc(); e.Handled = true; base.OnPreviewKeyDown(e); return; }
-            if (!viewerFull && bound == null && Shortcuts.Is("viewerfullscreen", g)) { ToggleTilesFullscreen(); e.Handled = true; base.OnPreviewKeyDown(e); return; }
+            var by = action.Id[5..];
+            pane?.Execute(by == "Ascending" ? "sortdir:asc" : by == "Descending" ? "sortdir:desc" : "sort:" + by);
+            return If(pane != null);
         }
-        if (pane != null && !inText && (bound == "viewerleave" ? RunMediaShortcut(bound, pane) : bound == null && MediaKey(pane, g, pane.Media.IsKeyboardFocusWithin, pane.FileList.IsKeyboardFocusWithin)))
-        { e.Handled = true; base.OnPreviewKeyDown(e); return; }
-        if (pane != null && SortHotkeyCommand(key) is { } sortCmd) { pane.Execute(sortCmd); e.Handled = true; }
-        else if (bound != null) { RunShortcut(bound, pane); e.Handled = true; }
-        else if (key == Key.Escape && Picking && !inText) { Close(); e.Handled = true; }
-        base.OnPreviewKeyDown(e);
+        if (pane != null)
+        {
+            var media = pane.Media;
+            bool full = pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen, viewer = media.IsKeyboardFocusWithin;
+            switch (action.Id)
+            {
+                case "subtitles.key": return If(SearchWithKeys?.SubtitleKey(gesture) == true);
+                // while cropping, Space is the crop bar's button, not play/pause
+                case "crop.key": return media.CropKey(gesture, viewer) ? KeyResult.Used : gesture == "Space" && media.IsCropping && (viewer || full) ? KeyResult.Widget : KeyResult.NotHere;
+                case "slideshow.key": return If(media.SlideKey(gesture));
+                case "preview.key": return If(pane.QuickPreviewKey(gesture, repeat));
+                case "markup.key": return If(media.PdfMarkKey(gesture));
+                case "tileleave": TileEsc(); return KeyResult.Used;   // snap layout: Esc acts on the active tile, not the window
+                case "tilefullscreen": if (full) return KeyResult.NotHere; ToggleTilesFullscreen(); return KeyResult.Used;
+                case "pdfundo" or "pdfredo": return If(!text && media.PdfUndo(action.Id == "pdfredo"));
+                case "pdffind": return If(media.PdfFind());   // also from a box: Ctrl+F in the find bar goes back to it
+                case "pdfsidebar": return !text && viewer && media.PdfSidebarKey(gesture) ? KeyResult.Widget : KeyResult.NotHere;
+                case "pdfscroll": return If(!text && media.PdfScroll(gesture));
+                case "viewerback":
+                    if (!full) return KeyResult.NotHere;
+                    if (_tiled && !text) { TileEsc(); return KeyResult.Used; }
+                    return If(RunMediaShortcut("viewerleave", pane));
+                // the same keys as the file redo: pdfredo has had them, so with nothing to redo there they stay the files'
+                case "viewerredo" when Shortcuts.Is("redo", gesture): return KeyResult.NotHere;
+                // beside the list with the list in use, Space plays and pauses, unless a name is being typed to jump to it
+                case "listplay":
+                    return If(gesture == "Space" && pane.ViewerState == ViewerState.Split && !pane.FileList.TypingAhead && (media.IsVideoShown || media.IsAudioShown) && media.VideoCommand("toggle"));
+            }
+            if (action.Place == "list") return pane.FileList.RunKey(action, gesture, repeat);
+            if (action.Place is "video" or "pdf" or "viewer") return If(!text && RunMediaShortcut(action.Id, pane));
+        }
+        RunShortcut(action.Id, pane);   // a window shortcut keeps its key even when it has nothing to do
+        return KeyResult.Used;
     }
-
-    /// <summary>Delete and Esc for the marks on a PDF, while its viewer has the keys (in Full window and fullscreen it
-    /// always does). True when used.</summary>
-    public static bool MarkupKey(ExplorerPane pane, string gesture, bool viewerFocused)
-        => (viewerFocused || pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen) && pane.Media.PdfMarkKey(gesture);
-
-    /// <summary>A key for the media viewer: in Full window and fullscreen always, in Split only while the viewer has the
-    /// keys, except play/pause (Space), which also works from the list unless the user is typing a name to jump to it.
-    /// True when it was used.</summary>
-    public static bool MediaKey(ExplorerPane pane, string gesture, bool viewerFocused, bool listFocused)
-    {
-        if (pane.Media.CropKey(gesture, viewerFocused) || pane.Media.SlideKey(gesture)) return true;
-        if (pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen || viewerFocused)
-        {
-            if (viewerFocused && pane.Media.PdfSidebarKey(gesture)) return false;
-            if (pane.Media.PdfScroll(gesture)) return true;   // Up/Down, Page Up/Down, Space, Home/End scroll a PDF
-            foreach (var id in MediaIds)
-                if (Shortcuts.Is(id, gesture) && RunMediaShortcut(id, pane)) return true;
-            return false;
-        }
-        return pane.ViewerState == ViewerState.Split && listFocused && !pane.FileList.TypingAhead && (pane.Media.IsVideoShown || pane.Media.IsAudioShown)
-               && gesture == "Space" && Shortcuts.Is("viewerplay", gesture) && pane.Media.VideoCommand("toggle");
-    }
-
-    /// <summary>One of the "Media viewer" keys (crop mode swallows them).</summary>
-    internal static bool IsMediaGesture(string gesture) => MediaIds.Any(id => Shortcuts.Is(id, gesture));
 
     /// <summary>A "Media viewer" key; false when it does nothing here (Esc in Split keeps its usual meaning).</summary>
     public static bool RunMediaShortcut(string id, ExplorerPane pane)

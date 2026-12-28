@@ -35,6 +35,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `crop-app.ps1` | cropping pictures (camera data, see-through, CMYK, icon) and a video, and turning videos while cropping | this PC, background test mode, *lib* |
 | `tiles-app.ps1` | the tiled layout: a picture dragged to each side, folder tiles dragged by their toolbar (move, swap, top strip), the drop shape, new tab, closing, Snap key, dual pane | this PC, background test mode, *lib* |
 | `slideshow-app.ps1` | the picture viewer's slideshow: order, a video skipped, wrap, pause, steps, menu, Esc, close | this PC, background test mode, *lib* |
+| `keys-app.ps1` | the keys of the Explorer window, list, viewer and video, sent with `--press` against the baseline cases (`docs\plans\hotkeys-baseline.md`); `-Bad` rebinds a few keys, to show it notices. Case 29 (PDF thumbnails focused) fails: `--focus PdfThumbs` doesn't reach them | this PC, background test mode, *lib* |
 | `video-hud-app.ps1` | the video controls still hear the mouse after 36 videos in a row | this PC, background test mode, *lib* |
 | `subtitles-app.ps1` | Search online with a stand-in helper and made-up answers: typing, keys kept out while the list has them, a hostile file name, a file never replaced, a failed download, Esc | this PC, background test mode, *lib* |
 | `raw-app.ps1` | camera RAW in the viewer: made-up files of each shape, turned, broken and looping; a slideshow over them; crop and convert leave them alone | this PC, background test mode, *lib* |

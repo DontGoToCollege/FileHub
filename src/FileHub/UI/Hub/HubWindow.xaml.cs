@@ -236,7 +236,7 @@ public partial class HubWindow : Window
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        bool ctrl = KeyInput.Modifiers.HasFlag(ModifierKeys.Control);
         if (ctrl && (e.Key == Key.F || e.Key == Key.E)) { Navigate("search"); e.Handled = true; }
         else if (e.Key == Key.F1) { Navigate("help"); e.Handled = true; }
         else if (e.Key == Key.Escape && _current == "search" && Host.Content is SearchPage sp && sp.HandleEscape()) e.Handled = true;

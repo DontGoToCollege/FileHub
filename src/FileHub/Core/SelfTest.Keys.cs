@@ -1,0 +1,52 @@
+using FileHub.Core.Keys;
+using FileHub.Core.Settings;
+using FileHub.Platform;
+
+namespace FileHub.Core;
+
+/// <summary>Self-checks for the hotkeys: every place and key through the resolver, with the default bindings.</summary>
+public static partial class SelfTest
+{
+    private static void KeyChecks()
+    {
+        static string Default(string id) => Shortcuts.Find(id).Default;
+        static IEnumerable<KeyAction> Table(params (string Field, string Keys)[] sorts) => ActionTable.All(sorts.Select(s => KeyValuePair.Create(s.Field, s.Keys))).ToArray();
+        var table = Table();
+        // the actions a key reaches, in order, without the ones that look at any key (crop, preview, PDF scrolling…)
+        string Hits(string stack, string gesture, string? alt = null, IEnumerable<KeyAction>? with = null) =>
+            string.Join(" ", Resolver.Resolve(stack.Split(','), gesture, alt, with ?? table, Default).Where(h => !h.Action.Keys.Contains('*')).Select(h => h.Action.Id));
+
+        Eq("keys: every action's place exists", () => string.Join(",", table.Select(a => a.Place).Concat(Places.All.Select(p => p.Parent).OfType<string>()).Where(p => Places.All.All(x => x.Id != p))), "");
+        Eq("keys: every source is a shortcut", () => string.Join(",", table.SelectMany(a => a.Keys.Split(',')).Where(k => k != "*" && !k.StartsWith('=') && Shortcuts.All.All(d => d.Id != k))), "");
+        Eq("keys: every shortcut has a place", () => string.Join(",", Shortcuts.All.Where(d => d.Group != Shortcuts.Hub && ActionTable.PlaceOf(d.Id) == "hub").Select(d => d.Id)), "");
+        Eq("keys: defaults unique within a place", () => string.Join(",", Shortcuts.All.GroupBy(d => (ActionTable.PlaceOf(d.Id), d.Default.ToUpperInvariant())).Where(g => g.Count() > 1).Select(g => g.Key.Item2)), "");
+        Eq("keys: a global default is nobody else's", () => string.Join(",", Shortcuts.All.Where(d => d.Group == Shortcuts.Global && Shortcuts.All.Count(x => x.Default == d.Default) > 1).Select(d => d.Id)), "");
+        Eq("keys: nested places", () => $"{Places.Nested("video", "explorer")} {Places.Nested("pdf", "markup")} {Places.Nested("list", "viewer")}", "True True False");
+
+        Eq("keys: video seeks before the picture steps", () => Hits("video,pdf,viewer,explorer", "Right"), "viewerseekfwd viewernext");
+        Eq("keys: the list before the window", () => Hits("list,explorer", "F5"), "refresh refresh");
+        Eq("keys: Space beside a video", () => Hits("list,explorer", "Space"), "listplay quickpreview");
+        Eq("keys: Delete in a list, on a mark, elsewhere", () => $"{Hits("list,explorer", "Delete")}|{Resolver.Resolve(new[] { "markup", "explorer" }, "Delete", null, table, Default).First().Action.Id}|{Hits("tree,explorer", "Delete")}", "delete|markup.key|");
+        Eq("keys: a form's redo, then the files'", () => Hits("pdf,viewer,explorer", "Ctrl+Y"), "pdfredo viewerredo redo");
+        Eq("keys: Alt+Left in Full window", () => Hits("video,pdf,viewer,explorer", "Alt+Left"), "viewerback back");
+        Eq("keys: a letter in a text box", () => Hits("text,video,pdf,viewer,explorer", "F"), "");
+        Eq("keys: AltGr in a text box", () => Hits("text,explorer", "Ctrl+Alt+E"), "");
+        Eq("keys: the box's own, and no file undo from it", () => $"{Hits("text,explorer", "Ctrl+Z")}|{Hits("text,explorer", "Alt+Z")}|{Hits("text,explorer", "Ctrl+C")}", "||");
+        Eq("keys: the window's from a text box", () => $"{Hits("text,explorer", "Ctrl+T")} {Hits("text,explorer", "F5")} {Hits("text,explorer", "Ctrl+F")} {Hits("text,explorer", "Alt+Left")}", "newtab refresh search back");
+        Eq("keys: text keys stay the subtitle search's", () => $"{Hits("subtitles,explorer", "A")}|{Hits("subtitles,explorer", "F5")}|{Hits("subtitles,explorer", "Ctrl+Z")}", "|refresh|undo");
+        Eq("keys: a wall", () => Hits("menu,list,explorer", "Delete"), "");
+        Eq("keys: numpad digits", () => $"{Hits("explorer", "Ctrl+Num1", "Ctrl+1")} {Hits("viewer,explorer", "Num0", "0")}", "tab1 viewerfit");
+        Eq("keys: Esc closes a pick window", () => Hits("explorer", "Esc"), "closepick");
+        Eq("keys: a sort hotkey before the window", () => Hits("explorer", "Ctrl+T", with: Table(("Size", "Ctrl+T"))), "sort.Size newtab");
+        Eq("keys: an F-key sort doesn't act from a text box", () => $"{Hits("text,explorer", "F7", with: Table(("Name", "F7")))}|{Hits("explorer", "F7", with: Table(("Name", "F7")))}", "|sort.Name");
+
+        KeyAction Of(string id) => table.First(a => a.Id == id);
+        Eq("keys: held, what goes again", () => string.Join(" ", new[] { ("viewernext", "Right"), ("viewerzoomin", "OemPlus"), ("pdfscroll", "Space"), ("back", "Alt+Left") }.Select(x => Resolver.Repeats(Of(x.Item1), x.Item2))), "True True True True");
+        Eq("keys: held, what doesn't", () => string.Join(" ", new[] { ("delete", "Delete"), ("delete", "Left"), ("tileleave", "Esc"), ("pdfscroll", "Esc"), ("closetab", "Ctrl+W"), ("nexttab", "Ctrl+Tab"), ("paste", "Ctrl+V"), ("open", "Enter") }.Select(x => Resolver.Repeats(Of(x.Item1), x.Item2))), "False False False False False False False False");
+
+        bool Takes(string stack, string gesture) => Resolver.Takes(stack.Split(','), gesture, table, Default);
+        Eq("keys: the hook takes what means something", () => $"{Takes("list,explorer", "Delete")} {Takes("explorer", "Ctrl+T")} {Takes("explorer", "F11")} {Takes("viewer,explorer", "Ctrl+C")} {Takes("text,explorer", "Delete")}", "True True True True True");
+        Eq("keys: and leaves the rest", () => $"{Takes("explorer", "Delete")} {Takes("explorer", "N")} {Takes("menu,list,explorer", "Delete")} {Takes("explorer", "Ctrl+Enter")}", "False False False False");
+        Eq("keys: the hook hands the modifiers along", () => $"{KeyboardHook.Handed(0x002E0001 | KeyboardHook.Hand(Native.MOD_CONTROL | Native.MOD_SHIFT))} | {KeyboardHook.Handed(0x002E0001)?.ToString() ?? "as typed"} | {KeyboardHook.Hand(Native.MOD_WIN)}", "Control, Shift | as typed | 0");
+    }
+}

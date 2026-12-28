@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using FileHub.Core.Keys;
 using FileHub.Core.Settings;
 using FileHub.UI.Common;
 
@@ -24,7 +25,7 @@ public sealed class ShortcutsPage : UserControl
         var note = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
-            Text = "Click a shortcut, then press the new keys: it's saved at once. Esc cancels. Two actions on the same keys are " +
+            Text = "Click a shortcut, then press the new keys: it's saved at once. Esc cancels. Two actions on the same keys in one place are " +
                    "marked in orange: give one of them other keys. The Start menu and Win+E ones work while those are switched on in Start menu.",
         };
         note.SetResourceReference(StyleProperty, "Secondary");
@@ -95,7 +96,7 @@ public sealed class ShortcutsPage : UserControl
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         e.Handled = true;
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-        Recorded(id, Keyboard.Modifiers, key);
+        Recorded(id, KeyInput.Modifiers, key);
     }
 
     private void Recorded(string id, ModifierKeys mods, Key key)
@@ -128,27 +129,33 @@ public sealed class ShortcutsPage : UserControl
     private void Saved(bool global)
     {
         AppSettings.Current.Save();
-        if (global) App.ApplySettings();
+        if (global) App.ApplySettings(); else App.RefreshAppKeys();
         Render();
     }
 
     private void Render()
     {
-        // every gesture in use, with what uses it (the sort keys from Folder views too)
-        var uses = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        void Use(string g, string what) { if (g.Length == 0) return; if (!uses.TryGetValue(g, out var l)) uses[g] = l = new(); l.Add(what); }
-        foreach (var d in Shortcuts.All) Use(Shortcuts.Get(d.Id), d.Label);
-        foreach (var (k, g) in AppSettings.Current.Explorer.SortHotkeys) Use(g, k is "Ascending" or "Descending" ? "Sort " + k.ToLowerInvariant() : "Sort by " + k.ToLowerInvariant());
+        // every gesture in use, with what uses it and where (the sort keys from Folder views too)
+        var uses = new Dictionary<string, List<(string What, string Place)>>(StringComparer.OrdinalIgnoreCase);
+        void Use(string g, string what, string place) { if (g.Length == 0) return; if (!uses.TryGetValue(g, out var l)) uses[g] = l = new(); l.Add((what, place)); }
+        foreach (var d in Shortcuts.All) Use(Shortcuts.Get(d.Id), d.Label, ActionTable.PlaceOf(d.Id));
+        foreach (var (k, g) in AppSettings.Current.Explorer.SortHotkeys) Use(g, k is "Ascending" or "Descending" ? "Sort " + k.ToLowerInvariant() : "Sort by " + k.ToLowerInvariant(), "explorer");
 
         foreach (var d in Shortcuts.All)
         {
             var (keys, note) = _rows[d.Id];
-            string g = Shortcuts.Get(d.Id);
+            string g = Shortcuts.Get(d.Id), place = ActionTable.PlaceOf(d.Id);
             keys.Content = _recording == d.Id ? "Press the keys now…" : g.Length == 0 ? "Not set" : g;
             keys.FontWeight = _recording == d.Id ? FontWeights.SemiBold : FontWeights.Normal;
-            var others = uses.TryGetValue(g, out var l) ? l.Where(x => x != d.Label).ToList() : new();
-            note.Text = others.Count > 0 ? "Also used by: " + string.Join(", ", others)
-                : d.Id == "hub" && !App.HubHotkeyRegistered ? "Not active (another program has these keys)" : "";
+            var others = uses.TryGetValue(g, out var l) ? l.Where(x => x.What != d.Label).ToList() : new();
+            // a clash is two actions in one place (a global key beats every place); inside one another, the inner just wins
+            var clash = others.Where(x => x.Place == place || x.Place == "global" || place == "global").Select(x => x.What).ToList();
+            var nested = others.Where(x => x.Place != place && Places.Nested(x.Place, place)).Select(x => x.What).ToList();
+            bool off = d.Id == "hub" && !App.HubHotkeyRegistered;
+            note.SetResourceReference(TextBlock.ForegroundProperty, clash.Count > 0 || off ? "WarningBrush" : "TextSecondaryBrush");
+            note.Text = clash.Count > 0 ? "Also used by: " + string.Join(", ", clash)
+                : off ? "Not active (another program has these keys)"
+                : nested.Count > 0 ? "Shared with: " + string.Join(", ", nested) + " (the more specific place wins)" : "";
         }
     }
 }

@@ -201,7 +201,7 @@ public sealed class ListEditorWindow : Window
                     if (key is Key.Tab or Key.Escape) return;   // keep moving between boxes / closing the window
                     e.Handled = true;
                     if (IsModifier(key)) return;
-                    row.Hotkey = (key is Key.Back or Key.Delete) && Keyboard.Modifiers == ModifierKeys.None ? "" : FormatGesture(Keyboard.Modifiers, key);
+                    row.Hotkey = (key is Key.Back or Key.Delete) && KeyInput.Modifiers == ModifierKeys.None ? "" : FormatGesture(KeyInput.Modifiers, key);
                     box.Text = row.Hotkey;
                 };
                 box.PreviewTextInput += (_, e) => e.Handled = true;
@@ -435,7 +435,7 @@ public sealed class ListEditorWindow : Window
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (_dragging && key == Key.Escape) { EndDrag(apply: false); e.Handled = true; return; }
         if (Keyboard.FocusedElement is TextBox || !_scroll.IsKeyboardFocusWithin) { base.OnPreviewKeyDown(e); return; }   // the list's keys only while it has focus
-        bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control), shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+        bool ctrl = KeyInput.Modifiers.HasFlag(ModifierKeys.Control), shift = KeyInput.Modifiers.HasFlag(ModifierKeys.Shift), alt = KeyInput.Modifiers.HasFlag(ModifierKeys.Alt);
         if (alt && key is Key.Up or Key.Down) { MoveSelectedBy(key == Key.Up ? -1 : 1); e.Handled = true; }
         else if (ctrl && key == Key.A) { _selected.UnionWith(_rows); RepaintAll(); e.Handled = true; }
         else if (key is Key.Up or Key.Down && _rows.Count > 0)

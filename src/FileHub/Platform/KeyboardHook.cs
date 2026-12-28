@@ -42,6 +42,7 @@ public sealed class KeyboardHook : IDisposable
     private bool _chord;            // another key was pressed while Win was held
     private ushort _winVk, _winScan;
     private uint _lastWinTime;
+    private uint _chordVk, _chordTime;   // a global chord's key while it is held
     private uint _swallowUpVk;      // key-up to swallow because we consumed its key-down
     private uint _appUpVk;          // key-up of a FileHub shortcut taken from the chain and posted to FileHub's window
     private static readonly uint OwnPid = (uint)Environment.ProcessId;
@@ -192,6 +193,8 @@ public sealed class KeyboardHook : IDisposable
                 }
             }
 
+            if (up && vk == _chordVk) _chordVk = 0;
+
             // ---------------------------------------------------------- Win key itself
             if (isWin)
             {
@@ -245,7 +248,7 @@ public sealed class KeyboardHook : IDisposable
                 {
                     if (vk != k.Vk || !ModifiersMatch(k.Mods, winHeldApp)) continue;
                     _appUpVk = vk;
-                    Native.PostMessageW(fg, (uint)msg, (IntPtr)vk, KeyLParam(info, msg, false));
+                    Native.PostMessageW(fg, (uint)msg, (IntPtr)vk, (IntPtr)((long)KeyLParam(info, msg, false) | Hand(k.Mods)));
                     return (IntPtr)1;
                 }
             }
@@ -265,6 +268,10 @@ public sealed class KeyboardHook : IDisposable
                 foreach (var c in _chords)
                 {
                     if (vk != c.Vk || !ModifiersMatch(c.Mods, winHeld)) continue;
+                    // autorepeat (as for the Win key, none for 1.5 s means a key-up went missing)
+                    bool held = vk == _chordVk && info.time - _chordTime <= 1500;
+                    _chordVk = vk; _chordTime = info.time;
+                    if (held) return (IntPtr)1;
                     if (_winDown) _chord = true;
                     _swallowUpVk = vk;
                     Native.SendKey(VK_NOOP);   // a Win or Alt that reached the system must not act on its own release
@@ -316,6 +323,16 @@ public sealed class KeyboardHook : IDisposable
         if (GetGUIThreadInfo(thread, ref gui) && gui.hwndFocus != IntPtr.Zero) hwnd = gui.hwndFocus;
         return true;
     }
+
+    /// <summary>Ctrl, Shift and Alt (RegisterHotKey's flags) in the four bits of a key message's lParam that Windows leaves
+    /// unused: 25 says the hook set them.</summary>
+    public static long Hand(uint mods) => (mods & Native.MOD_WIN) != 0 ? 0
+        : (1L | ((mods & Native.MOD_CONTROL) != 0 ? 2L : 0L) | ((mods & Native.MOD_SHIFT) != 0 ? 4L : 0L) | ((mods & Native.MOD_ALT) != 0 ? 8L : 0L)) << 25;
+
+    /// <summary>The modifiers <see cref="Hand"/> put in, or null for a key that came the usual way.</summary>
+    public static System.Windows.Input.ModifierKeys? Handed(long lParam) => (lParam >> 25 & 1) == 0 ? null
+        : ((lParam >> 26 & 1) != 0 ? System.Windows.Input.ModifierKeys.Control : 0) | ((lParam >> 27 & 1) != 0 ? System.Windows.Input.ModifierKeys.Shift : 0)
+          | ((lParam >> 28 & 1) != 0 ? System.Windows.Input.ModifierKeys.Alt : 0);
 
     /// <summary>The lParam Windows gives a key message: repeat 1, scan code, extended key, Alt held, and up/down bits.</summary>
     private static IntPtr KeyLParam(Native.KBDLLHOOKSTRUCT info, int msg, bool up)

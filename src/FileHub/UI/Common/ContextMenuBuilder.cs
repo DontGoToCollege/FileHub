@@ -46,6 +46,8 @@ public static class ContextMenuBuilder
         sort.Items.Add(SortOptionsMenu(command));
     }
 
+    private static string DelKey => Shortcuts.Get("delete") is "Delete" ? "Del" : Shortcuts.Get("delete");   // as Windows writes it
+
     /// <summary>The Explorer view hotkeys (Ctrl+Shift+1…6), in View menu order.</summary>
     /// <summary>The views, with the Hub → Shortcuts id of each one's key.</summary>
     public static readonly (string Label, ViewMode Mode, string ShortcutId)[] ViewModes =
@@ -167,20 +169,20 @@ public static class ContextMenuBuilder
             if (treeMenus) menu.Items.Add(SortTreeMenu());
             if (groupBy != null) menu.Items.Add(GroupByMenu(command, groupBy));
             if (treeMenus) menu.Items.Add(GroupTreeMenu());
-            Add("Refresh", "refresh", "F5");
+            Add("Refresh", "refresh", Shortcuts.Get("refresh"));
             menu.Items.Add(new Separator());
             if (deviceFolder)   // nothing can be made or pasted on the phone: select and import instead
             {
-                Add("Select all", "selectall", "Ctrl+A");
+                Add("Select all", "selectall", Shortcuts.Get("selectall"));
                 Add("Import from this phone…", "importdevice");
             }
             else
             {
                 var nw = ownNew = new MenuItem { Header = "New" };
-                var nf = new MenuItem { Header = "Folder", InputGestureText = "Ctrl+Shift+N" }; nf.Click += (_, _) => command("newfolder"); nw.Items.Add(nf);
+                var nf = new MenuItem { Header = "Folder", InputGestureText = Shortcuts.Get("newfolder") }; nf.Click += (_, _) => command("newfolder"); nw.Items.Add(nf);
                 var nt = new MenuItem { Header = "Text Document" }; nt.Click += (_, _) => command("newfile"); nw.Items.Add(nt);
                 menu.Items.Add(nw);
-                Add("Paste", "paste", "Ctrl+V", enabled: realFolder != null && CanPaste());
+                Add("Paste", "paste", Shortcuts.Get("paste"), enabled: realFolder != null && CanPaste());
             }
             if (realFolder != null)
             {
@@ -196,24 +198,24 @@ public static class ContextMenuBuilder
         {
             if (single && items[0].IsDirectory)
             {
-                Add("Open", "open", "Enter", bold: true);
+                Add("Open", "open", Shortcuts.Get("open"), bold: true);
                 if (!anyVirtual) { Add("Open in new tab", "newtab"); Add("Open in new window", "newwindow"); }
                 if (!anyVirtual && treeMenus) { menu.Items.Add(ViewTreeMenu()); menu.Items.Add(SortTreeMenu()); menu.Items.Add(GroupTreeMenu()); }
             }
             else if (single)
             {
-                Add("Open", "open", "Enter", bold: true);
+                Add("Open", "open", Shortcuts.Get("open"), bold: true);
                 Add("Open with…", "openwith");
                 if (realFolder != null && Controls.MediaPane.CanCrop(items[0])) Add("Crop", "crop");   // folder lists only: it opens in their viewer
             }
-            else Add("Open", "open", "Enter", bold: true);
+            else Add("Open", "open", Shortcuts.Get("open"), bold: true);
 
             if (anyDevice && items.Any(i => !i.IsDirectory))
             {
                 // the phone's files work through local copies (made once, reused): the clipboard, Open with and Windows'
                 // own entries all need a file on disk
                 menu.Items.Add(new Separator());
-                Add("Copy", "copy", "Ctrl+C");
+                Add("Copy", "copy", Shortcuts.Get("copy"));
                 Add("Save to folder…", "savedevice");
                 if (s.ShellMode != ShellMenuMode.Hidden) Add("Show more options", "devicemore");
             }
@@ -225,16 +227,16 @@ public static class ContextMenuBuilder
                 menu.Items.Add(new Separator());
                 if (s.ShowBuiltIns)
                 {
-                    Add("Cut", "cut", "Ctrl+X");
-                    Add("Copy", "copy", "Ctrl+C");
+                    Add("Cut", "cut", Shortcuts.Get("cut"));
+                    Add("Copy", "copy", Shortcuts.Get("copy"));
                     if (single && allDirs) Add("Paste into folder", "pasteinto", enabled: CanPaste());
-                    Add(single ? "Rename" : "Rename all…", "rename", "F2");
-                    Add("Delete", "delete", "Del");
+                    Add(single ? "Rename" : "Rename all…", "rename", Shortcuts.Get("rename"));
+                    Add("Delete", "delete", DelKey);
                 }
                 menu.Items.Add(CopySendMenu(owner, paths, FavouriteTargets(items, realFolder)));
                 Tools.CompressMenu.AddTo(menu, owner, items);
                 Tools.ConvertMenu.AddTo(menu, owner, items);
-                if (s.ShowCopyPath) Add("Copy as path", "copypath", "Ctrl+Shift+C");
+                if (s.ShowCopyPath) Add("Copy as path", "copypath", Shortcuts.Get("copypath"));
                 Add("Show in Windows Explorer", "showinexplorer");
                 if (single)
                 {
@@ -315,7 +317,7 @@ public static class ContextMenuBuilder
         if (!special && (paths.Count > 0 || realFolder != null))
         {
             menu.Items.Add(new Separator());
-            Add("Properties", "properties", "Alt+Enter");
+            Add("Properties", "properties", Shortcuts.Get("properties"));
         }
 
         // the owner's layout for this kind of thing, then "Context menu…" (never hideable, so the editor stays reachable)

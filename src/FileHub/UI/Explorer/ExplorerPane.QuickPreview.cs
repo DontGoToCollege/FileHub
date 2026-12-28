@@ -97,7 +97,8 @@ public partial class ExplorerPane
         }
         // of several selected only one is seen: Delete shows them all first instead of deleting what isn't on screen
         if ((Shortcuts.Is("delete", gesture) || Shortcuts.Is("permanentdelete", gesture)) && QuickSelection().Count > 2) { CloseQuickPreview(); return true; }
-        if (Shortcuts.Is("rename", gesture)) { CloseQuickPreview(); return false; }   // its box opens in the list
+        // the list with the keys opens its box, and a queued hand-back would commit it at once
+        if (Shortcuts.Is("rename", gesture)) { CloseQuickPreview(keys: !FileList.Inner.IsKeyboardFocusWithin); return false; }
         if (gesture is not ("Left" or "Up" or "Right" or "Down")) return q.Scroll(gesture);
         QuickStep(gesture is "Right" or "Down" ? 1 : -1, byRow: gesture is "Up" or "Down");
         return true;
@@ -152,6 +153,11 @@ public partial class ExplorerPane
 
     /// <summary>Nothing is being watched: no preview, no viewer in the whole window, no video or sound beside the list.</summary>
     internal bool IsAtRest => _quick is not { IsOpen: true } && !IsFull(_viewerState) && !(_viewerState == ViewerState.Split && (Media.IsVideoShown || Media.IsAudioShown));
+
+    internal bool QuickPreviewOpen => _quick is { IsOpen: true };
+
+    /// <summary>For --focus preview: the open preview's viewer.</summary>
+    internal MediaPane? TestPreview => _quick is { IsOpen: true } q ? q.Viewers.FirstOrDefault() : null;
 
     /// <summary>For --viewer-state.</summary>
     public Dictionary<string, object?>? QuickPreviewInfo() => _quick?.Info();

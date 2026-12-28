@@ -211,7 +211,6 @@ public static partial class SelfTest
 
         // shortcuts and paths
         Eq("shortcut ids unique", () => string.Join(",", Shortcuts.All.GroupBy(d => d.Id).Where(g => g.Count() > 1).Select(g => g.Key)), "");
-        Eq("shortcut defaults unique", () => string.Join(",", Shortcuts.All.Where(d => d.Group != Shortcuts.MediaViewer).GroupBy(d => d.Default, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key)), "");
         Eq("sort hotkeys free", () => string.Join(",", SortFields.DefaultHotkeys().Values.Where(k => Shortcuts.All.Any(d => d.Default.Equals(k, StringComparison.OrdinalIgnoreCase)))), "");
         Eq("shell names", () => $"{ShellPaths.IsShellName("shell:Downloads")} {ShellPaths.IsShellName("::{ABC}")} {ShellPaths.IsShellName(@"C:\")}", "True True False");
         Eq("this pc", () => ShellPaths.IsThisPc(" \"shell:MyComputerFolder\" ") && ShellPaths.IsThisPc("::{20d04fe0-3aea-1069-a2d8-08002b30309d}") && !ShellPaths.IsThisPc(@"C:\"), true);
@@ -439,6 +438,7 @@ public static partial class SelfTest
         CompareChecks();
         SizingPaneChecks();
         QuickPreviewChecks();
+        KeyChecks();
         RawChecks();
         Eq("pasting text or a picture as a file", PasteChecks, "");
         Eq("what a paste takes first", () => $"{Core.Shell.PasteAsFile.Choose(true, true, true)}{Core.Shell.PasteAsFile.Choose(false, true, true)}{Core.Shell.PasteAsFile.Choose(false, false, true)}{Core.Shell.PasteAsFile.Choose(false, false, false)}", "ftp-");

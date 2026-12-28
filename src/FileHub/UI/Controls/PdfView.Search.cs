@@ -1,3 +1,4 @@
+using FileHub.UI.Common;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
@@ -64,10 +65,10 @@ public sealed partial class PdfView
             {
                 e.Handled = true;
                 if (_findPause is { IsEnabled: true } || _findBox.Text != _findText) StartFind();
-                else Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+                else Step(KeyInput.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
             }
             else if (e.Key == Key.Escape) { e.Handled = true; CloseFind(); }
-            else if (e.Key == Key.F3) { e.Handled = true; Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); }
+            else if (e.Key == Key.F3) { e.Handled = true; Step(KeyInput.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); }
         };
     }
 
