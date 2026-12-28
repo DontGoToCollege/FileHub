@@ -36,7 +36,8 @@ public static class ActionTable
         A("previewdelete", "preview", "delete", also: true), A("previewpermanentdelete", "preview", "permanentdelete", also: true), A("previewrename", "preview", "rename", also: true),
         A("previewprev", "preview", "=Left,=Up"), A("previewnext", "preview", "=Right,=Down"),
         A("previewpageup", "preview", "=PageUp"), A("previewpagedown", "preview", "=PageDown"), A("previewtop", "preview", "=Home"), A("previewbottom", "preview", "=End"),
-        A("markdelete", "markup", "viewerdelete,delete,permanentdelete," + AnyDelete + ",=Backspace"),   // the list's delete keys too: none reaches a file A("markescape", "markup", "=Esc"),
+        A("markdelete", "markup", "viewerdelete,delete,permanentdelete," + AnyDelete + ",=Backspace"),   // the list's delete keys too: none reaches a file
+        A("markescape", "markup", "=Esc"),
         A("tileleave", "tile", "viewerleave", also: true), A("tilefullscreen", "tile", "viewerfullscreen", also: true),
         A("pdfundo", "pdf", "undo,undo2", also: true), A("pdfredo", "pdf", "redo", also: true), A("pdffind", "pdf", "search", also: true),
         A("pdfsidebar", "pdf", "=Up,=Down,=Left,=Right,=PageUp,=PageDown,=Home,=End,=Space,=Enter", repeats: true),

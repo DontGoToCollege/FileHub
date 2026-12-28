@@ -29,6 +29,7 @@ public static partial class SelfTest
         Eq("keys: the list before the window", () => Hits("list,explorer", "F5"), "refresh refresh");
         Eq("keys: Space beside a video", () => Hits("list,explorer", "Space"), "listplay quickpreview");
         Eq("keys: Delete in a list, on a mark, elsewhere", () => $"{Hits("list,explorer", "Delete")}|{Resolver.Resolve(new[] { "markup", "explorer" }, "Delete", null, table, Default).First().Action.Id}|{Hits("tree,explorer", "Delete")}", "delete|markdelete|");
+        Eq("keys: Esc on a mark drops it first", () => Resolver.Resolve(new[] { "markup", "explorer" }, "Esc", null, table, Default).First().Action.Id, "markescape");
         Eq("keys: a form's redo, then the files'", () => Hits("pdf,viewer,explorer", "Ctrl+Y"), "pdfredo viewerredo redo");
         Eq("keys: Alt+Left in Full window", () => Hits("video,pdf,viewer,explorer", "Alt+Left"), "viewerback back");
         Eq("keys: a letter in a text box", () => Hits("text,video,pdf,viewer,explorer", "F"), "");
