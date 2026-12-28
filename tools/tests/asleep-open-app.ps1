@@ -1,6 +1,7 @@
 # Opening a picture, video, sound file and PDF on a sleeping drive (--test-asleep): the viewer comes up and loads each by itself,
-# also when the preview pane already showed the asleep card.
-param([string]$Library = "$PSScriptRoot\..\..\FileHub-Library")
+# also when the preview pane already showed the asleep card, and each open logs its "Open:" line (was asleep, how long).
+# -Bad opens the viewer without opening the file (the asleep card stays), to show the checks notice a viewer that never loads.
+param([string]$Library = "$PSScriptRoot\..\..\FileHub-Library", [switch]$Bad)
 $ErrorActionPreference = 'Stop'
 $lib = (Resolve-Path -LiteralPath $Library).ProviderPath
 . "$PSScriptRoot\lib.ps1" -Name asleep -Library $lib
@@ -19,17 +20,23 @@ $x = $pdf.Length; $pdf += "xref`n0 4`n0000000000 65535 f `n"; foreach ($o in $at
 $pdf += "trailer`n<</Size 4/Root 1 0 R>>`nstartxref`n$x`n%%EOF"
 [IO.File]::WriteAllText("$T\d.pdf", $pdf, [Text.Encoding]::ASCII)
 function State { Remove-Item "$S\state.json" -ErrorAction SilentlyContinue; Send "--viewer-state `"$S\state.json`""; Wait-Until { Test-Path "$S\state.json" } 'the viewer state'; Get-Content "$S\state.json" -Raw | ConvertFrom-Json }
+function Opens([string]$name) { @(Log | Select-String "Open: $([regex]::Escape($name)) on .*, was asleep: .*full \d+ ms \(viewer\)").Count }
+function Open-It([string]$name, [scriptblock]$ok) {
+  $n = Opens $name
+  Send $(if ($Bad) { '--viewer full' } else { '--pane-command open' })
+  Opened $name $ok
+  Check (Wait-Until { (Opens $name) -gt $n } 'the Open: line' $(if ($Bad) { 3 } else { 10 }) -Try) "$name`: how long it took is logged" (Show-Log '\] Open: ' 3)
+}
 function Opened([string]$name, [scriptblock]$ok) {
   $script:st = $null
-  [void](Wait-Until { $script:st = State; $script:st.shown -and (Split-Path $script:st.shown -Leaf) -eq $name -and (& $ok $script:st) } $name 20 -Try)
+  [void](Wait-Until { $script:st = State; $script:st.shown -and (Split-Path $script:st.shown -Leaf) -eq $name -and (& $ok $script:st) } $name $(if ($Bad) { 4 } else { 20 }) -Try)
   $good = $script:st.shown -and (Split-Path $script:st.shown -Leaf) -eq $name -and (& $ok $script:st)
   Check ($good -and $script:st.state -ne 'Closed') "$name opens on a sleeping drive and loads by itself" "$($script:st.state) $($script:st.stage) $($script:st.audio)"
 }
-Test-App 7 {
+Test-App 13 {
   Start-Copy '--test-asleep', $T[0]; Send "`"$T`""
-  foreach ($c in @('a.jpg', { param($s) $s.stage -eq 'sharp' }), @('b.mp4', { param($s) $s.stage -eq 'video' }), @('c.wav', { param($s) $s.stage -eq 'audio' -and "$($s.audio)" -match 'playing|position|pos' }), @('d.pdf', { param($s) $s.stage -eq 'pdf' })) {
-    Send "--viewer select `"$($c[0])`""; Send '--pane-command open'
-    Opened $c[0] $c[1]
+  foreach ($c in @('a.jpg', { param($s) $s.stage -eq 'sharp' }), @('b.mp4', { param($s) $s.stage -eq 'video' }), @('c.wav', { param($s) $s.stage -eq 'audio' -and $s.audio.stage -eq 'playing' }), @('d.pdf', { param($s) $s.stage -eq 'pdf' })) {
+    Send "--viewer select `"$($c[0])`""; Open-It $c[0] $c[1]
     "    stage $($st.stage) state $($st.state) audio $($st.audio | ConvertTo-Json -Compress -Depth 3)"
     Send '--viewer close'
   }
@@ -37,11 +44,11 @@ Test-App 7 {
   Send '--viewer split'
   foreach ($c in @('a.jpg', { param($s) $s.stage -eq 'sharp' }), @('b.mp4', { param($s) $s.stage -eq 'video' })) {
     Send "--viewer select `"$($c[0])`""; $before = (State).stage
-    Send '--pane-command open'; Opened $c[0] $c[1]
+    Open-It $c[0] $c[1]
     "    in the pane before opening: $before; after: $($st.stage) $($st.state)"
     Send '--viewer split'
   }
   Check (!(Log | Select-String '\[ERROR\]')) 'no errors in the log' (Show-Log 'ERROR|xception' 3)
-  Show-Log 'Woke|Opened |first frame|Slow viewer' 20
+  Show-Log 'Woke|\] Open: ' 12
 }
 'ASLEEP OPEN: 0 bad'
