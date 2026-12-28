@@ -9,6 +9,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | Scripts | What they do | Where |
 |---|---|---|
 | `lib.ps1` | the shared helpers: start, drive, wait for and stop a test copy on a hidden desktop, count checks, clean up; two copies at a time on this PC | used by the scripts marked *lib* |
+| `asleep-open-app.ps1` *lib* | a picture, video, sound file and PDF opened on a pretend-sleeping drive come up in the viewer and load by themselves | this PC |
 | `on-testpc.ps1` | copies FileHub and the named scripts into the borrowed test PC and runs them there | this PC, drives the test PC |
 | `guest.ps1` | helpers for the ones below (make files, hash them, find what's lost) | inside the test PC, in `C:\Test` |
 | `stages.ps1`, `odd.ps1`, `full.ps1`, `held.ps1` | copy, move and replace: killed or cancelled at every stage, odd cases, a drive filling up, files in use | inside the test PC |

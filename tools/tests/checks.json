@@ -30,7 +30,7 @@
       "run": "& tools/tests/shortcuts-page-app.ps1", "pass": "SHORTCUTS PAGE: 0 bad", "minutes": 6 },
     { "name": "Key tips: a badge on every visible control", "where": "here", "covers": ["*/UI/Common/KeyTips*", "*/UI/Controls/PdfView.KeyTips*", "*/Core/Keys/*"],
       "run": "& tools/tests/keytips-app.ps1", "pass": "KEY TIPS: 0 bad", "minutes": 6 },
-    { "name": "Keys into surfaces that never take the keyboard", "where": "here", "covers": ["*/UI/Taskbar/TaskbarWindow*", "*/UI/Taskbar/Flyouts*", "*/UI/Taskbar/ThumbnailPreview*", "*/UI/Common/KeyLoan*", "*/UI/Tools/SpaceMapWindow*", "*/UI/OpenSave/*", "*/UI/TrayIcon*", "*/App.Hotkeys*"],
+    { "name": "Keys into surfaces that never take the keyboard", "where": "here", "covers": ["*/UI/Taskbar/TaskbarWindow*", "*/UI/Taskbar/Flyouts*", "*/UI/Taskbar/ThumbnailPreview*", "*/UI/Common/KeyLoan*", "*/UI/Tools/SpaceMapWindow*", "*/UI/Tools/Treemap*", "*/UI/OpenSave/*", "*/UI/TrayIcon*", "*/App.Hotkeys*"],
       "run": "& tools/tests/keys-global-app.ps1", "bad": "& tools/tests/keys-global-app.ps1 -Bad", "pass": "GLOBAL KEYS: 0 bad", "minutes": 6 },
     { "name": "Update itself: swapped, refused and killed at every stage", "where": "here", "covers": ["*/Core/Update/*", "*/Core/Shell/GitHubRelease*", "src/FileHub/Program.cs", "src/FileHub/App.xaml.cs", "*/Platform/Log.cs", "*/UI/Hub/UpdateCard*", "*/UI/Hub/GeneralPage*"],
       "run": "& tools/tests/update-app.ps1", "pass": "UPDATE: \\d+ runs, 0 bad", "minutes": 20 },

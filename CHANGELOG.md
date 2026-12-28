@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.261
+
+### Changed
+- Opening a picture or video on a sleeping drive shows the viewer at once, with the saved thumbnail and a "Waking" mark, then loads the file when the drive is up.
+- Waking several sleeping drives starts them together, so you wait for the slowest one, not for each in turn.
+- Space map redesigned: shaded blocks coloured by file type with a legend, a list of the folder's contents by size beside them, a drive and folder picker, and Ctrl+L to type a folder.
+- The log now records how long each opened file took to be on screen, and whether its drive was asleep.
+
+### Fixed
+- The network, volume and battery icons on FileHub's taskbar each open their own Windows page (right-click: network status, volume mixer, power), and a double-click no longer opens and closes it again.
+
 ## 0.3.260
 
 ### Fixed
