@@ -91,7 +91,7 @@ public partial class App : Application
             Log.Error("Unhandled UI exception", ex.Exception);
             if (!TestMode) try { MessageBox.Show(ex.Exception.Message, "FileHub - unexpected error", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); Log.Flush(); };
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) => { Log.Error("Unhandled exception", ex.ExceptionObject as Exception); FileHub.UI.Taskbar.TaskbarManager.EmergencyRestore(); Task.Run(SettingsStore.Flush).Wait(2000); Log.Flush(); };
         TaskScheduler.UnobservedTaskException += (_, ex) => { Log.Error("Unobserved task exception", ex.Exception); ex.SetObserved(); };
 
         Log.Info($"FileHub {Version} starting ({string.Join(" ", args)})");
@@ -562,6 +562,7 @@ public partial class App : Application
         // Windows ends the process from here without closing the windows or running OnExit
         foreach (var w in _explorers) foreach (var t in w.Tabs) t.Pane.PersistColumns();
         Settings?.Save();
+        SettingsStore.Flush();
         Index?.SaveIfChanged();
         base.OnSessionEnding(e);
     }
@@ -576,7 +577,7 @@ public partial class App : Application
         // Exit always ends the process: if something holds it up (a long database write), stop anyway after 15 s.
         // Safe: meta.db and thumbs.db use a write-ahead log, so an unfinished write is simply rolled back
         new Thread(() => { Thread.Sleep(15000); Log.Warn("Exit took over 15 s; ending the process"); Log.Flush(); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
-        try { Settings.Save(); } catch { }
+        try { Settings.Save(); SettingsStore.Flush(); } catch { }
         try { Core.Shell.MpvPlayer.KillAll(); } catch { }   // before any window (and its video host) is destroyed
         try { app._start?.Close(); } catch { }
         try { app._classic?.Close(); } catch { }
@@ -633,6 +634,7 @@ public partial class App : Application
             Db?.Dispose();
             Thumbs?.Dispose();
             OcrText?.Dispose();
+            SettingsStore.Flush();   // before the next copy gets its turn: it reads them, and may move the data folder
             _single?.Dispose();
         }
         catch (Exception ex) { Log.Error("Shutdown error", ex); }

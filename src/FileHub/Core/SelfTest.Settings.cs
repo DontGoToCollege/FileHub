@@ -16,12 +16,15 @@ public static partial class SelfTest
         try
         {
             string file = Path.Combine(dir, "settings.json");
+            // load, and wait for what loading rewrites
+            AppSettings Loaded() { var f = new SettingsFile(file); var v = f.Load(); f.Flush(); return v; }
             var first = new SettingsFile(file);
             var s = first.Load();
             Must(s.Version == SettingsMigrations.Latest && s.StartMenu.Style == StartMenuStyle.Classic, "new settings are current");
             s.StartMenu.Style = StartMenuStyle.List;
             Must(first.Save(s) && !first.Save(s), "saved once, then skipped as unchanged");
-            Must(new SettingsFile(file).Load().StartMenu.Style == StartMenuStyle.List, "a new install's choice survives the next start");
+            first.Flush();
+            Must(Loaded().StartMenu.Style == StartMenuStyle.List, "a new install's choice survives the next start");
 
             // one bad enum (also under a folder path), a wrong type, a null; unknown keys from a newer version
             var json = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
@@ -45,6 +48,7 @@ public static partial class SelfTest
             Must(Directory.GetFiles(dir, "settings.json.bad-*").Length == 1, "the bad file is kept");
             r.Viewer.Volume = 41;
             damagedFile.Save(r);
+            damagedFile.Flush();
             var kept = JsonNode.Parse(File.ReadAllText(file))!;
             Must((int?)kept["Viewer"]!["NewerThing"] == 7 && (int?)kept["NewerSection"]!["A"] == 1 && (bool?)kept["Explorer"]!["FolderViews"]![@"D:\b"]!["Newer"] == true, "unknown keys are written back");
 
@@ -55,7 +59,7 @@ public static partial class SelfTest
             foreach (var (name, text) in new[] { ("truncated", good[..(good.Length / 2)]), ("garbage", "not json {{"), ("zeros", new string('\0', 500)), ("empty", "") })
             {
                 File.WriteAllText(file, text);
-                Must(new SettingsFile(file).Load().Viewer.Volume == 41, name + " file falls back to the backup");
+                Must(Loaded().Viewer.Volume == 41, name + " file falls back to the backup");
                 Must((double?)JsonNode.Parse(File.ReadAllText(file))!["Viewer"]!["Volume"] == 41, name + " file is put right");
             }
 
@@ -73,11 +77,12 @@ public static partial class SelfTest
             while (!Task.WaitAll(writers, 1))
                 try { if (SettingsFile.Parse(File.ReadAllText(file)) == null) torn++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
             again.Save(a);
-            Must(torn == 0 && new SettingsFile(file).Load().Viewer.Volume == a.Viewer.Volume && Directory.GetFiles(dir, "*.tmp").Length == 0, $"two threads saving ({torn} torn reads)");
+            again.Flush();
+            Must(torn == 0 && Loaded().Viewer.Volume == a.Viewer.Volume && Directory.GetFiles(dir, "*.tmp").Length == 0, $"two threads saving ({torn} torn reads)");
 
             // an older file is migrated once
             File.WriteAllText(file, """{"Version":1,"StartMenu":{"Style":"Tiles","SearchContent":false},"Index":{"ContentExtensions":["txt"]},"Viewer":{"DefaultVolume":40}}""");
-            var m = new SettingsFile(file).Load();
+            var m = Loaded();
             Must(m.Version == 5 && m.Viewer.Volume == 40 && m.StartMenu.Style == StartMenuStyle.Classic && !m.StartMenu.SearchContent && m.Index.ContentExtensions.SequenceEqual(new[] { "txt", "pdf", "zip", "cbz", "7z", "rar" }), "migrations from version 1");
 
             // moving the data folder: paths into it follow, in values and keys; look-alike neighbours and unknown keys stay
@@ -96,6 +101,47 @@ public static partial class SelfTest
         }
         catch (Exception e) { bad.Add(e.ToString()); }
         finally { try { Directory.Delete(dir, true); } catch { } }
+        return string.Join("; ", bad);
+    }
+
+    /// <summary>"" when the background writer keeps order, skips what piled up, and Flush waits for the disk.</summary>
+    private static string BackgroundSaves()
+    {
+        var bad = new List<string>();
+        void Must(bool ok, string what) { if (!ok) bad.Add(what); }
+        var done = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        bool fail = false;
+        var w = new LatestWrite("never-there.json", (_, text) =>
+        {
+            started.Set();
+            release.Wait(2000);   // a busy disk
+            if (fail) { fail = false; throw new IOException("made-up failure"); }
+            done.Enqueue(text);
+        });
+        string Done() => string.Join(" ", done);
+
+        w.Post("1");
+        Must(done.IsEmpty && started.Wait(5000), "saving doesn't wait for the disk");
+        w.Post("2"); w.Post("3");
+        release.Set();
+        w.Flush();
+        Must(Done() == "1 3", $"in order, the newest of those that piled up ({Done()})");
+
+        // the write under way is waited for: at exit the process would end under it
+        started.Reset(); release.Reset();
+        w.Post("4");
+        started.Wait(5000);
+        var later = Task.Delay(200).ContinueWith(_ => release.Set());
+        w.Flush();
+        Must(Done() == "1 3 4", $"flush waits for a write under way ({Done()})");
+        later.Wait();
+
+        fail = true;
+        w.Post("5");
+        w.Flush(); w.Flush();
+        Must(Done() == "1 3 4 5", $"a failed write is tried again by a flush ({Done()})");
         return string.Join("; ", bad);
     }
 }
