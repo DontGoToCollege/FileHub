@@ -84,12 +84,13 @@ Test-App 39 -Keep:$Look {
   Check (!(Has 'Grid ') -and !(Has 'ItemsControl') -and !(Has 'Button BackBtn')) 'no badge on drag handles, the tab strip or a greyed button' ($script:shown -join ' | ')
   Check ($script:head -match ' in (\d+) ms' -and [int]$Matches[1] -lt 300) 'the badges are instant' $script:head
   if ($Look) { Send "--snap pics `"$S\badges.png`"" | Out-Null }
-  # ------------------------------------------------------------ a wall
+  # ------------------------------------------------------------ not a wall: an action's key closes them and runs
   $n = Count 'KeyTips: gone'
   $line = P Ctrl+T
-  Check ($line -match 'used \|.*tabs=1 ' -and (Count 'KeyTips: gone') -eq $n) 'up, they are a wall: Ctrl+T does nothing' $line
-  Gone Esc 'Esc leaves'
-  Check ((Now) -match 'state=Split.*tabs=1 ') 'and nothing else happened'
+  Check ($line -match 'used \|.*tabs=2 ' -and (Count 'KeyTips: gone') -gt $n) 'up, an action key still works: Ctrl+T closes them and opens a tab' $line
+  P Ctrl+W | Out-Null
+  Check ((Now) -match 'state=Split.*tabs=1 ') 'and Ctrl+W closes it'
+  Tips; Gone Esc 'Esc leaves'
   Tips; Gone Alt 'Alt leaves too'
   # ------------------------------------------------------------ what is not a tap
   $n = Count 'KeyTips: shown'
@@ -117,7 +118,7 @@ Test-App 39 -Keep:$Look {
   $pair = @($script:shown -cmatch '^[HJKLUIOPNMY][A-Z]=ListViewItem file') | Select-Object -First 1
   Check ([bool]$pair) 'with many controls some badges are two keys' ($script:shown -join ' | ')
   if ($pair) {
-    $code = $pair -replace '=.*'; $file = $pair -replace '^.*ListViewItem '
+    $code = $pair -replace '=.*'; $file = $pair -replace '^.*ListViewItem ' -replace ' \[[^\]]*\]$'   # a badge ends in its action's [id]
     P "$($code[0])" | Out-Null; P Backspace | Out-Null
     Press "ListViewItem $([regex]::Escape($file))" 'a pair, after a first letter taken back'
     Check ((Now) -match "sel=$([regex]::Escape($file))") 'that row is selected'
@@ -134,7 +135,7 @@ Test-App 39 -Keep:$Look {
   Send '--viewer select z.pdf' -Log 'Test viewer select:' | Out-Null
   Send '--viewer full' -Log 'Test viewer full:' | Out-Null
   Focus viewer
-  $found = Wait-Until { Tips; if (Has 'field tick') { $true } else { if ($script:shown) { P Esc | Out-Null }; $false } } 'the PDF to show' 15 -Try
+  $found = Wait-Until { Tips; if ((Has 'field tick') -and (Has 'link to page 2')) { $true } else { if ($script:shown) { P Esc | Out-Null }; $false } } 'the PDF to show' 15 -Try
   Check ($found -and (Has 'link to page 2') -and !(Has 'ListViewItem')) 'a PDF: its link and its tick box have badges, the hidden list none' ($script:shown -join ' | ')
   Press 'field tick' 'the tick box'
   Tips; Press 'link to page' 'the link'

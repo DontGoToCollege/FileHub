@@ -47,7 +47,7 @@ function Go($folder) { Send "--address `"$folder`"" | Out-Null; Wait-Quiet }
 function Stage { Remove-Item "$S\state.json" -ErrorAction SilentlyContinue; Send "--viewer-state `"$S\state.json`"" -NoWait; [void](Wait-Until { (Test-Path "$S\state.json") -and (Get-Content "$S\state.json" -Raw) -match '\}\s*$' } 'the state' 8 -Try); Get-Content "$S\state.json" -Raw -ErrorAction SilentlyContinue }
 
 # taps Alt, checks every badge against the area's table, and leaves the badges up unless -Close
-function Badges([string]$area, [string]$where, [string[]]$must, [switch]$Close) {
+function Badges([string]$area, [string]$where, [string[]]$must, [switch]$Close, [string[]]$taken) {
   $n = Count 'KeyTips: shown'
   P Alt | Out-Null
   $all = @(Log | Select-String 'KeyTips: shown' -SimpleMatch)
@@ -69,7 +69,7 @@ function Badges([string]$area, [string]$where, [string[]]$must, [switch]$Close) 
     elseif (!($area -in 'Picture', 'Video', 'Pdf' -and $Buttons.Explorer.ContainsKey($id)) -and !($area -eq 'Explorer' -and $id -eq 'viewerfull')) { $wrong += "$id isn't in the $area table ($code on $name)" }
   }
   # a second button of an action in another pane has a leftover letter: one with the action's key is enough
-  $wrong += @($seen.Keys | Where-Object { $seen[$_] -ne $true } | ForEach-Object { "$_ is $($seen[$_]), not $($Buttons[$area][$_])" })
+  $wrong += @($seen.Keys | Where-Object { $seen[$_] -ne $true -and $_ -notin $taken } | ForEach-Object { "$_ is $($seen[$_]), not $($Buttons[$area][$_])" })
   $wrong += @($must | Where-Object { $seen[$_] -ne $true } | ForEach-Object { "no $_ badge" })
   Verdict ($head -match " area $area " -and !$wrong) "$where badges say the table's keys" "$($wrong -join '; ')  --  $($shown -join ' | ')"
   if ($Close) { P Esc | Out-Null }
@@ -78,8 +78,9 @@ function Badges([string]$area, [string]$where, [string[]]$must, [switch]$Close) 
 function Menu([string]$area, [string]$open, [string]$where, [string[]]$must) {
   $file = "$S\menu.txt"; Remove-Item $file -ErrorAction SilentlyContinue
   if ($open -ne '-') { Send $(if ($open) { "--menu open `"$open`"" } else { '--menu open' }) | Out-Null; Wait-Quiet }
+  $n = Count 'Test menu dump:'
   Send "--menu dump `"$file`"" | Out-Null
-  [void](Wait-Until { Test-Path $file } "$where menu dump" 8 -Try)
+  [void](Wait-Until { (Count 'Test menu dump:') -gt $n } "$where menu dump" 15 -Try)
   if (!(Test-Path $file)) { Check $false "$where menu" "it did not open: $(P F24)"; return }   # says where the pane and the keys are
   $wrong = @(); $ids = @{}
   foreach ($line in Get-Content $file -Encoding UTF8) {
@@ -90,6 +91,7 @@ function Menu([string]$area, [string]$open, [string]$where, [string[]]$must) {
     elseif ($Entries[$area].ContainsKey($id)) { $wrong += "$id has no action, though the table gives it $($Entries[$area][$id])" }
   }
   $wrong += @($must | Where-Object { !($ids.Keys -like $_) } | ForEach-Object { "no $_ entry" })
+  if ($wrong) { $wrong += "app said: $((Show-Log 'Test menu|Test focus|WARN|ERROR|stall|froze' 8) -join ' / ')" }
   Verdict (!$wrong) "$where menu says the table's keys" "$($wrong -join '; ')  --  $((Get-Content $file | ForEach-Object { ($_ -split "`t")[1] }) -join ' ')"
   Send '--menu close' | Out-Null
 }
@@ -205,7 +207,7 @@ Test-App 1 -Keep:$Keep {
   Ran Shift+R viewerrotateleft 'Shift+R rotates back'
   Ran C viewercrop 'C crops'
   Check (Wait-Until { (Stage) -match '"crop":\s*\{' } 'the crop box' 8 -Try) 'C shows the crop box'
-  Badges Picture 'picture, cropping:' @('=Enter', '=Esc') -Close
+  Badges Picture 'picture, cropping:' @('=Enter', '=Esc') -Close -taken viewerleave   # Esc is Cancel crop here, so Back to files has a leftover letter
   P Esc | Out-Null; Wait-Quiet
   P Esc | Out-Null; Wait-Quiet; Focus viewer
   Badges Picture 'picture, side pane:' @('viewerinfo', 'viewerfull') -Close
@@ -321,7 +323,8 @@ Test-App 1 -Keep:$Keep {
   Go $G
   Send '--global focus' -Log ': has the keys' -Seconds 15 | Out-Null
   P Home | Out-Null
-  [void](Wait-Until { P Right | Out-Null; (Count 'Test taskbar on: stuff') -gt 0 } 'the window button' 20 -Try)
+  # any window's button: its title may be stale here (the hidden desktop sends no title changes)
+  Check (Wait-Until { P Right | Out-Null; @(Log | Select-String 'Test taskbar on:' -SimpleMatch)[-1].Line -notmatch ': (StartButton|TrayChevron|ClockButton|DesktopButton|FileHub-\S+)$' } 'the window button' 20 -Try) 'taskbar: the outline reaches a window'
   Badges Taskbar 'taskbar' @() -Close
   P Apps | Out-Null; Wait-Quiet
   # one window: Close window; after the other areas FileHub has several up: Close all windows
@@ -353,8 +356,8 @@ Test-App 1 -Keep:$Keep {
 
   # -Bad is a failure only when every area saw its rebound key; one that didn't makes this run pass, which -Prove refuses
   if ($Bad -and !$Only) {
-    $areas = @{ Explorer = '^Explorer.*\bcopy is '; picture = '^picture.*viewercrop is '; video = '^video.*viewermute is '; PDF = '^PDF.*highlight is '; 'page manager' = '^page manager.*viewersaveas is '
-                Hub = '^Hub.*openfolder'; Start = '^Start.*\bpin\w* is '; taskbar = '^taskbar.*(barclose|closewindow)' }
+    $areas = @{ Explorer = '^Explorer.*\bcopy is '; picture = '^picture.*viewercrop is '; video = '^(video|audio).*mute is '; PDF = '^PDF.*highlight is '; 'page manager' = '^page manager.*viewersaveas is '
+                Hub = '^Hub.*(openfolder|opencontainingfolder) is '; Start = '^Start.*\bpin\w* is '; taskbar = '^taskbar.*(barclose|closewindow)' }
     $missed = @($areas.Keys | Where-Object { !($why -match $areas[$_]) })
     if ($missed) { "BAD NOT NOTICED in: $($missed -join ', ')"; $script:passed += $script:failed.Count; $script:failed.Clear() }
   }

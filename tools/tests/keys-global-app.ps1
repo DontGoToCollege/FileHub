@@ -1,10 +1,20 @@
 # The surfaces that never take the keyboard: FileHub's taskbar (its previews, clock and ^ pop-ups), the Open/Save strip,
 # the tray icon's menu and the space map, lent the keys by the global "focus" action (--global, as the keyboard hook raises
 # it) and driven by --press. Background test mode on a hidden desktop; nothing is started, pressed or raised outside it.
-param([string]$Library, [string]$Exe)
+# -Bad takes "up" off Backspace, to show the checks notice a key that no longer does its thing.
+param([string]$Library, [string]$Exe, [switch]$Bad)
 if (!$Library) { $Library = "$(if ($env:TESTS_PROJECT) { $env:TESTS_PROJECT } else { "$PSScriptRoot\..\.." })\FileHub-Library" }
 if (!(Test-Path $Library) -and $PSScriptRoot -match '^(.+?)\\\.claude\\worktrees\\') { $Library = "$($Matches[1])\FileHub-Library" }
 . "$PSScriptRoot\lib.ps1" -Name keysg -Library $Library -Exe $Exe
+
+# Every test copy shares one hidden desktop, so this bar would also list the window of a check running beside this one,
+# grouped with its own under one button: take both of the PC's app-test turns and run alone.
+$both = 1, 2 | ForEach-Object { New-Object Threading.Mutex $false, "Local\ClaudeAppTest$_" }
+foreach ($m in $both) {
+  try { if (!$m.WaitOne([TimeSpan]::FromMinutes(15))) { 'CANNOT TEST: other app tests kept running for 15 minutes'; exit 1 } }
+  catch { if ($_.Exception.GetBaseException() -isnot [Threading.AbandonedMutexException]) { throw } }
+}
+$script:turn = $both[0]   # lib's Start-Copy sees it has a turn; the other is let go at the end
 
 function Lines([string]$pattern) { @(Log | Select-String $pattern).Count }
 # sends it and waits for a new line that matches; the check is that one came
@@ -17,7 +27,9 @@ function K([string]$chord, [string]$pattern, [string]$what) { Says "--press $cho
 function Last([string]$pattern) { (Log | Select-String $pattern | Select-Object -Last 1).Line }
 
 Test-App 31 {
-  New-Data @{ Index = @{ GetLibrary = $false }; General = @{ HubHotkey = '' }; Taskbar = @{ Enabled = $true; Pins = @(); WindowsShown = 'AllMonitors'; TrayIcons = @{ 'FileHub-Network' = $false } } }
+  $general = @{ HubHotkey = '' }
+  if ($Bad) { $general.Shortcuts = @{ uplist = 'Ctrl+J' } }
+  New-Data @{ Index = @{ GetLibrary = $false }; General = $general; Taskbar = @{ Enabled = $true; Pins = @(); WindowsShown = 'AllMonitors'; TrayIcons = @{ 'FileHub-Network' = $false } } }
   $G = "$T\stuff"
   [void][IO.Directory]::CreateDirectory("$G\big")
   [IO.File]::WriteAllBytes("$G\big\a.bin", (New-Object byte[] 200000))
@@ -75,4 +87,5 @@ Test-App 31 {
   K Enter 'Test space map: .*\\big' 'Enter goes into it'
   K Backspace 'Keys: Backspace -> spacemap -> spaceup' 'Backspace goes up'
 }
+$both[1].ReleaseMutex()
 "GLOBAL KEYS: 0 bad"

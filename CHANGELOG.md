@@ -2,6 +2,21 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.256
+
+### Changed
+- One key per action: in each area, a button's Alt badge, its menu letter and its key now match, and changing a key changes all of them.
+- Ctrl+E now opens (it was a second search-box key; Ctrl+F stays) and Ctrl+R renames. Pictures: C crops; the video player's buttons have badges.
+- Many badges and menu letters moved to the action's real key. Viewers: previous/next are Z/X, zoom Q/W, rotate R and Shift+R, Open with Shift+T, Show in folder Shift+B. Explorer menus: Open with Shift+Q, New window Shift+R, Terminal G, Compress B, New folder Shift+F, Search in Hub Shift+G. PDF menu: underline V, strikethrough Shift+V.
+- The badges on files, folders and drives are now two keys, starting with a right-hand letter (H, J, K...).
+- With badges up, Shift+letter no longer presses the plain letter's button. Ctrl+Shift+C copies the path in File Hub, Ctrl+Shift+S saves as in the PDF page manager, a clicked preview takes Shift+T and Shift+B. The search boxes, address bar and PDF markup buttons badge their own keys.
+- More project rules are checked automatically: nine new release checks, and a phone (WPD) wait on the window's thread is logged as RULE BROKEN, which fails the app tests; nothing changes in use.
+
+### Fixed
+- The bar under Open and Save windows no longer disappears behind the program after a click on its greyed window (before, it took a resize to bring it back); a window slow to fill in is also waited for longer.
+
+Try by hand: open an iPhone in FileHub and browse it.
+
 ## 0.3.255
 
 ### Fixed

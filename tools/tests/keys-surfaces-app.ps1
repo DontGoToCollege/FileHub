@@ -66,6 +66,7 @@ Test-App 75 {
   K F1 'used \|' 'help again'
   Focus 'File Hub:window'
   K Ctrl+E 'passed \|' '55 Ctrl+E is Open now, not search: with no result picked it does nothing'
+  Send '--press Ctrl+F' -Log 'Test press Ctrl+F:' -Seconds 8 | Out-Null   # still on Help: back to the search page
   Text 'File Hub:SearchBox' rep
   Focus 'File Hub:SearchBox'
   K Esc 'used \|.*box=;' '56 Esc clears the search, from its box'

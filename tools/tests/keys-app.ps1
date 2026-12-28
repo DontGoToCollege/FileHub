@@ -246,9 +246,10 @@ Test-App 1 {
   Check (Wait-Until { $null -ne (State).windowMpv.pause -and (State).windowMpv.pause -ne $was } 'the toggle' 8 -Try) '17 played or paused' "was '$was', now '$((State).windowMpv.pause)' stage=$((State).stage)"
   K K 'passed \|' '18 list, video: K is not a media key'
   K M 'passed \|' '18 list, video: M is type-ahead'
-  Focus viewer; V 'seek 20'
+  Focus viewer
+  [void](Wait-Until { V 'seek 20'; [double]((State).windowMpv.'time-pos') -ge 19 } 'the player takes a seek' 10 -Try)   # a seek before the file is loaded is dropped
   K Right 'used \|.*shown=v1.avi' '19 viewer, video: Right seeks'
-  Check (Wait-Until { [double]((State).windowMpv.'time-pos') -gt 24 } 'the seek' 5 -Try) '19 5 s on' "$((State).windowMpv.'time-pos')"
+  Check (Wait-Until { [double]((State).windowMpv.'time-pos') -gt 24 } 'the seek' 5 -Try) '19 5 s on' "$((State).windowMpv | ConvertTo-Json -Compress -Depth 1) app said: $((Show-Log 'mpv|[Vv]ideo|WARN|ERROR' 10) -join ' / ')"
   K Left 'used \|' '19 Left seeks back'
   K Ctrl+Right 'used \|.*shown=v2.avi' '19 Ctrl+Right is the next file'
   K F 'used \| state=Full ' '19 F is Full window'

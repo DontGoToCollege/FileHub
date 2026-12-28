@@ -238,3 +238,8 @@ Menu letters are from the code (not opened live).
 - **Explorer badge D is Delete** (it was New tab before): recycled, undone with Ctrl+Z.
 - **A clicked preview card** takes Copy, Open with (⇧T) and Show in folder (⇧B) from the keyboard; its other viewer keys do nothing, as they would act on the side pane behind it.
 - **Badges up:** a letter badge is pressed by the bare letter only; Shift+W is not W.
+
+## Time it took (2026-12-28)
+Goal 3h30 from 10:06. Build 10:07-10:50; joint review 5 min; fixes to 11:33; second fix round to 11:52; release chat
+from 11:53, held at 13:36 with 18 of 19 checks passed (about 1h30 running tests, 15 min fixing test scripts); last test
+fixed and 19 of 19 passed by 13:50, then held for the cross-chat review.
