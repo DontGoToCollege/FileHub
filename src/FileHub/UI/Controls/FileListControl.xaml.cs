@@ -472,12 +472,12 @@ public partial class FileListControl : UserControl
     public KeyResult RunKey(KeyAction action, string gesture, bool repeat)
     {
         if (RenamePopup.IsOpen) return KeyResult.NotHere;
-        var cmd = action.Id == "uplist" ? "up" : action.Id;
+        var cmd = action.Id == "uplist" ? "up" : action.Id == "opentab" ? "newtab" : action.Id;   // the menu entry's command
         switch (cmd)
         {
             case "listplay": return KeyResult.NotHere;   // Explorer's, with its video
             case "quickpreview": return QuickPreviewKey() ? KeyResult.Used : KeyResult.NotHere;
-            case "open": if (SelectedItem != null) ItemActivated?.Invoke(SelectedItem); break;
+            case "open": if (SelectedItem != null) KeyInput.Plain(() => ItemActivated?.Invoke(SelectedItem)); break;
             case "rename" when SelectedItems.Count <= 1: BeginRename(SelectedItem); break;   // several: the page's batch rename
             case "selectall": SelectAll(); break;
             default: CommandRequested?.Invoke(cmd); break;

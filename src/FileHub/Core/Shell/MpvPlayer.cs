@@ -19,7 +19,7 @@ namespace FileHub.Core.Shell;
 /// </summary>
 public sealed class MpvPlayer : IDisposable
 {
-    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type", "user-data/filehub/over-volume", "frame-drop-count", "decoder-frame-drop-count" };
+    private static readonly string[] Observed = { "time-pos", "duration", "pause", "mute", "volume", "track-list", "video-params", "video-target-params", "hwdec-current", "estimated-frame-number", "user-data/filehub/badged", "mouse-pos", "osd-dimensions", "display-hidpi-scale", "speed", "eof-reached", "loop-file", "user-data/uosc/menu/type", "user-data/filehub/over-volume", "frame-drop-count", "decoder-frame-drop-count" };
     private static readonly List<MpvPlayer> Players = new();
     private static int _pipeN;
     private static readonly TimeSpan IdleQuit = TimeSpan.FromMinutes(5);

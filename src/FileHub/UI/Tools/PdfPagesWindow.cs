@@ -592,6 +592,7 @@ public sealed class PdfPagesWindow : Window, IKeySurface
             case "pagesselectall": _list.SelectAll(); break;
             case "pagesrotate": Turn(1); break;
             case "pagesrotateleft": Turn(3); break;
+            case "pagessaveas": if (!_saveAs.IsEnabled) return KeyResult.NotHere; _saveAs.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); break;
             default: return KeyResult.NotHere;
         }
         return KeyResult.Used;

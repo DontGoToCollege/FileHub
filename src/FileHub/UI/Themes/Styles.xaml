@@ -304,7 +304,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
                     <Grid>
-                        <ToggleButton x:Name="toggle" Focusable="False" ClickMode="Press"
+                        <ToggleButton x:Name="toggle" common:KeyDispatcher.TipKey="-" Focusable="False" ClickMode="Press"
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
@@ -545,7 +545,7 @@
                         <Border x:Name="bd" Background="Transparent" CornerRadius="4" MinHeight="30" Margin="2,1" SnapsToDevicePixels="True">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <ToggleButton x:Name="Expander" Style="{StaticResource TreeExpander}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press" Margin="4,0,0,0"/>
+                                <ToggleButton x:Name="Expander" common:KeyDispatcher.TipKey="-" Style="{StaticResource TreeExpander}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press" Margin="4,0,0,0"/>
                                 <ContentPresenter Grid.Column="1" x:Name="PART_Header" ContentSource="Header" VerticalAlignment="Center" Margin="2,0,8,0"/>
                             </Grid>
                         </Border>

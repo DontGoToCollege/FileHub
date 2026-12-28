@@ -230,7 +230,7 @@ Test-App 1 {
   K Ctrl+Alt+2 '.*sort=Name.*keys=TextBox SearchBox' '45 search box: a Ctrl+Alt sort hotkey does nothing'
   K Alt+D 'used \|.*keys=TextBox AddressBox' '44 Alt+D goes to the address'
   K Esc '.*keys=ListView' '46 address: Esc leaves it for the list'
-  K Ctrl+E 'used \|.*keys=TextBox SearchBox' '44 Ctrl+E goes to search'
+  K Ctrl+F 'used \|.*keys=TextBox SearchBox' '44 Ctrl+F goes to search'
   K Ctrl+F 'used \|.*keys=TextBox SearchBox' '44 Ctrl+F refocuses search'
   K Ctrl+Z '.*keys=TextBox SearchBox' 'search box: Ctrl+Z is the box''s'
   K Alt+Z '.*keys=TextBox SearchBox' 'B7 search box: Alt+Z undoes no file'

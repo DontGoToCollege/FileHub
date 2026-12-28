@@ -37,7 +37,11 @@ public static class ShellUtil
         catch (Exception ex) { Log.Warn("Open failed for " + path + ": " + ex.Message); }
     }
 
-    public static void OpenWith(string path, IntPtr hwnd = default) => Execute(path, "openas", null, hwnd, Native.SEE_MASK_INVOKEIDLIST);
+    public static void OpenWith(string path, IntPtr hwnd = default)
+    {
+        if (App.TestMode) { Log.Info("Test open with: " + Path.GetFileName(path)); return; }   // the dialog would be the owner's to close
+        Execute(path, "openas", null, hwnd, Native.SEE_MASK_INVOKEIDLIST);
+    }
 
     public static void ShowProperties(string path, IntPtr hwnd = default) => Execute(path, "properties", null, hwnd, Native.SEE_MASK_INVOKEIDLIST);
 

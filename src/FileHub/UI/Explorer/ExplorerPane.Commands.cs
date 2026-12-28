@@ -309,7 +309,7 @@ public partial class ExplorerPane
         {
             switch (cmd)
             {
-                case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); return;   // a folder opens in this tab
+                case "open": KeyInput.Plain(() => { foreach (var i in sel.Take(10)) OnItemActivated(i); }); return;   // a folder opens in this tab
                 case "newtab": if (sel[0].IsDirectory && Window.GetWindow(this) is ExplorerWindow tw) tw.OpenTab(sel[0].FullPath); return;
             }
             if (DeviceActions.Run(cmd, sel, FileList, s => StatusText.Text = s)) return;
@@ -356,7 +356,7 @@ public partial class ExplorerPane
         }
         switch (cmd)
         {
-            case "open": foreach (var i in sel.Take(10)) OnItemActivated(i); break;
+            case "open": KeyInput.Plain(() => { foreach (var i in sel.Take(10)) OnItemActivated(i); }); break;
             case "crop": if (sel.Count == 1) { OpenInViewer(sel[0]); if (woken) Media.ViewNow(); Media.CropWhenShown(sel[0].FullPath); } break;
             case "openwith": if (paths.Count == 1 && !sel[0].IsDirectory) ShellUtil.OpenWith(paths[0], Hwnd); break;   // one file, as in the menu
             case "compress": Tools.CompressMenu.Zip(this, sel); break;

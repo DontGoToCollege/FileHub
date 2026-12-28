@@ -309,7 +309,7 @@ public partial class StartMenuWindow : Window, IKeySurface
         // a result's action keys run its menu entry, the one that shows the same key
         var entry = action.Id switch { "startlocation" => "openfilelocation", "startpin" => "pin", "startcopy" => "copy", "startcopypath" => "copypath", "startterminal" => "openterminal", "startopenwith" => "openwith", "startproperties" => "properties", _ => null };
         if (entry != null)
-            return ResultsList.SelectedItem is FileItem { IsVirtual: false } item && MenuKeys.Invoke(ResultMenu(item), entry) ? KeyResult.Used : KeyResult.NotHere;
+            return ResultsList.SelectedItem is FileItem { IsVirtual: false } item && MenuKeys.Invoke(ResultMenu(item, windowsEntries: false), entry) ? KeyResult.Used : KeyResult.NotHere;
         switch (action.Id)
         {
             case "startclose": HideMenu(); return KeyResult.Used;
@@ -419,7 +419,14 @@ public partial class StartMenuWindow : Window, IKeySurface
         menu.PlacementTarget = ResultsList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 
-    private ContextMenu ResultMenu(FileItem item)
+    /// <summary>--menu open start (test mode): the picked result's menu.</summary>
+    internal void TestResultsMenu()
+    {
+        if (ResultsList.SelectedIndex < 0 && ResultsList.Items.Count > 0) ResultsList.SelectedIndex = 0;
+        Results_RightClick(ResultsList, null!);
+    }
+
+    private ContextMenu ResultMenu(FileItem item, bool windowsEntries = true)
     {
         var menu = ContextMenuBuilder.Build(this, new[] { item }, null, cmd =>
         {
@@ -434,7 +441,7 @@ public partial class StartMenuWindow : Window, IKeySurface
                 case "copy": FileOperations.CopyToClipboard(new[] { item.FullPath }, false); break;
                 case "openterminal": ShellUtil.OpenTerminal(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath) ?? item.FullPath); HideMenu(); break;
             }
-        });
+        }, windowsEntries: windowsEntries);
         var of = new MenuItem { Header = "Open file location" }; of.Click += (_, _) => { if (item.IsDevice) { DeviceActions.Run("openfolder", new[] { item }, ResultsList, _ => { }); HideMenu(); return; } App.OpenFolderWindow(item.IsDirectory ? item.FullPath : Path.GetDirectoryName(item.FullPath), selectPath: item.FullPath); HideMenu(); };
         menu.Items.Insert(1, of);
         return menu;

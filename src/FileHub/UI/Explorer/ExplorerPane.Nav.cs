@@ -175,10 +175,24 @@ public partial class ExplorerPane
         var tvi = FindAncestor<TreeViewItem>(d);
         if (tvi?.DataContext is not NavNode n || n.Path.StartsWith("::") || n.Path.Length == 0) return;
         _suppressNav = true; n.IsSelected = true; _suppressNav = false;
+        ShowTreeMenu(n, tvi);
+        e.Handled = true;
+    }
+
+    /// <summary>--menu open tree (test mode): the menu of the folder picked in the tree.</summary>
+    public void TestTreeMenu()
+    {
+        static bool Real(NavNode n) => !n.Path.StartsWith("::") && n.Path.Length > 0;
+        static IEnumerable<NavNode> Under(NavNode n) => n.Children.OfType<NavNode>().SelectMany(Under).Prepend(n);
+        var all = NavTree.Items.OfType<NavNode>().SelectMany(Under);
+        if ((NavTree.SelectedItem is NavNode picked && Real(picked) ? picked : all.FirstOrDefault(Real)) is { } node) ShowTreeMenu(node, NavTree);
+    }
+
+    private void ShowTreeMenu(NavNode n, UIElement at)
+    {
         var item = FileItem.FromPath(n.Path);
         var menu = ContextMenuBuilder.Build(this, new[] { item }, Path.GetDirectoryName(n.Path), cmd => ExecuteFor(cmd, new[] { item }));
-        menu.PlacementTarget = tvi; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
-        e.Handled = true;
+        menu.PlacementTarget = at; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 }
 

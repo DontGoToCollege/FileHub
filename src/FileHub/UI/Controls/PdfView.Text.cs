@@ -306,6 +306,14 @@ public sealed partial class PdfView
 
     private static string KeyText(string id) => Core.Settings.Shortcuts.Get(id);
 
+    /// <summary>--menu open pdf (test mode): the pages' menu for the middle of the view, open.</summary>
+    internal void TestOpenMenu()
+    {
+        FillMenu(_surface.ContextMenu!, new Point(_surface.ActualWidth / 2, _surface.ActualHeight / 2));
+        _surface.ContextMenu!.PlacementTarget = _surface;
+        _surface.ContextMenu.IsOpen = true;
+    }
+
     private void FillMenu(ContextMenu menu, Point at)
     {
         menu.Items.Clear();

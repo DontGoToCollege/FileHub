@@ -149,8 +149,14 @@ if ($Only -contains 'keys') {
   Must "and Ctrl+A, Ctrl+C there are the text's" ((Lies 'whole.txt') -and $c -eq 'whole.txt') "clipboard: $c"
   # New, then Folder, on the empty part of the list
   $p = At "'k-two.txt'"; Invoke-TestClick $p[0] ($p[1] + 250) -Button 2; Start-Sleep 1.5; if ($Shots) { Save-TestScreen "$Shots\newmenu.png" }
-  Keys 0x57 1000; Keys 0x46 1500; Calm
-  Must 'right-click the background, then W and F: a new folder' ((Folders) -eq 2) "folders: $(Folders)"
+  Keys 0x11, 0x10, 0x46 1500; Calm
+  Must "right-click the background, then Ctrl+Shift+F (New folder's left-hand key, its entry under New): a new folder" ((Folders) -eq 2) "folders: $(Folders)"
+  Keys $ESC 500
+
+  # Ctrl+E is Open with the Ctrl really down: the folder opens in the same tab, not a new one as a Ctrl+click would, so
+  # Back returns here and the next new folder lands here
+  Press "'New folder'"; Calm; Keys 0x11, 0x45 1500; Calm; Keys 0x12, 0x25 1500; Calm; Keys 0x11, 0x10, 0x4E 800; Calm
+  Must 'Ctrl+E opens a folder in the same tab, and Back returns' ((Folders) -eq 3) "folders: $(Folders)"
   Keys $ESC 500
 
   # Delete, the question answered with the mouse, Delete again: the second press must not count as the first one still held

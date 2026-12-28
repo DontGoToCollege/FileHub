@@ -105,7 +105,7 @@ public static class MenuKeys
             var hit = entries.FirstOrDefault(x => x.Letter.Equals(gesture, StringComparison.OrdinalIgnoreCase));
             // then by the action's own shortcut, in this level or a submenu of it (Ctrl+Shift+N is under New)
             var unshown = level.GetValue(UnshownProperty) is MenuItem gone ? Under(gone) : Enumerable.Empty<MenuItem>();
-            var item = hit.Item ?? entries.Select(x => x.Item).Concat(entries.SelectMany(x => Under(x.Item))).Concat(unshown).FirstOrDefault(m => Own(m, IdOf(m), gesture));
+            var item = hit.Item ?? entries.Select(x => x.Item).Concat(entries.SelectMany(x => Under(x.Item))).Concat(unshown).FirstOrDefault(m => Own(m, IdOf(m), gesture, AreaOf(menu)));   // an entry taken out of the menu has lost its own way up to it
             if (item == null) return MenuLetters.IsMenuKey(gesture) ? KeyResult.Used : KeyResult.NotHere;
             if (App.TestMode) Log.Info($"Menu: {gesture} -> {IdOf(item)}{(item.IsEnabled ? "" : " (greyed)")}");
             Run(menu, item);
@@ -117,11 +117,11 @@ public static class MenuKeys
         parent.Items.OfType<MenuItem>().Where(m => m.Visibility == Visibility.Visible).SelectMany(m => Under(m).Prepend(m));
 
     /// <summary>Does the key mean this entry by one of its action's own keys?</summary>
-    private static bool Own(MenuItem item, string id, string gesture)
+    private static bool Own(MenuItem item, string id, string gesture, Area? at)
     {
         if (MenuLetters.SortField(id) is { } sort)
             return gesture.Equals(ContextMenuBuilder.SortHotkey(sort), StringComparison.OrdinalIgnoreCase) || gesture.Equals(Shortcuts.Get($"sort.{sort}~2"), StringComparison.OrdinalIgnoreCase);
-        if (AreaOf((ItemsControl)item.Parent) is { } area && AreaKeys.ForEntry(area, id) is { } action)
+        if (at is { } area && AreaKeys.ForEntry(area, id) is { } action)
             return !action.MenuOnly && action.Keys.Any(k => k.StartsWith('=') ? k[1..] == gesture : Shortcuts.Is(k, gesture));
         return gesture.Equals(item.InputGestureText, StringComparison.OrdinalIgnoreCase);
     }

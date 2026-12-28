@@ -117,15 +117,15 @@ public static class AreaKeys
         [Area.Explorer] = "view viewtree tree.view1 tree.view2 tree.view3 tree.view4 tree.view5 tree.view6 sortby sorttree sortasc sortdesc more sortoptions groupby grouptree " +
             "choosesortsandhotkeys remembersortforeachfolder usethesamesortforallfolders resetthisfoldertothedefaultsort new newfile importdevice copysend copyto sendto " +
             "fav.choose fav.add fav.addself fav.addprogram fav.remove compress.7z compress.lock convertto mergepdfs checksumsandcompare findduplicates spacemap crop extract zipextract " +
-            "savedevice devicemore copy.device restore restoreall emptybin colourtag newtag edittags contextmenu showmoreoptions columns showhiddenitems showfileextensions " +
-            "showfiletypeiconsonthumbnails showfullpathinthetitlebar settings.newwindow settings.newtab settings.copyacross settings.infilehub settings.zip settings.media settings.all historylength",
+            "savedevice devicemore copy.device checksums restore restoreall emptybin colourtag newtag edittags contextmenu showmoreoptions columns showhiddenitems showfileextensions " +
+            "showfiletypeiconsonthumbnails showfullpathinthetitlebar notag showeverythingwithatag ascending descending settings.newwindow settings.newtab settings.copyacross settings.infilehub settings.zip settings.media settings.all historylength",
         [Area.Picture] = "timeperpicture",
         [Area.Video] = "slideshow timeperpicture",
         [Area.Pdf] = "newsignature",
         [Area.Pages] = "",
         [Area.Hub] = "openwith openhub openterminal newtab newwindow showinexplorer compress compress.7z compress.lock convertto crop copysend copyto sendto pin colourtag " +
-            "findduplicates spacemap contextmenu showmoreoptions checksumsandcompare mergepdfs",
-        [Area.Start] = "removefromthislist runasadministrator movetofront moveearlier movelater startmenusettings removefromstart restart sleep signout lock " +
+            "findduplicates spacemap contextmenu showmoreoptions checksumsandcompare checksums mergepdfs fav.choose fav.add fav.addself fav.addprogram fav.remove notag showeverythingwithatag newtag edittags",
+        [Area.Start] = "removefromthislist runasadministrator movetofront moveearlier movelater startmenusettings removefromstart restart sleep signout lock hibernate shutdown " +
             "newtab newwindow viewtree sorttree grouptree openhub cut pasteinto rename delete copysend copyto sendto compress compress.7z compress.lock convertto crop " +
             "showinexplorer colourtag checksumsandcompare mergepdfs findduplicates spacemap contextmenu showmoreoptions savedevice devicemore",
         [Area.Taskbar] = "autohidethetaskbar lockthetaskbar matchtaskbarsizesacrossmonitors positiononthismonitor windowbuttons showseconds showdate gobacktowindowstaskbar taskbarapp iconandtitle iconsonly groupwindowsofthesameapp onlythismonitorswindows allwindowsoneverytaskbar",

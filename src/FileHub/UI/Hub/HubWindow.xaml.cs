@@ -233,6 +233,9 @@ public partial class HubWindow : Window, IKeySurface
 
     private SearchPage? ShownSearch => _current == "search" ? Host.Content as SearchPage : null;
 
+    /// <summary>--menu open hub (test mode): the menu of the picked results.</summary>
+    internal void TestResultsMenu() => ShownSearch?.TestContextMenu();
+
     /// <summary>The window's own keys go first, then the settings results' or the search results' list.</summary>
     public IReadOnlyList<string> KeyStack()
     {

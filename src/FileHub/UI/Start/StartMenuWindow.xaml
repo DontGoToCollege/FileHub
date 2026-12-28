@@ -201,7 +201,7 @@
                     </Button>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" x:Name="PowerPanel">
                         <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource IconButton}" Content="&#xE713;" ToolTip="Settings" Click="Settings_Click"/>
-                        <Button common:KeyDispatcher.TipKey="-" Style="{StaticResource IconButton}" Content="&#xE7E8;" ToolTip="Power" Click="Power_Click"/>
+                        <Button x:Name="PowerBtn" common:KeyDispatcher.TipKey="-" Style="{StaticResource IconButton}" Content="&#xE7E8;" ToolTip="Power" Click="Power_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>

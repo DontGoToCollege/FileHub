@@ -246,6 +246,8 @@ public partial class SearchPage : UserControl
         else ShellUtil.Open(item.FullPath, Hwnd);
     }
 
+    internal void TestContextMenu() { if (Results.SelectedItems.Count > 0) OnContextMenu(Results.SelectedItems, false); }
+
     private void OnContextMenu(IReadOnlyList<FileItem> items, bool background)
     {
         if (background) return;

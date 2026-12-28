@@ -44,6 +44,17 @@ public static partial class SelfTest
         Eq("areas: no two actions of an area answer to one key", () => string.Join(",", areas.SelectMany(area => KeysOf(area).GroupBy(x => x.Key).Where(g => g.Select(x => x.Action).Distinct().Count() > 1 && !(area == Area.Pdf && g.Key == "SHIFT+C")).Select(g => $"{area}:{g.Key}"))), "");
         Eq("areas: every action names real shortcuts and has a key", () => string.Join(",", areas.SelectMany(area => AreaKeys.Actions(area)
             .Where(a => a.Keys.Any(k => !k.StartsWith('=') && Shortcuts.All.All(d => d.Id != (k.EndsWith("~2", StringComparison.Ordinal) ? k[..^2] : k))) || AreaKeys.Shown(a).Length == 0).Select(a => $"{area}:{a.Keys[0]}"))), "");
+        var all = ActionTable.All().ToArray();
+        Eq("areas: every key a badge or menu says reaches an action there", () => string.Join(",", areas.SelectMany(area =>
+        {
+            var stack = (area switch
+            {
+                Area.Explorer => "list,explorer", Area.Picture => "viewer", Area.Video => "video,viewer", Area.Pdf => "markup,pdf,viewer",
+                Area.Pages => "pdfpages", Area.Hub => "searchpage,hub,list", Area.Start => "startlist,start", _ => "taskbar",
+            }).Split(',');
+            return AreaKeys.Actions(area).Where(a => !a.MenuOnly && !a.Keys.All(k => k.StartsWith('='))
+                && !Resolver.Resolve(stack, AreaKeys.Shown(a), null, all, Shortcuts.Get).Any(h => !h.Action.Keys.Contains('*'))).Select(a => $"{area}:{AreaKeys.Shown(a)}");
+        })), "");
         Eq("areas: every menu entry is an action or declared none", () => string.Join(",", MenuLevels.SelectMany(l => l.Ids.Split(' ').Where(id => !AreaKeys.Declared(l.Area, id)).Select(id => $"{l.Area}:{id}"))), "");
         Eq("areas: no entry is both", () => string.Join(",", areas.SelectMany(area => AreaKeys.NoAction(area).Where(id => AreaKeys.ForEntry(area, id) != null).Select(id => $"{area}:{id}"))), "");
         Eq("areas: no letter twice in a menu", () => string.Join(",", MenuLevels.Where(l => MenuLetters.Assign(Level(l.Ids), l.Area).Where(k => k.Length > 0).GroupBy(k => k, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)).Select(l => l.Name)), "");

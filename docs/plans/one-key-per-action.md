@@ -1,4 +1,4 @@
-# One key per action (table for approval, 2026-12-28; nothing built yet)
+# One key per action (approved and built 2026-12-28; the table is now `Core\Keys\AreaKeys.cs`)
 
 ## The rules (approved)
 1. One key per action per area. The plain press, the menu letter and the Alt badge all read it.
@@ -222,3 +222,19 @@ Menu letters are from the code (not opened live).
 - Self-test: per area no two actions share a key; every shown key can be typed as a badge or is on the exceptions list.
 - App test, per area: tap Alt and log each badge with its action id (`Z=Button Crop [viewercrop]`); dump each menu (`--menu open` needs picture, PDF, Hub, Start and taskbar variants); `--press` each key and read `Keys: k -> place -> id`. Fail when button, menu and key differ, or a button or entry has no id and isn't on the leftover list.
 - `.claude\checks.json`: a toolbar `Button` without `TipKey`, or a `MenuItem` without `.Id`.
+
+## Built differently from the table above
+- **PDF, ⇧C** copies the link under the pointer and does nothing else; only **H** shows or hides the controls there.
+- **Video, seek and the next file:** the video area has no Z/X "previous/next file" (Z/X seek there, ⇧A/⇧D step files).
+- **Menu letters of entries with no action** are not the plan's examples (New 5, Sort I...): they come from the name,
+  from letters no action of the area uses, right-hand ones too. New opens with the letter it shows; in it, Folder is ⇧F.
+- **Start menu:** Open with (⇧Q) and Properties (Q) are actions there too, since its results have those entries.
+- **Ctrl+N** still opens the folder shown; **Ctrl+Shift+R** opens the folder picked in the list, as its menu entry does.
+- **A grouped taskbar button** is several windows, so Restore, Minimize, Maximize and Close do nothing on it (pick one in
+  the preview, or ⇧C for all). C closes the outlined window also where its menu only offers Close all.
+- **Badges:** while the viewer has the keys (or fills the window) the Explorer's own buttons get leftover letters, and
+  the other pane's buttons too. uosc's speed slider and timeline have no badge (they aren't buttons).
+- **Pictures' Crop** is also C for an animated picture (it crops as a video does).
+- **Explorer badge D is Delete** (it was New tab before): recycled, undone with Ctrl+Z.
+- **A clicked preview card** takes Copy, Open with (⇧T) and Show in folder (⇧B) from the keyboard; its other viewer keys do nothing, as they would act on the side pane behind it.
+- **Badges up:** a letter badge is pressed by the bare letter only; Shift+W is not W.

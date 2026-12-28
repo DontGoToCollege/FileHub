@@ -69,7 +69,7 @@ public static class ActionTable
         A("quickpreview", "list"), A("properties", "list", "properties,properties2"), A("open", "list", "open,open2"),
         A("opentab", "list"), A("openwith", "list"), A("openterminal", "list"), A("openhub", "list"), A("compress", "list"), A("showinexplorer", "list"), A("pin", "list"), A("permanentdelete", "list"), A("delete", "list"), A("rename", "list"),
         A("refresh", "list", also: true), A("uplist", "list"), A("copy", "list"), A("cut", "list"), A("paste", "list"), A("selectall", "list"),
-        A("newfolder", "list", also: true), A("up", "list", also: true), A("back", "list", also: true), A("forward", "list", also: true),
+        A("newfolder", "list", also: true), A("copypath", "list", also: true), A("up", "list", also: true), A("back", "list", also: true), A("forward", "list", also: true),
 
         // the Hub; "searchpage" is apart so its Esc also clears from the search box
         A("hubclear", "searchpage", "=Esc"),
@@ -84,6 +84,7 @@ public static class ActionTable
         A("pagesclose", "pdfpages", "=Esc"), A("pagesdelete", "pdfpages", "viewerdelete,=Delete,=Shift+Delete", also: true),
         A("pagesundo", "pdfpages", "undo,undo2", also: true), A("pagesredo", "pdfpages", "viewerredo", also: true), A("pagesselectall", "pdfpages", "selectall", also: true),
         A("pagesrotate", "pdfpages", "viewerrotate", also: true), A("pagesrotateleft", "pdfpages", "viewerrotateleft", also: true),
+        A("pagessaveas", "pdfpages", "viewersaveas", also: true),
 
         // taskbar pop-ups: what a pop-up doesn't use (Tab and Enter in the calendar) stays WPF's
         A("flyoutclose", "flyout", "=Esc"), A("flyoutmove", "flyout", "=Left,=Right,=Up,=Down,=Tab,=Shift+Tab", repeats: true),

@@ -71,7 +71,7 @@ public static partial class ContextMenuBuilder
         foreach (var (label, id) in new[] { ("Collapse all groups", "collapsegroups"), ("Expand all groups", "expandgroups") })
         {
             var mi = new MenuItem { Header = label, InputGestureText = Shortcuts.Get(id), IsEnabled = grouped };
-            mi.Click += (_, _) => command(id); menu.Items.Add(mi);
+            mi.Click += (_, _) => command(id); menu.Items.Add(mi.Id(id));
         }
         return menu;
     }
@@ -91,7 +91,7 @@ public static partial class ContextMenuBuilder
     }
 
     public static ContextMenu Build(FrameworkElement owner, IReadOnlyList<FileItem> items, string? folder, Action<string> command,
-        IReadOnlyCollection<string>? sortChoices = null, string? sortBy = null, bool sortDesc = false, string? groupBy = null)
+        IReadOnlyCollection<string>? sortChoices = null, string? sortBy = null, bool sortDesc = false, string? groupBy = null, bool windowsEntries = true)
     {
         var s = AppSettings.Current.ContextMenu;
         var menu = new ContextMenu();
@@ -265,14 +265,16 @@ public static partial class ContextMenuBuilder
             }
         }
 
-        // Windows shell items
-        if (s.ShellMode != ShellMenuMode.Hidden && !special && (paths.Count > 0 || realFolder != null) && !Responds(paths.Count > 0 ? paths[0] : realFolder!))
+        // Windows shell items. Not for a menu built only to run one of FileHub's own entries (a key): Windows' load on the UI
+        // thread and are only let go when a shown menu closes
+        bool shellEntries = windowsEntries && s.ShellMode != ShellMenuMode.Hidden && !special && (paths.Count > 0 || realFolder != null);
+        if (shellEntries && !Responds(paths.Count > 0 ? paths[0] : realFolder!))
         {
             // Windows' menu would wait on the UI thread until the drive spins up (seconds, "not responding")
             menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "Windows entries: the drive is waking up, right-click again", IsEnabled = false });
+            menu.Items.Add(new MenuItem { Header = "Windows entries: the drive is waking up, right-click again", IsEnabled = false }.Id("#waking"));
         }
-        else if (s.ShellMode != ShellMenuMode.Hidden && !special && (paths.Count > 0 || realFolder != null))
+        else if (shellEntries)
         {
             ShellContextMenu? shell = null;
             try
@@ -285,6 +287,7 @@ public static partial class ContextMenuBuilder
 
             if (shell != null)
             {
+                if (App.TestMode) Platform.Log.Info("Test menu: Windows entries loaded");
                 var entries = shell.RootEntries().Where(e => !IsDuplicate(e, s.HiddenShellItems)).ToList();
                 // collapse duplicate separators
                 var cleaned = new List<ShellMenuEntry>();
@@ -399,7 +402,7 @@ public static partial class ContextMenuBuilder
         if (e.Icon != null) mi.Icon = new System.Windows.Controls.Image { Source = e.Icon, Width = 16, Height = 16 };
         if (e.HasSubMenu)
         {
-            mi.Items.Add(new MenuItem { Header = "…", IsEnabled = false });
+            mi.Items.Add(new MenuItem { Header = "…", IsEnabled = false }.Id("#loading"));
             bool loaded = false;
             mi.SubmenuOpened += (_, _) =>
             {
@@ -407,7 +410,7 @@ public static partial class ContextMenuBuilder
                 loaded = true;
                 mi.Items.Clear();
                 foreach (var sub in shell.SubEntries(e)) mi.Items.Add(ToMenuItem(shell, sub));
-                if (mi.Items.Count == 0) mi.Items.Add(new MenuItem { Header = "(empty)", IsEnabled = false });
+                if (mi.Items.Count == 0) mi.Items.Add(new MenuItem { Header = "(empty)", IsEnabled = false }.Id("#empty"));
             };
         }
         else mi.Click += (_, _) => shell.Invoke(e);

@@ -7,6 +7,22 @@ namespace FileHub.UI.Controls;
 /// <summary>Key tips on the video player's own buttons: FileHub picks each badge (from the video area's keys) and uosc draws it.</summary>
 public partial class MediaPane
 {
+    /// <summary>A preview card's Open with or Show in folder by its key, asked of the window as its own buttons ask.</summary>
+    internal bool AskWindow(string command)
+    {
+        if (VideoMessage == null) return false;
+        VideoMessage.Invoke(new[] { command });
+        return true;
+    }
+
+    /// <summary>--menu open picture|video|pdf (test mode): the shown file's right-click menu, open.</summary>
+    internal void TestOpenMenu(string which)
+    {
+        if (which == "video") OnVideoRightClick();
+        else if (which == "pdf") _pdf?.TestOpenMenu();
+        else _view?.TestOpenMenu();
+    }
+
     /// <summary>The crop key of a picture, or of a video. A video's own key is used up while it can't be cropped yet, so it
     /// never turns the frame underneath instead.</summary>
     public bool CropByKey(bool video)

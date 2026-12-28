@@ -14,7 +14,19 @@ public static class KeyInput
 
     private static ModifierKeys? _handed;
 
-    public static ModifierKeys Modifiers => _sent?.Mods ?? _handed ?? Keyboard.Modifiers;
+    public static ModifierKeys Modifiers => _plain ? ModifierKeys.None : _sent?.Mods ?? _handed ?? Keyboard.Modifiers;
+
+    private static bool _plain;
+
+    /// <summary>Runs what a key or a menu entry asked for with no modifier counted: the Ctrl of Ctrl+E is part of the key, not
+    /// a Ctrl+click that opens a new tab.</summary>
+    public static void Plain(Action run)
+    {
+        bool was = _plain;
+        _plain = true;
+        try { run(); }
+        finally { _plain = was; }
+    }
 
     /// <summary>The key in hand came from the hook with a Ctrl that is no longer down for WPF's own boxes.</summary>
     public static bool CtrlOnlyHanded => _handed == ModifierKeys.Control && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control);

@@ -99,7 +99,7 @@ public static partial class KeyTips
             >= Key.NumPad0 and <= Key.NumPad9 => (char)('0' + (key - Key.NumPad0)),
             _ => default,
         };
-        if (c != default && (mods & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0 && Press(c)) return true;
+        if (c != default && mods == ModifierKeys.None && Press(c)) return true;   // Shift+W isn't W: Shift badges matched above
         if (on.Badges.Typed.Length == 0 && binds(gesture)) { Hide(); return false; }
         return true;
     }

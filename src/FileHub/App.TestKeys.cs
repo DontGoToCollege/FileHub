@@ -88,11 +88,41 @@ public partial class App
         _ => e.GetType().Name,
     };
 
-    /// <summary>--menu open [background] | dump &lt;file&gt; | close: the front pane's right-click menu; dump writes every level of
-    /// whichever menu is open, a line an entry: level, id, letter, enabled, label.</summary>
+    /// <summary>--menu open TitlePart:x:Name (Start:tile and Start:folder: the first such tile): its menu, as a right-click gives it.</summary>
+    private static void TestRightClick(string title, string name)
+    {
+        var w = Current.Windows.Cast<Window>().Reverse().FirstOrDefault(x => x.IsVisible && x.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+        static FrameworkElement? Tile(DependencyObject root, bool folder)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                if (c is Button { IsVisible: true, Tag: UI.Start.PinTile t } b && t.IsFolderShortcut == folder) return b;
+                if (Tile(c, folder) is { } found) return found;
+            }
+            return null;
+        }
+        var at = w == null ? null : name is "tile" or "folder" ? Tile(w, name == "folder") : FindVisible<FrameworkElement>(w, name);
+        if (at == null) { Log.Warn($"--menu: no {name} in a window titled {title}"); return; }
+        if (at is ListBox { SelectedIndex: < 0 } list) list.SelectedIndex = 0;
+        if (at.ContextMenu is { } menu) { menu.PlacementTarget = at; menu.IsOpen = true; }
+        else at.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right) { RoutedEvent = UIElement.MouseRightButtonUpEvent });
+    }
+
+    /// <summary>--menu open [background|picture|video|pdf|tree|hub|start|TitlePart:x:Name] | dump &lt;file&gt; | close: a surface's right-click menu (the
+    /// front pane's without a name); dump writes every level of whichever menu is open, a line an entry: level, id, letter,
+    /// enabled, label, area, and whether the entry is an action, declared none, or neither.</summary>
     private static void TestMenu(string does, string? with)
     {
-        if (does == "open") ExplorerWindow.Front?.ActivePane?.TestContextMenu(with == "background");
+        if (does == "open") switch (with)
+        {
+            case "picture" or "video" or "pdf": ExplorerWindow.Front?.ActivePane?.Media.TestOpenMenu(with); break;
+            case "tree": ExplorerWindow.Front?.ActivePane?.TestTreeMenu(); break;
+            case "hub": Current.Windows.OfType<UI.Hub.HubWindow>().FirstOrDefault()?.TestResultsMenu(); break;
+            case "start": Instance._start?.TestResultsMenu(); break;
+            case { } at when at.Split(':') is [var title, var name]: TestRightClick(title, name); break;
+            default: ExplorerWindow.Front?.ActivePane?.TestContextMenu(with == "background"); break;
+        }
         var menu = MenuKeys.Current;
         if (menu is not { IsOpen: true }) { Log.Warn("--menu: no menu open"); return; }
         if (does == "dump" && with != null)
@@ -105,7 +135,9 @@ public partial class App
             {
                 foreach (var (item, id, letter) in MenuKeys.Label(level))
                 {
-                    lines.Add(string.Join('\t', path, id, letter, item.IsEnabled ? "1" : "0", (item.Header as string ?? (item.Header as TextBlock)?.Text ?? "").Replace('\t', ' ')));
+                    var area = MenuKeys.AreaOf(level);
+                    lines.Add(string.Join('\t', path, id, letter, item.IsEnabled ? "1" : "0", (item.Header as string ?? (item.Header as TextBlock)?.Text ?? "").Replace('\t', ' '), area?.ToString() ?? "",
+                        area is not { } a ? "" : Core.Keys.AreaKeys.ForEntry(a, id) != null ? "action" : Core.Keys.AreaKeys.Declared(a, id) ? "none" : "UNDECLARED"));
                     if (!item.HasItems || !item.IsEnabled) continue;
                     item.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, item));   // Windows' submenus fill themselves only when opened
                     Walk(item, path + "/" + id);

@@ -47,8 +47,9 @@ or `dotnet build src\FileHub\FileHub.csproj` for a debug build. Building also co
 Everything in FileHub can be done from the keyboard, mostly with the left hand, and you can change every key. A key belongs to where you are: Delete on a mark in a PDF removes the mark, never the file.
 
 - **Key tips:** tap **Alt** and a letter appears on every button. Type it to press the button; Esc or Alt again puts them away.
-- **Menu letters:** right-click menus show a letter beside each entry (C copy, X cut, V paste, D delete, R rename and so on). Press the letter, or the action's own shortcut.
-- **Second, left-hand keys** for the ones on the right, for example Alt+E opens, Ctrl+D deletes, Alt+A goes back, Alt+W goes up, and Z and X step through pictures. The old keys still work. Typing a letter in a file list still jumps to a name.
+- **One key per action:** the letter on a button (Alt), the letter in a right-click menu and the key itself are the same everywhere in one area (File Explorer, pictures, video, PDF, File Hub, Start menu, taskbar), and changing a key changes all of them. In lists a bare letter jumps to a name, so there the key is Ctrl+letter (C is Ctrl+C); in viewers it is the bare letter (C crops a picture, R crops a video).
+- **Menu letters:** right-click menus show a letter beside each entry. Press the letter, or the action's own shortcut.
+- **Second, left-hand keys** for the ones on the right, for example Ctrl+E or Alt+E opens, Ctrl+R renames, Ctrl+D deletes, Alt+A goes back, Alt+W goes up, and Z and X step through pictures. The old keys still work. Typing a letter in a file list still jumps to a name.
 - **Win+Alt+Q** gives the keyboard to what never takes it: the strip under another program's Open or Save window, or FileHub's own taskbar. Press it again, or Esc, to go back. The tray icon's menu can be given a shortcut of its own.
 - **Hub, Shortcuts:** every action listed by where it works. Search them, press a key to see what it does, change a key, add a second one, or reset one action, one group or everything. Two actions on the same key in the same place are pointed out.
 

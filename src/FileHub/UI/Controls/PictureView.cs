@@ -175,14 +175,25 @@ public sealed class PictureView : Grid
         menu.Items.Add(snapLine);
         var snapLeft = Item("Snap left", () => ToolRequested?.Invoke("snapleft"));
         var snapRight = Item("Snap right", () => ToolRequested?.Invoke("snapright"));
-        _stage.ContextMenuOpening += (_, e) =>
+        void Ready()
         {
-            if (!HasPicture) e.Handled = true;
             Pane?.SlideshowMenu(menu);
             crop.Visibility = CanCrop?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
             snapLine.Visibility = snapLeft.Visibility = snapRight.Visibility = CanSnap?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
-        };
+        }
+        _ready = Ready;
+        _stage.ContextMenuOpening += (_, e) => { if (!HasPicture) e.Handled = true; Ready(); };
         _stage.ContextMenu = menu;
+    }
+
+    private Action? _ready;   // what the menu shows just now
+
+    /// <summary>--menu open picture (test mode).</summary>
+    internal void TestOpenMenu()
+    {
+        _ready?.Invoke();
+        _stage.ContextMenu!.PlacementTarget = _stage;
+        _stage.ContextMenu.IsOpen = true;
     }
 
     private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;

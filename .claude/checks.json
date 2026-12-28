@@ -98,6 +98,18 @@
         "tools/*"
       ],
       "why": "Never open the live meta.db from a script (a read likely corrupted it once). A script that reads a copy of its own gets an except here."
+    },
+    {
+      "find": "<(Toggle|Repeat)?Button(?=[\\s/>]|$)(?!.*KeyDispatcher\\.TipKey)",
+      "in": [
+        "src/FileHub/UI/Explorer/*.xaml",
+        "src/FileHub/UI/Controls/*.xaml",
+        "src/FileHub/UI/Hub/HubWindow.xaml",
+        "src/FileHub/UI/Hub/SearchPage.xaml",
+        "src/FileHub/UI/Start/*.xaml",
+        "src/FileHub/UI/Taskbar/TaskbarWindow.xaml"
+      ],
+      "why": "Every toolbar button names its action on the line that starts it: common:KeyDispatcher.TipKey=\"<shortcut id>\", or \"-\" for none (Core\\Keys\\AreaKeys)."
     }
   ]
 }

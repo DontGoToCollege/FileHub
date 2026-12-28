@@ -34,7 +34,7 @@ Test-App 28 {
   Start-Copy; Send "`"$P`""
 
   Sel a.txt; Focus list; Menu
-  Dump file @{ open = 'E'; openwith = 'W'; cut = 'X'; copy = 'C'; rename = 'R'; delete = 'D'; copysend = 'S'; compress = 'Z'; copypath = 'Shift+C'; showinexplorer = 'A'; pin = 'Shift+S'; colourtag = 'G'; properties = 'Q'; contextmenu = 'Shift+X' }
+  Dump file @{ open = 'E'; openwith = 'Shift+Q'; cut = 'X'; copy = 'C'; rename = 'R'; delete = 'D'; compress = 'B'; copypath = 'Shift+C'; showinexplorer = 'Shift+A'; pin = 'Shift+S'; properties = 'Q' }
   "  Windows entries: $(@($rows | Where-Object { $_.Id -like 'win:*' }).Count); without a letter: $(@($rows | Where-Object { !$_.Letter -and $_.On -eq '1' }).Count)"
   K R 'used \|.*keys=TextBox' 'R in the menu renames'
   K Esc 'used \|' 'Esc leaves the name'
@@ -52,7 +52,7 @@ Test-App 28 {
   Check (Wait-Until { !(Test-Path "$P\c.txt") } 'c.txt gone' 8 -Try) 'Ctrl+D recycles in the list too'
 
   Sel sub; Menu
-  Dump folder @{ open = 'E'; newtab = 'Shift+E'; newwindow = 'W'; viewtree = 'Shift+V'; sorttree = 'Shift+A'; grouptree = 'Shift+G'; openhub = 'F'; delete = 'D'; properties = 'Q' }
+  Dump folder @{ open = 'E'; newtab = 'Shift+E'; newwindow = 'Shift+R'; openhub = 'Shift+G'; delete = 'D'; properties = 'Q' }
   K E 'used \|.*at=sub' 'E in the menu opens the folder'
   Focus list
   K Alt+W 'used \|.*at=pics' 'Alt+W goes up'
@@ -60,12 +60,12 @@ Test-App 28 {
   K Alt+S 'used \|.*at=pics' 'Alt+S goes forward'
 
   Focus list; Menu background
-  Dump background @{ view = 'E'; sortby = 'A'; refresh = 'R'; 'win:new' = 'W'; paste = 'V'; copypath = 'Shift+C'; copysend = 'S'; openhub = 'F'; properties = 'Q' }
+  Dump background @{ refresh = 'F5'; paste = 'V'; copypath = 'Shift+C'; openhub = 'Shift+G'; properties = 'Q' }
   "  New: $(($rows | Where-Object Level -eq 'top/win:new' | ForEach-Object { "$($_.Label)[$($_.Id)]=$($_.Letter)" }) -join '; ')"
   # Folder is in New on every PC (FileHub's own or Windows'). Pressing F there is hands.ps1's, with a real menu: on the hidden
   # desktop WPF leaves menu mode as the submenu opens, so the key would run the top level's F.
-  Check ($rows | Where-Object { $_.Level -eq 'top/win:new' -and $_.Letter -ceq 'F' -and $_.Label -like '*Folder*' }) 'F is Folder in New'
-  K W 'used \|' 'W opens New'
+  Check ($rows | Where-Object { $_.Level -eq 'top/win:new' -and $_.Letter -ceq 'Shift+F' -and $_.Label -like '*Folder*' }) 'Shift+F is Folder in New'
+  K "$(($rows | Where-Object { $_.Level -eq 'top' -and $_.Id -eq 'win:new' }).Letter)" 'used \|' "New's letter opens New"
   Close-Menu; Menu background
   K Ctrl+Shift+N 'used \|' 'Ctrl+Shift+N in the menu'
   Check (Wait-Until { @(Get-ChildItem "$P" -Directory).Count -eq 2 } 'the folder' 8 -Try) 'Ctrl+Shift+N made a folder from the menu (its entry is under New)' "$((Get-ChildItem $P).Name)"

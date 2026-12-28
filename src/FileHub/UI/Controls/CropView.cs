@@ -85,7 +85,7 @@ public sealed class CropView : Grid
         _save.SetResourceReference(StyleProperty, "AccentButton");
         _save.ToolTip = "Save (Enter)"; _cancel.ToolTip = "Cancel (Esc)";
         AutomationProperties.SetName(_save, "Save crop"); AutomationProperties.SetName(_cancel, "Cancel crop");
-        Common.KeyDispatcher.SetTipKey(_save, "=Enter"); Common.KeyDispatcher.SetTipKey(_cancel, "=Esc");
+        Common.KeyDispatcher.SetTipKey(_save, "=Enter"); Common.KeyDispatcher.SetTipKey(_cancel, "=Esc"); Common.KeyDispatcher.SetTipKey(_copy, Common.KeyDispatcher.None);
         _save.Click += (_, _) => SaveRequested?.Invoke();
         _cancel.Click += (_, _) => CancelRequested?.Invoke();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { _copy, _save, _cancel, _busy } };

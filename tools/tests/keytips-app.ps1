@@ -29,7 +29,8 @@ function Press([string]$name, [string]$what) {
   $code = Code $name
   if (!$code) { Check $false $what "no badge for $name in: $($script:shown -join ' | ')"; return }
   $n = Count "KeyTips: $code -> "
-  foreach ($c in $code.ToCharArray()) { P "$c" | Out-Null }
+  # an action's badge is its key, typed whole ("Shift+D", "F5"); any other is one or two letters
+  if ($code -match '\+|^(F\d+|Enter|Delete|Space|Oem\d)$') { P $code | Out-Null } else { foreach ($c in $code.ToCharArray()) { P "$c" | Out-Null } }
   $ok = Wait-Until { (Count "KeyTips: $code -> ") -gt $n } $what 5 -Try
   Wait-Quiet
   Check $ok $what "typed $code"
@@ -113,7 +114,7 @@ Test-App 39 -Keep:$Look {
   Focus list
   # ------------------------------------------------------------ more than 36: pairs
   Tips
-  $pair = @($script:shown -match '^..=ListViewItem file') | Select-Object -First 1
+  $pair = @($script:shown -cmatch '^[HJKLUIOPNMY][A-Z]=ListViewItem file') | Select-Object -First 1
   Check ([bool]$pair) 'with many controls some badges are two keys' ($script:shown -join ' | ')
   if ($pair) {
     $code = $pair -replace '=.*'; $file = $pair -replace '^.*ListViewItem '

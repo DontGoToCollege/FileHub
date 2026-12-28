@@ -108,7 +108,12 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
             var card = pane.PreviewViewerWithKeys;
             var pdf = card ?? media;
             bool full = pane.ViewerState is ViewerState.Full or ViewerState.Fullscreen, viewer = media.IsKeyboardFocusWithin;
-            if (action.Place == "preview") return pane.QuickPreviewKey(action, gesture, repeat);
+            if (action.Place == "preview")
+            {
+                var did = KeyResult.NotHere;
+                KeyInput.Plain(() => did = pane.QuickPreviewKey(action, gesture, repeat));
+                return did;
+            }
             switch (action.Id)
             {
                 case "subtitles.key": return If(SearchWithKeys?.SubtitleKey(gesture) == true);
@@ -142,8 +147,14 @@ public partial class ExplorerWindow : IKeySurface, IKeyTipHost
                 return KeyResult.Used;
             }
             if (action.Place == "list") return pane.FileList.RunKey(action, gesture, repeat);
-            // a preview card only copies: the other viewer keys would reach the side pane behind it
-            if (action.Place is "video" or "pdf" or "viewer") return If(!text && (card == null ? RunMediaShortcut(action.Id, pane) : action.Id == "viewercopy" && card.PictureCommand("copy")));
+            // a preview card copies, opens with and shows in folder: the other viewer keys would reach the side pane behind it
+            if (action.Place is "video" or "pdf" or "viewer") return If(!text && (card == null ? RunMediaShortcut(action.Id, pane) : action.Id switch
+            {
+                "viewercopy" => card.PictureCommand("copy"),
+                "vieweropenwith" => card.AskWindow("openwith"),
+                "viewerfolder" => card.AskWindow("showinfolder"),
+                _ => false,
+            }));
         }
         RunShortcut(action.Id, pane);   // a window shortcut keeps its key even when it has nothing to do
         return KeyResult.Used;
