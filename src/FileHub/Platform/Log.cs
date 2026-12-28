@@ -84,15 +84,16 @@ public static class Paths
 {
     // data lives next to the exe ("FileHub-Data"); older versions used %LocalAppData%\FileHub, which is moved over on first start.
     // FILEHUB_DATA overrides both (used to run a debug build against the real data).
-    private static readonly string Portable = Path.Combine(AppContext.BaseDirectory, "FileHub-Data");
-    private static readonly string Legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileHub");
-    private static readonly string? Override = Environment.GetEnvironmentVariable("FILEHUB_DATA") is { Length: > 0 } o ? o : null;
-    // a data folder the owner moved elsewhere ("Move data folder" in Settings) is recorded next to the exe
+    internal static readonly string Portable = Path.Combine(AppContext.BaseDirectory, "FileHub-Data");
+    internal static readonly string Legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileHub");
+    internal static readonly string? Override = Environment.GetEnvironmentVariable("FILEHUB_DATA") is { Length: > 0 } o ? o : null;
+    // a data folder the owner moved elsewhere (Hub → Migration) is recorded next to the exe
     private static readonly string LocationFile = Path.Combine(AppContext.BaseDirectory, "FileHub-Data.location");
-    private static readonly string MoveFile = Path.Combine(AppContext.BaseDirectory, "FileHub-Data.move");   // pending move, done at next start
+    private static readonly string MoveFile = Path.Combine(AppContext.BaseDirectory, "FileHub-Data.move");   // asked for, done at next start: folder, DataOp
+    private static readonly string RunningFile = Path.Combine(AppContext.BaseDirectory, "FileHub-Data.copying");   // being done; found at a start: cut off
 
-    /// <summary>The next start moves the data folder (<see cref="PrepareDataDir"/>), which can take minutes.</summary>
-    public static bool MovePending => Override == null && ReadLine(MoveFile) != null;
+    /// <summary>A start moves or copies the data folder (<see cref="PrepareDataDir"/>), which can take minutes.</summary>
+    public static bool MovePending => Override == null && (File.Exists(MoveFile) || File.Exists(RunningFile));
 
     public static string DataDir { get; private set; } = Override ?? ReadLine(LocationFile) ?? (Directory.Exists(Portable) || !Directory.Exists(Legacy) ? Portable : Legacy);
 
@@ -113,33 +114,38 @@ public static class Paths
     }
 
     /// <summary>
-    /// Primary instance only, before anything opens the data: moves the old AppData folder next to the exe, then
-    /// carries out a move scheduled from Settings.
+    /// Primary instance only, before anything opens the data: moves the old AppData folder next to the exe, then carries
+    /// out what the Migration page asked for (<see cref="DataFolder"/>).
     /// </summary>
     public static void PrepareDataDir()
     {
         if (Override != null) return;
-        if (DataDir == Legacy && !File.Exists(LocationFile))
+        DataFolder.Recover(RunningFile, DataDir);
+        // never from a test copy: that AppData folder may be the owner's
+        if (DataDir == Legacy && !File.Exists(LocationFile) && !App.TestMode) Carry(DataOp.Move, Portable);
+        if (File.Exists(MoveFile))
         {
-            try { MoveTree(Legacy, Portable); DataDir = Portable; Repoint(Portable, Legacy, Portable); Log.Info($"Data moved from {Legacy} to {Portable}"); }
-            catch (Exception ex) { Log.Warn($"Data stays in {Legacy}; moving it next to the exe failed: {ex.Message}"); }
+            string[] job = [];
+            try { job = File.ReadAllLines(MoveFile); File.Delete(MoveFile); }
+            catch (Exception ex) { Log.Error("Couldn't read what was asked for the data folder", ex); }
+            // a move scheduled by an older version is just the folder
+            if (job.Length > 0) Carry(job.Length > 1 && Enum.TryParse(job[1], out DataOp op) ? op : DataOp.Move, job[0]);
         }
+        DataFolder.WriteMarker(DataDir, DataDir);
 
-        string? to = ReadLine(MoveFile);
-        if (to == null) return;
-        try { File.Delete(MoveFile); } catch { }
-        string from = DataDir;
-        try { MoveTree(from, to); }
-        catch (Exception ex) { Log.Error($"Moving the data folder to {to} failed; it stays in {from}", ex); return; }
-        DataDir = to;
-        Repoint(to, from, to);
-        try
+        static void Carry(DataOp op, string folder) => DataFolder.Run(op, folder, DataDir, Portable, Legacy, RunningFile, SwitchTo);
+    }
+
+    /// <summary>The one switch: the location file next to the exe (none: the folder beside it), flushed and swapped in.</summary>
+    private static void SwitchTo(string to)
+    {
+        if (string.Equals(to, Portable, StringComparison.OrdinalIgnoreCase)) File.Delete(LocationFile);
+        else
         {
-            if (string.Equals(to, Portable, StringComparison.OrdinalIgnoreCase)) File.Delete(LocationFile);
-            else File.WriteAllText(LocationFile, to);
+            using (var f = File.Create(LocationFile + ".tmp")) { f.Write(System.Text.Encoding.UTF8.GetBytes(to)); f.Flush(true); }
+            File.Move(LocationFile + ".tmp", LocationFile, overwrite: true);
         }
-        catch (Exception ex) { Log.Error("Couldn't record the new data location next to FileHub.exe", ex); }
-        Log.Info($"Data moved from {from} to {to}");
+        DataDir = to;
     }
 
     /// <summary>After a move: paths that settings.json and tags.json (in <paramref name="dir"/>) store under the old data folder,
@@ -170,40 +176,13 @@ public static class Paths
         }
     }
 
-    /// <summary>Validates a folder picked in Settings and records it for the move at the next start. Returns an error, or null.</summary>
-    public static string? ScheduleMove(string folder)
+    /// <summary>Checks what was asked and records it for the next start. Returns an error, or null.</summary>
+    public static string? Schedule(DataOp op, string folder)
     {
-        try
-        {
-            string full = Path.GetFullPath(folder.Trim().Trim('"'));
-            // the picked folder gets a FileHub-Data folder inside it, unless it already is one
-            string to = string.Equals(Path.GetFileName(full.TrimEnd('\\')), "FileHub-Data", StringComparison.OrdinalIgnoreCase) ? full.TrimEnd('\\') : Path.Combine(full, "FileHub-Data");
-            string cur = DataDir.TrimEnd('\\');
-            if (string.Equals(to, cur, StringComparison.OrdinalIgnoreCase)) return "FileHub's data is already in that folder.";
-            if (to.StartsWith(cur + "\\", StringComparison.OrdinalIgnoreCase)) return "Pick a folder outside the current data folder.";
-            if (Directory.Exists(to) && Directory.EnumerateFileSystemEntries(to).Any()) return $"{to} already has files in it. Pick another folder.";
-            File.WriteAllText(MoveFile, to);
-            return null;
-        }
-        catch (Exception ex) { return "Couldn't prepare the move: " + ex.Message; }
-    }
-
-    /// <summary>Moves a folder (renames on the same drive, copies then deletes across drives). 'to' must not exist or be empty.</summary>
-    private static void MoveTree(string from, string to)
-    {
-        if (Directory.Exists(to)) Directory.Delete(to);   // empty (checked when scheduled); throws if not, leaving everything as is
-        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-        if (string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase)) { Directory.Move(from, to); return; }
-        try { CopyTree(from, to); }
-        catch { try { Directory.Delete(to, true); } catch { } throw; }   // half a copy: drop it, the original is untouched
-        try { Directory.Delete(from, true); }
-        catch (Exception ex) { Log.Warn($"Data copied to {to}, but the old folder {from} couldn't be fully removed: {ex.Message}"); }
-    }
-
-    private static void CopyTree(string from, string to)
-    {
-        Directory.CreateDirectory(to);
-        foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
-        foreach (var d in Directory.GetDirectories(from)) CopyTree(d, Path.Combine(to, Path.GetFileName(d)));
+        if (Override != null) return "The data folder is set by FILEHUB_DATA, so it can't be changed here.";
+        var (error, source, target) = DataFolder.Check(op, folder, DataDir, Portable);
+        if (error != null) return error;
+        try { File.WriteAllLines(MoveFile, [op is DataOp.Use or DataOp.Bring ? source : target, op.ToString()]); return null; }
+        catch (Exception ex) { return "Couldn't prepare it: " + ex.Message; }
     }
 }

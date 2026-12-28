@@ -1,0 +1,40 @@
+<UserControl x:Class="FileHub.UI.Hub.MigrationPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,20" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock Text="Migration" Style="{StaticResource Title}"/>
+            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,14"
+                       Text="FileHub's own data: your settings, the file index, the content database, thumbnails and logs. By default it sits in a FileHub-Data folder beside FileHub.exe."/>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Where the data is" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="WhereText" TextWrapping="Wrap"/>
+                    <Grid x:Name="SizeGrid" Margin="0,8,0,0" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    </Grid>
+                    <Button x:Name="OpenButton" Content="Open data folder" Click="Open_Click" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel x:Name="Actions">
+                    <TextBlock Text="Move, copy or bring your data" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,0,0,10"
+                               Text="Each of these restarts FileHub. Copies are read back from the disk and compared byte for byte; if anything fails or you press Cancel, the data you have now stays in use, unchanged. Nothing is written into a folder that already has files."/>
+                    <Button x:Name="MoveButton" Content="Move to a folder…" Click="Move_Click" HorizontalAlignment="Left" MinWidth="220"/>
+                    <TextBlock Text="The old folder goes to the Recycle Bin after the copy is checked. If the bin can't take it, it is kept." TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,3,0,10"/>
+                    <Button x:Name="CopyButton" Content="Copy to a folder…" Click="Copy_Click" HorizontalAlignment="Left" MinWidth="220"/>
+                    <TextBlock Text="A backup, or a copy to take to another PC. FileHub keeps using the data it has." TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,3,0,10"/>
+                    <Button x:Name="UseButton" Content="Use an existing folder…" Click="Use_Click" HorizontalAlignment="Left" MinWidth="220"/>
+                    <TextBlock Text="Point FileHub at data you already have, where it is, so you don't start from nothing. The data you have now is left where it is." TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,3,0,10"/>
+                    <Button x:Name="BringButton" Content="Copy an existing folder here…" Click="Bring_Click" HorizontalAlignment="Left" MinWidth="220"/>
+                    <TextBlock Text="Copies data you already have next to FileHub.exe and uses the copy. Neither the source nor your data now is changed." TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,3,0,10"/>
+                    <Button x:Name="DefaultButton" Content="Back to the default" Click="Default_Click" HorizontalAlignment="Left" MinWidth="220"/>
+                    <TextBlock x:Name="DefaultText" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
