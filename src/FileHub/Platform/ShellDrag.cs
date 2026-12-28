@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using IComDataObject = System.Runtime.InteropServices.ComTypes.IDataObject;
 
 namespace FileHub.Platform;
@@ -367,7 +368,7 @@ public static class ShellDrag
     }
 
     /// <summary>One dragged file's bytes: the local copy is made (Fetch) at the first read, not when the drag starts.</summary>
-    private sealed class FileStreamOnDemand : System.Runtime.InteropServices.ComTypes.IStream
+    internal sealed class FileStreamOnDemand : System.Runtime.InteropServices.ComTypes.IStream
     {
         private readonly VirtualFile _file;
         private System.IO.FileStream? _fs;
@@ -377,11 +378,24 @@ public static class ShellDrag
         private System.IO.FileStream Open()
         {
             if (_fs != null) return _fs;
-            string? local = _file.Fetch();
+            string? local = Fetch();
+            if (_fs != null) return _fs;   // a second call got here while the messages went on
             if (local == null) { Log.Warn($"Virtual drag: couldn't get {_file.Name}"); Marshal.ThrowExceptionForHR(unchecked((int)0x8003001E)); }   // STG_E_READFAULT
             _fs = new System.IO.FileStream(local!, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
             _fs.Position = _pos;
             return _fs;
+        }
+
+        /// <summary>Another program's drop reads on the window's thread (the data object was made there) and the copy takes
+        /// seconds a video: it's made on a pool thread while the window's messages keep going.</summary>
+        private string? Fetch()
+        {
+            if (Dispatcher.FromThread(Thread.CurrentThread) == null) return _file.Fetch();
+            var frame = new DispatcherFrame();
+            var copy = Task.Run(_file.Fetch);
+            copy.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+            return copy.IsCompletedSuccessfully ? copy.Result : null;   // not done = FileHub is closing: the drop gets an error, never part of a file
         }
 
         public void Read(byte[] pv, int cb, IntPtr pcbRead)

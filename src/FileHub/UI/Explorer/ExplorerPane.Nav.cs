@@ -48,13 +48,36 @@ public partial class ExplorerPane
         if (SavedSearchesNode() is { } saved) _navRoots.Add(saved);
         if (TagsNode() is { } tags) _navRoots.Add(tags);
         var pc = new NavNode { Name = "This PC", Path = ExplorerTab.ThisPcPath, Glyph = "" };
-        List<(string Id, string Name)> phones = new();
-        try { phones = Core.Shell.PortableDevices.Phones(); }
-        catch (Exception e) { Platform.Log.Warn("Nav portable devices: " + e.Message); }
-        foreach (var n in PcChildren(phones)) pc.Children.Add(n);
+        foreach (var n in PcChildren(Core.Shell.PortableDevices.LastPhones)) pc.Children.Add(n);
         pc.IsExpanded = true;
         _navRoots.Add(pc);
         _navRoots.Add(new NavNode { Name = "Network", Path = NetworkPlaces.NetworkPath, Glyph = "\uE968", HasChildrenOnDisk = false });
+        ReadPhones();
+    }
+
+    /// <summary>Asks Windows for the phones off the window's thread (the tree shows the ones last found meanwhile).</summary>
+    private void ReadPhones() => Task.Run(() =>
+    {
+        try { var phones = Core.Shell.PortableDevices.Phones(); Dispatcher.BeginInvoke(() => ShowPhones(phones)); }
+        catch (Exception e) { Platform.Log.Warn("Nav portable devices: " + e.Message); }
+    });
+
+    /// <summary>Brings This PC's phones up to date, touching nothing when they're already the ones shown.</summary>
+    private void ShowPhones(List<(string Id, string Name)> phones)
+    {
+        if (_navRoots.FirstOrDefault(n => n.Path == ExplorerTab.ThisPcPath) is not { } pc) return;
+        var shown = pc.Children.Where(c => Core.Shell.WpdService.IsWpd(c.Path)).ToList();
+        var gone = shown.Where(c => !phones.Any(p => c.Path == ExplorerTab.WpdPrefix + p.Id)).ToList();
+        var added = phones.Where(p => !shown.Any(c => c.Path == ExplorerTab.WpdPrefix + p.Id)).ToList();
+        if (gone.Count == 0 && added.Count == 0) return;
+        foreach (var n in gone) pc.Children.Remove(n);
+        foreach (var (id, name) in added) pc.Children.Add(PhoneNode(id, name));
+        UpdateNavSelection();   // a tab reopened on a phone gets its row picked
+    }
+
+    private static NavNode PhoneNode(string id, string name)
+    {
+        var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); return n;
     }
 
     /// <summary>This PC's drives, then the phones given.</summary>
@@ -70,7 +93,7 @@ public partial class ExplorerPane
             }
             catch { }
         }
-        foreach (var (id, name) in phones) { var n = new NavNode { Name = name, Path = ExplorerTab.WpdPrefix + id, Glyph = "" }; n.AddPlaceholder(); list.Add(n); }
+        foreach (var (id, name) in phones) list.Add(PhoneNode(id, name));
         return list;
     }
 

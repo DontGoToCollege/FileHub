@@ -14,6 +14,7 @@ public static class PortableDevices
     /// <summary>The portable devices plugged in now, as (pnp id, friendly name).</summary>
     public static List<(string Id, string Name)> List()
     {
+        Platform.Log.OffUiThread("Listing phones (WPD)");
         var list = new List<(string, string)>();
         var mgr = (IPortableDeviceManager)new PortableDeviceManager();
         uint count = 0;
@@ -34,7 +35,10 @@ public static class PortableDevices
 
     /// <summary>The devices worth showing as portable devices: phones, cameras… A USB stick (a "wpdbusenum" id) is
     /// listed here too but already has a drive letter.</summary>
-    public static List<(string Id, string Name)> Phones() => List().Where(d => !d.Id.Contains("wpdbusenum", StringComparison.OrdinalIgnoreCase)).ToList();
+    public static List<(string Id, string Name)> Phones() => LastPhones = List().Where(d => !d.Id.Contains("wpdbusenum", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>What the last <see cref="Phones"/> found: all the window's thread may show without asking Windows.</summary>
+    public static List<(string Id, string Name)> LastPhones { get; private set; } = new();
 
     /// <summary>True when any portable device is connected (an iPhone shows up here even with Apple's daemon stopped).</summary>
     public static bool Any() => List().Count > 0;

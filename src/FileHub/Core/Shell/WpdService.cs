@@ -95,9 +95,10 @@ public static class WpdService
     /// reconnects and restarts (object ids may not). Null for a path we haven't listed.</summary>
     public static string? ThumbKey(string path) => _entry.TryGetValue(path, out var e) ? "wpd:" + e.Name + "|" + e.Size : null;
 
-    /// <summary>Copies a device file's bytes to a stream (for opening or exporting). Runs on the WPD thread.</summary>
-    public static void CopyTo(string path, Stream dest, Action<int>? progress = null)
-        => Run<object?>(() => { var (pnp, obj) = Parse(path); Device(pnp)?.CopyTo(obj, dest, progress); return null; }, Parse(path).Pnp);
+    /// <summary>Copies a device file's bytes to a stream (for opening or exporting). Runs on the WPD thread. False when the
+    /// phone couldn't give all of it.</summary>
+    public static bool CopyTo(string path, Stream dest, Action<int>? progress = null)
+        => Run(() => { var (pnp, obj) = Parse(path); if (Device(pnp) is not { } d) return false; d.CopyTo(obj, dest, progress); return true; }, Parse(path).Pnp);
 
     /// <summary>The file as a local copy, made once and reused while its size still matches — what Copy, Open with and
     /// Windows' menu work on. Null when it couldn't be copied (the caller says so).</summary>
@@ -116,9 +117,10 @@ public static class WpdService
             if (File.Exists(local) && (e == null || new FileInfo(local).Length == e.Size)) return local;
             Directory.CreateDirectory(dir);
             string tmp = local + ".fhpart";
-            using (var fs = File.Create(tmp)) CopyTo(path, fs);
+            bool whole;
+            using (var fs = File.Create(tmp)) whole = CopyTo(path, fs);
             long got = new FileInfo(tmp).Length;
-            if (e != null ? got != e.Size : got == 0) { File.Delete(tmp); return null; }   // the device stopped part way
+            if (!whole || (e != null ? got != e.Size : got == 0)) { File.Delete(tmp); return null; }   // the device stopped part way
             File.Move(tmp, local, true);
             if (e != null && e.ModifiedUtc != default) File.SetLastWriteTimeUtc(local, e.ModifiedUtc);
             return local;

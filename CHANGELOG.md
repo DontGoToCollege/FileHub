@@ -8,6 +8,8 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - While the quick preview deletes a file, other keys keep their Ctrl and Shift (a long delete could take Ctrl+C as a plain C).
 - The bar under Open and Save windows can no longer get stuck looking for the window it belongs to.
 - The test Sandboxes make no sound on this PC.
+- Dragging photos or videos from a phone to another program no longer freezes FileHub while they copy.
+- Opening a window no longer waits for Windows to list the connected phones.
 
 ## 0.3.256
 
