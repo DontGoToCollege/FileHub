@@ -25,4 +25,7 @@ public static partial class Sizing
         while (need(level) > room && level < levels - 1) level++;
         return level;
     }
+
+    /// <summary>The space map's side list: a bit over a quarter of the window, leaving the map most of it.</summary>
+    public static double SpaceMapList(double window) => Math.Clamp(Math.Round(window * 0.28), 220, 340);
 }

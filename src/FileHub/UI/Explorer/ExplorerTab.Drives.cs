@@ -52,7 +52,7 @@ public sealed partial class ExplorerTab
     }
 
     /// <param name="kinds">This PC: Type says what kind of drive (the space has its own column).</param>
-    private static void AddDrives(List<FileItem> list, bool kinds)
+    internal static void AddDrives(List<FileItem> list, bool kinds)
     {
         var drives = DriveInfo.GetDrives();
         var reads = drives.Select(ReadDrive).ToArray();

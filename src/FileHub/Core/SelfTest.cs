@@ -481,6 +481,7 @@ public static partial class SelfTest
         OpenSaveChecks();
         UpdateChecks();
         ScreenSizingChecks();
+        SpaceMapChecks();
         Pdf.PdfSelfTest.Run();
         Ocr();
         Merging();

@@ -97,7 +97,7 @@ public static class ActionTable
         A("bartaskmgr", "taskbar"), A("bardesktop", "taskbar"), A("barsettings", "taskbar"),
         // the space map's blocks
         A("spacemove", "spacemap", "=Left,=Right,=Up,=Down", repeats: true), A("spaceopen", "spacemap", "=Enter"), A("spacemenu", "spacemap", "=Apps,=Shift+F10"),
-        A("spaceup", "spacemap", "uplist,up", also: true), A("spaceback", "spacemap", "back,back2", also: true),
+        A("spaceup", "spacemap", "uplist,up", also: true), A("spaceback", "spacemap", "back,back2", also: true), A("spaceaddress", "spacemap", "address,address2", also: true),
         A("stripup", "strip", "=Up", repeats: true), A("stripdown", "strip", "=Down", repeats: true), A("stripopen", "strip", "=Enter"), A("stripclose", "strip", "=Esc"), A("strippick", "strip", "=Ctrl+Enter"),
     };
 
