@@ -118,13 +118,19 @@ Left hand only: `1-5 QWERT ASDFG ZXCVB`, plus Shift+letter. One action keeps one
 ## Run log: baseline (set 2026-12-28 01:00, clock time)
 | Stage | Goal | Actual |
 |---|---|---|
-| 1a | 3h30 (app code 1h15, key tests 45m, running tests 50m, review 30m, release 10m) | |
-| 1b | 2h30 | |
-| 2 | 2h30 | |
-| 3 | 2h30 | |
-| 4 | 2h | |
-| 5 | 1h30 | |
-| All | 14h30 one stage after another | |
+| 1a | 3h30 (app code 1h15, key tests 45m, running tests 50m, review 30m, release 10m) | 01:10-02:06 (56m), built and tested |
+| 1b | 2h30 | 02:09-02:38 (29m) |
+| 2 | 2h30 | 02:16-02:51 (35m) |
+| 3 | 2h30 | 02:54-03:19 (25m) |
+| 4 | 2h | 02:54-03:16 (22m) |
+| 5 | 1h30 | 02:09-02:26, merge 02:53-03:00 (24m) |
+| All | 14h30 one stage after another | 01:08-04:56 (3h48), released as 0.3.254 |
+| Join and review | (inside the stages) | all six joined 03:23; joint review 6m, finishing 31m, done 03:52 |
+| Test on the finished build | (inside the stages) | 03:53-04:51 (58m): two new checks proven 34m, full list 15m, the tiled check 9m |
+| Release | 10m a stage | 04:51-04:56 (5m) |
 
 The goals assumed one stage at a time with a release each. The owner then chose an unattended overnight run
 (2026-12-28 01:08): stages in parallel lanes where the files allow, one grouped release, no approval stops.
+
+The goals foresaw the building and its tests; they didn't foresee how much parallel lanes and one release would save, nor that the
+longest stretch left would be the new checks themselves: every failure in the final run was a fault in a test, not in the app.
