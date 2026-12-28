@@ -71,7 +71,9 @@ if ($Only -contains 'slides') {
 }
 
 if ($Only -contains 'drag') {
-  Get-ChildItem "$PSScriptRoot\..\..\FileHub-Library\7zip" -File | ForEach-Object { [void](Copy-ToTestPC $_.FullName 'C:\Test\FileHub-Library\7zip') }
+  # (the library isn't in git: proving against the last release, only the real project has it)
+  $root = if ($env:TESTS_PROJECT) { $env:TESTS_PROJECT } else { "$PSScriptRoot\..\.." }
+  Get-ChildItem "$root\FileHub-Library\7zip" -File | ForEach-Object { [void](Copy-ToTestPC $_.FullName 'C:\Test\FileHub-Library\7zip') }
   $made = Invoke-TestPC { $env:FILEHUB_DATA = 'C:\Test\data'; $env:FILEHUB_INSTANCE = 'maker'; $env:FILEHUB_LIBRARY = 'C:\Test\FileHub-Library'; $env:FILEHUB_TEST_PASSWORD = 'open7'
     (Start-Process C:\Test\FileHub.exe -ArgumentList '--test', '--zip', 'make', 'C:\Work\locked.zip', 'C:\Work\in' -Wait -PassThru).ExitCode }
   if ($made -ne 0) { throw "no archive to drag from: exit $made" }
@@ -93,6 +95,8 @@ if ($Only -contains 'keys') {
   function Folders { [int](Invoke-TestPC { @(Get-ChildItem C:\Work\keys -Directory).Count }) }
   function Hot { "$(Invoke-TestPC { Get-Content C:\Test\hot.txt -ErrorAction SilentlyContinue })" }
   function Lies([string]$Name) { [bool](Invoke-TestPC { param($n) $t = [Diagnostics.Stopwatch]::StartNew(); while (!(Test-Path "C:\Work\keys\$n") -and $t.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 50 }; Test-Path "C:\Work\keys\$n" } $Name) }
+  # the drag section's window lies over the spot the other program opens at: out of its way, or the click there lands on FileHub
+  Start-TestApp conhost.exe '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Test\hands-guest.ps1 in 20 60 900 800'
   Start-TestApp conhost.exe "$guest other"
   if ("$(Until { Get-Content C:\Test\hot.on -ErrorAction SilentlyContinue } 30)" -ne 'ok') { throw "the other program didn't get its hotkeys" }
   Open 'C:\Work\keys'; Press "'k-one.txt'"; Calm
@@ -101,7 +105,7 @@ if ($Only -contains 'keys') {
   Keys 0x11, 0x10, 0x4E 800; Calm
   Must 'in front, FileHub takes Ctrl+Shift+N from a program that registered it' ((Folders) -eq 1 -and !(Hot)) "folders: $(Folders); other: $(Hot)"
   Keys $ESC 500
-  Invoke-TestClick 1690 140; Start-Sleep 1; Keys 0x11, 0x10, 0x4E 800
+  Invoke-TestClick 1690 140; Start-Sleep 1; if ($Shots) { Save-TestScreen "$Shots\other.png" }; Keys 0x11, 0x10, 0x4E 800
   Must 'with the other program in front, the key is its own' ((Folders) -eq 1 -and (Hot) -match 'CSN') "folders: $(Folders); other: $(Hot)"
   Press "'k-two.txt'"; Calm
 

@@ -25,7 +25,7 @@ function Dump($name, [hashtable]$usual) {
 }
 function Close-Menu { Send '--menu close' -Log 'Test menu close:' -Seconds 8 | Out-Null; Focus list }
 
-Test-App 30 {
+Test-App 28 {
   New-Data @{ Index = @{ GetLibrary = $false }; ContextMenu = @{ FavoriteFolders = @(1..7 | ForEach-Object { "$T\fav$_" }); Items = @(1..3 | ForEach-Object { @{ Label = "Mine $_"; Command = 'cmd.exe'; Arguments = '/c exit'; ForBackground = $true } }) }
              Explorer = @{ TerminalCommand = 'cmd.exe /c exit' } }   # a stray T must start nothing that stays
   $P = "$T\pics"
@@ -62,14 +62,13 @@ Test-App 30 {
   Focus list; Menu background
   Dump background @{ view = 'E'; sortby = 'A'; refresh = 'R'; 'win:new' = 'W'; paste = 'V'; copypath = 'Shift+C'; copysend = 'S'; openhub = 'F'; properties = 'Q' }
   "  New: $(($rows | Where-Object Level -eq 'top/win:new' | ForEach-Object { "$($_.Label)[$($_.Id)]=$($_.Letter)" }) -join '; ')"
+  # Folder is in New on every PC (FileHub's own or Windows'). Pressing F there is hands.ps1's, with a real menu: on the hidden
+  # desktop WPF leaves menu mode as the submenu opens, so the key would run the top level's F.
+  Check ($rows | Where-Object { $_.Level -eq 'top/win:new' -and $_.Letter -ceq 'F' -and $_.Label -like '*Folder*' }) 'F is Folder in New'
   K W 'used \|' 'W opens New'
-  # Folder is in New on every PC (FileHub's own or Windows'); a text document isn't always among Windows' kinds
-  K F 'used \|' 'F in New'
-  Check (Wait-Until { @(Get-ChildItem "$P" -Directory).Count -eq 2 } 'the folder' 8 -Try) 'W then F made a folder' "$((Get-ChildItem $P).Name)"
-  K Esc 'used \||passed \|' 'leave a name being typed'
-  Focus list; Menu background
+  Close-Menu; Menu background
   K Ctrl+Shift+N 'used \|' 'Ctrl+Shift+N in the menu'
-  Check (Wait-Until { @(Get-ChildItem "$P" -Directory).Count -eq 3 } 'the folder' 8 -Try) 'Ctrl+Shift+N made a folder from the menu (its entry is under New)' "$((Get-ChildItem $P).Name)"
+  Check (Wait-Until { @(Get-ChildItem "$P" -Directory).Count -eq 2 } 'the folder' 8 -Try) 'Ctrl+Shift+N made a folder from the menu (its entry is under New)' "$((Get-ChildItem $P).Name)"
   Check $true 'ran to the end'
 }
 "MENU LETTERS: $($script:failed.Count) bad"
