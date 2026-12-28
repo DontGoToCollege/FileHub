@@ -32,7 +32,7 @@ The owner asked for research and notes only. Start nothing here without their go
 | 26 | Volume mixer and media controls on the taskbar | after the volume panel (2) | M |
 | 27 | Own Alt+Tab | shell doc, "Other shell work" | M |
 
-**Not wanted** (left unticked; don't propose again): 3 "Wake drive" button, 4 indexing stepping aside for opens, 13 skipping code libraries and caches, 14 capping unknown text files, 15 thumbnail WebP, 16 shorter prefix lists, 17 disk-order reading, 18 duplicates indexed once, 19 slimmer details tables, 20 less RAM, 21 looser search for odd files, 23 drive health warnings, 24 folder backup. The research docs still describe some of them.
+**Not wanted at this time** (not a permanent no: fine to bring up again when relevant, the owner may have forgotten them): 3 "Wake drive" button, 4 indexing stepping aside for opens, 13 skipping code libraries and caches, 14 capping unknown text files, 15 thumbnail WebP, 16 shorter prefix lists, 17 disk-order reading, 18 duplicates indexed once, 19 slimmer details tables, 20 less RAM, 21 looser search for odd files, 23 drive health warnings, 24 folder backup. The research docs still describe some of them.
 
 ## Suggested order
 1. Log open times (11), the sleeping-drive viewer and waking together (1, 2), drive-ID gaps (5 above), taskbar targets (2 above).
