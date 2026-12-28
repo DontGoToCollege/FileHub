@@ -7,6 +7,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 ### Fixed
 - While the quick preview deletes a file, other keys keep their Ctrl and Shift (a long delete could take Ctrl+C as a plain C).
 - The bar under Open and Save windows can no longer get stuck looking for the window it belongs to.
+- The test Sandboxes make no sound on this PC.
 
 ## 0.3.256
 

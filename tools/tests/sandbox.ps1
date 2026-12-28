@@ -19,7 +19,7 @@ Copy-Item "$PSScriptRoot\sandbox-agent.ps1" $Work
   <Networking>Disable</Networking><ClipboardRedirection>Disable</ClipboardRedirection><PrinterRedirection>Disable</PrinterRedirection>
   <AudioInput>Disable</AudioInput><VideoInput>Disable</VideoInput><MemoryInMB>4096</MemoryInMB>
   <MappedFolders><MappedFolder><HostFolder>$Work</HostFolder><SandboxFolder>C:\Share</SandboxFolder></MappedFolder></MappedFolders>
-  <LogonCommand><Command>powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Share\sandbox-agent.ps1</Command></LogonCommand>
+  <LogonCommand><Command>cmd /c net stop audiosrv /y &amp; powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\Share\sandbox-agent.ps1</Command></LogonCommand>
 </Configuration>
 "@ | Set-Content "$Work\test.wsb" -Encoding utf8
 Add-Type @'

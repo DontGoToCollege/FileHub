@@ -1,6 +1,13 @@
 {
   "rules": [
     {
+      "find": "<LogonCommand>(?!.*net stop audiosrv)",
+      "in": [
+        "tools/tests/*.ps1"
+      ],
+      "why": "A test Sandbox is silent, or its sounds play on the owner's PC: start the LogonCommand with cmd /c net stop audiosrv /y &amp;."
+    },
+    {
       "find": "^(?!.*previewopen).*KeyInput\\.Plain\\(.*QuickPreviewKey",
       "in": [
         "src/FileHub/*.cs"
