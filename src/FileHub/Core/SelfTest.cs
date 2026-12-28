@@ -447,6 +447,11 @@ public static partial class SelfTest
         Eq("a phone file dragged out: the window goes on while it's copied", PhoneDragChecks, "");
         Eq("what a paste takes first", () => $"{Core.Shell.PasteAsFile.Choose(true, true, true)}{Core.Shell.PasteAsFile.Choose(false, true, true)}{Core.Shell.PasteAsFile.Choose(false, false, true)}{Core.Shell.PasteAsFile.Choose(false, false, false)}", "ftp-");
 
+        Eq("taskbar system icons each open their own page", () =>
+        {
+            const string net = UI.Taskbar.TaskbarManager.NetworkIcon, vol = UI.Taskbar.TaskbarManager.VolumeIcon, bat = UI.Taskbar.TaskbarManager.BatteryIcon;
+            return string.Join(" ", new[] { net, vol, bat }.SelectMany(k => new[] { false, true }.Select(r => UI.Taskbar.TaskbarManager.SystemTarget(k, r))));
+        }, "ms-availablenetworks: ms-settings:network-status ms-settings:sound ms-settings:apps-volume ms-settings:powersleep ms-settings:powersleep");
         Eq("tile sound", () =>
         {
             static int K(params (bool, long)[] t) => UI.Controls.TileRules.KeepSound(t);

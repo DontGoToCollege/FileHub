@@ -474,8 +474,10 @@ public static class TrayView
             Send((TrayItem)b.Tag, 0x200);   // WM_MOUSEMOVE: some programs refresh their tooltip on it
         };
         Point? downAt = null;
+        bool again = false;   // the second click of a double-click
         b.MouseDown += (_, e) =>
         {
+            again = e.ClickCount > 1;
             if (e.ChangedButton == MouseButton.Left) downAt = e.GetPosition(b);
             if (e.ClickCount == 2 && e.ChangedButton is MouseButton.Left or MouseButton.Right) Click(b, e.ChangedButton == MouseButton.Right, true);
             e.Handled = true;
@@ -498,6 +500,7 @@ public static class TrayView
                 else { Send(i, 0x207); Send(i, 0x208); }
                 return;
             }
+            if (again && i.HWnd == IntPtr.Zero) return;   // FileHub's own icons: it would open and close again
             Click(b, e.ChangedButton == MouseButton.Right, false);
         };
         b.MouseWheel += (_, e) => { if (((TrayItem)b.Tag).Key == TaskbarManager.VolumeIcon) { SystemStatus.NudgeVolume(Math.Sign(e.Delta)); e.Handled = true; } };
@@ -524,7 +527,7 @@ public static class TrayView
 
     private static void Click(FrameworkElement b, bool right, bool dbl, System.Drawing.Point? at = null)
     {
-        if (((TrayItem)b.Tag).HWnd == IntPtr.Zero) { if (!dbl) TaskbarManager.Chord(0x5B, 0x41); return; }   // FileHub's own system icons: Windows' Quick Settings (Win+A)
+        if (((TrayItem)b.Tag).HWnd == IntPtr.Zero) { if (!dbl) TaskbarManager.OpenSystem(((TrayItem)b.Tag).Key, right); return; }   // FileHub's own system icons
         LastClickPid = ((TrayItem)b.Tag).Pid; _helperPid = 0;
         var p = at ?? System.Windows.Forms.Cursor.Position;
         ShellTray.Click((TrayItem)b.Tag, right, dbl, p.X, p.Y);

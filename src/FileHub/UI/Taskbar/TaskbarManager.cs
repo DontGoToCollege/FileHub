@@ -301,6 +301,20 @@ internal static class TaskbarManager
 
     internal const string NetworkIcon = "FileHub-Network", VolumeIcon = "FileHub-Volume", BatteryIcon = "FileHub-Battery";
 
+    /// <summary>The Windows page one of those icons opens.</summary>
+    internal static string SystemTarget(string key, bool right) => key switch
+    {
+        NetworkIcon => right ? "ms-settings:network-status" : "ms-availablenetworks:",
+        VolumeIcon => right ? "ms-settings:apps-volume" : "ms-settings:sound",   // right: the volume mixer
+        _ => "ms-settings:powersleep",
+    };
+
+    public static void OpenSystem(string key, bool right)
+    {
+        var target = SystemTarget(key, right);
+        if (!Run(target) && target == "ms-availablenetworks:") Run("ms-settings:network");
+    }
+
     private static TrayItem Sys(string name, ImageSource image, string tip) =>
         new(name, IntPtr.Zero, 0, 0, 0, tip, image, false, true, name, 0, true);
 
@@ -489,11 +503,11 @@ internal static class TaskbarManager
 
     // ------------------------------------------------------------------ actions
 
-    public static void Run(string file, string? args = null)
+    public static bool Run(string file, string? args = null)
     {
-        if (App.TestMode) { Log.Info($"Test taskbar: would start {file} {args}"); return; }   // a test key never starts a program
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); }
-        catch (Exception e) { Log.Warn($"Taskbar: couldn't start {file}: {e.Message}"); }
+        if (App.TestMode) { Log.Info($"Test taskbar: would start {file} {args}"); return true; }   // a test key never starts a program
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); return true; }
+        catch (Exception e) { Log.Warn($"Taskbar: couldn't start {file}: {e.Message}"); return false; }
     }
 
     public static void ShowDesktop() => Chord(0x5B, 0x44);   // Win+D
