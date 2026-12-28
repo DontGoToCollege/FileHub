@@ -21,7 +21,7 @@ public partial class App
     public static void RecordShortcut(Action<System.Windows.Input.ModifierKeys, System.Windows.Input.Key>? record)
     {
         var hook = Instance._hook;
-        if (hook == null) return;
+        if (hook == null || TestMode) return;   // a test copy never installs the hook; its --press keys reach the page itself
         hook.Record = record;
         if (record != null) hook.Install();
         else if (!Instance._hookWanted) hook.Uninstall();

@@ -2,82 +2,216 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using FileHub.Core.Keys;
+using FileHub.Core.Search;
 using FileHub.Core.Settings;
+using FileHub.Platform;
 using FileHub.UI.Common;
 
 namespace FileHub.UI.Hub;
 
 /// <summary>
-/// Hub → Shortcuts: every rebindable key (<see cref="Shortcuts"/>). Click one, press the new keys and it's saved; the keys
-/// come through FileHub's keyboard hook (as in Droner's key box), so Win combinations and a bare Win tap can be recorded too.
+/// Hub → Shortcuts: every action by the place it works in (<see cref="ShortcutList"/>), with a search, a box that says what a
+/// key does, and reset per action, per place or all. Click a key, press the new ones and it's saved; the keys come through
+/// FileHub's keyboard hook (as in Droner's key box), so Win combinations and a bare Win tap can be recorded too.
 /// </summary>
-public sealed class ShortcutsPage : UserControl
+public sealed class ShortcutsPage : UserControl, IRefreshablePage
 {
-    private readonly Dictionary<string, (Button Keys, TextBlock Note)> _rows = new();
+    private const string Probe = "?";   // what _recording holds while the "what does it do" box listens
+    private const string ProbeText = "Press a key to see what it does";
+
+    private sealed record Line(ShortcutRow Row, string[] Ids, FrameworkElement Grid, TextBlock Note);   // Ids: where its keys are saved
+
+    private readonly StackPanel _cards = new();
+    private readonly TextBox _search = new() { Name = "ShortcutSearch", Width = 260, Padding = new Thickness(6, 5, 6, 5), Margin = new Thickness(0, 0, 8, 6) };
+    private readonly Button _probe = new() { Name = "ShortcutProbe", Content = ProbeText, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly TextBlock _answer = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
+    private readonly Dictionary<string, Button> _keys = new();   // by the id the keys are saved under: an action, "<id>~2", "sort.<field>"
+    private readonly List<Line> _lines = new();
+    private readonly List<(string Place, FrameworkElement Header, FrameworkElement Card)> _places = new();
+    private string[] _sorts = [];
     private string? _recording;
 
     public ShortcutsPage()
     {
-        var root = new StackPanel { Margin = new Thickness(24, 20, 24, 20), MaxWidth = 960, HorizontalAlignment = HorizontalAlignment.Left };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var title = new TextBlock { Text = "Shortcuts" };
         title.SetResourceReference(StyleProperty, "Title");
-        root.Children.Add(title);
+
+        _search.ToolTip = "Find an action by its name, place or keys";
+        System.Windows.Automation.AutomationProperties.SetName(_search, "Search shortcuts");
+        var hint = new TextBlock { Text = "Search shortcuts", Margin = new Thickness(9, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.55, IsHitTestVisible = false };
+        var search = new Grid();
+        search.Children.Add(_search); search.Children.Add(hint);
+        _search.TextChanged += (_, _) => { hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; Filter(); };
+        _search.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _search.Text.Length > 0) { _search.Clear(); e.Handled = true; } };
+
+        _probe.ToolTip = "Click, then press keys: each one's actions are listed. Click again or press Tab to stop.";
+        _probe.Click += (_, _) => { if (_recording == Probe) StopRecording(); else StartRecording(Probe); };
+        Listen(_probe, Probe);
+
+        var bar = new WrapPanel();
+        bar.Children.Add(search); bar.Children.Add(_probe);
+        var header = new StackPanel { Margin = new Thickness(24, 20, 24, 0) };
+        header.Children.Add(title); header.Children.Add(bar); header.Children.Add(_answer);
+
+        var body = new StackPanel { Margin = new Thickness(24, 0, 24, 20) };
         var note = new TextBlock
         {
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
+            TextWrapping = TextWrapping.Wrap,
             Text = "Click a shortcut, then press the new keys: it's saved at once. Esc cancels. Two actions on the same keys in one place are " +
                    "marked in orange: give one of them other keys. The Start menu and Win+E ones work while those are switched on in Start menu.",
         };
         note.SetResourceReference(StyleProperty, "Secondary");
-        root.Children.Add(note);
+        var resetAll = new Button { Name = "ResetAllShortcuts", Content = "Reset all to defaults", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
+        resetAll.Click += (_, _) => Reset(_lines, "all");
+        body.Children.Add(note); body.Children.Add(_cards); body.Children.Add(resetAll);
 
-        foreach (var group in Shortcuts.All.GroupBy(d => d.Group))
-        {
-            var header = new TextBlock { Text = group.Key, Margin = new Thickness(0, 14, 0, 6) };
-            header.SetResourceReference(StyleProperty, "SectionHeader");
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });   // fixed, so the keys line up across the cards
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            foreach (var d in group)
-            {
-                int r = grid.RowDefinitions.Count;
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var label = new TextBlock { Text = d.Label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 12, 3) };
-                var keys = new Button { HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 8, 3), ToolTip = "Click, then press the new keys (Esc cancels)" };
-                keys.Click += (_, _) => { if (_recording == d.Id) StopRecording(); else StartRecording(d.Id); };
-                keys.PreviewKeyDown += (_, e) => Keys_PreviewKeyDown(d.Id, e);
-                keys.LostKeyboardFocus += (_, _) => { if (_recording == d.Id) StopRecording(); };
-                var reset = new Button { Content = "Reset", Margin = new Thickness(0, 3, 12, 3), ToolTip = "Back to " + d.Default };
-                reset.Click += (_, _) => Save(d.Id, d.Default);
-                var conflict = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-                conflict.SetResourceReference(TextBlock.ForegroundProperty, "WarningBrush");
-                Grid.SetRow(label, r); Grid.SetRow(keys, r); Grid.SetRow(reset, r); Grid.SetRow(conflict, r);
-                Grid.SetColumn(keys, 1); Grid.SetColumn(reset, 2); Grid.SetColumn(conflict, 3);
-                grid.Children.Add(label); grid.Children.Add(keys); grid.Children.Add(reset); grid.Children.Add(conflict);
-                _rows[d.Id] = (keys, conflict);
-            }
-            var card = new Border { Child = grid };
-            card.SetResourceReference(StyleProperty, "Card");
-            root.Children.Add(header); root.Children.Add(card);
-        }
+        var page = new DockPanel();
+        DockPanel.SetDock(header, Dock.Top);
+        page.Children.Add(header);
+        page.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
+        var narrow = new Grid();   // at most this wide, at the left, however wide the Hub is
+        narrow.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 808 });
+        narrow.Children.Add(page);
+        Content = narrow;
+        Unloaded += (_, _) => { StopRecording(); _search.Clear(); _answer.Visibility = Visibility.Collapsed; };   // "Find a setting" skips hidden rows
 
-        var resetAll = new Button { Content = "Reset all to defaults", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
-        resetAll.Click += (_, _) => { foreach (var d in Shortcuts.All) Shortcuts.Set(d.Id, d.Default); Saved(global: true); };
-        root.Children.Add(resetAll);
-
-        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Unloaded += (_, _) => StopRecording();
+        Build();
         Render();
+        if (App.TestMode)
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+                Log.Info($"Shortcuts page: {_lines.Count} actions in {_places.Count} places, ready in {sw.ElapsedMilliseconds} ms: {string.Join(" ", _keys.Keys)}"));
     }
 
-    private void StartRecording(string id)
+    // Sort options may have given another sort a key since the page was built
+    public void RefreshPage()
+    {
+        if (!SortFieldsNow().SequenceEqual(_sorts)) Build();
+        Render();
+        Filter();
+    }
+
+    private static string[] SortFieldsNow() => SortFields.DefaultHotkeys().Keys.Union(AppSettings.Current.Explorer.SortHotkeys.Keys).ToArray();
+
+    private void Build()
+    {
+        _cards.Children.Clear(); _keys.Clear(); _lines.Clear(); _places.Clear();
+        foreach (var place in ShortcutList.Rows(_sorts = SortFieldsNow()).GroupBy(r => r.Place))
+        {
+            string name = ShortcutList.PlaceName(place.Key);
+            var rows = new StackPanel();
+            foreach (var row in place) rows.Children.Add(BuildRow(row));
+            var card = new Border { Child = rows };
+            card.SetResourceReference(StyleProperty, "Card");
+
+            var header = new DockPanel { Margin = new Thickness(0, 14, 0, 6) };
+            if (place.Any(r => r.FixedKeys == null))
+            {
+                var reset = new Button { Name = "ResetPlace_" + place.Key, Content = "Reset these", VerticalAlignment = VerticalAlignment.Bottom, ToolTip = "Back to the defaults: " + name };
+                reset.Click += (_, _) => Reset(_lines.Where(l => l.Row.Place == place.Key), place.Key);
+                DockPanel.SetDock(reset, Dock.Right);
+                header.Children.Add(reset);
+            }
+            var label = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
+            label.SetResourceReference(StyleProperty, "SectionHeader");
+            label.Margin = new Thickness(0, 0, 8, 0);
+            header.Children.Add(label);
+            _cards.Children.Add(header); _cards.Children.Add(card);
+            _places.Add((place.Key, header, card));
+        }
+    }
+
+    private Grid BuildRow(ShortcutRow row)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });   // fixed, so the keys line up
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 72 });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var label = new TextBlock { Text = row.Label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 12, 3) };
+        grid.Children.Add(label);
+
+        var keys = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+        string[] ids = row.FixedKeys != null ? [] : SaveIds(row);
+        Grid.SetColumn(keys, 1);
+        grid.Children.Add(keys);
+        if (row.FixedKeys != null)
+        {
+            var text = new TextBlock { Text = (row.Shown ?? row.FixedKeys) + " (fixed)", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(13, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+            text.SetResourceReference(StyleProperty, "Secondary");
+            keys.Children.Add(text);
+        }
+        else
+        {
+            foreach (var id in ids)
+            {
+                var key = new Button { Name = "Keys_" + Safe(id), HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 3), ToolTip = "Click, then press the new keys (Esc cancels)" };
+                key.Click += (_, _) => { if (_recording == id) StopRecording(); else StartRecording(id); };
+                Listen(key, id);
+                keys.Children.Add(_keys[id] = key);
+            }
+            var reset = new Button { Name = "Reset_" + Safe(row.Id), Content = "Reset", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 3),
+                                     ToolTip = "Back to " + (string.Join(" and ", ids.Select(DefaultOf).Where(d => d.Length > 0)) is { Length: > 0 } d ? d : "no keys") };
+            reset.Click += (_, _) => Reset(_lines.Where(l => l.Row == row), row.Id);
+            Grid.SetColumn(reset, 2);
+            grid.Children.Add(reset);
+        }
+
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed };
+        Grid.SetRow(note, 1); Grid.SetColumnSpan(note, 3);
+        grid.Children.Add(note);
+        _lines.Add(new Line(row, ids, grid, note));
+        return grid;
+    }
+
+    private static string Safe(string id) => id.Replace('~', '_').Replace('.', '_').Replace(':', '_');   // as an x:Name
+
+    // ------------------------------------------------------------------ keys and their defaults
+
+    // a second key is saved as "<id>~2" (Shortcuts); a sort's first key is in Explorer.SortHotkeys
+    private static bool IsSort(string id) => id.StartsWith("sort.", StringComparison.Ordinal) && !id.EndsWith("~2", StringComparison.Ordinal);
+    private static string DefaultOf(string id) => IsSort(id) ? SortFields.DefaultHotkeys().GetValueOrDefault(id[5..], "")
+        : id.EndsWith("~2", StringComparison.Ordinal) ? Shortcuts.DefaultSecond(id[..^2]) : Shortcuts.Find(id).Default;
+    private static string Get(string id) => IsSort(id) ? AppSettings.Current.Explorer.SortHotkeys.GetValueOrDefault(id[5..], "") : Shortcuts.Get(id);
+    private static string[] SaveIds(ShortcutRow row) =>
+        Shortcuts.DefaultSecond(row.Id).Length > 0 || AppSettings.Current.General.Shortcuts.ContainsKey(row.Id + "~2") ? [row.Id, row.Id + "~2"] : [row.Id];
+
+    private static void Set(string id, string gesture)
+    {
+        if (!IsSort(id)) { Shortcuts.Set(id, gesture); return; }
+        var sorts = new Dictionary<string, string>(AppSettings.Current.Explorer.SortHotkeys);
+        if (gesture.Length == 0) sorts.Remove(id[5..]); else sorts[id[5..]] = gesture;
+        AppSettings.Current.Explorer.SortHotkeys = sorts;
+    }
+
+    private (ShortcutRow Row, string[] Keys)[] Current() =>
+        _lines.Select(l => (l.Row, l.Row.FixedKeys?.Split(", ") ?? l.Ids.Select(Get).Where(k => k.Length > 0).ToArray())).ToArray();
+
+    // ------------------------------------------------------------------ recording
+
+    private void Listen(Button button, string target)
+    {
+        // the keys reach the window this way only when the keyboard hook isn't running (it swallows them first otherwise)
+        button.PreviewKeyDown += (_, e) =>
+        {
+            if (_recording != target) return;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            e.Handled = true;
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+            Recorded(KeyInput.Modifiers, key);
+        };
+        button.LostKeyboardFocus += (_, _) => { if (_recording == target) StopRecording(); };
+    }
+
+    private void StartRecording(string target)
     {
         StopRecording();
-        _recording = id;
-        _rows[id].Keys.Focus();
-        App.RecordShortcut((mods, key) => Recorded(id, mods, key));
+        _recording = target;
+        var button = target == Probe ? _probe : _keys[target];
+        button.Focus();
+        KeyDispatcher.Recorder = button;
+        App.RecordShortcut(Recorded);
         Render();
     }
 
@@ -85,45 +219,56 @@ public sealed class ShortcutsPage : UserControl
     {
         if (_recording == null) return;
         _recording = null;
+        KeyDispatcher.Recorder = null;
         App.RecordShortcut(null);
         Render();
     }
 
-    // the keys reach the window this way only when the keyboard hook isn't running (it swallows them first otherwise)
-    private void Keys_PreviewKeyDown(string id, KeyEventArgs e)
+    private void Recorded(ModifierKeys mods, Key key)
     {
-        if (_recording != id) return;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        e.Handled = true;
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-        Recorded(id, KeyInput.Modifiers, key);
-    }
-
-    private void Recorded(string id, ModifierKeys mods, Key key)
-    {
-        if (_recording != id) return;
+        if (_recording is not { } id) return;
+        string gesture = key == Key.None ? "Win" : ListEditorWindow.FormatGesture(mods, key);
+        if (id == Probe)
+        {
+            if (gesture == "Tab") { StopRecording(); _probe.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)); return; }
+            Tell(gesture, key is >= Key.NumPad0 and <= Key.NumPad9 ? ListEditorWindow.FormatGesture(mods, Key.D0 + (key - Key.NumPad0)) : null);
+            App.RecordShortcut(Recorded);   // and on to the next
+            return;
+        }
         StopRecording();
         if (key == Key.Escape && mods == ModifierKeys.None) return;
-        string gesture = key == Key.None ? "Win" : ListEditorWindow.FormatGesture(mods, key);
-        var def = Shortcuts.Find(id);
+        var line = _lines.First(l => l.Ids.Contains(id));
         // a global shortcut swallows its keys everywhere, so a plain key would stop them typing in every program
-        if (def.Group == Shortcuts.Global && gesture != "Win" && (mods & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0 && key is not (>= Key.F1 and <= Key.F24))
+        if (line.Row.Place == "global" && gesture != "Win" && (mods & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0 && key is not (>= Key.F1 and <= Key.F24))
+            Say(line, gesture + " not used: shortcuts that work anywhere need Ctrl, Alt or Win (or an F key).", true);
+        else if (gesture == "Win" && id != "start")
+            Say(line, "Win alone only opens the Start menu.", true);
+        else
         {
-            _rows[id].Note.Text = gesture + " not used: shortcuts that work anywhere need Ctrl, Alt or Win (or an F key).";
-            return;
+            Set(id, gesture);
+            Saved(line.Row.Place == "global");
+            if (Get(id).Length == 0) Say(line, gesture + " not used: another action has these keys.", true);   // a second key's own default, taken meanwhile
+            Log.Info($"Shortcuts: {id} = {gesture}{(line.Note.Text.Length > 0 ? " | " + line.Note.Text : "")}");
         }
-        if (gesture == "Win" && id != "start")
-        {
-            _rows[id].Note.Text = "Win alone only opens the Start menu.";
-            return;
-        }
-        Save(id, gesture);
     }
 
-    private void Save(string id, string gesture)
+    private void Tell(string gesture, string? alt)
     {
-        Shortcuts.Set(id, gesture);
-        Saved(Shortcuts.Find(id).Group == Shortcuts.Global);
+        var hits = ShortcutList.Does(Current(), gesture, alt).ToList();
+        var lines = hits.Select(r => $"{ShortcutList.PlaceName(r.Place)}: {r.Label}").ToList();
+        // the settled rule: letters in a file list always jump to a name
+        if (gesture.Replace("Shift+", "") is [var c] && char.IsLetterOrDigit(c)) lines.Add($"{ShortcutList.PlaceName("list")}: typing it jumps to a name");
+        _answer.Text = lines.Count == 0 ? $"{gesture} does nothing in FileHub." : $"{gesture}\n{string.Join("\n", lines)}";
+        _answer.Visibility = Visibility.Visible;
+        if (App.TestMode) Log.Info($"Shortcuts probe {gesture}: {string.Join(" ", hits.Select(r => r.Id))}.");
+    }
+
+    private void Reset(IEnumerable<Line> lines, string what)
+    {
+        var reset = lines.Where(l => l.Ids.Length > 0).ToList();
+        foreach (var id in reset.SelectMany(l => l.Ids)) Set(id, DefaultOf(id));
+        Saved(reset.Any(l => l.Row.Place == "global"));
+        Log.Info($"Shortcuts: reset {what} ({reset.Count})");
     }
 
     private void Saved(bool global)
@@ -133,29 +278,51 @@ public sealed class ShortcutsPage : UserControl
         Render();
     }
 
+    // ------------------------------------------------------------------ what's shown
+
+    private static void Say(Line line, string text, bool warning)
+    {
+        line.Note.Text = text;
+        line.Note.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        line.Note.SetResourceReference(TextBlock.ForegroundProperty, warning ? "WarningBrush" : "TextSecondaryBrush");
+    }
+
     private void Render()
     {
-        // every gesture in use, with what uses it and where (the sort keys from Folder views too)
-        var uses = new Dictionary<string, List<(string What, string Place)>>(StringComparer.OrdinalIgnoreCase);
-        void Use(string g, string what, string place) { if (g.Length == 0) return; if (!uses.TryGetValue(g, out var l)) uses[g] = l = new(); l.Add((what, place)); }
-        foreach (var d in Shortcuts.All) Use(Shortcuts.Get(d.Id), d.Label, ActionTable.PlaceOf(d.Id));
-        foreach (var (k, g) in AppSettings.Current.Explorer.SortHotkeys) Use(g, k is "Ascending" or "Descending" ? "Sort " + k.ToLowerInvariant() : "Sort by " + k.ToLowerInvariant(), "explorer");
-
-        foreach (var d in Shortcuts.All)
+        foreach (var (id, button) in _keys)
         {
-            var (keys, note) = _rows[d.Id];
-            string g = Shortcuts.Get(d.Id), place = ActionTable.PlaceOf(d.Id);
-            keys.Content = _recording == d.Id ? "Press the keys now…" : g.Length == 0 ? "Not set" : g;
-            keys.FontWeight = _recording == d.Id ? FontWeights.SemiBold : FontWeights.Normal;
-            var others = uses.TryGetValue(g, out var l) ? l.Where(x => x.What != d.Label).ToList() : new();
-            // a clash is two actions in one place (a global key beats every place); inside one another, the inner just wins
-            var clash = others.Where(x => x.Place == place || x.Place == "global" || place == "global").Select(x => x.What).ToList();
-            var nested = others.Where(x => x.Place != place && Places.Nested(x.Place, place)).Select(x => x.What).ToList();
-            bool off = d.Id == "hub" && !App.HubHotkeyRegistered;
-            note.SetResourceReference(TextBlock.ForegroundProperty, clash.Count > 0 || off ? "WarningBrush" : "TextSecondaryBrush");
-            note.Text = clash.Count > 0 ? "Also used by: " + string.Join(", ", clash)
-                : off ? "Not active (another program has these keys)"
-                : nested.Count > 0 ? "Shared with: " + string.Join(", ", nested) + " (the more specific place wins)" : "";
+            string g = Get(id);
+            button.Content = _recording == id ? "Press the keys now…" : g.Length == 0 ? "Not set" : g;
+            button.FontWeight = _recording == id ? FontWeights.SemiBold : FontWeights.Normal;
         }
+        _probe.Content = _recording == Probe ? "Press any keys… (click again to stop)" : ProbeText;
+
+        var rows = Current();
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            var line = _lines[i];
+            var others = rows[i].Keys.Where(_ => line.Ids.Length > 0).Select(k => ShortcutList.Others(line.Row, k, rows)).ToList();
+            var clash = others.SelectMany(o => o.Clash).Distinct().ToList();
+            var shared = others.SelectMany(o => o.Shared).Distinct().ToList();
+            bool off = line.Row.Id == "hub" && !App.HubHotkeyRegistered;
+            Say(line, clash.Count > 0 ? "Also used by: " + string.Join(", ", clash)
+                : off ? "Not active (another program has these keys)"
+                : shared.Count > 0 ? "Shared with: " + string.Join(", ", shared) + " (the more specific place wins)" : "", clash.Count > 0 || off);
+        }
+    }
+
+    private void Filter()
+    {
+        var rows = Current();
+        var found = new List<string>();
+        var places = new HashSet<string>();
+        for (int i = 0; i < _lines.Count; i++)
+        {
+            bool show = ShortcutList.Matches(rows[i].Row, rows[i].Keys, _search.Text);
+            _lines[i].Grid.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (show) { places.Add(rows[i].Row.Place); found.Add(rows[i].Row.Id); }
+        }
+        foreach (var (place, header, card) in _places) header.Visibility = card.Visibility = places.Contains(place) ? Visibility.Visible : Visibility.Collapsed;
+        if (App.TestMode && _search.Text.Length > 0) Log.Info($"Shortcuts search '{_search.Text}': {found.Count} of {_lines.Count}: {string.Join(" ", found)}.");
     }
 }

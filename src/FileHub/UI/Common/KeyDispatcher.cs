@@ -52,8 +52,12 @@ public static class KeyDispatcher
         }
     }
 
+    /// <summary>A box that reads keys for itself (Hub → Shortcuts): while it has the keyboard, no key is an action.</summary>
+    public static IInputElement? Recorder { get; set; }
+
     public static void Dispatch(IKeySurface surface, KeyEventArgs e)
     {
+        if (Recorder?.IsKeyboardFocused == true) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
         var mods = KeyInput.Modifiers;

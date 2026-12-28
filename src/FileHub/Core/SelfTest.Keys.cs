@@ -1,4 +1,5 @@
-using FileHub.Core.Keys;
+﻿using FileHub.Core.Keys;
+using FileHub.Core.Search;
 using FileHub.Core.Settings;
 using FileHub.Platform;
 
@@ -9,6 +10,7 @@ public static partial class SelfTest
 {
     private static void KeyChecks()
     {
+        ShortcutListChecks();
         static string Default(string id) => id.EndsWith("~2") ? Shortcuts.DefaultSecond(id[..^2]) : Shortcuts.Find(id).Default;
         static IEnumerable<KeyAction> Table(params (string Field, string Keys)[] sorts) => ActionTable.All(sorts.Select(s => KeyValuePair.Create(s.Field, s.Keys))).ToArray();
         var table = Table();
@@ -58,5 +60,32 @@ public static partial class SelfTest
         Eq("keys: the hook takes what means something", () => $"{Takes("list,explorer", "Delete")} {Takes("explorer", "Ctrl+T")} {Takes("explorer", "F11")} {Takes("viewer,explorer", "Ctrl+C")} {Takes("text,explorer", "Delete")}", "True True True True True");
         Eq("keys: and leaves the rest", () => $"{Takes("explorer", "Delete")} {Takes("explorer", "N")} {Takes("menu,list,explorer", "Delete")} {Takes("explorer", "Ctrl+Enter")}", "False False False False");
         Eq("keys: the hook hands the modifiers along", () => $"{KeyboardHook.Handed(0x002E0001 | KeyboardHook.Hand(Native.MOD_CONTROL | Native.MOD_SHIFT))} | {KeyboardHook.Handed(0x002E0001)?.ToString() ?? "as typed"} | {KeyboardHook.Hand(Native.MOD_WIN)}", "Control, Shift | as typed | 0");
+    }
+
+    /// <summary>What Hub → Shortcuts lists, finds and warns about, with the default bindings.</summary>
+    private static void ShortcutListChecks()
+    {
+        var list = ShortcutList.Rows(SortFields.DefaultHotkeys().Keys);
+        static string[] Defaults(ShortcutRow r) => r.FixedKeys?.Split(", ") ?? new[]
+            { r.Id.StartsWith("sort.", StringComparison.Ordinal) ? SortFields.DefaultHotkeys()[r.Id[5..]] : Shortcuts.Find(r.Id).Default, Shortcuts.DefaultSecond(r.Id) }.Where(k => k.Length > 0).ToArray();
+        var rows = list.Select(r => (Row: r, Keys: Defaults(r))).ToArray();
+        ShortcutRow Row(string id) => list.First(r => r.Id == id);
+        string Ids(IEnumerable<ShortcutRow> found) => string.Join(" ", found.Select(r => r.Id));
+
+        Eq("shortcuts page: every shortcut once", () => string.Join(",", Shortcuts.All.Where(d => list.Count(r => r.Id == d.Id && r.FixedKeys == null) != 1).Select(d => d.Id)), "");
+        Eq("shortcuts page: every fixed action has a name", () => Ids(list.Where(r => r.FixedKeys != null && r.Label == r.Id)), "");
+        Eq("shortcuts page: by place, the global ones first", () => $"{list[0].Place} {list.Select(r => r.Place).Distinct().Count() == list.Select((r, i) => i == 0 || r.Place != list[i - 1].Place ? 1 : 0).Sum()}", "global True");
+        Eq("shortcuts page: sorts and fixed keys have rows", () => $"{Row("sort.Name").Label}|{Row("sort.Ascending").Label}|{Row("closepick").FixedKeys}|{Row("previewclose").FixedKeys}", "Sort by name|Sort ascending|Esc|Esc");
+        Eq("shortcuts page: search by name, place or keys", () => $"{ShortcutList.Matches(Row("newtab"), ["Ctrl+T"], "new tab")} {ShortcutList.Matches(Row("newtab"), ["Ctrl+T"], "explorer ctrl+t")} {ShortcutList.Matches(Row("newtab"), ["Ctrl+T"], "video")}", "True True False");
+        Eq("shortcuts page: what a key does", () => Ids(ShortcutList.Does(rows, "ctrl+t")), "newtab");
+        Eq("shortcuts page: second keys too", () => Ids(ShortcutList.Does(rows, "Ctrl+D")), "delete viewerdelete");
+        Eq("shortcuts page: a numpad digit too", () => Ids(ShortcutList.Does(rows, "Num1", "1")), "viewer100 starttype");
+        Eq("shortcuts page: the defaults clash nowhere", () => Ids(rows.Where(r => r.Row.FixedKeys == null && r.Keys.Any(k => ShortcutList.Others(r.Row, k, rows).Clash.Length > 0)).Select(r => r.Row)), "");
+        Eq("shortcuts page: a second key can clash", () =>
+        {
+            var two = rows.Select(r => r.Row.Id == "closetab" ? (r.Row, Keys: new[] { "Ctrl+W", "Ctrl+T" }) : r).ToArray();
+            return string.Join(",", ShortcutList.Others(Row("newtab"), "Ctrl+T", two).Clash);
+        }, "Close tab");
+        Eq("shortcuts page: a place inside another only shares", () => { var o = ShortcutList.Others(Row("viewerseekfwd"), "Right", rows); return $"{o.Clash.Length} {string.Join(",", o.Shared)}"; }, "0 Next file");
     }
 }
