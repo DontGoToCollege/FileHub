@@ -10,8 +10,15 @@ using FileHub.UI.Controls;
 namespace FileHub.UI.Explorer;
 
 /// <summary>The Explorer window's keyboard shortcuts, media keys and mouse back/forward buttons.</summary>
-public partial class ExplorerWindow : IKeySurface
+public partial class ExplorerWindow : IKeySurface, IKeyTipHost
 {
+    /// <summary>A key tip is pressed somewhere: its pane is the active one, as for a click.</summary>
+    void IKeyTipHost.Pressing(DependencyObject at)
+    {
+        for (var d = at; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+            if (d is ExplorerPane p) { PaneFocused(SlotOf(p)); return; }
+    }
+
     /// <summary>A box that's being typed in (a password box isn't a TextBoxBase).</summary>
     private static bool InTextBox => Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox || PdfView.IsFieldEditor(Keyboard.FocusedElement);
 

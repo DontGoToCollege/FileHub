@@ -41,6 +41,7 @@ public static class KeyDispatcher
         _installed = true;
         KeyInput.Watch();
         MenuKeys.Install();
+        KeyTips.Install();
         foreach (var type in new[] { typeof(Window), typeof(System.Windows.Controls.ContextMenu) })
         {
             EventManager.RegisterClassHandler(type, Keyboard.PreviewKeyDownEvent, new KeyEventHandler((s, e) =>
@@ -59,9 +60,12 @@ public static class KeyDispatcher
     {
         if (Recorder?.IsKeyboardFocused == true) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;   // with Alt held WPF reports Key.System
-        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
         var mods = KeyInput.Modifiers;
         bool repeat = KeyInput.Repeat(e);
+        var window = surface as Window;
+        // the key tips see every key first: up, they're a wall
+        if (window != null && KeyTips.Down(window, key, mods, repeat, e.Timestamp)) { _held = (key, KeyTips.ActionId); e.Handled = true; return; }
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
         if (surface.BeforeKey(key)) { _held = (key, ""); e.Handled = true; return; }
         if (!repeat) _held = (key, null);
         else if (_held.Key != key || _held.Action == null) return;   // no action took the press: the control's own repeats
@@ -70,7 +74,8 @@ public static class KeyDispatcher
         // a numpad digit is a top-row one too
         string? alt = key is >= Key.NumPad0 and <= Key.NumPad9 ? ListEditorWindow.FormatGesture(mods, Key.D0 + (key - Key.NumPad0)) : null;
         var actions = ActionTable.All(AppSettings.Current.Explorer.SortHotkeys).ToArray();
-        foreach (var (action, matched) in Resolver.Resolve(surface.KeyStack(), gesture, alt, actions, Shortcuts.Get))
+        var stack = window != null ? [.. surface.KeyStack(), "app"] : surface.KeyStack();   // app: what every window has (key tips)
+        foreach (var (action, matched) in Resolver.Resolve(stack, gesture, alt, actions, Shortcuts.Get))
         {
             if (repeat)
             {
@@ -78,7 +83,8 @@ public static class KeyDispatcher
                 if (!Resolver.Repeats(action, matched)) break;
             }
             else _held = (key, action.Id);   // before it runs: a dialog it opens takes keys of its own
-            var result = surface.RunKey(action, matched, repeat);
+            var result = action.Id != KeyTips.ActionId ? surface.RunKey(action, matched, repeat)
+                : window != null && KeyTips.Show(window) ? KeyResult.Used : KeyResult.NotHere;
             if (result == KeyResult.Used)
             {
                 e.Handled = true;

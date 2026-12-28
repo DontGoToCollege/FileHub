@@ -27,6 +27,7 @@ public static class ActionTable
     // the order of the old handlers, which decides between two actions bound to the same keys
     private static readonly KeyAction[] Fixed =
     {
+        A("keytips", "app"),   // rebound to a key; a tap of Alt is KeyTips' own
         A("menu.key", "menu", "*"),   // a menu's letters and its entries' shortcuts (MenuKeys)
         A("subtitles.key", "subtitles", "*", repeats: true),
         A("crop.key", "crop", "*"), A("slideshow.key", "slideshow", "*", repeats: true),

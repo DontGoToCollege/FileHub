@@ -61,6 +61,7 @@ public static partial class SelfTest
         Eq("keys: the hook takes what means something", () => $"{Takes("list,explorer", "Delete")} {Takes("explorer", "Ctrl+T")} {Takes("explorer", "F11")} {Takes("viewer,explorer", "Ctrl+C")} {Takes("text,explorer", "Delete")}", "True True True True True");
         Eq("keys: and leaves the rest", () => $"{Takes("explorer", "Delete")} {Takes("explorer", "N")} {Takes("menu,list,explorer", "Delete")} {Takes("explorer", "Ctrl+Enter")}", "False False False False");
         Eq("keys: the hook hands the modifiers along", () => $"{KeyboardHook.Handed(0x002E0001 | KeyboardHook.Hand(Native.MOD_CONTROL | Native.MOD_SHIFT))} | {KeyboardHook.Handed(0x002E0001)?.ToString() ?? "as typed"} | {KeyboardHook.Hand(Native.MOD_WIN)}", "Control, Shift | as typed | 0");
+        KeyTipChecks();
     }
 
     /// <summary>What Hub → Shortcuts lists, finds and warns about, with the default bindings.</summary>

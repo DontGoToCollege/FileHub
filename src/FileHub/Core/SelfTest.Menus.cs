@@ -60,7 +60,7 @@ public static partial class SelfTest
         }, "Shift+C C");
 
         // second keys
-        const string left = " 1 2 3 4 5 Q W E R T A S D F G Z X C V B Oem3 Tab Esc Space F1 F2 F3 F4 F5 Win ";
+        const string left = " 1 2 3 4 5 Q W E R T A S D F G Z X C V B Oem3 Tab Esc Space F1 F2 F3 F4 F5 Alt Win ";
         static bool LeftHand(string gesture) => gesture.Length == 0 || left.Contains(" " + gesture[(gesture.LastIndexOf('+') + 1)..] + " ", StringComparison.Ordinal);
         // these have their left-hand key in another action (address2) or are a keyboard's own second keys
         const string covered = " address back2 forward2 viewerplay2 viewerzoomin2 viewerzoomout2 ";

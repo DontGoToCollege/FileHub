@@ -82,6 +82,6 @@ public static class Resolver
     {
         if (gesture.Length == 1 && char.IsLetter(gesture[0])) return false;
         if (IsFunctionKey(KeyOf(gesture)) || stack.Any(id => Places.Find(id).Box)) return true;
-        return Resolve(stack, gesture, null, actions, keyOf).Any(h => h.Action.Keys.Split(',').Any(s => Bound(s, keyOf).Contains(gesture, StringComparer.OrdinalIgnoreCase)));
+        return Resolve(stack.Append("app").ToArray(), gesture, null, actions, keyOf).Any(h => h.Action.Keys.Split(',').Any(s => Bound(s, keyOf).Contains(gesture, StringComparer.OrdinalIgnoreCase)));
     }
 }

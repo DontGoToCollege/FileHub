@@ -140,7 +140,8 @@ public partial class App
         t.Start();
     }
 
-    /// <summary>--press &lt;chord&gt; [--repeat]: "Ctrl+Shift+T", "Num1", "Esc". The key goes to the focused element (else the
+    /// <summary>--press &lt;chord&gt; [--repeat]: "Ctrl+Shift+T", "Num1", "Esc"; "Alt" taps it, "AltDown" and "AltUp" are its
+    /// halves, "AltGr" is Ctrl with the right one. The key goes to the focused element (else the
     /// front window) through WPF's input manager, so tunnel, bubble and default buttons run as for a real one; a key that
     /// types and that nobody took also gives its character.</summary>
     private static void TestPress(string chord, bool repeat, Action<bool>? done = null)
@@ -149,7 +150,9 @@ public partial class App
         var mods = ModifierKeys.None;
         foreach (var m in parts[..^1]) mods |= m switch { "Ctrl" => ModifierKeys.Control, "Shift" => ModifierKeys.Shift, "Alt" => ModifierKeys.Alt, "Win" => ModifierKeys.Windows, _ => ModifierKeys.None };
         string name = parts[^1];
-        Key key = name.Length == 1 && char.IsAsciiDigit(name[0]) ? Key.D0 + (name[0] - '0')
+        bool down = name != "AltUp", up = name != "AltDown";
+        if (name.StartsWith("Alt", StringComparison.Ordinal)) mods |= name == "AltGr" ? ModifierKeys.Alt | ModifierKeys.Control : ModifierKeys.Alt;
+        Key key = name == "AltGr" ? Key.RightAlt : name.StartsWith("Alt", StringComparison.Ordinal) ? Key.LeftAlt : name.Length == 1 && char.IsAsciiDigit(name[0]) ? Key.D0 + (name[0] - '0')
             : name.StartsWith("Num", StringComparison.Ordinal) && name.Length == 4 ? Key.NumPad0 + (name[3] - '0')
             : (Key)(new KeyConverter().ConvertFromInvariantString(name) ?? Key.None);
         // an open menu has the keys; on the test's hidden desktop it isn't handed the focus as a real one is, so it's told directly
@@ -168,7 +171,8 @@ public partial class App
             InputManager.Current.PostProcessInput += watch;
             try
             {
-                if (open == null) InputManager.Current.ProcessInput(e);   // it would send the key to the focused element instead
+                if (!down) { }
+                else if (open == null) InputManager.Current.ProcessInput(e);   // it would send the key to the focused element instead
                 else { open.RaiseEvent(e); used = e.Handled; }
             }
             finally { InputManager.Current.PostProcessInput -= watch; }
@@ -176,7 +180,7 @@ public partial class App
             if (!used && text != null && mods is ModifierKeys.None or ModifierKeys.Shift && Keyboard.FocusedElement is UIElement at)
                 TextCompositionManager.StartComposition(new TextComposition(InputManager.Current, at, text));
             // and the release: a tick box acts on Space's
-            if (Keyboard.FocusedElement is UIElement held && PresentationSource.FromVisual(held) is { } from)
+            if (up && Keyboard.FocusedElement is UIElement held && PresentationSource.FromVisual(held) is { } from)
                 InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, from, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyUpEvent, Source = held });
         });
         // what the key did, once what it queued has run: the parity cases read this one line
