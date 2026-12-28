@@ -36,6 +36,10 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
     private bool _busy, _opening;
     private ExplorerWindow? _pickWindow;
 
+    // Windows raises a window's owner with it (a click on the greyed program window), burying the strip between the
+    // two, and no event says so: looked for while the strip shows
+    private readonly System.Windows.Threading.DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(200) };
+
     public string Program => _dialog.Program;
 
     /// <summary>--open-save-strip. Window handle 1 is nobody's, so a folder picked goes nowhere.</summary>
@@ -90,7 +94,8 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         // no focus until asked for, and not in Alt+Tab
         SetWindowLongPtrW(_hwnd, -20, (IntPtr)((long)GetWindowLongPtrW(_hwnd, -20) | 0x08000000 /*NOACTIVATE*/ | 0x80 /*TOOLWINDOW*/));
-        Closed += (_, _) => { _searching?.Cancel(); _pickWindow?.EndPick(); _pickWindow = null; };
+        _watch.Tick += (_, _) => { if (Buried()) Settle(); };
+        Closed += (_, _) => { _watch.Stop(); _searching?.Cancel(); _pickWindow?.EndPick(); _pickWindow = null; };
         Chips();
     }
 
@@ -110,10 +115,22 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
     {
         bool cameToFront = state.Front && !_state.Front;
         _state = state;
-        if (!state.Visible) { Hide(); return; }
+        if (!state.Visible) { _watch.Stop(); Hide(); return; }
         if (cameToFront) { Collapse(); Chips(); }   // FileHub's tabs may have changed since
         if (!IsVisible) { Settle(); Show(); }
         Settle();
+        _watch.Start();
+    }
+
+    /// <summary>Is the dialog's owner above the strip?</summary>
+    private bool Buried()
+    {
+        var owners = new HashSet<IntPtr>();
+        for (var o = GetWindow(_dialog.Hwnd, 4 /*GW_OWNER*/); o != IntPtr.Zero; o = GetWindow(o, 4)) owners.Add(o);
+        if (owners.Count == 0) return false;
+        for (var w = GetWindow(_hwnd, 3 /*GW_HWNDPREV*/); w != IntPtr.Zero && w != _dialog.Hwnd; w = GetWindow(w, 3))
+            if (owners.Contains(w)) return true;
+        return false;
     }
 
     private void Settle()
@@ -348,6 +365,7 @@ internal sealed class OpenSaveStrip : Window, IKeySurface
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtrW(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtrW(IntPtr hwnd, int index, IntPtr value);

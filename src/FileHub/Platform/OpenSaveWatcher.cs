@@ -62,8 +62,8 @@ internal sealed class OpenSaveWatcher
         if (cls is not ("#32770" or "DUIViewWndClassName")) return;
         var root = GetAncestor(hwnd, 2 /*GA_ROOT*/);
         if (Consider(root) || OpenSaveDialog.Class(root) != "#32770") return;
-        // not filled in yet: look twice more, then leave it
-        foreach (int ms in new[] { 200, 800 })
+        // not filled in yet (a slow first folder): look a few more times, then leave it
+        foreach (int ms in new[] { 200, 800, 2000, 5000 })
             After(ms, () => Consider(root));
     }
 

@@ -3,7 +3,7 @@
 #   .\opensave-sandbox.ps1 -App <folder with a published FileHub.exe> -Work <new scratch folder, deleted by you after>
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Work)
 $ErrorActionPreference = 'Stop'
-if (Get-Process WindowsSandbox, WindowsSandboxClient -ErrorAction SilentlyContinue) { throw 'A Sandbox is already running: not touching it.' }
+if (Get-Process WindowsSandbox, WindowsSandboxClient, WindowsSandboxRemoteSession -ErrorAction SilentlyContinue) { throw 'A Sandbox is already running: not touching it.' }
 New-Item -ItemType Directory -Force "$Work\app" | Out-Null
 Copy-Item "$App\FileHub.exe" "$Work\app\FileHub.exe"
 Copy-Item "$PSScriptRoot\opensave-guest.ps1" $Work
@@ -31,9 +31,12 @@ public static class Desk {
 '@
 [void][Desk]::Start("$env:SystemRoot\System32\WindowsSandbox.exe `"$((Resolve-Path "$Work\test.wsb").Path)`"")
 try {
-  for ($i = 0; $i -lt 300 -and !((Test-Path "$Work\result.txt") -and (Get-Content "$Work\result.txt" -Tail 1) -eq 'END'); $i++) { Start-Sleep 2 }
+  for ($i = 0; $i -lt 300 -and !((Test-Path "$Work\result.txt") -and (Get-Content "$Work\result.txt" -Tail 1 -ErrorAction SilentlyContinue) -eq 'END'); $i++) { Start-Sleep 2 }
   if (Test-Path "$Work\result.txt") { Get-Content "$Work\result.txt" } else { 'FAIL the Sandbox wrote nothing in 10 minutes' }
 } finally {
   # only the one started above: there was none before
-  Get-Process WindowsSandbox, WindowsSandboxClient -ErrorAction SilentlyContinue | Stop-Process -Force
+  # Windows 11's Sandbox: closing its processes leaves the virtual machine running, `wsb stop` ends it
+  $wsb = "$env:LOCALAPPDATA\Microsoft\WindowsApps\wsb.exe"
+  if (Test-Path $wsb) { (& $wsb list --raw | ConvertFrom-Json).WindowsSandboxEnvironments | ForEach-Object { & $wsb stop --id $_.Id | Out-Null } }
+  Get-Process WindowsSandbox* -ErrorAction SilentlyContinue | Stop-Process -Force
 }

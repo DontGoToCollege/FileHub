@@ -16,6 +16,11 @@ public static class Folder {
 '@
   "folder $([Folder]::Show($Dir))" | Add-Content C:\Test\dlg.txt; return
 }
+if ($Dialog -eq 'owned') {
+  $f = New-Object Windows.Forms.Form; $f.Text = 'Owner app'; $f.StartPosition = 'Manual'; $f.SetBounds(0, 0, 1000, 700)
+  $f.Add_Shown({ $d = New-Object Windows.Forms.OpenFileDialog; $d.InitialDirectory = $Dir; [void]$d.ShowDialog($f); $f.Close() })
+  [void]$f.ShowDialog(); return
+}
 if ($Dialog) {
   $d = if ($Dialog -eq 'save') { New-Object Windows.Forms.SaveFileDialog } else { New-Object Windows.Forms.OpenFileDialog }
   $d.InitialDirectory = $Dir; $d.RestoreDirectory = $true; if ($Dialog -eq 'save') { $d.FileName = 'my doc.txt' }; $d.Filter = 'All|*.*'
@@ -32,6 +37,8 @@ public static class W { delegate bool P(IntPtr h, IntPtr l);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint t, out IntPtr r);
  [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,uint d,IntPtr e);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [StructLayout(LayoutKind.Sequential)] public struct Pt{public int x,y;} [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pt p); [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint f);
+ public static IntPtr At(int x,int y){ return GetAncestor(WindowFromPoint(new Pt{x=x,y=y}),2); }
  public struct R{public int l,t,r,b;} [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out R r);
  public static void Click(int x,int y){ SetCursorPos(x,y); System.Threading.Thread.Sleep(80); mouse_event(2,0,0,0,IntPtr.Zero); mouse_event(4,0,0,0,IntPtr.Zero); }
  public static string Cls(IntPtr h){ var s=new StringBuilder(200); GetClassNameW(h,s,200); return s.ToString(); }
@@ -92,8 +99,14 @@ try {
   Check 'folder window: strip without Pick' ((Strips).Count -eq 1 -and !(El $s 'PickButton'))
   ClickEl $s 'Chip0'; Start-Sleep 2; Check "folder window: at $(Crumb $d)" ((Crumb $d) -notlike '*\from'); Close-Dlg $d
 
+  # a click on the greyed program window raises it over the strip, with no word from Windows
+  $d = Start-Dlg owned; $s = (Strips)[0]; [W]::Click(950, 500); Start-Sleep 1
+  $r = New-Object W+R; [void][W]::GetWindowRect($s, [ref]$r)
+  Check 'click on the greyed owner: the strip stays over it' ([W]::At([int](($r.l + $r.r) / 2), [int](($r.t + $r.b) / 2)) -eq $s); Close-Dlg $d
+
   foreach ($app in @(@('mspaint', ''), @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', '--no-first-run --user-data-dir=C:\Test\edge about:blank'))) {
     $name = [IO.Path]::GetFileNameWithoutExtension($app[0])
+    if (!(Get-Command $app[0] -ea 0)) { Say "SKIP $name`: not in this Sandbox"; continue }
     $p = if ($app[1]) { Start-Process $app[0] $app[1] -PassThru } else { Start-Process $app[0] -PassThru }; Start-Sleep 8
     $main = [W]::Tops() | ? { [W]::Cls($_) -match 'MSPaintApp|Chrome_WidgetWin' -and [W]::Text($_) } | Select-Object -First 1
     $r = New-Object W+R; [void][W]::GetWindowRect($main, [ref]$r); [W]::Click([int](($r.l + $r.r) / 2), $r.t + 12); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^o')
