@@ -115,6 +115,7 @@ public sealed partial class ContentIndexer : IDisposable
         var ct = _cts.Token;
         var lastPass = DateTime.MinValue;
         var lastUpkeep = DateTime.MinValue;
+        var lastDue = DateTime.MinValue;
         bool wroteSinceUpkeep = false;
         bool upgraded = false;
         while (!ct.IsCancellationRequested)
@@ -144,8 +145,11 @@ public sealed partial class ContentIndexer : IDisposable
                     lastPass = DateTime.UtcNow;
                     wroteSinceUpkeep = true;
                 }
-                // FTS segment merges and free-page upkeep, at most every 30 min and only after something was written
-                if (wroteSinceUpkeep && (DateTime.UtcNow - lastUpkeep).TotalMinutes > 30)
+                // FTS segment merges and free-page upkeep, at most every 30 min and only after something was written; sooner
+                // (looked up once a minute) when saves are leaving merging to it or a big merge can run now
+                bool due = false;
+                if ((DateTime.UtcNow - lastDue).TotalMinutes >= 1) { lastDue = DateTime.UtcNow; due = _db.MergeDue(); }
+                if (due || wroteSinceUpkeep && (DateTime.UtcNow - lastUpkeep).TotalMinutes > 30)
                 {
                     wroteSinceUpkeep = false;
                     try
@@ -404,17 +408,22 @@ public sealed partial class ContentIndexer : IDisposable
         tStamps = sw.ElapsedMilliseconds;
         // read like the full pass and written 500 files at a time: never a big moved folder's text all in memory, and the
         // write lock (which saving a folder view or closing a window waits on) only ever held briefly
+        long waiting = 0, lockedBefore = MetaDb.LockWaitMs, readMs = 0;
         for (int from = 0; from < files.Count; from += 500)
         {
+            long t = sw.ElapsedMilliseconds;
             var (content, props) = ReadFiles(files, from, Math.Min(500, files.Count - from), maxBytes, ct);
+            long read = sw.ElapsedMilliseconds;
             _aside.For(Paths.DataDir, ct);
+            readMs += read - t; waiting += sw.ElapsedMilliseconds - read;
             if (content.Count > 0) _db.UpsertContentBatch(content);
             if (props.Count > 0) _db.UpsertPropsBatch(props);
         }
+        waiting += MetaDb.LockWaitMs - lockedBefore;
         if (App.TestMode && files.Count + gone.Count > 0) Log.Info($"Changed files, batch {++_batches}: {gone.Count} gone ({dropped} had contents), read: {string.Join(", ", files.Take(20).Select(f => Path.GetFileName(f.path)))}");
         if (sw.ElapsedMilliseconds > 500)
             Log.Info($"Slow changed-files batch: {paths.Count} paths, {seen.Count} indexable, {files.Count} read, {gone.Count} gone ({dropped} had contents), {sw.ElapsedMilliseconds} ms " +
-                     $"(listing {tList}, dropping {tGone - tList}, stamps {tStamps - tGone}, read+write {sw.ElapsedMilliseconds - tStamps}); biggest: " +
+                     $"(listing {tList}, dropping {tGone - tList}, stamps {tStamps - tGone}, reading {readMs}, waiting {waiting}, writing {sw.ElapsedMilliseconds - tStamps - readMs - waiting}); biggest: " +
                      string.Join(", ", files.OrderByDescending(f => f.size).Take(3).Select(f => $"{f.path} {f.size / 1024:N0} KB")));
         return seen;
     }

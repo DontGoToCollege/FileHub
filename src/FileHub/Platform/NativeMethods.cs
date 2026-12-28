@@ -496,6 +496,16 @@ internal static class Native
         Log.Info($"Memory released after {after}: private {before >> 20:N0} → {me.PrivateMemorySize64 >> 20:N0} MB, GC {pause} ms; .NET holds {GC.GetGCMemoryInfo(GCKind.Any).TotalCommittedBytes >> 20:N0} MB, index {App.Index.Index.LiveCount:N0} entries in {App.Index.Index.Count:N0} places");
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Tick; }
+    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
+
+    /// <summary>Seconds since the owner last used the keyboard or mouse.</summary>
+    public static long IdleSeconds()
+    {
+        var i = new LastInput { Size = 8 };
+        return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Tick) / 1000 : 0;
+    }
+
     public static void FullSpeed(bool on)
     {
         int n = on ? Interlocked.Increment(ref _fullSpeed) : Interlocked.Decrement(ref _fullSpeed);

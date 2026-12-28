@@ -131,28 +131,10 @@ public sealed partial class MetaDb : IDisposable
     {
         try
         {
-            using var c = Open(); using var cmd = c.CreateCommand();
-            cmd.CommandText = "SELECT block FROM content_fts_data WHERE id=10";
-            if (cmd.ExecuteScalar() is not byte[] d) return -1;
-            int i = 4;
-            bool v2 = d.Length > 8 && d[4] == 0xFF && d[5] == 0 && d[6] == 0 && d[7] == 1;   // contentless_delete's structure format
-            if (v2) i += 4;
-            long V()   // SQLite varint
-            {
-                ulong r = 0;
-                for (int k = 0; k < 9; k++) { byte b = d[i++]; if (k == 8) return (long)((r << 8) | b); r = (r << 7) | (uint)(b & 0x7F); if (b < 0x80) break; }
-                return (long)r;
-            }
-            long levels = V(); V(); V();   // levels, segments, write counter
-            long pages = 0;
-            for (long l = 0; l < levels; l++)
-            {
-                V(); long segs = V();   // merge count, segments on this level
-                for (long s = 0; s < segs; s++) { V(); long first = V(), last = V(); pages += last - first + 1; if (v2) { V(); V(); V(); V(); V(); } }
-            }
-            return pages * Scalar(c, "PRAGMA page_size");
+            using var c = Open();
+            return MergeLevels(c, "content_fts") is { } levels ? levels.Sum(l => l.Segments.Sum(s => s.Pages)) * Scalar(c, "PRAGMA page_size") : -1;
         }
-        catch (Exception ex) when (ex is IndexOutOfRangeException or SqliteException) { return -1; }
+        catch (SqliteException) { return -1; }
     }
 
     private static long Scalar(SqliteConnection c, string sql, SqliteTransaction? tx = null, long cursor = 0)
@@ -210,7 +192,7 @@ public sealed partial class MetaDb : IDisposable
     /// each pass (every 30 min). A database from before 0.3.17 is switched once to incremental auto-vacuum (one VACUUM,
     /// seconds here; searches keep reading meanwhile). Each run then merges the FTS segments into one when more than
     /// 10 have built up (fewer segments = faster searches) and hands free pages back to the disk, every step a short
-    /// write so thumbnails and folder views never wait long. <paramref name="between"/> runs after each step, outside the
+    /// write so thumbnails and folder views never wait long. A big merge only runs while the PC is idle (MayMerge). <paramref name="between"/> runs after each step, outside the
     /// lock; false ends the merging and freeing early (the next run carries on from there).
     /// </summary>
     public void Maintain(CancellationToken ct, Func<bool> between)
@@ -241,12 +223,15 @@ public sealed partial class MetaDb : IDisposable
         bool go = true;
         foreach (var t in new[] { "content_fts", "props_fts", "details_fts" })
         {
-            if (!go || Scalar(c, $"SELECT count(DISTINCT segid) FROM {t}_idx") <= 10) continue;
+            string big = BigLeft(c, t);
+            if (!go || big.Length == 0 && Scalar(c, $"SELECT count(DISTINCT segid) FROM {t}_idx") <= 10) continue;
+            if (big.Length > 0) Log.Info($"meta.db upkeep: {t} has big merging left ({big}); {(PcIdle() ? "the PC is idle" : "it waits until the PC is idle")}");
             // a positive merge only joins segments of the same size (4 or more at a level): the negative one used before
             // worked towards a single segment, rewriting the whole multi-GB index every pass (100-480 s of heavy disk
             // reads every 30 min, 2026-12-11)
-            for (long changed = 2; go && changed >= 2;)
+            for (long changed = 2; go && changed >= 2 && MergeLevels(c, t) is { } levels && MayMerge(levels);)
                 go = Step($"INSERT INTO {t}({t}, rank) VALUES('merge', 500)", out changed);
+            if (big.Length > 0) Log.Info($"meta.db upkeep: {t} big merging left now: {(BigLeft(c, t) is { Length: > 0 } left ? left : "none")}");
         }
         // keep up to 16 MB of free pages for upcoming writes; give the rest back 8 MB per step
         while (go && Scalar(c, "PRAGMA freelist_count") > 4096)
@@ -345,16 +330,21 @@ public sealed partial class MetaDb : IDisposable
     /// <summary>
     /// During a content pass the search tables only collect new segments (no merging on each write, and up to 64 MB of
     /// text buffered before a segment is written): about twice as fast. Afterwards merging is back on, and Maintain
-    /// (run after every pass) merges what built up. A pass cut short by a crash leaves it off until the next pass ends;
-    /// Maintain still merges every 30 min meanwhile.
+    /// (run after every pass) merges what built up. A pass cut short by a crash leaves it off until the next write.
     /// </summary>
     public void BulkMode(bool on)
     {
         lock (_writeLock)
         {
             using var c = Open();
+            _bulk = on;
             foreach (var t in new[] { "content_fts", "props_fts" })
-                Exec(c, $"INSERT INTO {t}({t}, rank) VALUES('automerge', {(on ? 0 : 4)}); INSERT INTO {t}({t}, rank) VALUES('crisismerge', {(on ? 64 : 16)}); INSERT INTO {t}({t}, rank) VALUES('hashsize', {(on ? 64 << 20 : 1 << 20)});");
+            {
+                // never back down to 64 behind a held merge: the first write would merge everything that collected there
+                int crisis = !on ? 16 : MergeLevels(c, t) is { } levels && BigMerges(levels).Count > 0 ? HeldCrisis : 64;
+                Exec(c, $"INSERT INTO {t}({t}, rank) VALUES('automerge', {(on ? 0 : 4)}); INSERT INTO {t}({t}, rank) VALUES('crisismerge', {crisis}); INSERT INTO {t}({t}, rank) VALUES('hashsize', {(on ? 64 << 20 : 1 << 20)});");
+            }
+            if (!on) HoldBigMerges(c);
         }
     }
 
@@ -397,11 +387,17 @@ public sealed partial class MetaDb : IDisposable
         return set;
     }
 
+    /// <summary>How long this thread's writes have waited for the write lock (the slow-batch log line).</summary>
+    [ThreadStatic] internal static long LockWaitMs;
+
     public void UpsertContentBatch(IEnumerable<(string path, long modified, long size, string body)> rows)
     {
+        long asked = Environment.TickCount64;
         lock (_writeLock)
         {
+            LockWaitMs += Environment.TickCount64 - asked;
             using var c = Open();
+            HoldBigMerges(c);
             using var tx = c.BeginTransaction();
             // upsert (not INSERT OR REPLACE) keeps the row's rowid, which is also its FTS rowid
             using var meta = c.CreateCommand(); meta.Transaction = tx;
@@ -429,9 +425,12 @@ public sealed partial class MetaDb : IDisposable
 
     public void UpsertPropsBatch(IEnumerable<(string path, long modified, string json, string text)> rows)
     {
+        long asked = Environment.TickCount64;
         lock (_writeLock)
         {
+            LockWaitMs += Environment.TickCount64 - asked;
             using var c = Open();
+            HoldBigMerges(c);
             using var tx = c.BeginTransaction();
             using var meta = c.CreateCommand(); meta.Transaction = tx;
             meta.CommandText = "INSERT INTO props(path, modified, json) VALUES($p,$m,$j) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, json=excluded.json RETURNING rowid";
@@ -469,6 +468,7 @@ public sealed partial class MetaDb : IDisposable
         foreach (var some in stored.Chunk(200))
             lock (_writeLock)
             {
+                HoldBigMerges(c);
                 using var tx = c.BeginTransaction();
                 using var cmd = Make($"""
                     DELETE FROM content_fts WHERE rowid IN (SELECT rowid FROM content_meta WHERE {match}); DELETE FROM content_meta WHERE {match};
@@ -497,6 +497,7 @@ public sealed partial class MetaDb : IDisposable
                     using (var r = cmd.ExecuteReader()) while (r.Read()) ids.Add(r.GetInt64(0));
                     if (ids.Count == 0) break;
                     string list = string.Join(",", ids);
+                    HoldBigMerges(c);
                     Exec(c, $"DELETE FROM {fts} WHERE rowid IN ({list}); DELETE FROM {table} WHERE rowid IN ({list})");
                     removed += ids.Count;
                 }

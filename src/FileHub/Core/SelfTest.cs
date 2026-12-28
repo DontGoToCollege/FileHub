@@ -476,6 +476,7 @@ public static partial class SelfTest
         ScreenSizingChecks();
         Pdf.PdfSelfTest.Run();
         Ocr();
+        Merging();
 
         Lines.Add($"{Lines.Count - _failed} passed, {_failed} failed, {Lines.Count} checks");
         if (!string.IsNullOrEmpty(reportPath)) File.WriteAllLines(reportPath, Lines, new UTF8Encoding(true));

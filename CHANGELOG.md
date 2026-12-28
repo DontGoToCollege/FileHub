@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.259
+
+### Fixed
+- Saving files no longer makes FileHub do a slice of a very large tidy-up of its search index each time, which could take seconds to minutes per batch and freeze a busy disk. Small tidying still happens as you work; the large kind now waits until you've been away from the keyboard and mouse for 5 minutes.
+
 ## 0.3.258
 
 ### Fixed
