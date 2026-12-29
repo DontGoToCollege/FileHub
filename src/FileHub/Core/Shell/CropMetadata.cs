@@ -114,7 +114,7 @@ public static class CropMetadata
             if (type != "IHDR") continue;
             foreach (var t in take)
             {
-                bool xmp = t.type == "iTXt" && Starts(t.chunk, 8, "XML:com.adobe.xmp\0");
+                bool xmp = t.type == "iTXt" && Starts(t.chunk, 8, "XML:com.adobe.xmp\0\0");   // second 0: not compressed
                 if (t.type != "eXIf" && !xmp) { o.Write(t.chunk); continue; }
                 var c = t.chunk.ToArray();
                 if (xmp) PatchXmp(c.AsSpan(8, c.Length - 12), 1);

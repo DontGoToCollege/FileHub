@@ -168,6 +168,14 @@ public static partial class SelfTest
                 // (FFmpeg's WebP keeps the camera and colour chunks only, as before: no XMP, so nothing can turn it again)
                 return $"{got} | {Cropped(inWebP)}";
             }, "32x40 1 - True | 32x40 1 - True | 32x40 1 1 True" + (Library.FFmpeg.MainPath == null ? "" : " | 32x40 1 - False"));
+            Eq("crop: nothing is saved when the XMP turn is in a form that can't be cleared, and compressed XMP is left as it is", () =>
+            {
+                const string odd = "XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\"><tiff:Orientation><!---->6</tiff:Orientation></rdf:Description></rdf:RDF></x:xmpmeta>";
+                string p = File_("odd.png", With(Chunk("iTXt", System.Text.Encoding.ASCII.GetBytes(odd))));
+                var r = Cropper.Start(new(p, new(0, 0, 32, 32), 0, false, false, AsCopy: true), _ => false).Result;
+                var packed = Chunk("iTXt", [.. "XML:com.adobe.xmp\0\u0001\0\0\0"u8, .. "tiff:Orientation=\"6\""u8]);
+                return $"{r.Saved == null}|{CropMetadata.Png(With(packed), plainPng, 48, 32).AsSpan().IndexOf(packed) >= 0}";
+            }, "True|True");
             Eq("turn: a PNG drops Apple's iDOT and keeps what follows its last chunk", () =>
             {
                 string p = File_("t.png", [.. With(Chunk("iDOT", new byte[28])), .. "TAIL"u8]);

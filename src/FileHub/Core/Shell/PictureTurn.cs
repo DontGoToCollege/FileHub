@@ -221,7 +221,7 @@ public static class PictureTurn
 
     // ------------------------------------------------------------------ the orientation tag
 
-    private static ushort Orientation(BitmapFrame frame)
+    internal static ushort Orientation(BitmapFrame frame)
     {
         try { if (frame.Metadata is BitmapMetadata m && m.GetQuery("System.Photo.Orientation") is ushort o && o is >= 1 and <= 8) return o; } catch { }
         return 1;

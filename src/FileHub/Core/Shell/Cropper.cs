@@ -106,6 +106,9 @@ public static class Cropper
             Write(temp, ext.TrimStart('.').ToLowerInvariant(), data, pixels, profile, meta, lossless);
             data = null!;
             Check(temp, w, h);
+            // the turn is in the pixels now: one Windows still reads (XMP in a form PatchXmp doesn't know) would turn them again
+            if (PictureTurn.Orientation(Frame(File.ReadAllBytes(temp), BitmapCreateOptions.DelayCreation)) != 1)
+                return new(null, "This picture's saved turn can't be cleared, so nothing was saved.");
             if (!copy && Stamp(path) != stamp) return new(null, "The file changed meanwhile, so nothing was replaced.");
             var result = copy ? CropFiles.AsCopy(path, temp) : CropFiles.Replace(path, temp, withoutBin);
             if (result.Saved != null) Log.Info($"Crop: {Path.GetFileName(path)} {plan.Box} → {Path.GetFileName(result.Saved)} {w}x{h}, {clock.ElapsedMilliseconds} ms");
