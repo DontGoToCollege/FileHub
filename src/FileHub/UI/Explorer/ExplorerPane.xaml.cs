@@ -44,7 +44,7 @@ public partial class ExplorerPane : UserControl
         FileList.ItemActivated += OnItemActivated;
         FileList.ContextMenuRequested += OnContextMenu;
         FileList.SelectionChanged += UpdateSelectionStatus;
-        FileList.SortRequested += key => Tab.SetSort(key);
+        FileList.SortRequested += (key, mods) => Tab.HeaderClick(key, mods);
         FileList.RenameCommitted += OnRename;
         FileList.FilesDropped += OnFilesDropped;
         FileList.CommandRequested += Execute;
@@ -162,7 +162,7 @@ public partial class ExplorerPane : UserControl
                 FileList.Columns = Tab.Columns; break;
             case nameof(ExplorerTab.SortBy):
             case nameof(ExplorerTab.SortDescending):
-                FileList.SetSort(Tab.SortBy, Tab.SortDescending); break;
+                FileList.SetSort(Tab.Sort); break;
             case nameof(ExplorerTab.GroupBy):
                 ApplyGrouping(); break;
             case nameof(ExplorerTab.IsSearch):
@@ -197,7 +197,7 @@ public partial class ExplorerPane : UserControl
         ApplyGrouping();
         FileList.ViewMode = Tab.View;
         FileList.Columns = Tab.Columns;
-        FileList.SetSort(Tab.SortBy, Tab.SortDescending);
+        FileList.SetSort(Tab.Sort);
         FileList.Items = Tab.Items;
         FileList.CurrentFolder = Tab.IsVirtual ? null : Tab.Path;
         StatusText.Text = Tab.Status;

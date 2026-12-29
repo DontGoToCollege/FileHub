@@ -196,6 +196,17 @@ public static partial class SelfTest
         Eq("sort by type: folders first", () => Sorted(SortKey.Type, false).Split(',')[0], "Photos");
         Eq("sort then by", () => Sorted(SortKey.Extension, false, (SortKey.Size, true)), "Photos,Report final.docx,Holiday 2024.JPG,Résumé.pdf,file9.txt,file10.txt,한국.txt,notes.txt");
         Eq("sort smallest k", () => string.Join(",", SearchEngine.SmallestSorted(new[] { 5, 3, 9, 1, 7 }, Comparer<int>.Default, 3)), "1,3,5");
+        Eq("sort levels in Explorer", () =>
+        {
+            var items = new[] { ("b.txt", 1, 1), ("a.txt", 2, 1), ("c.doc", 1, 1), ("d.txt", 9, 2) }
+                .Select(f => UI.Common.FileItem.FromZip(new Shell.ZipFolder.Item(f.Item1, f.Item1, false, f.Item2, new DateTime(2020, 1, f.Item3)))).ToList();
+            SortLevel[] sort = [new("Modified", true), new("Extension", false), new("Size", true)];
+            items.Sort(UI.Explorer.ExplorerTab.Comparer(sort, true, i => i.ModifiedUtc, (_, _) => ""));
+            return string.Join(",", items.Select(i => i.Name));
+        }, "d.txt,c.doc,a.txt,b.txt");
+        Eq("sort levels: Shift+click adds, then flips", () => string.Join(" ",
+            SortLevel.ShiftClick(SortLevel.ShiftClick(SortLevel.ShiftClick(SortLevel.Of("Name", false), "Modified"), "Type"), "Name").Select(l => $"{l.Key}:{(l.Descending ? "desc" : "asc")}")),
+            "Name:desc Modified:desc Type:asc");
         Eq("sort fields dates", () => $"{SortFields.IsDate("Modified")} {SortFields.IsDate("Name")} {SortFields.IsDate("prop:DateTaken")}", "True False True");
         Eq("sort fields start order", () => $"{SortFields.StartDescending("Date")} {SortFields.StartDescending("Size")}", "True False");
         Eq("sort fields labels", () => $"{SortFields.Label("Modified")}|{SortFields.Label("prop:DateTaken")}|{SortFields.Label("nope")}", "Date modified|Date taken|nope");

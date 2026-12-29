@@ -38,7 +38,7 @@ public partial class SearchPage : UserControl
         Results.ItemActivated += Open;
         Results.ContextMenuRequested += OnContextMenu;
         Results.SelectionChanged += OnSelection;
-        Results.SortRequested += key => { SetSort(key); };
+        Results.SortRequested += (key, _) => SetSort(key);
         Results.RenameCommitted += (item, name) => { if (!FileOperations.Rename(Hwnd, item.FullPath, name)) return; _ = Explorer.ExplorerTab.FilesTouched([Path.Combine(item.Location, name), item.FullPath]); RunSearch(); };
         Results.CommandRequested += Execute;
         App.Index.IndexChanged += () => Dispatcher.BeginInvoke(() => { if (SearchBox.Text.Length > 0) RunSearch(); });
@@ -135,12 +135,14 @@ public partial class SearchPage : UserControl
     private void AdvancedSort_Click(object sender, RoutedEventArgs e)
     {
         SyncSortButton();   // the click flipped the toggle; it shows whether several levels are in use
-        var levels = new List<(SortKey, bool)> { (_sort, _desc) };
-        levels.AddRange(_thenBy);
-        var w = new AdvancedSortWindow(levels, chosen =>
+        var columns = new[] { ("Name", "Name"), ("Folder (full path)", "Path"), ("Size", "Size"), ("Date modified", "Modified"),
+            ("Date created", "Created"), ("Extension", "Extension"), ("Type (folders first)", "Type") };
+        var levels = new[] { (_sort, _desc) }.Concat(_thenBy).Where(l => l.Item1 != SortKey.None).Select(l => new SortLevel(l.Item1.ToString(), l.Item2));
+        var w = new AdvancedSortWindow(columns, levels, picked =>
         {
+            var chosen = picked.Select(l => (Key: Enum.Parse<SortKey>(l.Key), l.Descending)).ToList();
             _sort = chosen.Count > 0 ? chosen[0].Key : SortKey.None;
-            _desc = chosen.Count > 0 && chosen[0].Desc;
+            _desc = chosen.Count > 0 && chosen[0].Descending;
             _thenBy = chosen.Skip(1).ToList();
             _syncingSort = true;
             for (int i = 0; i < SortCombo.Items.Count; i++) if (((ComboBoxItem)SortCombo.Items[i]).Tag is string t && t == _sort.ToString()) { SortCombo.SelectedIndex = i; break; }
@@ -149,7 +151,7 @@ public partial class SearchPage : UserControl
             Results.SetSort(_sort.ToString(), _desc);
             SyncSortButton();
             RunSearch();
-        }) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        }, "Clear sort", "Back to the usual order (best matches first)", new()) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         App.Present(w);
     }
 

@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using FileHub.Core.Search;
 using FileHub.Core.Settings;
 using FileHub.UI.Common;
@@ -10,75 +11,112 @@ public sealed partial class ExplorerTab
 {
     // ------------------------------------------------------------------ sorting / view
 
-    private void SortItems(List<FileItem> items) => SortList(items, _sortBy, _sortDesc, hurry: true);   // on the window's thread
+    private void SortItems(List<FileItem> items) => SortList(items, _sort, hurry: true);   // on the window's thread
 
-    /// <summary>Sorts the list. Some sorts need file details from the database: <paramref name="hurry"/> waits 150 ms for them at
-    /// most (indexing can keep the disk busy for seconds) and then sorts without; false when that happened.</summary>
-    private static bool SortList(List<FileItem> items, string sortBy, bool sortDesc, bool hurry = false)
+    /// <summary>Sorts the list by every level in turn. Some levels need file details from the database: <paramref name="hurry"/>
+    /// waits 150 ms for all of them at most (indexing can keep the disk busy for seconds) and then sorts without; false when
+    /// that happened.</summary>
+    private static bool SortList(List<FileItem> items, SortLevel[] sort, bool hurry = false)
     {
-        bool inTime = true;
-        Dictionary<string, TValue>? Details<TValue>(Func<List<string>, Dictionary<string, TValue>> read)
-        {
-            var files = items.Where(i => !i.IsDirectory && !i.IsVirtual).Select(i => i.FullPath).ToList();
-            if (files.Count == 0) return null;
-            if (!hurry) return read(files);
-            var reading = Task.Run(() => read(files));
-            return (inTime = reading.Wait(150)) ? reading.Result : null;
-        }
-        bool foldersFirst = AppSettings.Current.Explorer.FoldersFirst;
-        int sign = sortDesc ? -1 : 1;
         // "Date" like Explorer's: when a photo was taken, otherwise when the item was last modified
-        var taken = sortBy == "Date" ? Details(p => App.Db.GetDatesTaken(p)) : null;
-        DateTime DateOf(FileItem i) => taken != null && taken.TryGetValue(i.FullPath, out var d) ? d : i.ModifiedUtc;
         // file details ("prop:Artist"…) come from the metadata index; files without one sort as empty
-        var props = sortBy.StartsWith("prop:") ? Details(p => App.Db.GetPropValues(p, sortBy[5..])) : null;
-        string PropOf(FileItem i) => props != null && props.TryGetValue(i.FullPath, out var v) ? v.Trim('‪', '‬', ' ') : "";
-        Comparison<FileItem> cmp = sortBy switch
+        var keys = sort.Select(l => l.Key).Where(k => k == "Date" || k.StartsWith("prop:")).ToList();
+        Dictionary<string, DateTime>? taken = null;
+        var props = new Dictionary<string, Dictionary<string, string>>();
+        bool inTime = true;
+        if (keys.Count > 0 && items.Where(i => !i.IsDirectory && !i.IsVirtual).Select(i => i.FullPath).ToList() is { Count: > 0 } files)
         {
-            _ when props != null => (a, b) => SearchEngine.CompareNames(PropOf(a), PropOf(b)),
-            "Date" => (a, b) => DateOf(a).CompareTo(DateOf(b)),
-            "Modified" => (a, b) => a.ModifiedUtc.CompareTo(b.ModifiedUtc),
-            "Created" => (a, b) => a.CreatedUtc.CompareTo(b.CreatedUtc),
-            "Size" => (a, b) => a.Size.CompareTo(b.Size),
-            "Type" => (a, b) => string.Compare(a.TypeName, b.TypeName, StringComparison.OrdinalIgnoreCase),
-            "Extension" => (a, b) => string.Compare(a.Extension, b.Extension, StringComparison.OrdinalIgnoreCase),
-            "Location" => (a, b) => string.Compare(a.Location, b.Location, StringComparison.OrdinalIgnoreCase),
-            _ => (a, b) => SearchEngine.CompareNames(a.Name, b.Name),
-        };
-        items.Sort((a, b) =>
-        {
-            // This PC's sorts keep what they can't place (a phone, an unknown size) last in either order
-            if (sortBy is "Drive" or "Space")
+            (Dictionary<string, DateTime>?, Dictionary<string, Dictionary<string, string>>) Read() =>
+                (keys.Contains("Date") ? App.Db.GetDatesTaken(files) : null,
+                 keys.Where(k => k != "Date").ToDictionary(k => k, k => App.Db.GetPropValues(files, k[5..])));
+            if (!hurry) (taken, props) = Read();
+            else
             {
-                int c = sortBy == "Drive" ? DriveSpace.CompareLetters(a.FullPath, b.FullPath, sortDesc) : DriveSpace.CompareFree(a.Space, b.Space, sortDesc);
-                return c != 0 ? c : SearchEngine.CompareNames(a.Name, b.Name);
+                var reading = Task.Run(Read);
+                if (inTime = reading.Wait(150)) (taken, props) = reading.Result;
             }
-            if (foldersFirst && a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
-            int r = cmp(a, b);
-            if (r == 0) r = SearchEngine.CompareNames(a.Name, b.Name);
-            return sign * r;
-        });
+        }
+        items.Sort(Comparer(sort, AppSettings.Current.Explorer.FoldersFirst,
+            i => taken != null && taken.TryGetValue(i.FullPath, out var d) ? d : i.ModifiedUtc,
+            (key, i) => props.TryGetValue(key, out var of) && of.TryGetValue(i.FullPath, out var v) ? v.Trim('‪', '‬', ' ') : ""));
         return inTime;
     }
 
+    /// <summary>The order a sort puts two items in: folders first stays outermost, each level has its own direction, and ties
+    /// end by name in the first level's direction.</summary>
+    internal static Comparison<FileItem> Comparer(SortLevel[] sort, bool foldersFirst, Func<FileItem, DateTime> dateOf, Func<string, FileItem, string> propOf)
+    {
+        Comparison<FileItem> Level(SortLevel l)
+        {
+            // This PC's sorts keep what they can't place (a phone, an unknown size) last in either order
+            if (l.Key == "Drive") return (a, b) => DriveSpace.CompareLetters(a.FullPath, b.FullPath, l.Descending);
+            if (l.Key == "Space") return (a, b) => DriveSpace.CompareFree(a.Space, b.Space, l.Descending);
+            Comparison<FileItem> cmp = l.Key switch
+            {
+                _ when l.Key.StartsWith("prop:") => (a, b) => SearchEngine.CompareNames(propOf(l.Key, a), propOf(l.Key, b)),
+                "Date" => (a, b) => dateOf(a).CompareTo(dateOf(b)),
+                "Modified" => (a, b) => a.ModifiedUtc.CompareTo(b.ModifiedUtc),
+                "Created" => (a, b) => a.CreatedUtc.CompareTo(b.CreatedUtc),
+                "Size" => (a, b) => a.Size.CompareTo(b.Size),
+                "Type" => (a, b) => string.Compare(a.TypeName, b.TypeName, StringComparison.OrdinalIgnoreCase),
+                "Extension" => (a, b) => string.Compare(a.Extension, b.Extension, StringComparison.OrdinalIgnoreCase),
+                "Location" => (a, b) => string.Compare(a.Location, b.Location, StringComparison.OrdinalIgnoreCase),
+                _ => (a, b) => SearchEngine.CompareNames(a.Name, b.Name),
+            };
+            return l.Descending ? (a, b) => cmp(b, a) : cmp;
+        }
+        var levels = sort.Select(Level).ToArray();
+        bool pc = SortFields.IsThisPcKey(sort[0].Key);   // no folders first there, and names ascending
+        int sign = sort[0].Descending && !pc ? -1 : 1;
+        return (a, b) =>
+        {
+            if (foldersFirst && !pc && a.IsDirectory != b.IsDirectory) return a.IsDirectory ? -1 : 1;
+            foreach (var level in levels)
+                if (level(a, b) is var r and not 0) return r;
+            return sign * SearchEngine.CompareNames(a.Name, b.Name);
+        };
+    }
+
+    /// <summary>One column alone: a column header (no order given: the same column again flips it) or a picked sort.</summary>
     public void SetSort(string key, bool? descending = null)
     {
+        if (descending == null && _path == ThisPcPath && !IsSearch && key == "Name") key = "Drive";   // This PC's Name header goes by letter
+        SetSortLevels(SortLevel.Of(key, descending ?? (string.Equals(key, SortBy, StringComparison.OrdinalIgnoreCase) ? !SortDescending : SortFields.StartDescending(key))));
+    }
+
+    /// <summary>A column header: alone that column, with Shift one more level, with Ctrl+Shift back to Name (A to Z).</summary>
+    public void HeaderClick(string key, ModifierKeys mods)
+    {
+        if (!mods.HasFlag(ModifierKeys.Shift)) SetSort(key);
+        else if (mods.HasFlag(ModifierKeys.Control)) ResetSortToName();
+        else SetSortLevels(SortLevel.ShiftClick(_sort, _path == ThisPcPath && !IsSearch && key == "Name" ? "Drive" : key));
+    }
+
+    public void ResetSortToName() => SetSort(_path == ThisPcPath && !IsSearch ? "Drive" : "Name", false);
+
+    public void SetSortLevels(SortLevel[] sort)
+    {
         bool pcSearch = _path == ThisPcPath && IsSearch;   // found files sort as files do, and that isn't kept as This PC's own sort
-        if (descending == null && _path == ThisPcPath && !pcSearch && key == "Name") key = "Drive";   // This PC's Name header goes by letter
-        if (descending == null) _sortDesc = string.Equals(key, _sortBy, StringComparison.OrdinalIgnoreCase) ? !_sortDesc : SortFields.StartDescending(key);   // a column header
-        else _sortDesc = descending.Value;
-        _sortBy = key;
+        _sort = sort;
         var ex = AppSettings.Current.Explorer;
-        if (ex.SortAllFolders && _path != ThisPcPath && !SortFields.IsThisPcKey(key)) { ex.DefaultSortBy = key; ex.DefaultSortDescending = _sortDesc; AppSettings.Current.Save(); }
+        if (ex.SortAllFolders && _path != ThisPcPath && !SortFields.IsThisPcKey(SortBy)) { ex.DefaultSortBy = SortBy; ex.DefaultSortDescending = SortDescending; ex.DefaultThenBy = SortLevel.Then(sort); AppSettings.Current.Save(); }
         OnPropertyChanged(nameof(SortBy)); OnPropertyChanged(nameof(SortDescending));
         // sorted off the window's thread (81,000 items: 0.3 s the window used to freeze for); a newer sort or a reload wins
         var source = _items; var items = source.ToList();
-        string sortBy = _sortBy; bool desc = _sortDesc; int version = ++_sortVersion;
-        Task.Run(() => SortList(items, sortBy, desc)).ContinueWith(t =>
+        int version = ++_sortVersion;
+        Task.Run(() => SortList(items, sort)).ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully && version == _sortVersion && ReferenceEquals(_items, source)) Items = items;
         }, TaskScheduler.FromCurrentSynchronizationContext());
         if (!pcSearch) PersistView();
+    }
+
+    /// <summary>The sort a folder's saved view asks for, else the default one (This PC's own: by drive letter).</summary>
+    private static SortLevel[] SortOf(FolderView? fv, bool pc)
+    {
+        var ex = AppSettings.Current.Explorer;
+        return fv != null ? SortLevel.Of(fv.SortBy, fv.SortDescending, fv.ThenBy)
+            : pc ? SortLevel.Of("Drive", false) : SortLevel.Of(ex.DefaultSortBy, ex.DefaultSortDescending, ex.DefaultThenBy);
     }
 
     private List<string>? _sortChoices;   // this folder's own Sort by list (null = the default list)
@@ -106,8 +144,7 @@ public sealed partial class ExplorerTab
     /// <summary>This folder goes back to the default sort and the default Sort by list.</summary>
     public void ResetSort()
     {
-        var ex = AppSettings.Current.Explorer;
         _sortChoices = null;
-        if (_path == ThisPcPath) SetSort("Drive", false); else SetSort(ex.DefaultSortBy, ex.DefaultSortDescending);
+        SetSortLevels(SortOf(null, _path == ThisPcPath));
     }
 }

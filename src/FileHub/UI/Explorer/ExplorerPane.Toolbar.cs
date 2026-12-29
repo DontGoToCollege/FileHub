@@ -165,7 +165,7 @@ public partial class ExplorerPane
     private void Sort_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        ContextMenuBuilder.FillSortMenu(menu, Execute, Tab.SortChoices, Tab.SortBy, Tab.SortDescending);
+        ContextMenuBuilder.FillSortMenu(menu, Execute, Tab.SortChoices, Tab.Sort);
         menu.Items.Add(new Separator());
         menu.Items.Add(ContextMenuBuilder.GroupByMenu(Execute, Tab.GroupBy));
         OpenFlyout(menu, (FrameworkElement)sender);
@@ -215,6 +215,20 @@ public partial class ExplorerPane
         Tab.SetSortChoices(win.Rows.Where(r => r.CanHide && r.Shown).Select(r => r.Id).ToList());
     }
 
+    /// <summary>Sort by → Advanced sort…: every level in a list of its own.</summary>
+    private void OpenAdvancedSort()
+    {
+        var tab = Tab; string path = tab.Path;
+        var columns = tab.SortChoices.Concat(tab.Sort.Select(l => l.Key)).Concat(SortFields.All.Select(f => f.Key))
+            .Where(SortFields.IsKnown).Distinct(StringComparer.OrdinalIgnoreCase).Select(k => (SortFields.Label(k), k)).ToArray();
+        var byName = SortLevel.Of(path == ExplorerTab.ThisPcPath && !tab.IsSearch ? "Drive" : "Name", false);
+        var window = new Hub.AdvancedSortWindow(columns, tab.Sort, chosen =>
+        {
+            if (tab.Path == path) tab.SetSortLevels(SortLevel.Of(chosen[0].Key, chosen[0].Descending, chosen.Skip(1)));
+        }, "Reset to Name (A to Z)", "One level: names, A to Z", byName.ToList()) { Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        App.Present(window);
+    }
+
     /// <summary>
     /// Picking the current sort again flips its order (like clicking a column header); another sort starts in
     /// SortFields.StartDescending's order.
@@ -230,7 +244,7 @@ public partial class ExplorerPane
     {
         var ex = AppSettings.Current.Explorer;
         ex.SortAllFolders = allFolders;
-        if (allFolders && Tab.Path != ExplorerTab.ThisPcPath) { ex.DefaultSortBy = Tab.SortBy; ex.DefaultSortDescending = Tab.SortDescending; }   // the sort you're looking at becomes everyone's
+        if (allFolders && Tab.Path != ExplorerTab.ThisPcPath) { ex.DefaultSortBy = Tab.SortBy; ex.DefaultSortDescending = Tab.SortDescending; ex.DefaultThenBy = SortLevel.Then(Tab.Sort); }   // the sort you're looking at becomes everyone's
         AppSettings.Current.Save();
     }
 

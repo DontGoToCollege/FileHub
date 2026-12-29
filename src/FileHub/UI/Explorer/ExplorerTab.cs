@@ -23,8 +23,7 @@ public sealed partial class ExplorerTab : ObservableObject
     private bool _isLoading;
     private string _status = "";
     private ViewMode _view = AppSettings.Current.Explorer.DefaultView;
-    private string _sortBy = AppSettings.Current.Explorer.DefaultSortBy;
-    private bool _sortDesc = AppSettings.Current.Explorer.DefaultSortDescending;
+    private SortLevel[] _sort = SortOf(null, pc: false);   // never changed in place: a new sort is a new array
     private List<ColumnSpec> _columns = AppSettings.Current.Explorer.DefaultColumns.Select(c => new ColumnSpec { Key = c.Key, Width = c.Width }).ToList();
     private bool _isSearch;
     private string _searchText = "";
@@ -40,8 +39,9 @@ public sealed partial class ExplorerTab : ObservableObject
     public bool IsLoading { get => _isLoading; private set => Set(ref _isLoading, value); }
     public string Status { get => _status; private set => Set(ref _status, value); }
     public ViewMode View { get => _view; private set => Set(ref _view, value); }
-    public string SortBy { get => _sortBy; private set => Set(ref _sortBy, value); }
-    public bool SortDescending { get => _sortDesc; private set => Set(ref _sortDesc, value); }
+    public IReadOnlyList<SortLevel> Sort => _sort;
+    public string SortBy => _sort[0].Key;
+    public bool SortDescending => _sort[0].Descending;
     private string _groupBy = "";
     /// <summary>Group by key (FileGroups), "" = no groups; kept per folder like the view.</summary>
     public string GroupBy { get => _groupBy; private set => Set(ref _groupBy, value); }
@@ -195,14 +195,13 @@ public sealed partial class ExplorerTab : ObservableObject
         {
             if (navigating)
             {
-                var defaults = AppSettings.Current.Explorer;
                 var (fv, quick) = await Task.Run(() =>
                 {
                     var v = ReadFolderView(path);
                     viewMs = sw.ElapsedMilliseconds;
                     var q = IndexListing(path, cts.Token, trustEmpty: DriveState.IsAsleep(path));
                     listMs = sw.ElapsedMilliseconds;
-                    if (q != null) late = !Prepare(q, v?.SortBy ?? defaults.DefaultSortBy, v?.SortDescending ?? defaults.DefaultSortDescending, hurry: true);
+                    if (q != null) late = !Prepare(q, SortOf(v, path == ThisPcPath), hurry: true);
                     sortMs = sw.ElapsedMilliseconds;
                     return (v, q);
                 }, cts.Token);
@@ -219,12 +218,12 @@ public sealed partial class ExplorerTab : ObservableObject
                 }
             }
 
-            string sortBy = _sortBy; bool desc = _sortDesc;
+            var sort = _sort;
             async Task SortAgain()   // now with the details, however long they take
             {
                 var shown = _items; var sorted = shown.ToList();
-                await Task.Run(() => SortList(sorted, sortBy, desc), cts.Token);
-                if (!cts.IsCancellationRequested && ReferenceEquals(_items, shown) && _sortBy == sortBy && _sortDesc == desc) ShowInPlace(sorted);
+                await Task.Run(() => SortList(sorted, sort), cts.Token);
+                if (!cts.IsCancellationRequested && ReferenceEquals(_items, shown) && ReferenceEquals(_sort, sort)) ShowInPlace(sorted);
             }
             // a sleeping hard drive is browsed from the index (kept current by the watchers): reading the folder would
             // wake the disk and hold the listing for seconds. Opening, copying… a file wakes it (ExplorerPane).
@@ -232,7 +231,7 @@ public sealed partial class ExplorerTab : ObservableObject
             {
                 if (!shownQuick)
                 {
-                    var fromIndex = await Task.Run(() => { var l = IndexListing(path, cts.Token, trustEmpty: true); if (l != null) Prepare(l, sortBy, desc); return l; }, cts.Token);
+                    var fromIndex = await Task.Run(() => { var l = IndexListing(path, cts.Token, trustEmpty: true); if (l != null) Prepare(l, sort); return l; }, cts.Token);
                     if (cts.IsCancellationRequested) return;
                     if (fromIndex != null)
                     {
@@ -252,7 +251,7 @@ public sealed partial class ExplorerTab : ObservableObject
             var before = _items;
             var items = await Task.Run(() =>
             {
-                var l = Enumerate(path, cts.Token, refresh: !navigating); inOrder = Prepare(l, sortBy, desc, hurry: navigating);
+                var l = Enumerate(path, cts.Token, refresh: !navigating); inOrder = Prepare(l, sort, hurry: navigating);
                 same = (shownQuick || !navigating) && SameListing(before, l);
                 return l;
             }, cts.Token);
@@ -310,10 +309,10 @@ public sealed partial class ExplorerTab : ObservableObject
     }
 
     /// <summary>Sorts and pre-computes shell type names on the calling (background) thread so the UI thread only binds.</summary>
-    private static bool Prepare(List<FileItem> items, string sortBy, bool desc, bool hurry = false)
+    private static bool Prepare(List<FileItem> items, SortLevel[] sort, bool hurry = false)
     {
         foreach (var it in items) _ = it.TypeName;
-        return SortList(items, sortBy, desc, hurry);
+        return SortList(items, sort, hurry);
     }
 
     /// <summary>A newer listing of the same folder: the list keeps its selection, scroll place and groups.</summary>
@@ -434,7 +433,7 @@ public sealed partial class ExplorerTab : ObservableObject
             var json = App.Db.GetFolderView(key);
             var fv = json != null ? JsonSerializer.Deserialize<FolderView>(json) : null;
             var ex = AppSettings.Current.Explorer;
-            if (fv != null && ex.SortAllFolders && path != ThisPcPath) { fv.SortBy = ex.DefaultSortBy; fv.SortDescending = ex.DefaultSortDescending; }   // one sort for every folder
+            if (fv != null && ex.SortAllFolders && path != ThisPcPath) { fv.SortBy = ex.DefaultSortBy; fv.SortDescending = ex.DefaultSortDescending; fv.ThenBy = ex.DefaultThenBy; }   // one sort for every folder
             return fv;
         }
         catch (Exception e) { Log.Warn("Folder view load failed: " + e.Message); return null; }
@@ -446,8 +445,7 @@ public sealed partial class ExplorerTab : ObservableObject
         _hasCustomView = fv != null;
         View = fv?.View ?? ex.DefaultView;
         bool pc = _path == ThisPcPath;   // its own defaults: by drive letter, with the Space column
-        _sortBy = fv?.SortBy ?? (pc ? "Drive" : ex.DefaultSortBy);
-        _sortDesc = fv?.SortDescending ?? (!pc && ex.DefaultSortDescending);
+        _sort = SortOf(fv, pc);
         _sortChoices = fv?.SortChoices;
         GroupBy = fv?.GroupBy ?? "";
         var cols = fv != null && fv.Columns.Count > 0 ? fv.Columns
@@ -461,7 +459,7 @@ public sealed partial class ExplorerTab : ObservableObject
     private void PersistView()
     {
         if (ViewKey(_path) is not { } path) return;
-        var fv = new FolderView { View = _view, SortBy = _sortBy, SortDescending = _sortDesc, Columns = _columns, SortChoices = _sortChoices, GroupBy = _groupBy };
+        var fv = new FolderView { View = _view, SortBy = SortBy, SortDescending = SortDescending, ThenBy = SortLevel.Then(_sort), Columns = _columns, SortChoices = _sortChoices, GroupBy = _groupBy };
         Task.Run(() => { try { App.Db.SetFolderView(path, JsonSerializer.Serialize(fv)); } catch (Exception e) { Log.Warn("Folder view save failed: " + e.Message); } });
     }
 

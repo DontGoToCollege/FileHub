@@ -108,7 +108,7 @@ public partial class ExplorerPane
             zm.PlacementTarget = FileList; zm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; zm.IsOpen = true;
             return;
         }
-        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual && !Core.Shell.WpdService.IsWpd(Tab.Path) ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.SortBy, Tab.SortDescending, Tab.GroupBy);
+        var menu = ContextMenuBuilder.Build(this, sel, Tab.IsVirtual && !Core.Shell.WpdService.IsWpd(Tab.Path) ? null : Tab.Path, cmd => ExecuteFor(cmd, sel), Tab.SortChoices, Tab.Sort, Tab.GroupBy);
         menu.PlacementTarget = FileList; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; menu.IsOpen = true;
     }
 
@@ -188,11 +188,11 @@ public partial class ExplorerPane
     }
 
     /// <summary>"Set sort for this folder and subfolders": the same one-time copy as the view, for the sort field and order.</summary>
-    private void SetSortForTree(string? root, string key, bool desc)
+    private void SetSortForTree(string? root, SortLevel[] sort)
     {
-        string label = $"Sort by {Core.Search.SortFields.Label(key)} ({(desc ? "descending" : "ascending")})";
+        string label = "Sort by " + string.Join(", then ", sort.Select(l => $"{SortFields.Label(l.Key)} ({(l.Descending ? "descending" : "ascending")})"));
         string note = AppSettings.Current.Explorer.SortAllFolders ? " (one sort for all folders is on: it shows once that's off)" : "";
-        SetForTree(root, fv => { fv.SortBy = key; fv.SortDescending = desc; }, () => Tab.SetSort(key, desc), label, note);
+        SetForTree(root, fv => { fv.SortBy = sort[0].Key; fv.SortDescending = sort[0].Descending; fv.ThenBy = SortLevel.Then(sort); }, () => Tab.SetSortLevels(sort), label, note);
     }
 
     private void SetForTree(string? root, Action<FolderView> set, Action showHere, string label, string note = "")
@@ -219,7 +219,7 @@ public partial class ExplorerPane
                 App.Db.UpdateFolderViews(folders, json =>
                 {
                     var fv = (json != null ? System.Text.Json.JsonSerializer.Deserialize<FolderView>(json) : null)
-                             ?? new FolderView { SortBy = ex.DefaultSortBy, SortDescending = ex.DefaultSortDescending };   // its sort and columns stay as they were
+                             ?? new FolderView { SortBy = ex.DefaultSortBy, SortDescending = ex.DefaultSortDescending, ThenBy = ex.DefaultThenBy };   // its sort and columns stay as they were
                     set(fv);
                     return System.Text.Json.JsonSerializer.Serialize(fv);
                 });
@@ -452,14 +452,16 @@ public partial class ExplorerPane
                     SetViewForTree(TreeRoot(sel, folder), tv);
                 else if (cmd.StartsWith("sorttree:"))
                     // the same start order as picking the sort here; the sort already shown keeps its order
-                    SetSortForTree(TreeRoot(sel, folder), cmd[9..], string.Equals(Tab.SortBy, cmd[9..], StringComparison.OrdinalIgnoreCase) ? Tab.SortDescending : SortFields.StartDescending(cmd[9..]));
+                    SetSortForTree(TreeRoot(sel, folder), SortLevel.Of(cmd[9..], string.Equals(Tab.SortBy, cmd[9..], StringComparison.OrdinalIgnoreCase) ? Tab.SortDescending : SortFields.StartDescending(cmd[9..])));
                 else if (cmd.StartsWith("grouptree:"))
                     SetGroupForTree(TreeRoot(sel, folder), cmd[10..]);
                 else if (cmd.StartsWith("sorttreedir:"))
-                    SetSortForTree(TreeRoot(sel, folder), Tab.SortBy, cmd == "sorttreedir:desc");
+                    SetSortForTree(TreeRoot(sel, folder), SortLevel.Ordered(Tab.Sort, cmd == "sorttreedir:desc"));
                 else if (cmd.StartsWith("sort:")) PickSort(cmd[5..]);
-                else if (cmd == "sortdir:asc") Tab.SetSort(Tab.SortBy, false);
-                else if (cmd == "sortdir:desc") Tab.SetSort(Tab.SortBy, true);
+                else if (cmd == "sorttreecurrent") SetSortForTree(TreeRoot(sel, folder), Tab.Sort.ToArray());
+                else if (cmd == "sortdir:asc" || cmd == "sortdir:desc") Tab.SetSortLevels(SortLevel.Ordered(Tab.Sort, cmd == "sortdir:desc"));
+                else if (cmd == "sortname") Tab.ResetSortToName();
+                else if (cmd == "sortadvanced") OpenAdvancedSort();
                 else if (cmd == "sortscope:folder" || cmd == "sortscope:all") SetSortScope(cmd == "sortscope:all");
                 else if (cmd == "sortreset") Tab.ResetSort();
                 else if (cmd == "sortwindow") OpenSortWindow();

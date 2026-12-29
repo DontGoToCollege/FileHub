@@ -114,7 +114,7 @@ public static class AreaKeys
     /// own entries ("win:…") need no line.</summary>
     private static readonly Dictionary<Area, string> Leftover = new()
     {
-        [Area.Explorer] = "view viewtree tree.view1 tree.view2 tree.view3 tree.view4 tree.view5 tree.view6 sortby sorttree sortasc sortdesc more sortoptions groupby grouptree " +
+        [Area.Explorer] = "view viewtree tree.view1 tree.view2 tree.view3 tree.view4 tree.view5 tree.view6 sortby sorttree sorttreecurrent sortasc sortdesc sortadvanced sortname more sortoptions groupby grouptree " +
             "choosesortsandhotkeys remembersortforeachfolder usethesamesortforallfolders resetthisfoldertothedefaultsort new newfile importdevice copysend copyto sendto " +
             "fav.choose fav.add fav.addself fav.addprogram fav.remove compress.7z compress.lock convertto mergepdfs checksumsandcompare findduplicates spacemap crop extract zipextract " +
             "savedevice devicemore copy.device checksums restore restoreall emptybin colourtag newtag edittags contextmenu showmoreoptions columns showhiddenitems showfileextensions " +

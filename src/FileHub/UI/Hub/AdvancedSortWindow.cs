@@ -7,32 +7,26 @@ using FileHub.UI.Common;
 namespace FileHub.UI.Hub;
 
 /// <summary>
-/// Hub → Search → Advanced sort, like Excel's Sort dialog: "Sort by" one column, "Then by" others where the first ties
-/// (by type, then by size, then by name…). OK hands the levels back; the search engine sorts by all of them.
+/// The Hub's and Explorer's Advanced sort, like Excel's Sort dialog: "Sort by" one column, "Then by" others where the first
+/// ties (by type, then by size, then by name…). OK hands the levels back.
 /// </summary>
 public sealed class AdvancedSortWindow : Window
 {
-    private static readonly (string Label, SortKey Key)[] Columns =
-    {
-        ("Name", SortKey.Name), ("Folder (full path)", SortKey.Path), ("Size", SortKey.Size), ("Date modified", SortKey.Modified),
-        ("Date created", SortKey.Created), ("Extension", SortKey.Extension), ("Type (folders first)", SortKey.Type),
-    };
+    private static (string Up, string Down) Orders(string key) =>
+        key is "Size" or "Space" ? ("Smallest to largest", "Largest to smallest")
+        : SortFields.IsDate(key) ? ("Oldest to newest", "Newest to oldest") : ("A to Z", "Z to A");
 
-    private static (string Up, string Down) Orders(SortKey k) => k switch
-    {
-        SortKey.Size => ("Smallest to largest", "Largest to smallest"),
-        SortKey.Modified or SortKey.Created => ("Oldest to newest", "Newest to oldest"),
-        _ => ("A to Z", "Z to A"),
-    };
-
-    private readonly List<(SortKey Key, bool Desc)> _levels;
+    private readonly (string Label, string Key)[] _columns;
+    private readonly List<SortLevel> _levels;
     private readonly StackPanel _rows = new();
-    private readonly Action<List<(SortKey Key, bool Desc)>> _apply;
+    private readonly Action<List<SortLevel>> _apply;
 
-    public AdvancedSortWindow(IEnumerable<(SortKey Key, bool Desc)> levels, Action<List<(SortKey Key, bool Desc)>> apply)
+    public AdvancedSortWindow((string Label, string Key)[] columns, IEnumerable<SortLevel> levels, Action<List<SortLevel>> apply,
+        string reset, string resetTip, List<SortLevel> resetTo)
     {
-        _levels = levels.Where(l => l.Key != SortKey.None).ToList();
-        if (_levels.Count == 0) _levels.Add((SortKey.Name, false));
+        _columns = columns;
+        _levels = levels.ToList();
+        if (_levels.Count == 0) _levels.Add(new("Name", false));
         _apply = apply;
         Title = "Advanced sort";
         Width = 700; SizeToContent = SizeToContent.Height; MinWidth = 700; ResizeMode = ResizeMode.CanResizeWithGrip;
@@ -49,10 +43,14 @@ public sealed class AdvancedSortWindow : Window
         };
         intro.SetResourceReference(StyleProperty, "Secondary");
         var add = new Button { Name = "AddLevel", Content = "+ Add level", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-        add.Click += (_, _) => { _levels.Add((Columns.Select(c => c.Key).FirstOrDefault(k => _levels.All(l => l.Key != k), SortKey.Name), false)); Render(); };
+        add.Click += (_, _) =>
+        {
+            string next = _columns.Select(c => c.Key).FirstOrDefault(k => _levels.All(l => l.Key != k), _columns[0].Key);
+            _levels.Add(new(next, SortFields.StartDescending(next))); Render();
+        };
 
-        var clear = new Button { Content = "Clear sort", MinWidth = 90, ToolTip = "Back to the usual order (best matches first)" };
-        clear.Click += (_, _) => { _apply(new()); Close(); };
+        var clear = new Button { Name = "SortReset", Content = reset, MinWidth = 90, ToolTip = resetTip };
+        clear.Click += (_, _) => { _apply(resetTo); Close(); };
         var ok = new Button { Name = "SortOk", Content = "OK", MinWidth = 90, IsDefault = true, Margin = new Thickness(8, 0, 0, 0) };
         ok.SetResourceReference(StyleProperty, "AccentButton");
         ok.Click += (_, _) => { _apply(_levels.ToList()); Close(); };
@@ -85,20 +83,19 @@ public sealed class AdvancedSortWindow : Window
         var (key, desc) = _levels[i];
         var label = new TextBlock { Text = i == 0 ? "Sort by" : "Then by", Width = 70, VerticalAlignment = VerticalAlignment.Center };
         var column = new ComboBox { Width = 190, Margin = new Thickness(0, 0, 8, 0) };
-        foreach (var c in Columns) column.Items.Add(c.Label);
-        column.SelectedIndex = Math.Max(0, Array.FindIndex(Columns, c => c.Key == key));
+        foreach (var c in _columns) column.Items.Add(c.Label);
+        column.SelectedIndex = Math.Max(0, Array.FindIndex(_columns, c => c.Key.Equals(key, StringComparison.OrdinalIgnoreCase)));
         var order = new ComboBox { Width = 170 };
         var (up, down) = Orders(key);
         order.Items.Add(up); order.Items.Add(down);
         order.SelectedIndex = desc ? 1 : 0;
         column.SelectionChanged += (_, _) =>
         {
-            var k = Columns[column.SelectedIndex].Key;
-            // sizes and dates start biggest/newest first, as a column click does
-            _levels[i] = (k, k is SortKey.Size or SortKey.Modified or SortKey.Created);
+            var k = _columns[column.SelectedIndex].Key;
+            _levels[i] = new(k, SortFields.StartDescending(k));   // as a column click does
             Render();
         };
-        order.SelectionChanged += (_, _) => _levels[i] = (_levels[i].Key, order.SelectedIndex == 1);
+        order.SelectionChanged += (_, _) => _levels[i] = _levels[i] with { Descending = order.SelectedIndex == 1 };
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0) };
         Button Tool(string glyph, string tip, bool enabled, Action act)

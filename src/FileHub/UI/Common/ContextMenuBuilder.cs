@@ -28,19 +28,26 @@ public static partial class ContextMenuBuilder
     public static string? SortHotkey(string key) => AppSettings.Current.Explorer.SortHotkeys.TryGetValue(key, out var g) && g.Length > 0 ? g : null;
 
     /// <summary>Fills a Sort by menu: the chosen sorts and the order, with the current ones ticked like Explorer, then More… and Sort options.</summary>
-    public static void FillSortMenu(ItemsControl sort, Action<string> command, IReadOnlyCollection<string> choices, string? sortBy, bool sortDesc)
+    public static void FillSortMenu(ItemsControl sort, Action<string> command, IReadOnlyCollection<string> choices, IReadOnlyList<SortLevel>? levels)
     {
-        foreach (var (label, key) in ShownSortKeys(choices))
+        bool multi = levels?.Count > 1;
+        // with several levels, one by a column that isn't a chosen sort is listed too
+        var keys = multi ? choices.Concat(levels!.Select(l => l.Key)).Distinct(StringComparer.OrdinalIgnoreCase).ToList() : choices;
+        foreach (var (label, key) in ShownSortKeys(keys))
         {
-            var mi = new MenuItem { Header = label, InputGestureText = SortHotkey(key), IsChecked = string.Equals(key, sortBy, StringComparison.OrdinalIgnoreCase) };
+            int at = levels?.TakeWhile(l => !string.Equals(l.Key, key, StringComparison.OrdinalIgnoreCase)).Count() ?? 0;
+            bool on = at < (levels?.Count ?? 0);
+            var mi = new MenuItem { Header = on && multi ? $"{label} ({at + 1})" : label, InputGestureText = SortHotkey(key), IsChecked = on };
             var k = key; mi.Click += (_, _) => command("sort:" + k); sort.Items.Add(mi.Id("#sort." + k));
         }
         sort.Items.Add(new Separator());
         foreach (var (l, c, desc) in new[] { ("Ascending", "sortdir:asc", false), ("Descending", "sortdir:desc", true) })
         {
-            var mi = new MenuItem { Header = l, InputGestureText = SortHotkey(l), IsChecked = sortBy != null && sortDesc == desc };
+            var mi = new MenuItem { Header = l, InputGestureText = SortHotkey(l), IsChecked = levels?[0].Descending == desc };
             mi.Click += (_, _) => command(c); sort.Items.Add(mi.Id(desc ? "sortdesc" : "sortasc"));
         }
+        var advanced = new MenuItem { Header = "Advanced sort…", IsChecked = multi }; advanced.Click += (_, _) => command("sortadvanced"); sort.Items.Add(advanced.Id("sortadvanced"));
+        var name = new MenuItem { Header = "Reset sort to Name (A to Z)" }; name.Click += (_, _) => command("sortname"); sort.Items.Add(name.Id("sortname"));
         sort.Items.Add(new Separator());
         var more = new MenuItem { Header = "More…" }; more.Click += (_, _) => command("sortwindow"); sort.Items.Add(more);
         sort.Items.Add(SortOptionsMenu(command));
@@ -91,7 +98,7 @@ public static partial class ContextMenuBuilder
     }
 
     public static ContextMenu Build(FrameworkElement owner, IReadOnlyList<FileItem> items, string? folder, Action<string> command,
-        IReadOnlyCollection<string>? sortChoices = null, string? sortBy = null, bool sortDesc = false, string? groupBy = null, bool windowsEntries = true)
+        IReadOnlyCollection<string>? sortChoices = null, IReadOnlyList<SortLevel>? levels = null, string? groupBy = null, bool windowsEntries = true)
     {
         var s = AppSettings.Current.ContextMenu;
         var menu = new ContextMenu();
@@ -120,6 +127,12 @@ public static partial class ContextMenuBuilder
         MenuItem SortTreeMenu()
         {
             var m = new MenuItem { Header = "Set sort for this folder and subfolders" }.Id("sorttree");
+            string? sortBy = levels?[0].Key;
+            if (levels?.Count > 1)
+            {
+                var mi = new MenuItem { Header = $"This sort ({string.Join(", then ", levels.Select(l => SortFields.Label(l.Key)))})" }.Id("sorttreecurrent");
+                mi.Click += (_, _) => command("sorttreecurrent"); m.Items.Add(mi); m.Items.Add(new Separator());
+            }
             foreach (var (label, key) in ShownSortKeys(sortChoices ?? AppSettings.Current.Explorer.SortChoices))
             {
                 var mi = new MenuItem { Header = label, IsChecked = string.Equals(key, sortBy, StringComparison.OrdinalIgnoreCase) };
@@ -128,7 +141,7 @@ public static partial class ContextMenuBuilder
             m.Items.Add(new Separator());
             foreach (var (l, dir, desc) in new[] { ("Ascending", "asc", false), ("Descending", "desc", true) })
             {
-                var mi = new MenuItem { Header = l, IsChecked = sortBy != null && sortDesc == desc };
+                var mi = new MenuItem { Header = l, IsChecked = levels?[0].Descending == desc };
                 mi.Click += (_, _) => command("sorttreedir:" + dir); m.Items.Add(mi);
             }
             return m;
@@ -164,7 +177,7 @@ public static partial class ContextMenuBuilder
             menu.Items.Add(view);
             if (treeMenus) menu.Items.Add(ViewTreeMenu());
             var sort = new MenuItem { Header = "Sort by" };
-            FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, sortBy, sortDesc);
+            FillSortMenu(sort, command, sortChoices ?? AppSettings.Current.Explorer.SortChoices, levels);
             menu.Items.Add(sort);
             if (treeMenus) menu.Items.Add(SortTreeMenu());
             if (groupBy != null) menu.Items.Add(GroupByMenu(command, groupBy));

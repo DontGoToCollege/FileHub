@@ -50,9 +50,11 @@ public partial class FileListControl
         _ => AllColumns.First(c => c.Key == key).Header,
     };
 
-    public void SetSort(string sortBy, bool descending)
+    public void SetSort(string sortBy, bool descending) => SetSort(Core.Search.SortLevel.Of(sortBy, descending));
+
+    public void SetSort(IReadOnlyList<Core.Search.SortLevel> sort)
     {
-        _sortBy = sortBy; _sortDesc = descending;
+        _sort = sort;
         UpdateHeaderArrows();
     }
 
@@ -149,7 +151,13 @@ public partial class FileListControl
             if (col.Header is not GridViewColumnHeader h) continue;
             string key = (string)h.Tag;
             string text = HeaderFor(key);
-            h.Content = key.Equals(_sortBy, StringComparison.OrdinalIgnoreCase) || key == "Name" && _sortBy == "Drive" ? text + (_sortDesc ? "  ˅" : "  ˄") : text;
+            for (int i = 0; i < _sort.Count; i++)
+                if (key.Equals(_sort[i].Key, StringComparison.OrdinalIgnoreCase) || key == "Name" && _sort[i].Key == "Drive")
+                {
+                    text += (_sort[i].Descending ? "  ˅" : "  ˄") + (_sort.Count > 1 ? $" {i + 1}" : "");
+                    break;
+                }
+            h.Content = text;
         }
     }
 
@@ -163,6 +171,6 @@ public partial class FileListControl
 
     private void Header_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is GridViewColumnHeader h && h.Tag is string key) SortRequested?.Invoke(key);
+        if (sender is GridViewColumnHeader h && h.Tag is string key) SortRequested?.Invoke(key, KeyInput.Modifiers);
     }
 }

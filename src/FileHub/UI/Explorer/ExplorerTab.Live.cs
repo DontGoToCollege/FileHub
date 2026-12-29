@@ -143,14 +143,14 @@ public sealed partial class ExplorerTab
             if (origin) Refresh();
             return;
         }
-        var shown = _items; string sortBy = _sortBy; bool desc = _sortDesc;
+        var shown = _items; var sort = _sort;
         var next = await Task.Run(() =>
         {
-            var list = Merge(shown, results ? null : path, now, renamed, out bool sort);
-            return list != null && (!sort || SortList(list, sortBy, desc, hurry: true)) ? list : null;
+            var list = Merge(shown, results ? null : path, now, renamed, out bool resort);
+            return list != null && (!resort || SortList(list, sort, hurry: true)) ? list : null;
         });
         if (_path != path || results != (IsSearch || _path.StartsWith(Tags.PlacePrefix))) return;
-        if (next != null && ReferenceEquals(_items, shown) && _sortBy == sortBy && _sortDesc == desc)
+        if (next != null && ReferenceEquals(_items, shown) && ReferenceEquals(_sort, sort))
         {
             ShowInPlace(next);
             if (!results) Status = $"{next.Count:N0} items";

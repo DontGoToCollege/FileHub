@@ -31,8 +31,7 @@ public partial class FileListControl : UserControl
     private ViewMode _viewMode = ViewMode.Details;
     private List<ColumnSpec> _columns = new();
     private bool _showLocation;
-    private string _sortBy = "Name";
-    private bool _sortDesc;
+    private IReadOnlyList<Core.Search.SortLevel> _sort = Core.Search.SortLevel.Of("Name", false);
     private FileItem? _renaming;
     private Point _dragStart;
     private FileItem? _pressedItem;
@@ -45,7 +44,7 @@ public partial class FileListControl : UserControl
     public event Action<FileItem>? ItemActivated;
     public event Action<IReadOnlyList<FileItem>, bool>? ContextMenuRequested;
     public event Action? SelectionChanged;
-    public event Action<string>? SortRequested;
+    public event Action<string, ModifierKeys>? SortRequested;   // the column, and the Shift or Ctrl held on its header
     public event Action<FileItem, string>? RenameCommitted;
     public event Action<string[], string, bool>? FilesDropped;   // paths, target folder, move
     public event Action<string>? CommandRequested;

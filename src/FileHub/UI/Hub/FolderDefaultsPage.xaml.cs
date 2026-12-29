@@ -32,8 +32,10 @@ public partial class FolderDefaultsPage : UserControl, ISavablePage, IRefreshabl
     {
         var s = AppSettings.Current.Explorer;
         if (ViewCombo.SelectedItem is ComboBoxItem v && Enum.TryParse<ViewMode>((string)v.Tag, out var vm)) s.DefaultView = vm;
+        var sort = (s.DefaultSortBy, s.DefaultSortDescending);
         if (SortCombo.SelectedItem is ComboBoxItem so) s.DefaultSortBy = (string)so.Tag;
         s.DefaultSortDescending = SortDesc.IsChecked == true;
+        if (sort != (s.DefaultSortBy, s.DefaultSortDescending)) s.DefaultThenBy = null;   // a newly picked default is one column
         var cols = new List<ColumnSpec> { new() { Key = "Name", Width = 340 } };
         void Add(CheckBox cb, string key, double w) { if (cb.IsChecked == true) cols.Add(new ColumnSpec { Key = key, Width = w }); }
         Add(ColModified, "Modified", 150); Add(ColType, "Type", 150); Add(ColSize, "Size", 90); Add(ColCreated, "Created", 150); Add(ColExt, "Extension", 80); Add(ColAttr, "Attributes", 80);

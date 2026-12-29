@@ -174,6 +174,8 @@ public sealed class FolderView : Extensible
     public ViewMode View { get; set; } = ViewMode.Details;
     public string SortBy { get; set; } = "Name";
     public bool SortDescending { get; set; }
+    /// <summary>The levels after SortBy, which break its ties; null = one level.</summary>
+    public List<FileHub.Core.Search.SortLevel>? ThenBy { get; set; }
     public List<ColumnSpec> Columns { get; set; } = new();
     /// <summary>This folder's own Sort by list; null = the default list.</summary>
     public List<string>? SortChoices { get; set; }
@@ -265,6 +267,7 @@ public sealed class ExplorerSettings : SettingsBase
     public ViewMode DefaultView { get => _defaultView; set => Set(ref _defaultView, value); }
     public string DefaultSortBy { get; set; } = "Name";
     public bool DefaultSortDescending { get; set; }
+    public List<FileHub.Core.Search.SortLevel>? DefaultThenBy { get; set; }
     /// <summary>Sort changes apply to every folder (the default sort) instead of being remembered per folder.</summary>
     public bool SortAllFolders { get; set; }
     /// <summary>Which sorts the Sort by menus show (keys as in ContextMenuBuilder.SortKeys); folders may have their own list.</summary>

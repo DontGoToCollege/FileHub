@@ -43,7 +43,7 @@ public static class MenuCatalog
             if (f.Kind == "audio") Add(Convert, $"#convert:{f.Name}, sound only", f.Name + ", sound only (from a video)");
         }
 
-        Each(Views, "", "view=View|viewtree=Set view for this folder and subfolders|sortby=Sort by|sorttree=Set sort for this folder and subfolders|sortasc=Sort ascending|sortdesc=Sort descending|more=Sort by: More…|sortoptions=Sort options|groupby=Group by|grouptree=Set group for this folder and subfolders");
+        Each(Views, "", "view=View|viewtree=Set view for this folder and subfolders|sortby=Sort by|sorttree=Set sort for this folder and subfolders|sortasc=Sort ascending|sortdesc=Sort descending|sortadvanced=Advanced sort…|sortname=Reset sort to Name (A to Z)|sorttreecurrent=Set sort: this sort|more=Sort by: More…|sortoptions=Sort options|groupby=Group by|grouptree=Set group for this folder and subfolders");
         Each(Views, "tree.view", "1=Set view: Extra large icons|2=Set view: Large icons|3=Set view: Medium icons|4=Set view: Small icons|5=Set view: List|6=Set view: Details");
         foreach (var field in SortFields.DefaultHotkeys().Keys.Union(s.Explorer.SortHotkeys.Keys).Where(f => f is not ("Ascending" or "Descending")))
         {
