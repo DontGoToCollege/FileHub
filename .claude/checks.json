@@ -1,6 +1,13 @@
 {
   "rules": [
     {
+      "find": "Tag 'data'.*New-Object byte\\[",
+      "in": [
+        "tools/tests/*.ps1"
+      ],
+      "why": "A zero-filled 8-bit WAV is not silence but a full-volume pop on the owner's PC: fill it with 128."
+    },
+    {
       "find": "\\bName = \"\\w+_\" \\+",
       "in": [
         "src/FileHub/UI/*.cs"

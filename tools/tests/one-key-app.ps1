@@ -122,12 +122,12 @@ function New-Avi($path) {
   [void]$b.Seek(4, 'Begin'); Nums ($b.BaseStream.Length - 8); $b.Flush()
   [IO.File]::WriteAllBytes($path, $b.BaseStream.ToArray())
 }
-# two seconds of silence
+# two seconds of silence: in 8-bit sound silence is 128, and 0 is a full-volume pop on the owner's headphones
 function New-Wav($path) {
   $b = New-Object IO.BinaryWriter (New-Object IO.MemoryStream)
   function Tag([string]$t) { $b.Write([Text.Encoding]::ASCII.GetBytes($t)) }
   Tag 'RIFF'; $b.Write([int]16036); Tag 'WAVE'; Tag 'fmt '; $b.Write([int]16); $b.Write([int16]1); $b.Write([int16]1); $b.Write([int]8000); $b.Write([int]8000); $b.Write([int16]1); $b.Write([int16]8)
-  Tag 'data'; $b.Write([int]16000); $b.Write((New-Object byte[] 16000)); $b.Flush()
+  Tag 'data'; $b.Write([int]16000); $b.Write([byte[]](,128 * 16000)); $b.Flush()
   [IO.File]::WriteAllBytes($path, $b.BaseStream.ToArray())
 }
 # two pages of text
@@ -146,7 +146,7 @@ function New-Pdf($path) {
 
 $why = @()
 Test-App 1 -Keep:$Keep {
-  $more = @{ Index = @{ GetLibrary = $false }; Explorer = @{ ShowPreviewPane = $true; SortHotkeys = @{ Name = 'Ctrl+Alt+1'; Ascending = 'Ctrl+Alt+PageUp' } }; StartMenu = @{ Style = 'Tiles' }
+  $more = @{ Viewer = @{ Mute = $true }; Index = @{ GetLibrary = $false }; Explorer = @{ ShowPreviewPane = $true; SortHotkeys = @{ Name = 'Ctrl+Alt+1'; Ascending = 'Ctrl+Alt+PageUp' } }; StartMenu = @{ Style = 'Tiles' }
              Taskbar = @{ Enabled = $true; Pins = @(); GroupWindows = $false; WindowsShown = 'AllMonitors'; TrayIcons = @{ 'FileHub-Network' = $false } } }
   # -Bad: one key of each area means something else
   if ($Bad) { $more.General = @{ HubHotkey = ''; Shortcuts = @{ copy = 'Ctrl+K'; viewercrop = 'K'; viewermute = 'N'; pdfhighlight = 'H'; openfolder = 'Ctrl+J'; pin = 'Ctrl+K'; barclose = 'X'; viewersaveas = 'Ctrl+J' } } }

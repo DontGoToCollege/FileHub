@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.270
+
+### Fixed
+- Testing only: the keyboard shortcut test made sudden full-volume pops in the headphones, because its "silent" sound file wasn't silent. It is now, and the test's player is muted. A new release check refuses the same mistake. FileHub itself works as before.
+
 ## 0.3.269
 
 ### Changed
