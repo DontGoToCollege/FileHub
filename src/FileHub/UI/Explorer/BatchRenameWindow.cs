@@ -107,7 +107,7 @@ public sealed class BatchRenameWindow : Window
         foreach (var path in _paths)
         {
             string name = Path.GetFileName(path.TrimEnd('\\'));
-            string newName = error == null ? NewName(name, Directory.Exists(path), rx, n++, digits) : name;
+            string newName = error == null ? NewName(name, ExplorerTab.FolderExists(path), rx, n++, digits) : name;
             rows.Add((name, newName));
             if (error != null) continue;
             string dest = Path.Combine(Path.GetDirectoryName(path.TrimEnd('\\')) ?? "", newName);
@@ -116,7 +116,7 @@ public sealed class BatchRenameWindow : Window
             else if (!taken.Add(dest)) error = $"Two items would both be named \"{newName}\".";
             else if (!string.Equals(dest, path, StringComparison.OrdinalIgnoreCase) && olds.Contains(dest))
                 error = $"\"{newName}\" is the current name of another selected item (the shell renames one at a time): rename in two steps.";
-            else if (!string.Equals(dest, path, StringComparison.OrdinalIgnoreCase) && (File.Exists(dest) || Directory.Exists(dest)))
+            else if (!string.Equals(dest, path, StringComparison.OrdinalIgnoreCase) && Taken(dest))
                 error = $"\"{newName}\" already exists in that folder.";
             else if (!string.Equals(dest, path, StringComparison.Ordinal)) plan.Add((path, dest));
         }
@@ -126,6 +126,9 @@ public sealed class BatchRenameWindow : Window
         _error.Foreground = error != null ? Brushes.IndianRed : (Brush)FindResource("TextBrush");
         _ok.IsEnabled = error == null && plan.Count > 0;
     }
+
+    // a sleeping drive answers from the index: only the Rename button wakes it (the rename itself still asks before replacing)
+    private static bool Taken(string path) => Platform.DriveState.IsAsleep(path) ? App.Index.Index.FindByPath(path) >= 0 : Path.Exists(path);
 
     private string NewName(string name, bool isDir, Regex? rx, int n, int digits)
     {

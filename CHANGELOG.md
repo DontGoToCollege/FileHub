@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.266
+
+### Fixed
+- Opening the Rename all window no longer wakes a sleeping drive; only pressing Rename does.
+
 ## 0.3.265
 
 ### Removed

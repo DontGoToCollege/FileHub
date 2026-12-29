@@ -392,10 +392,13 @@ public partial class ExplorerPane
                     var br = new BatchRenameWindow(paths) { Owner = Window.GetWindow(this) };
                     if (br.ShowDialog() == true)
                     {
-                        FileOperations.RenameMany(Hwnd, br.Plan);
-                        var to = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        foreach (var (a, b) in br.Plan) to[a] = b;
-                        Touched(to.Values.Concat(to.Keys), to);
+                        WakeThen(paths, "rename", () =>
+                        {
+                            FileOperations.RenameMany(Hwnd, br.Plan);
+                            var to = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            foreach (var (a, b) in br.Plan) to[a] = b;
+                            Touched(to.Values.Concat(to.Keys), to);
+                        });
                     }
                     FocusList();   // the dialog leaves the keyboard on the window: Ctrl+Z, arrows and Delete need the list
                 }
