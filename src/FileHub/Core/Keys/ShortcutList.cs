@@ -5,7 +5,11 @@ namespace FileHub.Core.Keys;
 
 /// <summary>One row of Hub → Shortcuts. Id: a shortcut id, "sort.&lt;field&gt;" (a sort hotkey) or a fixed action's id, whose
 /// keys (FixedKeys) are never rebound; Shown says them shorter.</summary>
-public sealed record ShortcutRow(string Id, string Place, string Label, string? FixedKeys = null, string? Shown = null);
+public sealed record ShortcutRow(string Id, string Place, string Label, string? FixedKeys = null, string? Shown = null)
+{
+    /// <summary>A menu entry's own key ("menu:" + MenuCatalog's key): it only counts inside that menu, so it never clashes.</summary>
+    public bool Menu => Id.StartsWith("menu:", StringComparison.Ordinal);
+}
 
 /// <summary>What Hub → Shortcuts lists, made from the tables, so a new action or place shows by itself. Plain logic.</summary>
 public static class ShortcutList
@@ -18,6 +22,8 @@ public static class ShortcutList
         ("pdfpages", "PDF page manager"), ("hub", Shortcuts.Hub), ("searchpage", "File Hub search page"), ("settingsresults", "File Hub: found settings"),
         ("start", "Start menu"), ("startlist", "Start menu results"), ("flyout", "Taskbar pop-ups"), ("strip", "Open and Save strip"), ("taskbar", "Taskbar"), ("spacemap", "Space map"), ("tile", "Tiles"),
         ("subtitles", "Subtitle search"), ("crop", "Crop"), ("slideshow", "Slideshow"), ("text", "Text boxes"), ("menu", "Menus"), ("dialog", "Dialogs"),
+        (MenuCatalog.CopySend, "Menus: Copy and Send"), (MenuCatalog.Convert, "Menus: Convert to"), (MenuCatalog.Views, "Menus: View, sort and group"),
+        (MenuCatalog.Items, "Menus: New, Compress and Colour tag"), (MenuCatalog.Other, "Menus: other entries"),
     };
     // the fixed actions' names; one missing shows its id, and the self-test says so
     private static readonly Dictionary<string, string> FixedNames = new()
@@ -46,13 +52,14 @@ public static class ShortcutList
     private static int Order(string place) => Array.FindIndex(PlaceNames, p => p.Id == place) is var i && i < 0 ? int.MaxValue : i;
 
     /// <summary>Every row, "Anywhere in Windows" first, then place by place.</summary>
-    public static List<ShortcutRow> Rows(IEnumerable<string> sortFields) =>
+    public static List<ShortcutRow> Rows(IEnumerable<string> sortFields, IEnumerable<MenuCatalog.Entry>? menus = null) =>
         Shortcuts.All.Select(d => new ShortcutRow(d.Id, ActionTable.PlaceOf(d.Id), d.Label))
             .Concat(sortFields.Select(f => new ShortcutRow("sort." + f, "explorer", f is "Ascending" or "Descending" ? "Sort " + f.ToLowerInvariant() : "Sort by " + SortFields.Label(f).ToLowerInvariant())))
             // fixed keys, also of an action that a shortcut calls too (Esc closes the quick preview)
             .Concat(ActionTable.All()
                 .Select(a => (a.Id, a.Place, Keys: string.Join(", ", a.Keys.Split(',').Where(k => k.StartsWith('=')).Select(k => k[1..]))))
                 .Where(a => a.Keys.Length > 0).Select(a => new ShortcutRow(a.Id, a.Place, FixedNames.GetValueOrDefault(a.Id, a.Id), a.Keys, Shorter.GetValueOrDefault(a.Id))))
+            .Concat((menus ?? []).Select(e => new ShortcutRow("menu:" + e.Key, e.Place, e.Label)))
             .OrderBy(r => Order(r.Place)).ThenBy(r => r.Place, StringComparer.Ordinal).ToList();
 
     /// <summary>Every word typed is in the action's name, its place or its keys.</summary>
@@ -70,7 +77,7 @@ public static class ShortcutList
     /// in one place (a global key beats every place). Shared: one place inside the other, where the inner one just wins.</summary>
     public static (string[] Clash, string[] Shared) Others(ShortcutRow row, string gesture, IEnumerable<(ShortcutRow Row, string[] Keys)> rows)
     {
-        var others = Does(rows, gesture).Where(o => o != row && o.FixedKeys == null).ToList();
+        var others = Does(rows, gesture).Where(o => !row.Menu && !o.Menu && o != row && o.FixedKeys == null).ToList();
         bool Clashes(ShortcutRow o) => o.Place == row.Place || o.Place == "global" || row.Place == "global";
         return (others.Where(Clashes).Select(o => o.Label).ToArray(), others.Where(o => !Clashes(o) && Places.Nested(o.Place, row.Place)).Select(o => o.Label).ToArray());
     }

@@ -9,7 +9,7 @@ namespace FileHub.Core.Keys;
 /// </summary>
 public static class MenuLetters
 {
-    public sealed record Entry(string Id, string Label, bool Varying = false, bool Enabled = true);
+    public sealed record Entry(string Id, string Label, bool Varying = false, bool Enabled = true, string? Key = null);
 
     private const string Left = "QWERTASDFGZXCVB", Right = "YUIOPHJKLNM", Digits = "12345";
     private const string ListDigits = "1234567890";
@@ -44,8 +44,18 @@ public static class MenuLetters
         {
             foreach (var k in wanted) if (got[i].Length == 0 && k.Length > 0 && used.Add(k)) got[i] = k;
         }
+        // the owner's own keys first; "" means none
+        var set = new bool[level.Count];
+        var owner = AppSettings.Current.General.MenuKeys;
         for (int i = 0; i < level.Count; i++)
         {
+            if (!owner.TryGetValue(level[i].Key ?? MenuCatalog.KeyFor(level[i].Id, level[i].Label), out var k)) continue;
+            Take(i, new[] { k });
+            set[i] = k.Length == 0 || got[i] == k;   // two entries of a level given the same key: the second keeps its usual one
+        }
+        for (int i = 0; i < level.Count; i++)
+        {
+            if (set[i]) continue;
             if (area is { } a && AreaKeys.ForEntry(a, level[i].Id) is { } action) Take(i, new[] { AreaKeys.Letter(a, action) });
             else if (SortField(level[i].Id) is { } field) Take(i, new[] { Sort(field) });
         }
@@ -53,7 +63,7 @@ public static class MenuLetters
         var taken = area is { } x ? AreaKeys.Taken(x) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> Free(IEnumerable<string> keys) => keys.Where(k => !taken.Contains(k));
         bool Own(Entry e) => area is { } a && AreaKeys.ForEntry(a, e.Id) != null || SortField(e.Id) != null;
-        IEnumerable<int> Open(Func<Entry, bool> which) => Enumerable.Range(0, level.Count).Where(i => got[i].Length == 0 && level[i].Enabled && !Own(level[i]) && which(level[i]));
+        IEnumerable<int> Open(Func<Entry, bool> which) => Enumerable.Range(0, level.Count).Where(i => !set[i] && got[i].Length == 0 && level[i].Enabled && !Own(level[i]) && which(level[i]));
         static bool Numbered(Entry e) => e.Varying || e.Id == "fav.choose";
         static bool Windows(Entry e) => e.Id.StartsWith("win:", StringComparison.Ordinal);
 

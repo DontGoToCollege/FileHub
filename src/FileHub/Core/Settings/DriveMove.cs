@@ -40,6 +40,8 @@ public static class DriveMove
         s.ContextMenu.FavoriteFolders = All(s.ContextMenu.FavoriteFolders);
         s.ContextMenu.FavoritePrograms = All(s.ContextMenu.FavoritePrograms);
         foreach (var item in s.ContextMenu.Items) item.Command = New(item.Command);
+        // a destination's menu key is saved by its path ("#copy:E:\x")
+        s.General.MenuKeys = Keys(s.General.MenuKeys, k => k.StartsWith('#') && k.IndexOf(':') is var i && i > 0 ? k[..(i + 1)] + New(k[(i + 1)..]) : k);
         foreach (var pin in s.StartMenu.Pinned.Concat(s.StartMenu.RecentApps)) pin.Path = New(pin.Path);
         if (s.Taskbar.Pins is { } pins) s.Taskbar.Pins = All(pins);
         s.Taskbar.TaskOrder = s.Taskbar.TaskOrder.Select(t => t.StartsWith("pin:", StringComparison.Ordinal) ? "pin:" + New(t[4..]) : New(t)).ToList();

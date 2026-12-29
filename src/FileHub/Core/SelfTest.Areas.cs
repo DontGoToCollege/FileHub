@@ -33,7 +33,7 @@ public static partial class SelfTest
 
     private static void AreaChecks()
     {
-        static List<MenuLetters.Entry> Level(string ids) => ids.Split(' ').Select(id => new MenuLetters.Entry(id, id.Replace("win:", "").Replace("#", ""), id.StartsWith('#'))).ToList();
+        static List<MenuLetters.Entry> Level(string ids) => ids.Split(' ').Select(id => new MenuLetters.Entry(id, id.Replace("win:", "").Replace("#", ""), id.StartsWith('#'), Key: id)).ToList();
         static string Menu(Area area, string ids) => string.Join(" ", MenuLetters.Assign(Level(ids), area));
         static string Letter(Area area, string id) => AreaKeys.ForButton(area, id) is { } a ? AreaKeys.Letter(area, a) : "none";
         var areas = Enum.GetValues<Area>();
@@ -72,6 +72,18 @@ public static partial class SelfTest
 
         Eq("menus: favourites and Choose folder are numbered", () => Menu(Area.Explorer, "#fav #fav #fav fav.choose"), "1 2 3 4");
         Eq("menus: past five, still numbers", () => Menu(Area.Explorer, "#fav #fav #fav #fav #fav #fav #fav"), "1 2 3 4 5 6 7");
+
+        Eq("menus: an entry's own key, by destination and not by place", () =>
+        {
+            var general = AppSettings.Current.General;
+            var was = general.MenuKeys;
+            general.MenuKeys = new() { ["#fav:b"] = "K", ["copy"] = "Y", ["rename"] = "" };
+            string got = $"{Menu(Area.Explorer, "#fav:a #fav:b #fav:c copy rename")}|{Menu(Area.Explorer, "#fav:b #fav:a")}";
+            var at = new AppSettings(); at.General.MenuKeys["#copy:E:\\x"] = "K"; at.General.MenuKeys["#tag:Red"] = "R";
+            DriveMove.Apply(at, "E:\\", "F:\\");
+            general.MenuKeys = was;
+            return $"{got}|{string.Join(" ", at.General.MenuKeys.Keys.Order(StringComparer.Ordinal))}";
+        }, "1 K 2 Y |K 1|#copy:F:\\x #tag:Red");
 
         // the plan's table (docs\plans\one-key-per-action.md), as badges and menus write it
         static string Said(Area area, string ids) => string.Join(" ", ids.Split(' ').Select(id => AreaKeys.Pretty(Letter(area, id))));

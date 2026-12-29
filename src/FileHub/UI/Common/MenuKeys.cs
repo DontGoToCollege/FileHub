@@ -30,6 +30,40 @@ public static class MenuKeys
 
     public static T Id<T>(this T item, string id) where T : MenuItem { item.SetValue(IdProperty, id); return item; }
 
+    /// <summary>The name the entry's own key is saved under, where its id and label don't say it (a favourite's full path).</summary>
+    public static readonly DependencyProperty KeyProperty = DependencyProperty.RegisterAttached("Key", typeof(string), typeof(MenuKeys));
+    public static T Key<T>(this T item, string key) where T : MenuItem { item.SetValue(KeyProperty, key); return item; }
+    private static string KeyOf(MenuItem m, string id) => m.GetValue(KeyProperty) as string ?? MenuCatalog.KeyFor(id, Text(m));
+
+    /// <summary>The owner's key for an entry: null gives FileHub's own back, "" takes the key off.</summary>
+    public static void SetKey(string entry, string? gesture)
+    {
+        var keys = new Dictionary<string, string>(AppSettings.Current.General.MenuKeys);
+        if (gesture == null) keys.Remove(entry); else keys[entry] = gesture;
+        AppSettings.Current.General.MenuKeys = keys;
+        AppSettings.Current.Save();
+        Log.Info($"Menu key: {entry} = {gesture ?? "automatic"}");
+    }
+
+    // right-click on an entry: its key. The nearest entry only, not the submenu it sits in
+    private static void Rekey(object sender, MouseButtonEventArgs e)
+    {
+        var item = (MenuItem)sender;
+        var at = e.OriginalSource as DependencyObject;
+        while (at is not (null or MenuItem)) at = at is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at);
+        if (!ReferenceEquals(at, item) || item.Command != null) return;   // a text box's own Cut, Copy and Paste
+        DependencyObject? d = item;
+        while (d is MenuItem m) d = m.Parent;
+        if (d is not ContextMenu menu) return;
+        e.Handled = true;
+        if (e.RoutedEvent != UIElement.PreviewMouseRightButtonUpEvent) return;
+        var row = Label((ItemsControl)item.Parent).FirstOrDefault(x => x.Item == item);
+        if (row.Item == null) return;
+        var owner = menu.PlacementTarget is { } target ? Window.GetWindow(target) : null;
+        menu.IsOpen = false;
+        menu.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => MenuKeyWindow.Show(owner, KeyOf(item, row.Id), Text(item), GetHint(item)));
+    }
+
     /// <summary>The area whose keys a menu shows, where its window doesn't say it (a viewer's menu in an Explorer window).</summary>
     public static readonly DependencyProperty AreaProperty = DependencyProperty.RegisterAttached("Area", typeof(Area?), typeof(MenuKeys));
     public static ContextMenu For(this ContextMenu menu, Area area) { menu.SetValue(AreaProperty, (Area?)area); return menu; }
@@ -56,6 +90,8 @@ public static class MenuKeys
 
     public static void Install()
     {
+        foreach (var click in new[] { UIElement.PreviewMouseRightButtonDownEvent, UIElement.PreviewMouseRightButtonUpEvent })
+            EventManager.RegisterClassHandler(typeof(MenuItem), click, new MouseButtonEventHandler(Rekey));
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((s, _) => { Current = (ContextMenu)s; Later(Current); }));
         EventManager.RegisterClassHandler(typeof(MenuItem), MenuItem.SubmenuOpenedEvent, new RoutedEventHandler((s, e) => { if (ReferenceEquals(s, e.OriginalSource)) Later((MenuItem)s); }));
     }
@@ -77,7 +113,7 @@ public static class MenuKeys
         bool varies = level is MenuItem parent && IdOf(parent) is "subtitles" or "audiotrack" or "columns" or "speed" or "timeperpicture" or "positiononthismonitor";
         var ids = items.Select(m => varies && m.GetValue(IdProperty) == null ? "#" + IdOf(m) : IdOf(m)).ToList();
         var area = AreaOf(level);
-        var letters = MenuLetters.Assign(items.Select((m, i) => new MenuLetters.Entry(ids[i], Text(m), ids[i].StartsWith('#'), m.IsEnabled)).ToList(), area);
+        var letters = MenuLetters.Assign(items.Select((m, i) => new MenuLetters.Entry(ids[i], Text(m), ids[i].StartsWith('#'), m.IsEnabled, KeyOf(m, ids[i]))).ToList(), area);
         for (int i = 0; i < items.Count; i++)
         {
             SetHint(items[i], AreaKeys.Pretty(letters[i]));

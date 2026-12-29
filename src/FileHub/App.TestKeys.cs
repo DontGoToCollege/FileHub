@@ -148,6 +148,13 @@ public partial class App
             Log.Info($"Test menu dump: {lines.Count} entries, letters in {ms:0.0} ms");
             return;
         }
+        // as a right-click on the entry of this id (no real mouse): its key window
+        if (does == "rekey" && with != null)
+        {
+            var hit = MenuKeys.Label(menu).SelectMany(x => x.Item.Items.OfType<MenuItem>().Prepend(x.Item)).FirstOrDefault(m => MenuKeys.IdOf(m) == with);
+            if (hit == null) { Log.Warn($"--menu rekey: no {with}"); return; }
+            hit.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right) { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+        }
         if (does == "close") menu.IsOpen = false;
         Current.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => Log.Info($"Test menu {does}: open={menu.IsOpen} entries={menu.Items.Count}|"));
     }

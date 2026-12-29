@@ -69,32 +69,32 @@ public static partial class ContextMenuBuilder
         }
 
         // the favourites, then the Add entries, then Remove
-        MenuItem Section(string header, List<string> favs, Func<string, string> label, Action<string> use, Action<MenuItem> adds)   // label: a menu header ("_" already doubled)
+        MenuItem Section(string header, string kind, List<string> favs, Func<string, string> label, Action<string> use, Action<MenuItem> adds)   // label: a menu header ("_" already doubled)
         {
             var m = new MenuItem { Header = header }.Id(header.ToLowerInvariant() + "to");   // "copyto", "sendto": not the Copy command
             if (paths.Count > 0)
                 foreach (var f in favs)
-                { var mi = new MenuItem { Header = label(f), ToolTip = f }; var t = f; mi.Click += (_, _) => use(t); m.Items.Add(mi.Id("#fav")); }
+                { var mi = new MenuItem { Header = label(f), ToolTip = f }; var t = f; mi.Click += (_, _) => use(t); m.Items.Add(mi.Id("#fav").Key($"#{kind}:{t}")); }
             if (m.Items.Count > 0) m.Items.Add(new Separator());
             adds(m);
             if (favs.Count > 0)
             {
                 var rm = new MenuItem { Header = "Remove from favourites" }.Id("fav.remove");
                 foreach (var f in favs)
-                { var mi = new MenuItem { Header = label(f), ToolTip = f }; var t = f; mi.Click += (_, _) => { favs.Remove(t); Save(); }; rm.Items.Add(mi.Id("#fav")); }
+                { var mi = new MenuItem { Header = label(f), ToolTip = f }; var t = f; mi.Click += (_, _) => { favs.Remove(t); Save(); }; rm.Items.Add(mi.Id("#fav").Key("#unfav:" + t)); }
                 m.Items.Add(rm);
             }
             return m;
         }
 
-        root.Items.Add(Section("Copy", s.FavoriteFolders, FolderName, CopyTo, m => FolderPicks(m, CopyTo, "Copy to…")));
+        root.Items.Add(Section("Copy", "copy", s.FavoriteFolders, FolderName, CopyTo, m => FolderPicks(m, CopyTo, "Copy to…")));
 
-        root.Items.Add(Section("Send", s.FavoritePrograms, p => Favourites.Header(ProgramName(p)), SendTo, m =>
+        root.Items.Add(Section("Send", "send", s.FavoritePrograms, p => Favourites.Header(ProgramName(p)), SendTo, m =>
         {
             // Send moves to a folder: the favourite folders (moved out of where they are), then Choose folder…
             if (paths.Count > 0)
                 foreach (var f in s.FavoriteFolders)
-                { var mi = new MenuItem { Header = FolderName(f), ToolTip = "Move to " + f }; var t = f; mi.Click += (_, _) => MoveTo(t); m.Items.Add(mi.Id("#fav")); }
+                { var mi = new MenuItem { Header = FolderName(f), ToolTip = "Move to " + f }; var t = f; mi.Click += (_, _) => MoveTo(t); m.Items.Add(mi.Id("#fav").Key("#move:" + t)); }
             FolderPicks(m, MoveTo, "Move to…");
             m.Items.Add(new Separator());
             // right-clicking a program itself offers it straight away
