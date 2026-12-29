@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.265
+
+### Removed
+- A slow second click on a selected file no longer renames it. Rename by double-clicking the name (icon views), F2 or the right-click menu.
+
 ## 0.3.264
 
 ### Fixed
