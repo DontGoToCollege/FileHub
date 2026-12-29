@@ -32,14 +32,7 @@ public static class PictureTurn
             using (var f = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite)) f.Flush(flushToDisk: true);
             verify();
             if (Stamp(path) != stamp) return ("The file changed meanwhile.", default);
-            // one step: the old file or the new one, never neither; keeps the created date and attributes
-            try { File.Replace(temp, path, null, ignoreMetadataErrors: true); }
-            catch (Exception e) when (e is IOException or PlatformNotSupportedException && File.Exists(temp) && File.Exists(path))
-            {   // a drive that can't do that: the same swap as a plain rename
-                var created = File.GetCreationTimeUtc(path);
-                File.Move(temp, path, overwrite: true);
-                try { File.SetCreationTimeUtc(path, created); } catch { }
-            }
+            if (Swap(temp, path) is { } kept) { temp = null; return (kept, default); }
             return (null, Stamp(path));
         }
         catch (NotSupportedException e) { return (e.Message, default); }
@@ -49,6 +42,32 @@ public static class PictureTurn
             return (CropFiles.Why(e), default);
         }
         finally { if (temp != null) CropFiles.Drop(temp); }
+    }
+
+    /// <summary>The temp file takes the picture's place in one step, keeping the created date and attributes. Null, or what to tell
+    /// when the picture only exists under the temp file's name now (which must then stay).</summary>
+    /// <param name="replace">the self-test's failing stand-in for File.Replace</param>
+    public static string? Swap(string temp, string path, Action<string, string>? replace = null)
+    {
+        var created = File.GetCreationTimeUtc(path);
+        try
+        {
+            if (replace != null) replace(temp, path);
+            else File.Replace(temp, path, null, ignoreMetadataErrors: true);
+        }
+        // a drive that can't do that: the same swap as a plain rename. Without a backup name, a failed Replace (error 1176) can leave
+        // the picture gone and only the temp file, so a missing picture is no reason to give up (one deleted meanwhile is "not found")
+        catch (Exception e) when (e is IOException or PlatformNotSupportedException && e is not FileNotFoundException && File.Exists(temp))
+        {
+            try { File.Move(temp, path, overwrite: true); }
+            catch when (!File.Exists(path))
+            {
+                CropFiles.Keep(temp);
+                return $"The picture is now called \"{Path.GetFileName(temp)}\".";
+            }
+            try { File.SetCreationTimeUtc(path, created); } catch { }
+        }
+        return null;
     }
 
     private static NotSupportedException No(string why) => new(why);
@@ -115,7 +134,8 @@ public static class PictureTurn
         return () =>
         {
             var now = Cropper.Frame(File.ReadAllBytes(temp), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile);
-            if (now.PixelWidth != tw || now.PixelHeight != th || now.Format != frame.Format || !SameColours(now.Palette, frame.Palette) || !Pixels(now).Pixels.AsSpan().SequenceEqual(turned))
+            // (an orientation left anywhere, say in a PNG's XMP, would turn it a second time)
+            if (Orientation(now) != 1 || now.PixelWidth != tw || now.PixelHeight != th || now.Format != frame.Format || !SameColours(now.Palette, frame.Palette) || !Pixels(now).Pixels.AsSpan().SequenceEqual(turned))
                 throw No("This picture can't be written back without changing it.");
         };
     }
@@ -168,6 +188,7 @@ public static class PictureTurn
                 case "IHDR": o.Write(newHead); break;
                 case "PLTE": Colours(); break;
                 case "tRNS": break;
+                case "iDOT": break;   // Apple's offsets into the old picture data
                 case "IDAT":
                     if (written) break;
                     if (!palette) Colours();
@@ -187,6 +208,8 @@ public static class PictureTurn
                     break;
                 default: o.Write(chunk); break;
             }
+        int end = 8 + from.Sum(c => c.chunk.Length);   // whatever some program put after the last chunk
+        o.Write(source, end, source.Length - end);
         return o.ToArray();
     }
 

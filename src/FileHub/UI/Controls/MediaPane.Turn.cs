@@ -27,6 +27,7 @@ public partial class MediaPane
         foreach (var k in _cache.Keys.Where(k => k.StartsWith(mine, StringComparison.OrdinalIgnoreCase)).ToList()) _cache.Remove(k);
         foreach (var (k, p) in _pending.Where(p => p.Key.StartsWith(mine, StringComparison.OrdinalIgnoreCase)).ToList()) { p.cts.Cancel(); _pending.Remove(k); }
         if (!Shows(path)) return;
+        CancelCrop();   // its picture and box are of the file before the turn (another tile's turn, or Ctrl+Z)
         string shown = _current!.FullPath;
         _turned = (shown, ticks);
         _fullCts?.Cancel();

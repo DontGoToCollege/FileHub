@@ -123,6 +123,40 @@ public static partial class SelfTest
                 Eq("turn: a lossy WebP is left alone", () => Alone(lossy), "kept");
             }
 
+            static byte[] Chunk(string type, byte[] data)
+            {
+                var c = new byte[data.Length + 12];
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(c, data.Length);
+                System.Text.Encoding.ASCII.GetBytes(type).CopyTo(c, 4);
+                data.CopyTo(c, 8);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(c.AsSpan(data.Length + 8), CropMetadata.Crc(c.AsSpan(4, data.Length + 4)));
+                return c;
+            }
+            byte[] plainPng = File.ReadAllBytes(Make("r.png", new PngBitmapEncoder(), rgb));
+            byte[] With(byte[] chunk) => [.. plainPng[..33], .. chunk, .. plainPng[33..]];
+            Eq("turn: a PNG whose XMP holds the orientation is left alone (it would turn twice)", () => Alone(File_("s.png", With(Chunk("iTXt",
+                System.Text.Encoding.ASCII.GetBytes("XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" tiff:Orientation=\"6\"/></rdf:RDF></x:xmpmeta>"))))), "kept");
+            Eq("turn: a PNG drops Apple's iDOT and keeps what follows its last chunk", () =>
+            {
+                string p = File_("t.png", [.. With(Chunk("iDOT", new byte[28])), .. "TAIL"u8]);
+                var why = Turn(p, 1);
+                var made = File.ReadAllBytes(p);
+                return $"{why}|{CropMetadata.PngChunks(made).Any(c => c.type == "iDOT")}|{made.AsSpan().EndsWith("TAIL"u8)}";
+            }, "|False|True");
+            Eq("turn: a swap that fails after taking the picture away still puts the new one there", () =>
+            {
+                string p = File_("u.bin", [1]), t = File_("u.new", [2]);
+                var why = PictureTurn.Swap(t, p, (_, gone) => { File.Delete(gone); throw new IOException("1176"); });
+                return $"{why}|{(File.Exists(p) ? File.ReadAllBytes(p)[0] : 0)}|{File.Exists(t)}";
+            }, "|2|False");
+            Eq("turn: where even that fails, the only copy stays and is named", () =>
+            {
+                string p = File_("v.bin", [1]), t = File_("v.new", [2]);
+                var why = PictureTurn.Swap(t, p, (_, gone) => { File.Delete(gone); Directory.CreateDirectory(gone); throw new IOException("1176"); });
+                Directory.Delete(p);
+                return $"{why}|{File.Exists(t)}";
+            }, "The picture is now called \"v.new\".|True");
+
             static string Alone(string path)
             {
                 var bytes = File.ReadAllBytes(path);

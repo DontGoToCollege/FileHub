@@ -25,6 +25,9 @@ public static class CropFiles
     /// <summary>A temporary file with a name of its own (a conversion's .fhpart) is treated like a crop's, until <see cref="Drop"/>.</summary>
     internal static void Hide(string temp) { lock (Temps) Temps.Add(temp); }
 
+    /// <summary>A temp file that turned out to be the only copy: never dropped, and shown in folder lists.</summary>
+    internal static void Keep(string temp) { lock (Temps) Temps.Remove(temp); }
+
     /// <summary>A half-written crop: folder lists leave it out, or stepping back from the video would open it.</summary>
     public static bool IsTemp(string path)
     {
