@@ -64,6 +64,26 @@ public static partial class SelfTest
                 using var cmd = side.CreateCommand(); cmd.CommandText = "SELECT v FROM content_fts_config WHERE k='automerge'";
                 return $"{due} {meta.BigMerges(Levels()).Count} {cmd.ExecuteScalar()} {meta.SearchContent("w*", 5000, false).Count > 0}";
             }, "True 0 4 True");
+
+            // one bulk batch is one segment, and writing the same paths again reuses their rows
+            meta.BulkMode(true);
+            int Segments(string table) => MetaDb.MergeLevels(side, table)?.Sum(l => l.Segments.Count) ?? 0;
+            void Both(string word)
+            {
+                var paths = Enumerable.Range(0, 20).Select(i => $@"C:\nowhere\again{i}.txt").ToList();
+                meta.UpsertContentBatch(paths.Select(p => (p, 1L, 1L, word)).ToList());
+                meta.UpsertPropsBatch(paths.Select(p => (p, 1L, "{}", word)).ToList());
+            }
+            int content = Segments("content_fts"), props = Segments("props_fts");
+            Eq("merge bulk batch is one segment", () => { Both("firstword"); return $"{Segments("content_fts") - content} {Segments("props_fts") - props}"; }, "1 1");
+            Eq("merge upsert of an existing row keeps its rowid", () =>
+            {
+                Both("secondword");
+                using var cmd = side.CreateCommand();
+                string Count(string t, string w) => $"(SELECT count(*) FROM {t} WHERE {t} MATCH '{w}')";
+                cmd.CommandText = $"SELECT {Count("content_fts", "firstword")} || ' ' || {Count("content_fts", "secondword")} || ' ' || {Count("props_fts", "firstword")} || ' ' || {Count("props_fts", "secondword")}";
+                return (string)cmd.ExecuteScalar()!;
+            }, "0 20 0 20");
         }
         finally
         {

@@ -329,7 +329,7 @@ public sealed partial class MetaDb : IDisposable
 
     /// <summary>
     /// During a content pass the search tables only collect new segments (no merging on each write, and up to 64 MB of
-    /// text buffered before a segment is written): about twice as fast. Afterwards merging is back on, and Maintain
+    /// text buffered before a segment is written), to write less to disk. Afterwards merging is back on, and Maintain
     /// (run after every pass) merges what built up. A pass cut short by a crash leaves it off until the next write.
     /// </summary>
     public void BulkMode(bool on)
@@ -399,9 +399,10 @@ public sealed partial class MetaDb : IDisposable
             using var c = Open();
             HoldBigMerges(c);
             using var tx = c.BeginTransaction();
-            // upsert (not INSERT OR REPLACE) keeps the row's rowid, which is also its FTS rowid
+            // upsert (not INSERT OR REPLACE) keeps the row's rowid, which is also its FTS rowid. Read it with a second statement, never
+            // RETURNING: that opens a savepoint per row, and FTS5 writes a segment out at each
             using var meta = c.CreateCommand(); meta.Transaction = tx;
-            meta.CommandText = "INSERT INTO content_meta(path, modified, size, indexed) VALUES($p,$m,$s,$i) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, size=excluded.size, indexed=excluded.indexed RETURNING rowid";
+            meta.CommandText = "INSERT INTO content_meta(path, modified, size, indexed) VALUES($p,$m,$s,$i) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, size=excluded.size, indexed=excluded.indexed; SELECT rowid FROM content_meta WHERE path=$p";
             var mp = meta.Parameters.Add("$p", SqliteType.Text); var mm = meta.Parameters.Add("$m", SqliteType.Integer); var ms = meta.Parameters.Add("$s", SqliteType.Integer); var mi = meta.Parameters.Add("$i", SqliteType.Integer);
             using var del = c.CreateCommand(); del.Transaction = tx; del.CommandText = "DELETE FROM content_fts WHERE rowid=$r"; var dr = del.Parameters.Add("$r", SqliteType.Integer);
             // no path column: works on both the schema-1 table (path left empty) and the schema-2 contentless one
@@ -433,7 +434,7 @@ public sealed partial class MetaDb : IDisposable
             HoldBigMerges(c);
             using var tx = c.BeginTransaction();
             using var meta = c.CreateCommand(); meta.Transaction = tx;
-            meta.CommandText = "INSERT INTO props(path, modified, json) VALUES($p,$m,$j) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, json=excluded.json RETURNING rowid";
+            meta.CommandText = "INSERT INTO props(path, modified, json) VALUES($p,$m,$j) ON CONFLICT(path) DO UPDATE SET modified=excluded.modified, json=excluded.json; SELECT rowid FROM props WHERE path=$p";
             var mp = meta.Parameters.Add("$p", SqliteType.Text); var mm = meta.Parameters.Add("$m", SqliteType.Integer); var mj = meta.Parameters.Add("$j", SqliteType.Text);
             using var del = c.CreateCommand(); del.Transaction = tx; del.CommandText = "DELETE FROM props_fts WHERE rowid=$r"; var dr = del.Parameters.Add("$r", SqliteType.Integer);
             using var ins = c.CreateCommand(); ins.Transaction = tx; ins.CommandText = "INSERT INTO props_fts(rowid, path, body) VALUES($r,$p,$b)"; var ir = ins.Parameters.Add("$r", SqliteType.Integer); var ip = ins.Parameters.Add("$p", SqliteType.Text); var ib = ins.Parameters.Add("$b", SqliteType.Text);

@@ -10,6 +10,7 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 ### Fixed
 - Colour tags, favourites, pins, folder views and other saved paths follow a drive whose letter changes, also while it is set aside because another drive has its letter.
 - Saving settings and colour tags no longer freezes the window while the disk is busy.
+- Indexing many files writes to disk less.
 
 ## 0.3.261
 
