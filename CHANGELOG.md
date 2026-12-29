@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.272
+
+### Changed
+- Picture viewer: rotating a picture (outside crop) now saves it into the file, without losing quality. Ctrl+Z undoes it.
+- RAW, HEIC, SVG, GIF, animated pictures, lossy WebP, multi-page TIFF and read-only files only turn on screen, as before.
+
 ## 0.3.271
 
 ### Fixed
