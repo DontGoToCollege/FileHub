@@ -42,3 +42,51 @@ The owner asked for research and notes only. Start nothing here without their go
 5. Own desktop (1), mixer (26), Alt+Tab (27), same setup everywhere (25), instant video (6).
 
 No code, owner's choice: Windows sleeps hard disks after 5 minutes here; a longer timeout means fewer waits.
+
+## Ideas from other file managers (researched 2026-12-29, nothing built)
+
+All were researched as if approved; the owner picks which to build. Detail:
+[roadmap-explorer.md](roadmap-explorer.md) (also lists what is already covered).
+
+| # | Idea | Finding | Size |
+|---|---|---|---|
+| E1 | Folder suggestions under the address bar | Recents and the index folder search exist, only the Open/Save strip uses them. | M |
+| E2 | Command palette | Actions already have ids and one dispatcher. | M |
+| E3 | Shelf / drop stack | Same shape as tag places; Delete there must never delete files. | M |
+| E4 | Copy queue per disk | Gate each job's thread; the nested message loop is the trap. | M (L in full) |
+| E5 | Named layouts | Only tab paths are saved today. | M |
+| E6 | Selection tools | Invert and select by pattern are missing. | S |
+| E7 | Git marks and branch | Branch is easy; marks only in trusted folders, since Git can run code from a repo. | M |
+| E8 | Column view | The pane assumes one list. | L-XL |
+| E9 | FTP, SFTP, WebDAV | Two libraries, stored passwords, a third virtual file system; skipped once before. | XL |
+| E10 | Own commands and buttons | Menu items exist; add keys, palette, toolbar. | S-M |
+| E11 | Appearance | Separate pieces; themes and toolbar choice first. | M |
+| E12 | One-click folder sync | Compare covers one level; needs a full plan and preview. | M-L |
+| E13 | Live filter box | Search includes subfolders; nothing narrows just this folder. | S |
+| E14 | Flat view | The index gives it instantly. | S |
+| E15 | Duplicate, pinned, locked tabs | No tab menu found. | S |
+| E16 | Star ratings and labels | Keep in FileHub like tags, or write into files. | S-M |
+| E17 | Edit metadata, dates, attributes | Windows' property handlers; rewriting files needs a safety copy. | S-M |
+| E18 | Photo culling | A viewer mode on top of E16. | M |
+| E19 | Find empty folders | `empty:` matches files only. | S |
+| E20 | Smart extract | Extract always makes a folder, so some zips end up double-nested. | S |
+| E21 | Batch rename extras | Date and detail tokens, presets, edit as text. | S |
+| E22 | Split and join files | Simple, rarely needed. | S |
+| E23 | Folder listing, structure copy, flatten | Small; flatten moves files. | S |
+| E24 | Compare two files | A custom command to an existing diff tool is enough. | M |
+| E25 | What's using this file | Windows' Restart Manager. | S |
+| E26 | Create links | Mostly platform calls. | S |
+| E27 | Notes on files and folders | Stored like tags. | S-M |
+| E28 | Hover preview | Space already previews. | S-M |
+| E29 | Cloud status marks | Attributes already read. | S |
+| E30 | Secure delete | Unreliable on SSDs; advised against. | S |
+| E31 | Manual order, shuffle | Saved with the folder view. | M |
+| E32 | Always-on-top mini window | A switch and a small layout. | S |
+| E33 | Colour rules, age marks | Query syntax on listed items. | S-M |
+| E34 | History of copied file lists | Overlaps the shelf. | S |
+
+Suggested order:
+1. E6, E13, E1 (daily use, small, no risk to files).
+2. E4, E20, E25, E10, E2.
+3. E14, E15, E12, E7, E3, E5.
+4. Only if wanted: E16-E18, E11, the small ones, then E8 and E9.
