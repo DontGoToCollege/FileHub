@@ -8,6 +8,10 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - Picture viewer: rotating a picture (outside crop) now saves it into the file, without losing quality. Ctrl+Z undoes it.
 - RAW, HEIC, SVG, GIF, animated pictures, lossy WebP, multi-page TIFF and read-only files only turn on screen, as before.
 
+### Known issues
+- Ctrl+Z within a moment (0.7 s) of rotating undoes the action before it, not the rotation.
+- Renaming the file within that moment drops the rotation.
+
 ## 0.3.271
 
 ### Fixed
