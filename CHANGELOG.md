@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.268
+
+### Fixed
+- The "That name is taken" window: the selected row was white text on a pale highlight and could not be read. It now uses the same row colors as the file list.
+
 ## 0.3.267
 
 ### Added

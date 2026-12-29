@@ -60,6 +60,8 @@ public sealed class FileClashWindow : Window
         list.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
         list.SetResourceReference(ForegroundProperty, "TextBrush");
         VirtualizingPanel.SetIsVirtualizing(list, true);
+        // Windows' own GridView row is a pale highlight under the theme's light text; a Line has no Opacity for the file list's binding.
+        list.ItemContainerStyle = new Style(typeof(ListViewItem), (Style)FindResource("DetailsItemStyle")) { Setters = { new Setter(OpacityProperty, 1.0) } };
 
         Button Make(string name, string says, Action click)
         {
