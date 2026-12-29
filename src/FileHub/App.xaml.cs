@@ -120,6 +120,7 @@ public partial class App : Application
             Core.Shell.Tags.DriveMoved(from, to);
             // settings are changed and saved on the window's thread; waited for, so drives.json is only saved after them
             Dispatcher.Invoke(() => { Core.Settings.DriveMove.Apply(Settings, from, to); Settings.Save(); });
+            SettingsStore.Flush();   // tags.json and settings.json are on disk before drives.json says the rows moved
         };
         Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); OcrText.Remove(prefix); };
         Search = new SearchEngine(Index, Db);
@@ -544,6 +545,7 @@ public partial class App : Application
     /// (and after this copy has saved its settings on the way out).</summary>
     public static void ChangeData(DataOp op, string folder, bool interactive)
     {
+        SettingsStore.Flush();   // settings.json and tags.json are about to be checked and copied
         // the new copy waits a minute for this one, and a copy, move or crop can take longer
         string? error = FileJob.Active.Count > 0 || VideoCropper.Working ? "FileHub is still working on files. Try again when that's done." : Paths.Schedule(op, folder);
         if (error != null)
@@ -646,11 +648,11 @@ public partial class App : Application
             Db?.Dispose();
             Thumbs?.Dispose();
             OcrText?.Dispose();
-            SettingsStore.Flush();   // before the next copy gets its turn: it reads them, and may move the data folder
+            SettingsStore.Close();   // before the next copy gets its turn: it reads them, and may move the data folder
+            Log.Info("FileHub exited"); Log.Flush();   // no line lands in a folder it has moved either
             _single?.Dispose();
         }
         catch (Exception ex) { Log.Error("Shutdown error", ex); }
-        Log.Info("FileHub exited");
         base.OnExit(e);
     }
 }

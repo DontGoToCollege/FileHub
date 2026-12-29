@@ -142,6 +142,17 @@ public static partial class SelfTest
         w.Post("5");
         w.Flush(); w.Flush();
         Must(Done() == "1 3 4 5", $"a failed write is tried again by a flush ({Done()})");
+
+        // closed (the next copy may move the data folder): a failed write isn't tried again, and nothing new is taken
+        started.Reset(); release.Reset();
+        fail = true;
+        w.Post("6");
+        started.Wait(5000);
+        LatestWrite.Closed = true;
+        release.Set();
+        w.Flush(); w.Post("7"); w.Flush();
+        LatestWrite.Closed = false;
+        Must(Done() == "1 3 4 5", $"nothing lands after the last write ({Done()})");
         return string.Join("; ", bad);
     }
 }

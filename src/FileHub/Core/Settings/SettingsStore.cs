@@ -40,6 +40,10 @@ public static class SettingsStore
     /// process ends, or anything else reads them.</summary>
     public static void Flush() { _file?.Flush(); Shell.Tags.Flush(); }
 
+    /// <summary>The last write, while this copy still holds the single-instance lock: nothing is written or tried again after
+    /// it, as the next copy may move the data folder.</summary>
+    public static void Close() { Flush(); LatestWrite.Closed = true; Flush(); }
+
     /// <summary>A setting changed: save shortly (each further change puts it off again).</summary>
     public static void Touched() => _timer?.Change(1000, 30_000);
 
@@ -184,10 +188,14 @@ internal sealed class LatestWrite(string path, Action<string, string>? write = n
     /// <summary>What the file holds, as far as we know: that text again is skipped while the file is there.</summary>
     public string? OnDisk;
 
+    /// <summary>Set by <see cref="SettingsStore.Close"/>: later texts and failed writes are dropped.</summary>
+    internal static volatile bool Closed;
+
     public void Post(string text)
     {
         lock (_gate)
         {
+            if (Closed) return;
             _next = text;
             if (_queued) return;
             _queued = true;
@@ -207,7 +215,7 @@ internal sealed class LatestWrite(string path, Action<string, string>? write = n
             catch (Exception e)
             {
                 Log.Error($"Failed to save {Path.GetFileName(path)}", e);
-                lock (_gate) _next ??= text;   // tried again by the next save or flush
+                lock (_gate) if (!Closed) _next ??= text;   // tried again by the next save or flush
             }
         }
     }

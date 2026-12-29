@@ -2,6 +2,15 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.262
+
+### Added
+- A new Migration page in the Hub shows where FileHub keeps its own data and how big it is, and can move it, copy it, use a data folder you already have, copy one here, or go back to the default. Copies are compared byte for byte; if anything fails or you press Cancel, the data you have stays as it was. A moved folder goes to the Recycle Bin.
+
+### Fixed
+- Colour tags, favourites, pins, folder views and other saved paths follow a drive whose letter changes, also while it is set aside because another drive has its letter.
+- Saving settings and colour tags no longer freezes the window while the disk is busy.
+
 ## 0.3.261
 
 ### Changed
