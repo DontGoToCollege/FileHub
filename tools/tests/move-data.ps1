@@ -1,5 +1,6 @@
 # FileHub's own data folder, for real: move, copy, use, copy here and back to the default; a target with files, a copy that doesn't match, a Cancel
 # and a kill mid-copy leave the data as it was; paths stored into the folder (Start menu pins into Pins\, tags) follow it; a moved folder is in the bin.
+# Cleaning up a half copy never goes through a link in it. A location file naming a folder that isn't there: FileHub quits, and uses or makes no other.
 # Runs a throwaway copy of the build with its own instance name and made-up data, on a hidden desktop.
 param([string]$Exe = "$PSScriptRoot\..\..\src\FileHub\bin\Debug\net10.0-windows\win-x64\FileHub.exe")
 . "$PSScriptRoot\lib.ps1" -Name move-data -Exe (Resolve-Path -LiteralPath $Exe).ProviderPath
@@ -79,9 +80,14 @@ try {
   $since = Now; Run "--move-data `"$S\killed`""; Wait-Until { Said $base 'Test data: hold' $since } 'the copy to stand still' 30
   Own | Stop-Process -Force; Wait-Until { !(Own) } 'the kill' 20
   Check ((Partials "$S\killed") -and (InUseIs $base) -and (Intact $base)) 'kill: mid-copy the original is untouched'
+  # a link that got into the half copy: what it points at is someone else's
+  [void][IO.Directory]::CreateDirectory("$S\canary"); $canary = "$S\canary\keep.txt"
+  [IO.File]::WriteAllText($canary, 'keep'); (Get-Item -LiteralPath $canary).IsReadOnly = $true
+  cmd /c "mklink /J `"$((Partials "$S\killed")[0].FullName)\link`" `"$S\canary`"" | Out-Null
   Remove-Item -LiteralPath "$app\FileHub-Data.test"
   $since = Now; Run '--tray'; Wait-Until { Said $base '] Ready ' $since } 'the start after the kill' 60
   Check ((Said $base 'was cut off' $since) -and !(Partials "$S\killed") -and !(Test-Path "$S\killed\FileHub-Data") -and !(Test-Path "$app\FileHub-Data.copying") -and (InUseIs $base) -and (Intact $base)) 'kill: the next start drops the half copy and uses the data'
+  Check ((Test-Path -LiteralPath $canary) -and (Get-Item -LiteralPath $canary).IsReadOnly) 'kill: what a link in the half copy points at is left as it was'
 
   $away = "$S\away\FileHub-Data"
   Change "--move-data `"$S\away`"" $away 'Data Move:'
@@ -109,6 +115,26 @@ try {
   $last = "$S\last\FileHub-Data"
   Change "--move-data `"$S\last`"" $last 'Data Move:'
   Check ((InUseIs $last) -and (Intact $last) -and (Test-Path -LiteralPath "$stuff\big.bin") -and (Said $last 'was kept' '')) 'a folder with another name is kept, and FileHub says so'
+  Run '--exit'; Wait-Until { !(Own) } 'the copy to close' 20
+
+  # the location file names a folder that isn't there. AppData is the throwaway folder's for these starts, with data FileHub could wrongly fall back on
+  $profileWas = $env:USERPROFILE; $env:USERPROFILE = "$S\profile"; $legacy = "$S\profile\AppData\Local\FileHub"
+  [void][IO.Directory]::CreateDirectory($legacy); Copy-Item -LiteralPath "$last\settings.json" $legacy
+  $letter = 'QRSTUVWXYZ'.ToCharArray() | Where-Object { !(Test-Path "${_}:\") } | Select-Object -Last 1
+  [void][IO.Directory]::CreateDirectory("$S\bare\FileHub-Data")
+  foreach ($case in @{ Name = 'a missing drive'; At = "${letter}:\FileHub-Data" }, @{ Name = 'a missing folder'; At = "$S\gone\FileHub-Data" }, @{ Name = 'a folder with no settings.json'; At = "$S\bare\FileHub-Data" }) {
+    [IO.File]::WriteAllText($where, $case.At)
+    $said = "$app\FileHub-Data.missing.log"; if (Test-Path -LiteralPath $said) { Remove-Item -LiteralPath $said }
+    $id = [TestDesk]::Run("$app\FileHub.exe", "--test --tray", $S, 30000)   # negative: still running after 30 s
+    $ok = $id -gt 0 -and (Test-Path -LiteralPath $said) -and (Get-Content -LiteralPath $said -Raw).Contains($case.At) -and (InUseIs $case.At) -and
+      !(Test-Path -LiteralPath "$legacy\logs") -and !(Test-Path -LiteralPath "$S\gone") -and !(Get-ChildItem -LiteralPath "$S\bare\FileHub-Data" -Force)
+    Check $ok "$($case.Name): FileHub quits, the location file stays, nothing is made or used instead"
+    if (!$ok) { break }   # the next starts would run on made-up defaults
+  }
+  $env:USERPROFILE = $profileWas
+  Own | Stop-Process -Force
+  [IO.File]::WriteAllText($where, $last); $since = Now; Run '--tray'; Wait-Until { Said $last '] Ready ' $since } 'the start once the folder is there' 60
+  Check ((Intact $last) -and (InUseIs $last)) 'the folder is there again: FileHub starts on it'
 }
 catch { $script:failed.Add("stopped at line $($_.InvocationInfo.ScriptLineNumber): $_") }
 finally {

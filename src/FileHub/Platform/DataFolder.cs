@@ -319,12 +319,21 @@ public static class DataFolder
     private static void DropPartial(string staging)
     {
         if (!staging.EndsWith(Partial, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(staging)) return;
-        try
-        {
-            foreach (var f in Entries(staging, strict: false).OfType<FileInfo>().Where(f => f.IsReadOnly)) f.IsReadOnly = false;
-            Directory.Delete(staging, true);
-        }
+        try { Remove(new DirectoryInfo(staging)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"An unfinished copy is left in {staging}: {ex.Message}"); }
+    }
+
+    /// <summary>Deletes a folder, never through a link: a link goes by itself, and what it points at is left as it is.</summary>
+    private static void Remove(DirectoryInfo dir)
+    {
+        if (dir.LinkTarget == null)
+            foreach (var e in dir.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
+            {
+                if (e is DirectoryInfo sub) { Remove(sub); continue; }
+                if (e.LinkTarget == null && e is FileInfo { IsReadOnly: true } f) f.IsReadOnly = false;
+                e.Delete();
+            }
+        dir.Delete();
     }
 
     private static IEnumerable<FileSystemInfo> Entries(string dir, bool strict) =>

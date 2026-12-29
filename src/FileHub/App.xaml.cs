@@ -68,6 +68,7 @@ public partial class App : Application
             return;
         }
         StartupLog.Lap("single instance");
+        if (!DataIsThere()) { Shutdown(2); return; }
         UI.Common.KeyDispatcher.Install();   // menus anywhere (Start, taskbar, Hub) need it before any Explorer window
         ThemeManager.Apply(Core.Settings.ThemeMode.System);   // a data move shows its progress before the settings are read
         Paths.PrepareDataDir();
@@ -117,9 +118,13 @@ public partial class App : Application
         Index.MoveRows = (from, to, progress) =>
         {
             long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); OcrText.MovePrefix(from, to);
-            Core.Shell.Tags.DriveMoved(from, to);
+            var stays = Core.Settings.DriveMove.Stays(from);
+            Core.Shell.Tags.DriveMoved(from, to, stays);
+            // a run over a copy first, so no disk is looked at on the window's thread
+            var copy = Core.Settings.SettingsFile.Parse(Dispatcher.Invoke(() => Core.Settings.SettingsFile.Text(Settings)));
+            if (copy != null) Core.Settings.DriveMove.Apply(copy.Value.Value, from, to, stays);
             // settings are changed and saved on the window's thread; waited for, so drives.json is only saved after them
-            Dispatcher.Invoke(() => { Core.Settings.DriveMove.Apply(Settings, from, to); Settings.Save(); });
+            Dispatcher.Invoke(() => { Core.Settings.DriveMove.Apply(Settings, from, to, stays); Settings.Save(); });
             SettingsStore.Flush();   // tags.json and settings.json are on disk before drives.json says the rows moved
         };
         Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); OcrText.Remove(prefix); };
@@ -539,6 +544,25 @@ public partial class App : Application
         Index.SetRealTime(on);
         Settings.Save();
         IndexControlChanged?.Invoke();
+    }
+
+    /// <summary>The location file names the one folder the data is in. Not there: FileHub asks or quits, and never starts on
+    /// other data. Before anything opens or writes the data.</summary>
+    private bool DataIsThere()
+    {
+        while (Paths.MissingData() is { } folder)
+        {
+            Core.Update.UpdateSwap.Closing();   // no fault of a new version being tried: it isn't put back for this
+            if (!TestMode) ShellPaths.SetFolderHandler(false);   // Explorer opens folders meanwhile
+            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "FileHub-Data.missing.log"), $"{DateTime.Now:s} no FileHub data in {folder}{Environment.NewLine}"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (TestMode || System.Windows.Forms.MessageBox.Show(
+                    $"FileHub's data should be in\n{folder}\nbut it isn't there. Plug its drive in or put the folder back, then press Retry.\n\n" +
+                    "Nothing was changed. To start without it, press Cancel and delete FileHub-Data.location beside FileHub.exe.",
+                    "FileHub " + Version, System.Windows.Forms.MessageBoxButtons.RetryCancel, System.Windows.Forms.MessageBoxIcon.Warning) != System.Windows.Forms.DialogResult.Retry)
+                return false;
+        }
+        return true;
     }
 
     /// <summary>Schedules a change of the data folder, then restarts: it runs at startup, before anything opens the data

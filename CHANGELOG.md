@@ -9,6 +9,9 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 
 ### Fixed
 - Colour tags, favourites, pins, folder views and other saved paths follow a drive whose letter changes, also while it is set aside because another drive has its letter.
+- When a drive changes letter, tags and saved paths of files that are on whatever has its old letter by then stay with that drive.
+- If the drive or folder holding FileHub's data isn't there at start, FileHub asks you to put it back (Retry) or quits, instead of starting on other or empty data.
+- Using a data folder you already have says when it was last used before it switches.
 - Saving settings and colour tags no longer freezes the window while the disk is busy.
 - Indexing many files writes to disk less.
 

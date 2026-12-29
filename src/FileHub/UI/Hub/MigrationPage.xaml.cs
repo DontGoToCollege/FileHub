@@ -58,12 +58,15 @@ public partial class MigrationPage : UserControl, IRefreshablePage
         string now = Paths.DataDir;
         var (error, source, target) = DataFolder.Check(op, folder, now, Paths.Portable);
         if (error != null) { MessageBox.Show(error, "FileHub's data", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        // data that's already there may be old: say when it was last used
+        string used = op is DataOp.Use or DataOp.Bring && Directory.EnumerateFiles(source).Select(File.GetLastWriteTime).DefaultIfEmpty().Max() is var at && at != default
+            ? $" (last used {at:d MMMM yyyy, HH:mm})" : "";
         string what = op switch
         {
             DataOp.Move => $"copy its data to\n{target}\ncheck every byte, put the old folder in the Recycle Bin",
             DataOp.Copy => $"copy its data to\n{target}\ncheck every byte (it keeps using {now})",
-            DataOp.Use => $"use the data in\n{source}\n(the data it uses now stays in {now})",
-            _ => $"copy\n{source}\nto\n{target}\ncheck every byte and use the copy (the data it uses now stays in {now})",
+            DataOp.Use => $"use the data in\n{source}{used}\n(the data it uses now stays in {now})",
+            _ => $"copy\n{source}{used}\nto\n{target}\ncheck every byte and use the copy (the data it uses now stays in {now})",
         };
         string wait = op == DataOp.Use ? "" : "\n\nMany GB take a few minutes, during which FileHub isn't running.";
         if (MessageBox.Show($"FileHub will close, {what}, and start again.{wait}", "FileHub's data", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)

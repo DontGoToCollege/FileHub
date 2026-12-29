@@ -46,6 +46,26 @@ public static partial class SelfTest
         t[@"G:\b.txt"] = "Purple";
         Move(@"D:\", @"G:\");
         Must(t[@"G:\b.txt"] == "Green" && t[@"::displaced\G:\b.txt"] == "Purple" && t.Count == 5, "clash: " + Tags());
+
+        // another drive sits on the old letter: what's on it stays, the drive's own root and index settings go, nothing is lost
+        t = new(StringComparer.OrdinalIgnoreCase) { [@"E:\"] = "Red", [@"E:\mine.txt"] = "Blue", [@"E:\stick.txt"] = "Green" };
+        s = new AppSettings();
+        s.Explorer.QuickAccess = [@"E:\stick.txt", @"E:\mine.txt"];
+        s.Index.Excludes = [@"E:\stick.txt"];
+        Func<string, bool> onStick = p => p == @"E:\stick.txt";
+        Shell.Tags.Carry(t, @"E:\", @"F:\", onStick);
+        DriveMove.Apply(s, @"E:\", @"F:\", onStick);
+        Must(Tags() == @"E:\stick.txt=Green F:\=Red F:\mine.txt=Blue", "tags beside another drive: " + Tags());
+        Must(s.Explorer.QuickAccess.SequenceEqual([@"E:\stick.txt", @"F:\mine.txt"]) && s.Index.Excludes[0] == @"F:\stick.txt", "settings beside another drive: " + string.Join(" ", s.Explorer.QuickAccess));
+
+        // which those are is asked of the disk
+        string here = System.IO.Path.GetTempFileName(), root = System.IO.Path.GetPathRoot(here)!;
+        try
+        {
+            var stays = DriveMove.Stays(root);
+            Must(stays(here) && !stays(here + ".gone") && !stays(root) && !DriveMove.Stays(@"::k\")(@"::k\x"), "what stays is what's there");
+        }
+        finally { System.IO.File.Delete(here); }
         return string.Join("; ", bad);
     }
 }

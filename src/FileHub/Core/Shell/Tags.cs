@@ -102,18 +102,24 @@ public static class Tags
     }
 
     /// <summary>Carries tags along when a drive's letter changes or it is parked ("D:\" or "::key\", both ending in '\').</summary>
-    public static void DriveMoved(string from, string to)
+    public static void DriveMoved(string from, string to, Func<string, bool>? stays = null)
     {
         var t = All();
-        lock (Lock) if (!Carry(t, from, to)) return;
+        if (stays != null)   // the looks at the disk happen here, not under the lock the window waits on
+        {
+            string[] keys;
+            lock (Lock) keys = [.. t.Keys];
+            foreach (var key in keys) stays(key);
+        }
+        lock (Lock) if (!Carry(t, from, to, stays)) return;
         Save();
     }
 
     /// <summary>Never drops a tag: a different one already at the new path (another drive's) is kept under "::displaced\".
     /// Apart from <see cref="Moved"/>, whose safe-save memory would copy a tagged drive root's colour when letters swap.</summary>
-    internal static bool Carry(Dictionary<string, string> t, string from, string to)
+    internal static bool Carry(Dictionary<string, string> t, string from, string to, Func<string, bool>? stays = null)
     {
-        var moving = t.Where(kv => kv.Key.StartsWith(from, StringComparison.OrdinalIgnoreCase)).ToList();
+        var moving = t.Where(kv => kv.Key.StartsWith(from, StringComparison.OrdinalIgnoreCase) && stays?.Invoke(kv.Key) != true).ToList();
         foreach (var kv in moving) t.Remove(kv.Key);
         foreach (var (key, tag) in moving)
         {

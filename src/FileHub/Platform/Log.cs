@@ -68,7 +68,7 @@ public static class Log
         {
             string text;
             lock (_lock) { text = Waiting.ToString(); Waiting.Clear(); }
-            if (text.Length == 0) return;
+            if (text.Length == 0 || Paths.Lost) return;   // a log line would make the missing folder
             for (int i = 0; i < 20; i++)
                 try { System.IO.Directory.CreateDirectory(Directory); System.IO.File.AppendAllText(File, text); return; }
                 catch (IOException) { Thread.Sleep(50); }   // a second launch is writing its own line
@@ -95,7 +95,31 @@ public static class Paths
     /// <summary>A start moves or copies the data folder (<see cref="PrepareDataDir"/>), which can take minutes.</summary>
     public static bool MovePending => Override == null && (File.Exists(MoveFile) || File.Exists(RunningFile));
 
-    public static string DataDir { get; private set; } = Override ?? ReadLine(LocationFile) ?? (Directory.Exists(Portable) || !Directory.Exists(Legacy) ? Portable : Legacy);
+    public static string DataDir { get; private set; } = null!;
+
+    // once the location file is there, the folder it names is the only one that will do
+    private static bool Pointed => Override == null && File.Exists(LocationFile);
+
+    /// <summary>The location file names a data folder that has no settings.json (its drive unplugged, the folder gone):
+    /// nothing may be made there, and nothing else used instead.</summary>
+    internal static bool Lost => Pointed && !File.Exists(SettingsFile);
+
+    /// <summary>Null when the data can be used, else the folder that isn't there. Reads the location file afresh, for a retry.</summary>
+    internal static string? MissingData()
+    {
+        Find();
+        return Lost ? DataDir : null;
+    }
+
+    private static void Find()
+    {
+        // an unreadable location file stands for itself: nothing is under a file
+        DataDir = Override ?? (File.Exists(LocationFile) ? ReadLine(LocationFile) ?? LocationFile
+            : Directory.Exists(Portable) || !Directory.Exists(Legacy) ? Portable : Legacy);
+        if (Pointed) return;
+        try { Directory.CreateDirectory(DataDir); }
+        catch { DataDir = Legacy; try { Directory.CreateDirectory(DataDir); } catch { } }   // exe folder not writable (e.g. Program Files)
+    }
 
     private static string? ReadLine(string file)
     {
@@ -107,11 +131,7 @@ public static class Paths
     public static string ThumbDbFile => Path.Combine(DataDir, "thumbs.db");
     public static string OcrDbFile => Path.Combine(DataDir, "ocr.db");
 
-    static Paths()
-    {
-        try { Directory.CreateDirectory(DataDir); }
-        catch { DataDir = Legacy; try { Directory.CreateDirectory(DataDir); } catch { } }   // exe folder not writable (e.g. Program Files)
-    }
+    static Paths() => Find();
 
     /// <summary>
     /// Primary instance only, before anything opens the data: moves the old AppData folder next to the exe, then carries
