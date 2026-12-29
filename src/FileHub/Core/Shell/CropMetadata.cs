@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace FileHub.Core.Shell;
 
@@ -20,7 +21,7 @@ public static class CropMetadata
             if (marker == 0xE2 && (!keepProfile || !Starts(seg, 4, "ICC_PROFILE\0"))) continue;   // not MPF: it points at pictures that are gone
             var copy = seg.ToArray();
             if (marker == 0xE1 && Starts(copy, 4, "Exif\0\0")) PatchExif(copy.AsSpan(10), w, h);
-            if (marker == 0xE1 && Starts(copy, 4, "http://ns.adobe.com/xap/1.0/\0")) PatchXmp(copy);
+            if (marker == 0xE1 && Starts(copy, 4, "http://ns.adobe.com/xap/1.0/\0")) PatchXmp(copy, 1);
             take.Add(copy);
         }
         var o = new MemoryStream();
@@ -86,18 +87,20 @@ public static class CropMetadata
         Directory(t, (int)U(t, 4, 4, le), true);
     }
 
-    private static void PatchXmp(byte[] seg)
+    /// <summary>Every orientation in a block holding XMP made to say this, byte for byte: attribute or element, either quote,
+    /// whatever the file calls the TIFF namespace (Windows reads all of those).</summary>
+    internal static void PatchXmp(Span<byte> xmp, ushort orientation)
     {
-        foreach (var lead in new[] { "tiff:Orientation=\"", "tiff:Orientation>" })
-        {
-            int i = seg.AsSpan().IndexOf(Encoding.ASCII.GetBytes(lead));
-            if (i >= 0 && i + lead.Length < seg.Length && seg[i + lead.Length] is >= (byte)'2' and <= (byte)'8') seg[i + lead.Length] = (byte)'1';
-        }
+        var text = Encoding.Latin1.GetString(xmp);   // a char a byte, so the places match
+        var names = Regex.Matches(text, @"xmlns:([\w.-]+)\s*=\s*[""']http://ns\.adobe\.com/tiff/1\.0/").Select(m => Regex.Escape(m.Groups[1].Value)).Append("tiff");
+        foreach (Match m in Regex.Matches(text, $@"(?<![\w./-])(?:{string.Join('|', names)}):Orientation(?:\s*=\s*[""']|\s*>)\s*([1-8])"))
+            xmp[m.Groups[1].Index] = (byte)('0' + orientation);
     }
 
     private static readonly string[] PngKeep = { "iCCP", "sRGB", "gAMA", "cHRM", "pHYs", "tEXt", "zTXt", "iTXt", "eXIf" };
 
-    /// <summary>The source PNG's colour, size-on-paper, text and EXIF chunks in the new one, replacing the encoder's.</summary>
+    /// <summary>The source PNG's colour, size-on-paper, text and EXIF chunks in the new one, replacing the encoder's; EXIF and
+    /// XMP say upright.</summary>
     public static byte[] Png(byte[] source, byte[] made, int w, int h)
     {
         var take = PngChunks(source).Where(c => PngKeep.Contains(c.type)).ToList();
@@ -111,9 +114,11 @@ public static class CropMetadata
             if (type != "IHDR") continue;
             foreach (var t in take)
             {
-                if (t.type != "eXIf") { o.Write(t.chunk); continue; }
+                bool xmp = t.type == "iTXt" && Starts(t.chunk, 8, "XML:com.adobe.xmp\0");
+                if (t.type != "eXIf" && !xmp) { o.Write(t.chunk); continue; }
                 var c = t.chunk.ToArray();
-                PatchExif(c.AsSpan(8, c.Length - 12), w, h);
+                if (xmp) PatchXmp(c.AsSpan(8, c.Length - 12), 1);
+                else PatchExif(c.AsSpan(8, c.Length - 12), w, h);
                 uint crc = Crc(c.AsSpan(4, c.Length - 8));
                 for (int k = 0; k < 4; k++) c[c.Length - 4 + k] = (byte)(crc >> (24 - 8 * k));
                 o.Write(c);

@@ -219,6 +219,7 @@ public static class Cropper
                 {
                     var m = meta?.Clone();
                     try { m?.SetQuery("/ifd/{ushort=274}", (ushort)1); } catch { }
+                    try { if (m?.ContainsQuery("/ifd/xmp/tiff:Orientation") == true) m.SetQuery("/ifd/xmp/tiff:Orientation", "1"); } catch { }
                     made = Encode(new TiffBitmapEncoder { Compression = TiffCompressOption.Lzw }, BitmapFrame.Create(pixels, null, m, profiles));
                 }
                 catch (Exception e)   // some cameras' tags can't be written back as they are: the date and camera still go

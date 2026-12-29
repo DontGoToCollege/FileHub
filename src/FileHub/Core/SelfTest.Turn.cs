@@ -136,6 +136,38 @@ public static partial class SelfTest
             byte[] With(byte[] chunk) => [.. plainPng[..33], .. chunk, .. plainPng[33..]];
             Eq("turn: a PNG whose XMP holds the orientation is left alone (it would turn twice)", () => Alone(File_("s.png", With(Chunk("iTXt",
                 System.Text.Encoding.ASCII.GetBytes("XML:com.adobe.xmp\0\0\0\0\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" tiff:Orientation=\"6\"/></rdf:RDF></x:xmpmeta>"))))), "kept");
+            // every file says "turn me" in XMP only; the crop turns the pixels, so the saved one must say it no more
+            Eq("crop: a picture turned by its XMP is saved upright once (PNG, JPEG, TIFF, WebP), the rest of its XMP kept", () =>
+            {
+                static byte[] Xmp(string orientation) => System.Text.Encoding.UTF8.GetBytes("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                    + "<rdf:Description rdf:about=\"\" xmlns:t=\"http://ns.adobe.com/tiff/1.0/\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\" t:Model=\"KeptCam\" " + orientation + "/></rdf:RDF></x:xmpmeta>");
+                string Cropped(string path)
+                {
+                    var r = Cropper.Start(new(path, new(0, 0, 32, 40), 0, false, false, AsCopy: true), _ => false).Result;
+                    if (r.Saved == null) return "not saved: " + r.Message;
+                    var m = (BitmapMetadata?)Read(r.Saved).Metadata;
+                    object? tag = null, xmp = null;
+                    try { tag = m?.GetQuery("System.Photo.Orientation"); } catch { }
+                    try { xmp = m?.GetQuery("/ifd/xmp/tiff:Orientation"); } catch { }   // TIFF: EXIF's tag wins, the XMP one mustn't stay behind it
+                    bool kept = File.ReadAllBytes(r.Saved).AsSpan().IndexOf("KeptCam"u8) >= 0;
+                    return $"{Shown(r.Saved)} {tag ?? 1} {xmp ?? "-"} {kept}";
+                }
+                string inPng = File_("w.png", With(Chunk("iTXt", [.. "XML:com.adobe.xmp\0\0\0\0\0"u8, .. Xmp("tiff:Orientation=\"6\"")])));
+                byte[] bare = File.ReadAllBytes(Make("x.src.jpg", new JpegBitmapEncoder(), rgb)), xap = [.. "http://ns.adobe.com/xap/1.0/\0"u8, .. Xmp("t:Orientation = '6'")];
+                string inJpg = File_("x.jpg", [0xFF, 0xD8, 0xFF, 0xE1, (byte)((xap.Length + 2) >> 8), (byte)(xap.Length + 2), .. xap, .. bare[2..]]);
+                var tags = new BitmapMetadata("tiff");
+                tags.SetQuery("/ifd/xmp/tiff:Orientation", "6");
+                tags.SetQuery("/ifd/xmp/tiff:Model", "KeptCam");
+                string got = $"{Cropped(inPng)} | {Cropped(inJpg)} | {Cropped(Make("y.tif", new TiffBitmapEncoder(), rgb, tags))}";
+                if (Library.FFmpeg.MainPath == null) return got;
+                string from = Make("z.src.png", new PngBitmapEncoder(), rgb), inWebP = Path.Combine(dir, "z.webp");
+                VideoCropper.Tool("ffmpeg.exe", ["-y", "-nostdin", "-v", "error", "-i", from, "-c:v", "libwebp", "-lossless", "1", inWebP], default);
+                static byte[] Riff(string type, byte[] data) => [.. System.Text.Encoding.ASCII.GetBytes(type), .. BitConverter.GetBytes(data.Length), .. data, .. new byte[data.Length & 1]];
+                byte[] body = [.. "WEBP"u8, .. Riff("VP8X", [4, 0, 0, 0, 47, 0, 0, 31, 0, 0]), .. CropMetadata.RiffChunks(File.ReadAllBytes(inWebP)).Where(c => c.type == "VP8L").SelectMany(c => Riff(c.type, c.data)), .. Riff("XMP ", Xmp("tiff:Orientation=\"6\""))];
+                File.WriteAllBytes(inWebP, [.. "RIFF"u8, .. BitConverter.GetBytes(body.Length), .. body]);
+                // (FFmpeg's WebP keeps the camera and colour chunks only, as before: no XMP, so nothing can turn it again)
+                return $"{got} | {Cropped(inWebP)}";
+            }, "32x40 1 - True | 32x40 1 - True | 32x40 1 1 True" + (Library.FFmpeg.MainPath == null ? "" : " | 32x40 1 - False"));
             Eq("turn: a PNG drops Apple's iDOT and keeps what follows its last chunk", () =>
             {
                 string p = File_("t.png", [.. With(Chunk("iDOT", new byte[28])), .. "TAIL"u8]);

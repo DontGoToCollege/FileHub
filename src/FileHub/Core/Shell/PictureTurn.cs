@@ -304,20 +304,11 @@ public static class PictureTurn
                 done = true;
                 continue;
             }
-            if (marker == 0xE1 && CropMetadata.Starts(seg, 4, "http://ns.adobe.com/xap/1.0/\0")) PatchXmp(seg, orientation);
+            if (marker == 0xE1 && CropMetadata.Starts(seg, 4, "http://ns.adobe.com/xap/1.0/\0")) CropMetadata.PatchXmp(seg, orientation);
             o.Write(seg);
         }
         if (!done) Fresh();
         o.Write(d, at, d.Length - at);
         return o.ToArray();
-    }
-
-    private static void PatchXmp(byte[] seg, ushort orientation)
-    {
-        foreach (var lead in new[] { "tiff:Orientation=\"", "tiff:Orientation>" })
-        {
-            int i = seg.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(lead));
-            if (i >= 0 && i + lead.Length < seg.Length && seg[i + lead.Length] is >= (byte)'1' and <= (byte)'8') seg[i + lead.Length] = (byte)('0' + orientation);
-        }
     }
 }
