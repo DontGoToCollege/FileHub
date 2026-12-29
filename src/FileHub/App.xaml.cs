@@ -593,6 +593,7 @@ public partial class App : Application
         Core.Update.UpdateSwap.Closing();
         FileJob.CancelAll(3000);   // stops between two safe steps; its record tells the next start
         Core.Shell.VideoCropper.CancelAll();
+        UI.Controls.TurnSaver.FlushAndWait();
         Core.Shell.Cropper.WaitForSaves();
         Core.Shell.CropFiles.DropAll();
         foreach (var w in _explorers) w.CommitPdfs();   // a field being typed in goes to its draft
@@ -648,6 +649,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         VideoCropper.CancelAll();
+        FileHub.UI.Controls.TurnSaver.FlushAndWait();
         Cropper.WaitForSaves();
         CropFiles.DropAll();
         try

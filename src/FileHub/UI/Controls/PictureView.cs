@@ -151,7 +151,7 @@ public sealed class PictureView : Grid
         _quality = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         _quality.Tick += (_, _) => { if (_animating || _dragging) return; _quality.Stop(); RenderOptions.SetBitmapScalingMode(_img, BitmapScalingMode.HighQuality); };
         _zoomHide = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
-        _zoomHide.Tick += (_, _) => { _zoomHide.Stop(); _zoomBox.Visibility = Visibility.Collapsed; };
+        _zoomHide.Tick += (_, _) => { _zoomHide.Stop(); _zoomHide.Interval = TimeSpan.FromMilliseconds(1200); _zoomBox.Visibility = Visibility.Collapsed; };
 
         _stage.SizeChanged += (_, _) => { if (_fit) Refit(); else { Constrain(); Apply(); } };
         _stage.MouseWheel += OnWheel;
@@ -373,6 +373,36 @@ public sealed class PictureView : Grid
         StopAnimation();
         _rot = ((_rot + 90 * dir) % 360 + 360) % 360;
         if (_fit) Refit(); else { Constrain(); Apply(); }
+        TurnPressed?.Invoke(dir);
+    }
+
+    /// <summary>A turn was made on screen; the pane writes it into the file.</summary>
+    public event Action<int>? TurnPressed;
+
+    /// <summary>The turn is in the file now: its decode takes the old bitmap's place and the screen stays as it is, with
+    /// <paramref name="owed"/> (degrees) still to be written.</summary>
+    public void SwapTurned(DecodedPicture d, int owed)
+    {
+        if (d.Image == null) return;
+        if (Math.Abs(_rot - owed) % 180 != 0) (_fx, _fy) = (_fy, _fx);   // the flips were of the old, unturned file
+        _rot = owed;
+        _viewBtn.Visibility = Visibility.Collapsed;   // (turned while its drive slept: it's awake and read now)
+        _img.Source = d.Image;
+        _w = d.Width; _h = d.Height; _decodedLong = Math.Max(d.Image.PixelWidth, d.Image.PixelHeight);
+        _img.Width = _w; _img.Height = _h;
+        Kind = "sharp"; Frames = d.Frames; FullAsked = false;
+        RebuildInfo();
+        if (_fit) Refit(); else { Constrain(); Apply(); }
+    }
+
+    /// <summary>Turns still on their way into a file shown again.</summary>
+    public void Owed(int degrees) { if (degrees != 0) { _rot = degrees; Refit(); } }
+
+    /// <summary>A short line where the zoom readout is.</summary>
+    public void Note(string text)
+    {
+        _zoomText.Text = text; _zoomBox.Visibility = Visibility.Visible;
+        _zoomHide.Stop(); _zoomHide.Interval = TimeSpan.FromSeconds(4); _zoomHide.Start();
     }
 
     /// <summary>Flips as seen on screen: with the picture turned a quarter, a horizontal flip is its own vertical one.</summary>

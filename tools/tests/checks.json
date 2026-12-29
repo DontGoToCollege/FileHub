@@ -4,7 +4,7 @@
   "checks": [
     { "name": "Starts and opens a window", "general": true, "where": "here", "covers": ["src/*"],
       "run": "& tools/tests/start-check.ps1 -Exe src/FileHub/bin/Debug/net10.0-windows/win-x64/FileHub.exe", "pass": "a window opened", "minutes": 4 },
-    { "name": "Self-test: plain logic", "where": "here", "covers": ["src/FileHub/Core/SelfTest*", "*/Core/Pdf/*", "*/Core/Settings/*", "*/Core/Shell/Library*", "*/Core/Shell/RawPreview*", "*/Core/Update/UpdatePlan*", "*/Core/Indexing/RereadTimes*", "*/Core/Shell/ZipPassword*", "*/UI/Common/Sizing*", "*/UI/Taskbar/TaskbarManager*"],
+    { "name": "Self-test: plain logic", "where": "here", "covers": ["src/FileHub/Core/SelfTest*", "*/Core/Pdf/*", "*/Core/Settings/*", "*/Core/Shell/Library*", "*/Core/Shell/RawPreview*", "*/Core/Shell/PictureTurn*", "*/Core/Update/UpdatePlan*", "*/Core/Indexing/RereadTimes*", "*/Core/Shell/ZipPassword*", "*/UI/Common/Sizing*", "*/UI/Taskbar/TaskbarManager*"],
       "run": "& tools/tests/redo-self.ps1", "pass": "SELF-TEST: exit 0", "minutes": 10 },
     { "name": "A setting changed right before Exit is on disk", "where": "here", "covers": ["*/Core/Settings/SettingsStore*", "*/Core/Shell/Tags*", "src/FileHub/App.xaml.cs"],
       "run": "& tools/tests/settings-exit.ps1", "bad": "& tools/tests/settings-exit.ps1 -Locked", "pass": "2 passed, 0 failed, 0 never ran", "minutes": 4 },

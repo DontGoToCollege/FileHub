@@ -55,6 +55,7 @@ public partial class MediaPane : UserControl
     public MediaPane()
     {
         InitializeComponent();
+        _panes.Add(this, this);
         // a click anywhere on it gives it the keys (handled clicks too: buttons handle theirs)
         AddHandler(MouseDownEvent, new MouseButtonEventHandler((_, _) => { if (!IsKeyboardFocusWithin) Focus(); }), true);
         // a tab or window going away drops every bitmap; coming back shows the item again
@@ -131,10 +132,10 @@ public partial class MediaPane : UserControl
         // the same file again (a selection event that changed nothing): no flicker; a new modified time reloads
         // a playing video that changed on disk is left playing
         // (a PDF form with unsaved changes, or just saved by the viewer itself, isn't reloaded either)
-        if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null || IsPdfShown && _pdf!.KeepsFile(item.ModifiedUtc))) { _current = item; if (_video != null) _video = item; return; }
+        if (item != null && _current != null && !item.IsVirtual && item.FullPath == _current.FullPath && (item.ModifiedUtc == _current.ModifiedUtc || _video != null || IsPdfShown && _pdf!.KeepsFile(item.ModifiedUtc) || _turned == (item.FullPath, item.ModifiedUtc.Ticks))) { _current = item; if (_video != null) _video = item; return; }
         SnapCancel();   // the file under a drag changed
         CancelCrop();
-        if (_current != null && _current.FullPath != item?.FullPath) FileOpenLog.Closed(_current.FullPath);
+        if (_current != null && _current.FullPath != item?.FullPath) { FileOpenLog.Closed(_current.FullPath); TurnSaver.Flush(); }
         if (item != null && item.FullPath != _cropWanted) _cropWanted = null;
         _current = item;
         bool plain = _plain; _plain = false;

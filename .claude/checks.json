@@ -1,6 +1,13 @@
 {
   "rules": [
     {
+      "find": "JpegBitmapEncoder",
+      "in": [
+        "src/FileHub/Core/Shell/PictureTurn.cs"
+      ],
+      "why": "A turn never re-encodes a JPEG: it only changes the EXIF orientation."
+    },
+    {
       "find": "Tag 'data'.*New-Object byte\\[",
       "in": [
         "tools/tests/*.ps1"

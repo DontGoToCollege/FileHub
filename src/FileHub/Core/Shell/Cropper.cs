@@ -252,7 +252,7 @@ public static class Cropper
         catch { return null; }
     }
 
-    private static void WebP(string to, BitmapSource pixels, bool lossless)
+    internal static void WebP(string to, BitmapSource pixels, bool lossless)
     {
         string png = CropFiles.Temp(to, ".png");
         try

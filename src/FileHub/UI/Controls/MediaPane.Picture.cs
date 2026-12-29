@@ -41,6 +41,7 @@ public partial class MediaPane
         _view.ToolRequested += c => VideoMessage?.Invoke(new[] { c });   // the toolbar's window buttons go where the video's do
         _view.CanCrop = () => CanCropPicture;
         _view.CropRequested += StartCrop;
+        _view.TurnPressed += TurnPressed;
         _view.CopyRequested += CopyImage;
         _view.OpenWithRequested += OpenWith;
         _view.ShowInFolderRequested += () => { if (_current != null) ShowInFolderRequested?.Invoke(_current.FullPath); };
@@ -77,6 +78,7 @@ public partial class MediaPane
         if (_cache.TryGetValue(key, out var hit))   // prefetched
         {
             view.ShowPlaceholder(null, null, asleep: false);
+            view.Owed(TurnSaver.Owed(path) * 90);
             _placeholderMs = _showClock.ElapsedMilliseconds;
             view.ShowSharp(hit);
             _sharpMs = _showClock.ElapsedMilliseconds;
@@ -87,6 +89,7 @@ public partial class MediaPane
         }
         bool asleep = DriveState.IsAsleep(path);
         view.ShowPlaceholder(App.Imaging.Stored(path, false, 256, item.ModifiedUtc.Ticks), null, asleep);
+        view.Owed(TurnSaver.Owed(path) * 90);
         _placeholderMs = _showClock.ElapsedMilliseconds;
         if (asleep)   // selecting isn't a real action, so nothing is read; View wakes it
         {
@@ -98,6 +101,7 @@ public partial class MediaPane
 
     private void HidePicture()
     {
+        TurnSaver.Flush();
         CancelCrop();
         if (StageHost.Visibility != Visibility.Visible) return;
         _fullCts?.Cancel();
@@ -172,7 +176,13 @@ public partial class MediaPane
             Prefetch();
             return;
         }
-        if (key == _shownKey && _view is { Kind: "placeholder" or "none" or "asleep" })
+        if (key == _swapKey && key == _shownKey && _view != null)   // the turned file, over the bitmap turned on screen
+        {
+            _swapKey = null;
+            _view.SwapTurned(d, TurnSaver.Owed(path) * 90);
+            CropIfWanted();
+        }
+        else if (key == _shownKey && _view is { Kind: "placeholder" or "none" or "asleep" })
         {
             _view.ShowSharp(d);
             _sharpMs = _showClock.ElapsedMilliseconds;

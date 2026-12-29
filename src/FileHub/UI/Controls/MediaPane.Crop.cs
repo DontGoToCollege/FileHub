@@ -52,6 +52,8 @@ public partial class MediaPane
         if (IsVideoShown) { StartVideoCrop(); return; }
         if (Animated) { Tell("Animated pictures can't be cropped."); return; }
         if (!CanCropPicture) return;
+        // a turn still to be written goes first: the crop is of the file as it then is
+        if (TurnSaver.Waiting(item.FullPath)) { _cropWanted = item.FullPath; TurnSaver.Flush(); return; }
         var view = _view!;
         var (rot, flipX, flipY) = view.Turn;
         if (view.Kind is "sharp" or "full" && !PictureDecoder.IsRaw(item.Extension))
