@@ -67,8 +67,11 @@ public static partial class SelfTest
         Eq("areas: any other entry's letter does nothing in the area", () => string.Join(",", MenuLevels.SelectMany(l =>
         {
             var level = Level(l.Ids); var got = MenuLetters.Assign(level, l.Area); var taken = AreaKeys.Taken(l.Area);
-            return level.Select((e, i) => AreaKeys.ForEntry(l.Area, e.Id) == null && MenuLetters.SortField(e.Id) == null && taken.Contains(got[i]) ? $"{l.Area}:{e.Id}={got[i]}" : null).OfType<string>();
+            return level.Select((e, i) => !e.Varying && e.Id != "fav.choose" && AreaKeys.ForEntry(l.Area, e.Id) == null && MenuLetters.SortField(e.Id) == null && taken.Contains(got[i]) ? $"{l.Area}:{e.Id}={got[i]}" : null).OfType<string>();
         })), "");
+
+        Eq("menus: favourites and Choose folder are numbered", () => Menu(Area.Explorer, "#fav #fav #fav fav.choose"), "1 2 3 4");
+        Eq("menus: past five, still numbers", () => Menu(Area.Explorer, "#fav #fav #fav #fav #fav #fav #fav"), "1 2 3 4 5 6 7");
 
         // the plan's table (docs\plans\one-key-per-action.md), as badges and menus write it
         static string Said(Area area, string ids) => string.Join(" ", ids.Split(' ').Select(id => AreaKeys.Pretty(Letter(area, id))));

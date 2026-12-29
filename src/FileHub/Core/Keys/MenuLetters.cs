@@ -12,6 +12,7 @@ public static class MenuLetters
     public sealed record Entry(string Id, string Label, bool Varying = false, bool Enabled = true);
 
     private const string Left = "QWERTASDFGZXCVB", Right = "YUIOPHJKLNM", Digits = "12345";
+    private const string ListDigits = "1234567890";
 
     private static readonly string[] Spare = Left.Select(c => c.ToString()).Concat(Left.Select(c => "Shift+" + c))
         .Concat((Right + Digits).Select(c => c.ToString())).Concat(Right.Select(c => "Shift+" + c)).ToArray();
@@ -53,9 +54,12 @@ public static class MenuLetters
         IEnumerable<string> Free(IEnumerable<string> keys) => keys.Where(k => !taken.Contains(k));
         bool Own(Entry e) => area is { } a && AreaKeys.ForEntry(a, e.Id) != null || SortField(e.Id) != null;
         IEnumerable<int> Open(Func<Entry, bool> which) => Enumerable.Range(0, level.Count).Where(i => got[i].Length == 0 && level[i].Enabled && !Own(level[i]) && which(level[i]));
+        static bool Numbered(Entry e) => e.Varying || e.Id == "fav.choose";
         static bool Windows(Entry e) => e.Id.StartsWith("win:", StringComparison.Ordinal);
 
-        foreach (int i in Open(e => e.Varying)) Take(i, Free(Digits.Select(c => c.ToString())));
+        // the owner's own lists (and "Choose folder" among the destinations) are numbered, also where a digit is an action's
+        // key outside menus: a menu lets nothing outside it run
+        foreach (int i in Open(Numbered)) Take(i, ListDigits.Select(c => c.ToString()));
         foreach (int i in Open(e => !e.Varying && !Windows(e))) Take(i, Free(FromName(level[i].Label).Concat(Spare)));
         foreach (int i in Open(e => e.Varying)) Take(i, Free(Spare));
         foreach (int i in Open(Windows)) Take(i, Free(FromName(level[i].Label).Concat(Spare)));
