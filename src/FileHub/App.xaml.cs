@@ -112,7 +112,13 @@ public partial class App : Application
         Imaging.SetMemoryLimit(Settings.Index.MemCacheBySize, Settings.Index.MemCacheCount, Settings.Index.MemCacheMB);
         Images = new ImageLoader(Imaging);
         Index = new IndexService(Settings);
-        Index.MoveRows = (from, to, progress) => { long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); OcrText.MovePrefix(from, to); };
+        Index.MoveRows = (from, to, progress) =>
+        {
+            long m = Db.MovePrefix(from, to, progress); Thumbs.MovePrefix(from, to, n => progress(m + n)); OcrText.MovePrefix(from, to);
+            Core.Shell.Tags.DriveMoved(from, to);
+            // settings are changed and saved on the window's thread; waited for, so drives.json is only saved after them
+            Dispatcher.Invoke(() => { Core.Settings.DriveMove.Apply(Settings, from, to); Settings.Save(); });
+        };
         Index.DropRows = prefix => { Db.RemovePrefix(prefix); Thumbs.Remove(prefix); OcrText.Remove(prefix); };
         Search = new SearchEngine(Index, Db);
         Content = new ContentIndexer(Index, Db, Settings);

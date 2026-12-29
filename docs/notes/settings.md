@@ -5,3 +5,4 @@
 - **Add a migration** (only to change what existing files hold): append one step to `SettingsMigrations.Steps`. Never reorder or remove one.
 - **Data folder moves (0.3.260):** `Paths.Repoint` rewrites paths under the old folder in settings.json and tags.json (values and keys) right after the move, before either is read. A new file that stores paths into the data folder joins its list. The daily backups keep the old paths.
 - **Writes are off the UI thread:** `Save` only serializes; `LatestWrite` writes the newest text of settings.json or tags.json on a pool thread (the disk flush froze windows). Anything that ends the process, or reads either file from outside the classes that own it, calls `SettingsStore.Flush()` first (exit, sign-out and crash do).
+- **Paths follow drive moves:** a new setting that holds a file or folder path goes in `Core\Settings\DriveMove.Apply` (a letter change, or parking under `::key\`); tags follow through `Tags.DriveMoved`.

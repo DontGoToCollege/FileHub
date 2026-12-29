@@ -101,7 +101,7 @@ public partial class ExplorerWindow : Window
         FitMaximized();
         var ex = AppSettings.Current.Explorer;
         var last = restoreTabs && path == null && ex.RestoreTabs
-            ? ex.LastTabs.Where(p => p.StartsWith("::") || ExplorerTab.FolderExists(p)).ToList() : new List<string>();
+            ? ex.LastTabs.Where(p => !Core.Settings.DriveMove.IsParked(p) && (p.StartsWith("::") || ExplorerTab.FolderExists(p))).ToList() : new List<string>();
         Platform.OpenLog.Lap("place");
         if (adopt != null) { Tabs.Add(adopt); Activate(adopt); }
         else if (spare) { var blank = new TabEntry(new ExplorerTab(blank: true)); Tabs.Add(blank); Activate(blank); }

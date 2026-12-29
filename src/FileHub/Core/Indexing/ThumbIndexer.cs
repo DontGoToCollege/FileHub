@@ -226,7 +226,7 @@ public sealed class ThumbIndexer : IDisposable
         {
             string root = s.CompactDrives[0]; int q = s.CompactQuality;
             if (Library.FFmpeg.MainPath == null) { Status("Thumbnails: compacting waits for FFmpeg (Hub → Dependencies)"); Thread.Sleep(5000); return; }
-            if (!Directory.Exists(root)) { Status($"Thumbnails: compacting waits for {root.TrimEnd('\\')} to be plugged in"); Thread.Sleep(5000); return; }
+            if (!Directory.Exists(root)) { Status($"Thumbnails: compacting waits for {(Core.Settings.DriveMove.IsParked(root) ? "an unplugged drive" : root.TrimEnd('\\'))} to be plugged in"); Thread.Sleep(5000); return; }
             // the list and cursor are replaced, never changed in place, from either thread: a cursor left from another drive
             // (the job was restarted meanwhile) counts as none
             string after = s.CompactCursor.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? s.CompactCursor : "";
