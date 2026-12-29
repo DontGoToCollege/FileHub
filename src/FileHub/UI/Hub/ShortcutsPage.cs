@@ -127,7 +127,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
             var header = new DockPanel { Margin = new Thickness(0, 14, 0, 6) };
             if (place.Any(r => r.FixedKeys == null || !ActionTable.Unchangeable.ContainsKey(r.Id)))
             {
-                var reset = new Button { Name = "ResetPlace_" + place.Key, Content = "Reset these", VerticalAlignment = VerticalAlignment.Bottom, ToolTip = "Back to the defaults: " + name };
+                var reset = new Button { Name = ShortcutList.ElementName("ResetPlace", place.Key), Content = "Reset these", VerticalAlignment = VerticalAlignment.Bottom, ToolTip = "Back to the defaults: " + name };
                 reset.Click += (_, _) => Reset(_lines.Where(l => l.Row.Place == place.Key), place.Key);
                 DockPanel.SetDock(reset, Dock.Right);
                 header.Children.Add(reset);
@@ -136,7 +136,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
             label.SetResourceReference(StyleProperty, "SectionHeader");
             label.Margin = new Thickness(0);
             // the whole heading folds the section, remembered
-            var title = new Button { Name = "Section_" + Safe(place.Key), Content = label, Tag = name, HorizontalAlignment = HorizontalAlignment.Left,
+            var title = new Button { Name = ShortcutList.ElementName("Section", place.Key), Content = label, Tag = name, HorizontalAlignment = HorizontalAlignment.Left,
                                      VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Show or hide: " + name };
             System.Windows.Automation.AutomationProperties.SetName(title, name);
             title.Click += (_, _) =>
@@ -176,12 +176,12 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         {
             foreach (var id in ids)
             {
-                var key = new Button { Name = "Keys_" + Safe(id), HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 3), ToolTip = "Click, then press the new keys (Esc cancels)" };
+                var key = new Button { Name = ShortcutList.ElementName("Keys", id), HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 3), ToolTip = "Click, then press the new keys (Esc cancels)" };
                 key.Click += (_, _) => { if (_recording == id) StopRecording(); else StartRecording(id); };
                 Listen(key, id);
                 keys.Children.Add(_keys[id] = key);
             }
-            var reset = new Button { Name = "Reset_" + Safe(row.Id), Content = "Reset", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 3),
+            var reset = new Button { Name = ShortcutList.ElementName("Reset", row.Id), Content = "Reset", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 3),
                                      ToolTip = row.Menu ? "Back to automatic" : "Back to " + (string.Join(" and ", ids.Select(DefaultOf).Where(d => d.Length > 0).Select(AreaKeys.KeyName)) is { Length: > 0 } d ? d : "no keys") };
             reset.Click += (_, _) => Reset(_lines.Where(l => l.Row == row), row.Id);
             Grid.SetColumn(reset, 2);
@@ -194,8 +194,6 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         _lines.Add(new Line(row, ids, grid, note));
         return grid;
     }
-
-    private static string Safe(string id) => new(id.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());   // as an x:Name
 
     // ------------------------------------------------------------------ keys and their defaults
 

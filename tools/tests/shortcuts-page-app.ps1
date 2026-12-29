@@ -15,9 +15,11 @@ function Reset([string]$name, [string]$what) { Send "--click `"File Hub:$name`""
 function Probe([string]$chord) { Send "--press $chord" -Log "Shortcuts probe ${chord}:" -Seconds 8 | Out-Null; "$(Log | Select-String "Shortcuts probe ${chord}:" -SimpleMatch | Select-Object -Last 1)" }
 function Search([string]$text) { Send "--set-text `"File Hub:ShortcutSearch`" `"$text`"" -Log "Shortcuts search '$text':" -Seconds 8 | Out-Null; "$(Log | Select-String "Shortcuts search '$text':" -SimpleMatch | Select-Object -Last 1)" }
 
-Test-App 20 -Keep:$Snap {
+Test-App 24 -Keep:$Snap {
   # newtab has a second key saved, as the menu-letters work saves them
-  New-Data @{ Index = @{ GetLibrary = $false }; General = @{ HubHotkey = ''; Shortcuts = @{ 'newtab~2' = 'Ctrl+Shift+J' } } }
+  $fav = "$T\My Fav folder.v2"   # a path with spaces and a dot makes a menu entry's id
+  New-Data @{ Index = @{ GetLibrary = $false }; General = @{ HubHotkey = ''; Shortcuts = @{ 'newtab~2' = 'Ctrl+Shift+J' } }; ContextMenu = @{ FavoriteFolders = @($fav) } }
+  [void][IO.Directory]::CreateDirectory($fav); [IO.File]::WriteAllText("$T\a.txt", 'a')
   Start-Copy
   Send '--page shortcuts' -Log 'Shortcuts page:' -Seconds 8 | Out-Null
   $page = "$(Log | Select-String 'Shortcuts page:' -SimpleMatch | Select-Object -Last 1)"
@@ -63,6 +65,22 @@ Test-App 20 -Keep:$Snap {
   Check (!(Bound 'closetab') -and !(Bound 'back~2') -and (Sorts).Name -eq 'Ctrl+Alt+1' -and (Bound 'viewerfit') -eq 'G') 'reset of one place leaves the other places' "closetab=$(Bound 'closetab') sort=$((Sorts).Name) viewerfit=$(Bound 'viewerfit')"
   Reset 'ResetPlace_viewer' 'viewer'
   Check (!(Bound 'viewerfit')) 'and that place resets too'
+
+  function MenuKey([string]$id) { (Get-Content "$D\settings.json" -Raw | ConvertFrom-Json).General.MenuKeys.$id }
+  Click 'Section_menu_copysend'; Click 'Section_menu_copysend'   # folds and opens again
+  $id = "#copy:$fav"; $btn = 'Keys_' + ("menu:$id" -replace '[^\p{L}\p{Nd}]', '_')
+  Rebind ($btn -replace '^Keys_') 'K'
+  Check ((MenuKey $id) -eq 'K') 'a favourite folder with spaces gets a key on the page' (Show-Log 'Shortcuts:|ERROR' 3)
+  Reset 'ResetPlace_menu_copysend' 'menu.copysend'
+  Check (!(MenuKey $id)) 'and a Menus section resets'
+  Send "`"$T`""
+  Send '--menu open' -Log 'Test menu open:' -Seconds 8 | Out-Null
+  Send '--menu rekey copysend' -Log 'Menu key window: copysend' -Seconds 8 | Out-Null
+  Check (!!(Log | Select-String 'Menu key window: copysend' -SimpleMatch)) 'right-click on an entry opens its key window'
+  Send '--focus "Menu key:MenuKeyNone"' -Log 'Test focus Menu key:MenuKeyNone' -Seconds 8 | Out-Null
+  Press 'Y'
+  Check ((MenuKey 'copysend') -eq 'Y') 'and the key pressed there is saved' "copysend=$(MenuKey 'copysend')"
+  Send '--page shortcuts'
   Check (!(Log | Select-String 'ERROR|xception')) 'nothing went wrong in the log' (Show-Log 'ERROR|xception' 3)
 }
 "SHORTCUTS PAGE: $($script:failed.Count) bad"

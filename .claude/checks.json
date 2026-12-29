@@ -1,6 +1,13 @@
 {
   "rules": [
     {
+      "find": "\\bName = \"\\w+_\" \\+",
+      "in": [
+        "src/FileHub/UI/*.cs"
+      ],
+      "why": "An id or place in an element name holds '.', ':' or '\\', which WPF refuses (0.3.263's Shortcuts page didn't open): use ShortcutList.ElementName."
+    },
+    {
       "find": "(^\\s*|\\)\\s*)WpdService\\.CopyTo\\(",
       "in": [
         "src/FileHub/*.cs"

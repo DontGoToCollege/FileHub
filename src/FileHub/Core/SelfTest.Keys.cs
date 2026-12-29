@@ -94,6 +94,9 @@ public static partial class SelfTest
         ShortcutRow Row(string id) => list.First(r => r.Id == id);
         string Ids(IEnumerable<ShortcutRow> found) => string.Join(" ", found.Select(r => r.Id));
 
+        // 0.3.263 didn't open: "ResetPlace_menu.copysend" isn't a name WPF takes
+        Eq("shortcuts page: ids and places make element names", () => string.Join(" ", ShortcutList.Rows(SortFields.DefaultHotkeys().Keys, [new(MenuCatalog.CopySend, @"#fav:C:\My Files\a.b", "x")])
+            .SelectMany(r => new[] { r.Id, r.Place }).Select(x => ShortcutList.ElementName("Reset", x)).Where(n => !System.Text.RegularExpressions.Regex.IsMatch(n, @"^[\p{L}_][\p{L}\p{Nd}_]*$"))), "");
         Eq("shortcuts page: every shortcut once", () => string.Join(",", Shortcuts.All.Where(d => list.Count(r => r.Id == d.Id && r.FixedKeys == null) != 1).Select(d => d.Id)), "");
         Eq("shortcuts page: every fixed action has a name", () => Ids(list.Where(r => r.FixedKeys != null && r.Label == r.Id)), "");
         Eq("shortcuts page: by place, the global ones first", () => $"{list[0].Place} {list.Select(r => r.Place).Distinct().Count() == list.Select((r, i) => i == 0 || r.Place != list[i - 1].Place ? 1 : 0).Sum()}", "global True");

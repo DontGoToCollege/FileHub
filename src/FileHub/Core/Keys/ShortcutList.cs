@@ -49,6 +49,9 @@ public static class ShortcutList
 
     public static string PlaceName(string place) => PlaceNames.FirstOrDefault(p => p.Id == place).Name ?? char.ToUpperInvariant(place[0]) + place[1..];
 
+    /// <summary>A button's x:Name on the page. Ids and places hold dots, colons and folder paths, which WPF refuses in a name.</summary>
+    public static string ElementName(string kind, string id) => kind + "_" + new string(id.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
+
     private static int Order(string place) => Array.FindIndex(PlaceNames, p => p.Id == place) is var i && i < 0 ? int.MaxValue : i;
 
     /// <summary>Every row, "Anywhere in Windows" first, then place by place.</summary>
