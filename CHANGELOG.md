@@ -2,6 +2,12 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.273
+
+### Fixed
+- Cropping a PNG, or some unusual JPEGs, whose orientation is stored in XMP no longer turns the picture twice. Pictures already cropped that way stay as they are.
+- A rare picture whose stored turn can't be cleared is now refused with a message, and nothing is saved.
+
 ## 0.3.272
 
 ### Changed
