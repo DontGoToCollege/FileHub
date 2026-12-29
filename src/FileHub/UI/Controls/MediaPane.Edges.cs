@@ -102,6 +102,7 @@ public partial class MediaPane
         double F(int i) => double.Parse(a[i], CultureInfo.InvariantCulture);
         void At(string act, double fx, double fy)
         {
+            _tipPointer = act == "leave" ? null : new Point(fx, fy);
             if (act == "ncdbl")   // a double-click on the frameless window's caption strip: posted only where it's the viewer's
             {
                 var s = StageHost.PointToScreen(new Point(fx * StageHost.ActualWidth, fy * StageHost.ActualHeight));

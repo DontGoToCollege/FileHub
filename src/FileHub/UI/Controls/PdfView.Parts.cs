@@ -154,6 +154,9 @@ public sealed partial class PdfView
     /// <summary>The quick preview's: the pages alone (no toolbar, sidebar or form bar), and nothing can be changed.</summary>
     public void SetReadOnly() { _readOnly = _chromeHidden = true; }
 
+    /// <summary>Where the pages start: under the toolbar and its rows.</summary>
+    internal double PageTop => _surface.TranslatePoint(default, this).Y;
+
     public void ToggleToolbar() { _userHidden = !_userHidden; ShowBar(); ShowMarkBar(); }
 
     private void ShowBar() => ((FrameworkElement)_bar.Parent).Visibility = _chromeHidden || _userHidden || _sizes == null ? Visibility.Collapsed : Visibility.Visible;

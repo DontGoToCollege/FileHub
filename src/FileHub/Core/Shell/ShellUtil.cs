@@ -29,6 +29,8 @@ public static class ShellUtil
             {
                 file = true;
                 string ext = FileTypes.ExtensionOf(path);
+                // another program playing it would be heard: a test copy never opens sound or video outside FileHub
+                if (App.TestMode && (FileTypes.IsIn("audio", ext) || FileTypes.IsIn("video", ext))) { Log.Info("Test open (not played): " + Path.GetFileName(path)); return; }
                 if (ext.Length > 0 && AppSettings.Current.Associations.TryGetValue(ext, out var program) && !string.IsNullOrWhiteSpace(program))
                 {
                     var started = Process.Start(new ProcessStartInfo(program, "\"" + path + "\"") { UseShellExecute = true });

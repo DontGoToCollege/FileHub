@@ -62,6 +62,8 @@
       "run": "& tools/tests/slideshow-app.ps1", "pass": "SLIDESHOW: 0 bad" },
     { "name": "The video controls still hear the mouse after many videos", "where": "here", "covers": ["*/Core/Shell/Mpv*"],
       "run": "& tools/tests/video-hud-app.ps1", "pass": "VIDEO HUD: 0 bad", "minutes": 4 },
+    { "name": "The file name at the top of the bare viewer", "where": "here", "covers": ["*/UI/Controls/MediaPane.NameTip*", "*/UI/Controls/MediaPane.xaml.cs", "*/Core/Shell/MpvPlayer*", "*/UI/Common/QuietMessageBox*"],
+      "run": "& tools/tests/nametip-app.ps1", "pass": "NAMETIP: 0 bad", "minutes": 4 },
     { "name": "Subtitle search: helper found, typed search, nothing replaced, Esc", "where": "here", "covers": ["*/Core/Shell/Mpv*", "*/uosc/lib/menus.lua", "*/UI/Explorer/ExplorerWindow.Keys*"],
       "run": "& tools/tests/subtitles-app.ps1", "pass": "SUBTITLES: 0 bad" },
     { "name": "Zips with passwords: open, make, wrong password, cancelled", "where": "here", "covers": ["*/Core/Shell/Zip*", "*/Core/Shell/Unzip*", "*/UI/Tools/CompressMenu*"],

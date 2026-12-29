@@ -60,11 +60,11 @@ public partial class MediaPane : UserControl
         AddHandler(MouseDownEvent, new MouseButtonEventHandler((_, _) => { if (!IsKeyboardFocusWithin) Focus(); }), true);
         // a tab or window going away drops every bitmap; coming back shows the item again
         // a video stops (a parked host keeps playing, with sound) and comes back where it was, paused or not
-        Unloaded += (_, _) => { var item = _current; var resume = VideoResume(); Release(); _reshow = item; _resume = resume; SetFullSpeed(false); DetachHost(); };
+        Unloaded += (_, _) => { var item = _current; var resume = VideoResume(); Release(); _reshow = item; _resume = resume; SetFullSpeed(false); DetachHost(); WatchNameTip(false); };
         _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _rest.Tick += (_, _) => LoadVideo();
         WireBarDrag(HeaderBar);
-        Loaded += (_, _) => { SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; if (_current == null) Show(i); } };   // something else may have been shown meanwhile
+        Loaded += (_, _) => { ApplyChrome(); SetFullSpeed(IsFull(_state)); if (_reshow is { } i) { _reshow = null; if (_current == null) Show(i); } };   // something else may have been shown meanwhile
     }
 
     private FileItem? _reshow;
@@ -76,6 +76,7 @@ public partial class MediaPane : UserControl
     {
         bool bare = IsPreview || _state == ViewerState.Fullscreen || (_state == ViewerState.Full && AppSettings.Current.Viewer.Frameless);
         HeaderBar.Visibility = bare ? Visibility.Collapsed : Visibility.Visible;
+        WatchNameTip(bare && !IsPreview);
         Frame.BorderThickness = IsFull(_state) || IsPreview ? default : new Thickness(1, 0, 0, 0);
     }
 
@@ -260,7 +261,7 @@ public partial class MediaPane : UserControl
             ["trueSize"] = v is { TrueSize: var (tw, th) } ? $"{tw}x{th}" : null, ["zoom"] = v == null ? null : Math.Round(v.ZoomPercent, 1),
             ["rotation"] = v?.Rotation, ["frames"] = v?.Frames, ["error"] = v?.Error, ["infoShown"] = v?.InfoShown,
             ["prefetchCount"] = _cache.Count, ["prefetchMB"] = Math.Round(_cache.Values.Sum(d => d.Bytes) / 1048576.0, 1), ["pendingDecodes"] = _pending.Count,
-            ["placeholderMs"] = _placeholderMs, ["sharpMs"] = _sharpMs, ["edge"] = EdgeInfo(), ["crop"] = _crop?.Info(), ["cropJobs"] = UI.Tools.CropProgressWindow.Info(), ["privateMB"] = me.PrivateMemorySize64 >> 20,
+            ["nameTip"] = NameTipInfo(), ["placeholderMs"] = _placeholderMs, ["sharpMs"] = _sharpMs, ["edge"] = EdgeInfo(), ["crop"] = _crop?.Info(), ["cropJobs"] = UI.Tools.CropProgressWindow.Info(), ["privateMB"] = me.PrivateMemorySize64 >> 20,
         };
     }
 }

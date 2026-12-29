@@ -222,6 +222,7 @@ public sealed class MpvPlayer : IDisposable
             : $@"--wid={Host.ToInt64()} --input-ipc-server=\\.\pipe\{pipe} --idle=yes --force-window=yes --keep-open=yes --focus-on=never " +
                       "--input-vo-keyboard=no --input-default-bindings=no --media-controls=no --osc=no --osd-bar=no --terminal=no --window-dragging=no " +
                       $"--config-dir=\"{Mpv.ConfigDir}\" --hwdec={Hwdec} --screenshot-dir=\"{Mpv.ScreenshotDir}\" \"--screenshot-template=%F %wH.%wM.%wS\"";
+        if (App.TestMode) args += " --ao=null";   // a test copy is never heard; volume and mute still read back
         Process p;
         lock (_life)
         {

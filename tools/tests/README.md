@@ -9,6 +9,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | Scripts | What they do | Where |
 |---|---|---|
 | `lib.ps1` | the shared helpers: start, drive, wait for and stop a test copy on a hidden desktop, count checks, clean up; two copies at a time on this PC | used by the scripts marked *lib* |
+| `nametip-app.ps1` *lib* | the file name at the top left of the bare viewer, every kind of file, a tile, and none elsewhere | this PC, background test mode |
 | `asleep-open-app.ps1` *lib* | a picture, video, sound file and PDF opened on a pretend-sleeping drive come up in the viewer and load by themselves, and each open is logged | this PC |
 | `spacemap-app.ps1` *lib* | the space map: side list, blocks coloured by type, Ctrl+L, Back, Up | this PC |
 | `on-testpc.ps1` | copies FileHub and the named scripts into the borrowed test PC and runs them there | this PC, drives the test PC |

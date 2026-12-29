@@ -2,6 +2,14 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.274
+
+### Added
+- In fullscreen and the frameless Full window, moving the mouse to the top of a video, picture, audio file or PDF shows its name at the top left.
+
+### Fixed
+- A copy running in test mode makes no sound at all.
+
 ## 0.3.273
 
 ### Fixed

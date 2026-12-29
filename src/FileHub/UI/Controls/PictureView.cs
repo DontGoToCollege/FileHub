@@ -66,6 +66,8 @@ public sealed class PictureView : Grid
     public (int w, int h) DecodedSize => _img.Source is BitmapSource b ? (b.PixelWidth, b.PixelHeight) : (0, 0);
     public BitmapSource? Source => _img.Source as BitmapSource;
     public bool HasPicture => Kind is "placeholder" or "sharp" or "full" or "asleep";
+    /// <summary>The bottom of the top-left badge, 0 when there is none.</summary>
+    internal double BadgeBottom => _badgeBox.IsVisible ? _badgeBox.ActualHeight + 16 : 0;
     public double ZoomPercent => _scale * Dpi * 100;
     public int Rotation => _rot;
     public bool InfoShown => _infoBox.Visibility == Visibility.Visible;
