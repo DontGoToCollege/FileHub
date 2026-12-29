@@ -49,6 +49,7 @@ public partial class MediaPane
             yield return Send("prev", "viewerprevfile");
             yield return Video("pause", "viewerplay", "toggle");
             yield return Send("next", "viewernextfile");
+            yield return Uosc("speed", "=D");
             if (tracks.Any(t => t.type == "sub")) yield return Uosc("subtitles", "=G");
             int audio = tracks.Count(t => t.type == "audio");
             if (audio > 1) yield return Uosc("audio", "=Shift+G");

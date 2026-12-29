@@ -28,6 +28,7 @@ $Buttons = @{
   Taskbar  = Table 'bardesktop=D'
 }
 $Buttons.Picture['=Enter'] = 'Enter'; $Buttons.Picture['=Esc'] = 'Esc'   # the crop bar's
+$Buttons.Video['=D'] = 'D'   # the speed button: its menu letter is its badge
 $Entries = @{
   Explorer = Table 'open=E newtab=Shift+E newwindow=Shift+R openwith=Shift+Q openterminal=G openhub=Shift+G cut=X copy=C paste=V pasteinto=V rename=R delete=D selectall=A compress=B copypath=Shift+C showinexplorer=Shift+A pin=Shift+S properties=Q undo=Z redo=Shift+Z newfolder=Shift+F win:newfolder=Shift+F refresh=F5 view1=Shift+1 view2=Shift+2 view3=Shift+3 view4=Shift+4 view5=Shift+5 view6=Shift+Oem3 collapsegroups=Shift+W expandgroups=Shift+X compare=Shift+F2'
   Picture  = Table "$viewerEntries copyimage=Ctrl+C rotateright=R rotateleft=Shift+R crop=C slideshow=G"
@@ -229,7 +230,7 @@ Test-App 1 -Keep:$Keep {
   Go $M; V 'select v1.avi'; Focus list; P Enter | Out-Null
   Check (Wait-Until { (Stage) -match '"stage":\s*"video"' } 'the video' 30 -Try) 'the video plays'
   Focus viewer
-  Badges Video 'video buttons:' @('viewerplay', 'viewervideocrop', 'viewerfolder', 'vieweropenwith', 'viewerprevfile', 'viewernextfile', 'viewerfullscreen')
+  Badges Video 'video buttons:' @('=D', 'viewerplay', 'viewervideocrop', 'viewerfolder', 'vieweropenwith', 'viewerprevfile', 'viewernextfile', 'viewerfullscreen')
   Check (Wait-Until { (Stage) -match '"badges":\s*"[^"]*pause=K[^"]*crop=R' } 'uosc badged' 8 -Try) 'uosc draws the badges on its own buttons'
   P Esc | Out-Null
   # Crop is offered only with FFmpeg, which this copy has none of

@@ -162,6 +162,12 @@ function Controls:init_options()
 				})
 				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
 				if badge then self:register_badge_updater(badge, element) end
+				if filehub_name == 'speed' then -- FileHub: the button says the speed while it isn't 1x
+					element:observe_mp_property('speed', function(_, value)
+						element.badge = value and math.abs(value - 1) >= 0.005 and tostring(round(value * 100) / 100) or nil
+						request_render()
+					end)
+				end
 			end
 		elseif kind == 'cycle' then
 			if #params ~= 3 then

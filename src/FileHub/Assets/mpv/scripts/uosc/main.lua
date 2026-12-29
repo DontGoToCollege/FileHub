@@ -938,6 +938,22 @@ bind_command('editions', create_self_updating_menu_opener({
 	end,
 	on_activate = function(event) mp.commandv('set', 'edition', event.value) end,
 }))
+-- FileHub: speed is a button in the bar with this list, not uosc's ruler across the middle
+bind_command('speed', create_self_updating_menu_opener({
+	title = t('Speed'),
+	type = 'speed',
+	list_prop = 'speed',
+	serializer = function(speed)
+		local items, selected = {}, nil
+		for _, value in ipairs({0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4}) do
+			local active = math.abs(value - (speed or 1)) < 0.005
+			items[#items + 1] = {title = value .. 'x', value = value, active = active}
+			if active then selected = #items end
+		end
+		return items, selected
+	end,
+	on_activate = function(event) mp.set_property_native('speed', event.value) end,
+}))
 bind_command('show-in-directory', function()
 	-- Ignore URLs
 	if not state.path or is_protocol(state.path) then return end

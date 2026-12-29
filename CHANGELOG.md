@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.269
+
+### Changed
+- Video player: the speed ruler across the middle of the bar is now a small button left of Subtitles. It opens a list of speeds (0.25x to 4x) and shows the speed on itself when it isn't 1x.
+
 ## 0.3.268
 
 ### Fixed
