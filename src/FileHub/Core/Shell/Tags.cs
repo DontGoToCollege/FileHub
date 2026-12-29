@@ -40,9 +40,10 @@ public static class Tags
         lock (Lock)
         {
             if (_tags != null) return _tags;
+            _write = new LatestWrite(FilePath);
             var read = SafeJsonFile.Read(FilePath, Parse, out bool rewrite, out _readOnly);
             _tags = new Dictionary<string, string>(read ?? new(), StringComparer.OrdinalIgnoreCase);
-            if (rewrite && read != null) SafeJsonFile.Write(FilePath, JsonSerializer.Serialize(_tags));
+            if (rewrite && read != null) _write.Post(JsonSerializer.Serialize(_tags));
             return _tags;
         }
     }
@@ -102,6 +103,9 @@ public static class Tags
 
     private static readonly object SaveLock = new();
     private static bool _readOnly;   // tags.json couldn't be opened: never write over it
+    private static LatestWrite? _write;
+
+    internal static void Flush() => _write?.Flush();
 
     private static void Save()
     {
@@ -109,8 +113,7 @@ public static class Tags
         {
             string json;
             lock (Lock) json = JsonSerializer.Serialize(_tags);
-            try { if (!_readOnly) SafeJsonFile.Write(FilePath, json); }
-            catch (Exception e) { Log.Warn("tags.json not saved: " + e.Message); }
+            if (!_readOnly) _write!.Post(json);
         }
         Changed?.Invoke();
     }

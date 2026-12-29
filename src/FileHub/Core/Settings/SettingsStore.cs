@@ -26,6 +26,7 @@ public static class SettingsStore
         // a second after a change, and every 30 s for what doesn't announce itself (lists, plain properties);
         // an unchanged file is never rewritten
         _timer ??= new Timer(_ => AutoSave(), null, 30_000, 30_000);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();   // whatever way out was taken
         return s;
     }
 
@@ -34,6 +35,10 @@ public static class SettingsStore
     public static void Warm() => Task.Run(() => SettingsFile.Parse(SettingsFile.Text(new AppSettings())));
 
     public static bool Save(AppSettings s) => (_file ??= new SettingsFile(Paths.SettingsFile)).Save(s);
+
+    /// <summary>Writes what's still on its way to settings.json and tags.json, and returns once it's on disk: before the
+    /// process ends, or anything else reads them.</summary>
+    public static void Flush() { _file?.Flush(); Shell.Tags.Flush(); }
 
     /// <summary>A setting changed: save shortly (each further change puts it off again).</summary>
     public static void Touched() => _timer?.Change(1000, 30_000);
@@ -56,7 +61,8 @@ public sealed class SettingsFile(string path)
     };
 
     private readonly object _gate = new();
-    private string? _last;    // what the file holds, as far as we know
+    private readonly LatestWrite _write = new(path);
+    private string? _last;    // the newest text handed to _write, or what Load found in the file
     private bool _readOnly;   // it couldn't even be opened: never write over it
 
     public AppSettings Load()
@@ -66,30 +72,31 @@ public sealed class SettingsFile(string path)
         int was = s.Version;
         SettingsMigrations.Run(s);
         rewrite |= was != s.Version;
-        _last = rewrite ? null : Text(s);
+        _last = _write.OnDisk = rewrite ? null : Text(s);
         if (rewrite && File.Exists(path)) Save(s);
         return s;
     }
 
     internal static string Text(AppSettings s) => JsonSerializer.Serialize(s, Options);
 
-    /// <summary>Writes the file when something changed; true if it did.</summary>
+    /// <summary>Takes the settings as they are now and writes them in the background; true when they changed.</summary>
     public bool Save(AppSettings s)
     {
         if (_readOnly) return false;
-        lock (_gate)
+        lock (_gate)   // the newest settings are handed over last
         {
             try
             {
                 var json = Text(s);
-                if (json == _last && File.Exists(path)) return false;
-                SafeJsonFile.Write(path, json);
-                _last = json;
-                return true;
+                bool changed = json != _last;
+                _write.Post(_last = json);   // unchanged too: a deleted file or a failed write is made good
+                return changed;
             }
-            catch (Exception ex) { Log.Error("Failed to save settings", ex); return false; }   // the next change or 30 s pass tries again
+            catch (Exception ex) { Log.Error("Failed to save settings", ex); return false; }
         }
     }
+
+    public void Flush() => _write.Flush();
 
     /// <summary>A value that can't be read (a wrong type, an enum name from a newer version) costs only that setting.
     /// Null when the text isn't a settings file at all.</summary>
@@ -163,6 +170,46 @@ internal static class SettingsMigrations
     public static void Run(AppSettings s)
     {
         for (int v = Math.Max(0, s.Version); v < Steps.Length; v++) { Steps[v](s); s.Version = v + 1; }
+    }
+}
+
+/// <summary>Writes one file's newest text on a pool thread: a busy disk held the window while it flushed. Writes never
+/// overlap, texts that pile up behind one are skipped but the newest, and <see cref="Flush"/> writes what's left.</summary>
+internal sealed class LatestWrite(string path, Action<string, string>? write = null)
+{
+    private readonly object _gate = new(), _file = new();
+    private string? _next;    // not yet taken by a writer (under _gate)
+    private bool _queued;     // a pool thread is on its way (under _gate)
+
+    /// <summary>What the file holds, as far as we know: that text again is skipped while the file is there.</summary>
+    public string? OnDisk;
+
+    public void Post(string text)
+    {
+        lock (_gate)
+        {
+            _next = text;
+            if (_queued) return;
+            _queued = true;
+        }
+        ThreadPool.QueueUserWorkItem(_ => Flush());
+    }
+
+    /// <summary>Returns once the newest text posted so far is on disk (or its write failed, which is logged).</summary>
+    public void Flush()
+    {
+        lock (_file)   // waits for a write under way; taken in here, so an older text never lands on a newer one
+        {
+            string? text;
+            lock (_gate) { text = _next; _next = null; _queued = false; }
+            if (text == null || text == OnDisk && File.Exists(path)) return;
+            try { (write ?? SafeJsonFile.Write)(path, text); OnDisk = text; }
+            catch (Exception e)
+            {
+                Log.Error($"Failed to save {Path.GetFileName(path)}", e);
+                lock (_gate) _next ??= text;   // tried again by the next save or flush
+            }
+        }
     }
 }
 
