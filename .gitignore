@@ -13,7 +13,7 @@ obj/
 __pycache__/
 .claude/handoffs/
 
-FileHub-Data/
+/FileHub-Data*
 FileHub-Data.location
 FileHub-Data.move
 FileHub.download

@@ -59,6 +59,7 @@ public partial class HubWindow : Window, IKeySurface
                 "mediaviewer" => new MediaViewerPage(),
                 "folders" => new FolderDefaultsPage(),
                 "startmenu" => new StartMenuPage(),
+                "migration" => new MigrationPage(),
                 "general" => new GeneralPage(),
                 "help" => new HelpPage(),
                 "shortcuts" => new ShortcutsPage(),

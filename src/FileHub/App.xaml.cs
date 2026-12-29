@@ -69,6 +69,7 @@ public partial class App : Application
         }
         StartupLog.Lap("single instance");
         UI.Common.KeyDispatcher.Install();   // menus anywhere (Start, taskbar, Hub) need it before any Explorer window
+        ThemeManager.Apply(Core.Settings.ThemeMode.System);   // a data move shows its progress before the settings are read
         Paths.PrepareDataDir();
         StartupLog.Lap("data folder");
         // full speed while starting (Windows parks a windowless tray app on its slow cores), back to normal after 30 s
@@ -103,6 +104,7 @@ public partial class App : Application
         StartupLog.Lap("settings");
         ThemeManager.Apply(Settings.General.Theme);
         StartupLog.Lap("theme");
+        if (DataFolder.Report is { } report) UI.Tools.FileReportWindow.Show(report.Title, report.Lines);
 
         Db = new MetaDb(Paths.MetaDbFile);
         Thumbs = new ThumbDb(Paths.ThumbDbFile);
@@ -211,7 +213,10 @@ public partial class App : Application
                     Present(new FileHub.UI.Tools.PropertiesWindow(propsPaths, () => FileHub.Core.Shell.ShellUtil.ShowProperties(propsPaths[0]))); any = true; break;
                 }
                 case "--taskbar-settings": FileHub.UI.Taskbar.TaskbarSettingsWindow.Open(); any = true; break;
-                case "--move-data" when i + 1 < args.Length: MoveDataTo(args[++i], interactive: false); return;
+                case "--move-data" when i + 1 < args.Length: ChangeData(DataOp.Move, args[++i], interactive: false); return;
+                case "--copy-data" when i + 1 < args.Length: ChangeData(DataOp.Copy, args[++i], interactive: false); return;
+                case "--use-data" when i + 1 < args.Length: ChangeData(DataOp.Use, args[++i], interactive: false); return;
+                case "--bring-data" when i + 1 < args.Length: ChangeData(DataOp.Bring, args[++i], interactive: false); return;
                 case "--filework-report": any = true; break;   // read at start
                 case "--test-dialogs": break;   // read at start
                 case "--test-asleep" when i + 1 < args.Length: i++; break;   // read at start (DriveState.TestAsleep)
@@ -535,19 +540,20 @@ public partial class App : Application
         IndexControlChanged?.Invoke();
     }
 
-    /// <summary>Schedules the data folder move, then restarts: the move itself runs at startup, before anything opens the data.</summary>
-    public static void MoveDataTo(string folder, bool interactive)
+    /// <summary>Schedules a change of the data folder, then restarts: it runs at startup, before anything opens the data
+    /// (and after this copy has saved its settings on the way out).</summary>
+    public static void ChangeData(DataOp op, string folder, bool interactive)
     {
-        // the new copy waits a minute for this one, and a copy or move can take longer
-        string? error = Core.Shell.FileJob.Active.Count > 0 ? "Files are still being copied, moved or deleted. Try again when that's done." : Paths.ScheduleMove(folder);
+        // the new copy waits a minute for this one, and a copy, move or crop can take longer
+        string? error = FileJob.Active.Count > 0 || VideoCropper.Working ? "FileHub is still working on files. Try again when that's done." : Paths.Schedule(op, folder);
         if (error != null)
         {
-            Log.Warn("Move data folder: " + error);
-            if (interactive) MessageBox.Show(error, "Move data folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Log.Warn($"Data folder ({op}): {error}");
+            if (interactive) MessageBox.Show(error, "FileHub's data", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        Log.Info("Restarting to move the data folder to " + folder);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--tray --restart" + (TestMode ? " --test" : "")) { UseShellExecute = false });
+        Log.Info($"Restarting for the data folder: {op} {folder}");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--tray --restart" + (interactive ? " --page migration" : "") + (TestMode ? " --test" : "")) { UseShellExecute = false });
         ExitApp();
     }
 
