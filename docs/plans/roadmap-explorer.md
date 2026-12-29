@@ -1,6 +1,7 @@
 # Explorer roadmap: ideas from other file managers (E1-E34)
 
 Research 2026-12-29 against 0.3.267. Nothing built or tried. Researched as if all were approved; the owner picks.
+More, E35-E48: [roadmap-explorer-2.md](roadmap-explorer-2.md).
 E1-E12 are the ones the owner named; E13 onwards came from a sweep of other file managers. Sizes: S, M, L, XL.
 "Value" is a judgement, not something the owner said. Keys are proposals, free among the defaults in
 `Core\Settings\Shortcuts.cs` and `SortFields.DefaultHotkeys` (the owner's own rebinds were not checked); each new

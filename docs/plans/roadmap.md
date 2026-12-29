@@ -46,7 +46,8 @@ No code, owner's choice: Windows sleeps hard disks after 5 minutes here; a longe
 ## Ideas from other file managers (researched 2026-12-29, nothing built)
 
 All were researched as if approved; the owner picks which to build. Detail:
-[roadmap-explorer.md](roadmap-explorer.md) (also lists what is already covered).
+[roadmap-explorer.md](roadmap-explorer.md) (E1-E34) and [roadmap-explorer-2.md](roadmap-explorer-2.md) (E35-E48:
+mostly what Windows Explorer does that FileHub doesn't). Both list what is already covered.
 
 | # | Idea | Finding | Size |
 |---|---|---|---|
@@ -84,9 +85,24 @@ All were researched as if approved; the owner picks which to build. Detail:
 | E32 | Always-on-top mini window | A switch and a small layout. | S |
 | E33 | Colour rules, age marks | Query syntax on listed items. | S-M |
 | E34 | History of copied file lists | Overlaps the shelf. | S |
+| E35 | Eject a drive, and let go of it | FileHub's drive watchers probably block "Safely remove" (not tried). | S-M |
+| E36 | Keep the "from the internet" mark when extracting | Extracted programs lose Windows' warning. | S |
+| E37 | Length, dimensions, date taken columns | Sorting by them exists; showing them doesn't. | S-M |
+| E38 | Long jobs: taskbar progress, stay awake, done notice | An idle PC can sleep in the middle of a copy. | S |
+| E39 | Missing Explorer habits | Tab to rename the next, middle-click new tab, open file location and more. | S each |
+| E40 | Better "name is taken" window | Thumbnails, skip identical, replace only older. | S-M |
+| E41 | Trim video without re-encoding | FFmpeg is already there; cuts land on keyframes. | M |
+| E42 | New folder with selection | Create, move, rename in one step. | S |
+| E43 | New from your own templates | A folder of templates in FileHub-Data. | S-M |
+| E44 | Office and other previews | Windows' preview handlers, if installed. | M |
+| E45 | Recent and pinned files on Home | Home shows folders only. | S-M |
+| E46 | Clear build folders | Only beside a project file, to the Recycle Bin. | M |
+| E47 | Sort into date folders, later rules | Import does it for phones only. | S, then L |
+| E48 | Search from the command line | Same route as `--selected`. | S |
 
 Suggested order:
-1. E6, E13, E1 (daily use, small, no risk to files).
-2. E4, E20, E25, E10, E2.
-3. E14, E15, E12, E7, E3, E5.
-4. Only if wanted: E16-E18, E11, the small ones, then E8 and E9.
+1. E36, E35 (safety and a likely fault: first try an eject with FileHub running).
+2. E6, E13, E1, E37, E39 (daily use, small, little risk to files).
+3. E4, E38, E20, E41, E25, E10, E2.
+4. E14, E15, E40, E42, E12, E7, E3, E5.
+5. Only if wanted: E43-E48, E16-E18, E11, the small ones, then E8 and E9.
