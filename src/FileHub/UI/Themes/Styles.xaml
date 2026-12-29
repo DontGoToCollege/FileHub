@@ -591,6 +591,8 @@
         </Setter>
     </Style>
     <Style TargetType="MenuItem">
+        <!-- an entry's tooltip is for the mouse: opened by the arrow keys it covered the next entry -->
+        <Setter Property="ToolTipService.ShowsToolTipOnKeyboardFocus" Value="False"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
         <Setter Property="Template">

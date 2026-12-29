@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.271
+
+### Fixed
+- Moving through a menu with the keys no longer pops up an entry's path tooltip over the entry below; it shows only when the mouse is over the entry.
+
 ## 0.3.270
 
 ### Fixed
