@@ -264,8 +264,9 @@ Test-App 1 {
   K F11 'used \| state=Full ' 'and back'
   K Ctrl+T 'used \|.*tabs=2' '4 search: Ctrl+T is a new tab'
   K Ctrl+W 'used \|.*tabs=1' 'closed again'
-  V split; Focus list
-  V 'input "script-binding uosc/download-subtitles"'
+  V split; Focus list; Wait-Quiet
+  # asking again closes a menu that is still open: only ask when the new tab took it away
+  if ((State).mpv.menu -ne 'download-subtitles') { V 'input "script-binding uosc/download-subtitles"' }
   Check (Wait-Until { (State).mpv.menu -eq 'download-subtitles' } 'the search menu' 8 -Try) '5 search beside the list'
   K Enter 'used \| state=Full ' '5 search open beside the list, list focused: Enter opens the file'
   Go $P

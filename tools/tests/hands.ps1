@@ -4,7 +4,9 @@
 # show of the keys: the keyboard hook beside another program's hotkeys, Win+Alt+Q, the Alt tap and AltGr, a busy window's Ctrl+C, a letter after a
 # right-click, a text box's own Ctrl keys, and Delete twice with the mouse answering in between.
 #   hands.ps1 [-Only slides,drag,keys] [-Shots <folder for pictures>]     the start and the end always run
-param([string[]]$Only = @('slides', 'drag', 'keys'), [string]$Shots)
+#   hands.ps1 -Speed     only the start, and how long the Start menu and the window took there (a check of its own, which may wait)
+# -WrongPassword types one and -Limit lowers the time allowed: each to show its check notices.
+param([string[]]$Only = @('slides', 'drag', 'keys'), [string]$Shots, [switch]$Speed, [int]$Limit = 1000, [switch]$WrongPassword)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\host.ps1"
 $ESC = 0x1B; $ENT = 0x0D; $LEFT = 0x25; $UP = 0x26; $RIGHT = 0x27; $SPC = 0x20; $WIN = 0x5B; $KeyP = 0x50; $KeyE = 0x45
@@ -42,8 +44,14 @@ Must 'the Win key opens the Start menu right after the start' (Until { Get-Conte
 Keys $ESC 300; Send-TestKeys $WIN, $KeyE
 Must 'and Win+E a window' (Until { Get-Content C:\Test\bars.txt | Select-String ' opened (?!Start$)' } 5) ((Seen) -join '; ')
 Calm
-$opens = @(Log 'Slow (Start menu|Explorer window) open: \d+ ms' 9)
-Must 'both within a second' (!($opens | Where-Object { $_ -match 'open: (\d+) ms' -and [int]$Matches[1] -gt 1000 })) ($opens -join ' | ')
+if ($Speed) {
+  $opens = @(Log 'Slow (Start menu|Explorer window) open: \d+ ms' 9)
+  Must 'both within a second' (!($opens | Where-Object { $_ -match 'open: (\d+) ms' -and [int]$Matches[1] -gt $Limit })) ($opens -join ' | ')
+  Start-TestApp C:\Test\FileHub.exe '--exit'; [void](Until { !(Get-Process FileHub -ErrorAction SilentlyContinue) } 30)
+  Invoke-TestPC { Set-Content C:\Test\bars.stop 1 }
+  "START SPEED: $($script:bad) bad"
+  exit [int]($script:bad -gt 0)
+}
 Log 'Ready \d+ ms after' 1
 $l = @(Seen ' bars ')[-1]; Must "Windows' taskbar is hidden and FileHub's is there" ($l -match 'windows=0 filehub=1$') $l
 # how long there was none at all
@@ -82,7 +90,7 @@ if ($Only -contains 'drag') {
   Start-Sleep 4; Calm; $f = At "'secret.txt'"; if ($Shots) { Save-TestScreen "$Shots\drag.png" }
   Invoke-TestDrag $f[0] $f[1] 600 600 -Steps 40
   Must 'dragging a file out of a protected zip asks for the password' (Until { Get-Content C:\Test\bars.txt | Select-String ' opened .*password' } 10) ((Seen) -join '; ')
-  Start-Sleep 1; Send-TestText 'open7'; Start-Sleep 1; Keys $ENT 1000; Calm
+  Start-Sleep 1; Send-TestText $(if ($WrongPassword) { 'open8' } else { 'open7' }); Start-Sleep 1; Keys $ENT 1000; Calm
   Must 'and that drag drops nothing' (!(Invoke-TestPC { Test-Path C:\Work\to\secret.txt }))
   Invoke-TestDrag $f[0] $f[1] 600 600 -Steps 40
   Must 'the next drag brings the file' ((Until { if (Test-Path C:\Work\to\secret.txt) { Get-Content C:\Work\to\secret.txt } } 15) -eq 'the secret') ((Log '.' 4) -join ' | ')

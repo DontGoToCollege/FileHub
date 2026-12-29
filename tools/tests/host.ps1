@@ -4,7 +4,11 @@ function Ui([string]$Filter = '.', [string]$Not = '^\s+(Image|Thumb)') {
   Start-TestApp conhost.exe '--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\Test\ui.ps1 -Match FileHub'
   Invoke-TestPC { $t = 0; while (!(Test-Path C:\Test\ui.txt) -and $t++ -lt 200) { Start-Sleep -Milliseconds 100 }; Get-Content C:\Test\ui.txt -Encoding UTF8 } | Where-Object { $_ -match $Filter -and $_ -notmatch $Not }
 }
-function At([string]$Pattern, [int]$Skip = 0) { $l = @(Ui $Pattern)[$Skip]; if ("$l" -notmatch '@(-?\d+),(-?\d+)') { throw "not on screen: $Pattern" }; [int]$Matches[1], [int]$Matches[2] }
+# waits for it: a list just shown, or just changed, can be missing from the screen's tree for a while
+function At([string]$Pattern, [int]$Skip = 0) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  do { $l = @(Ui $Pattern)[$Skip] } while ("$l" -notmatch '@(-?\d+),(-?\d+)' -and $t.Elapsed.TotalSeconds -lt 30 -and !(Start-Sleep -Milliseconds 500))
+  if ("$l" -notmatch '@(-?\d+),(-?\d+)') { throw "not on screen: $Pattern" }; [int]$Matches[1], [int]$Matches[2] }
 function Press([string]$Pattern, [int]$Button = 1, [switch]$Double) { $p = At $Pattern; Invoke-TestClick $p[0] $p[1] -Button $Button -Double:$Double }
 # Until and Calm wait inside the test PC, in one call: asking it from here again and again costs most of a second each time.
 # Until gives the block's answer as soon as there is one, nothing after $s seconds. The block runs there, so it can't see variables from here.
