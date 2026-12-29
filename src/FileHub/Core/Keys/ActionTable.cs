@@ -109,16 +109,41 @@ public static class ActionTable
     }.Select(id => A(id, "explorer")).Append(A("closepick", "explorer", "=Esc")).ToArray();   // Esc closes a "Pick in FileHub" window
 
     /// <summary>The table with the owner's sort hotkeys (Sort options), which come before the window's shortcuts.</summary>
-    public static IEnumerable<KeyAction> All(IEnumerable<KeyValuePair<string, string>>? sortHotkeys = null) =>
-        Fixed.Concat((sortHotkeys ?? []).Where(h => h.Value.Length > 0).Select(h => new KeyAction("sort." + h.Key, "explorer",
+    public static IEnumerable<KeyAction> All(IEnumerable<KeyValuePair<string, string>>? sortHotkeys = null)
+    {
+        var all = Fixed.Concat((sortHotkeys ?? []).Where(h => h.Value.Length > 0).Select(h => new KeyAction("sort." + h.Key, "explorer",
             "=" + h.Value + (Shortcuts.DefaultSecond("sort." + h.Key).Length > 0 ? ",sort." + h.Key + "~2" : "")))).Concat(Window);
+        var own = AppSettings.Current.General.FixedKeys;
+        return own.Count == 0 ? all : all.Select(a => Rebound(a, own));
+    }
+
+    /// <summary>The table as FileHub comes, without the owner's keys.</summary>
+    public static IEnumerable<KeyAction> Defaults => Fixed.Concat(Window);
+
+    /// <summary>The "=" keys that stay as they are, and why.</summary>
+    public static readonly Dictionary<string, string> Unchangeable = new()
+    {
+        ["starttype"] = "it is the typing into the search box",
+        ["pdfsidebar"] = "it is the sidebar list's own moving",
+        ["markdelete"] = "so that a delete key on selected markup never deletes the file",
+    };
+
+    // "=Left" the owner moved to H becomes "=H>Left": H calls it, and the surface is still told "Left"
+    private static KeyAction Rebound(KeyAction a, IReadOnlyDictionary<string, string> own)
+    {
+        if (Unchangeable.ContainsKey(a.Id) || !a.Keys.Contains('=')) return a;
+        var parts = a.Keys.Split(',');
+        for (int i = 0, slot = 0; i < parts.Length; i++)
+            if (parts[i].StartsWith('=') && own.TryGetValue($"{a.Id}#{slot++}", out var g)) parts[i] = $"={g}>{parts[i][1..]}";
+        return a with { Keys = string.Join(",", parts) };
+    }
 
     /// <summary>The place a shortcut id belongs to, for the Shortcuts page.</summary>
     public static string PlaceOf(string shortcutId)
     {
         var d = Shortcuts.Find(shortcutId);
         if (d.Group == Shortcuts.Global) return "global";
-        var own = All().Where(a => !a.Also).ToArray();
+        var own = Defaults.Where(a => !a.Also).ToArray();
         // the action named like the shortcut first: a mark's delete also listens to the list's delete keys
         return (own.FirstOrDefault(a => a.Id == shortcutId) ?? own.FirstOrDefault(a => a.Keys.Split(',').Contains(shortcutId)))?.Place ?? "hub";
     }

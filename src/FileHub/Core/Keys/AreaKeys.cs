@@ -139,6 +139,16 @@ public static class AreaKeys
 
     private static string Get(string key) => key.StartsWith('=') ? key[1..] : Shortcuts.Get(key);
 
+    // a button named by a fixed key ("=F3") says the key the owner moved that action to
+    private static readonly Dictionary<(Area, string), string> FixedOf = new()
+    {
+        [(Area.Pdf, "=F3")] = "pdffindnext#0", [(Area.Pdf, "=Shift+F3")] = "pdffindprev#0", [(Area.Pdf, "=Esc")] = "pdfescape#0",
+        [(Area.Pages, "=Esc")] = "pagesclose#0", [(Area.Hub, "=Esc")] = "hubclear#0", [(Area.Start, "=Esc")] = "startclose#0",
+    };
+
+    /// <summary>The owner's key for a button named <paramref name="id"/>, or null.</summary>
+    public static string? Moved(Area area, string id) => FixedOf.TryGetValue((area, id), out var slot) ? AppSettings.Current.General.FixedKeys.GetValueOrDefault(slot) : null;
+
     /// <summary>The key an action says: the owner's own if they set one, else FileHub's left-hand one. "" when unbound.</summary>
     public static string Shown(AreaAction a)
     {

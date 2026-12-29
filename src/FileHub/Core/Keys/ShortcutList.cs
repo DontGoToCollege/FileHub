@@ -56,7 +56,7 @@ public static class ShortcutList
         Shortcuts.All.Select(d => new ShortcutRow(d.Id, ActionTable.PlaceOf(d.Id), d.Label))
             .Concat(sortFields.Select(f => new ShortcutRow("sort." + f, "explorer", f is "Ascending" or "Descending" ? "Sort " + f.ToLowerInvariant() : "Sort by " + SortFields.Label(f).ToLowerInvariant())))
             // fixed keys, also of an action that a shortcut calls too (Esc closes the quick preview)
-            .Concat(ActionTable.All()
+            .Concat(ActionTable.Defaults
                 .Select(a => (a.Id, a.Place, Keys: string.Join(", ", a.Keys.Split(',').Where(k => k.StartsWith('=')).Select(k => k[1..]))))
                 .Where(a => a.Keys.Length > 0).Select(a => new ShortcutRow(a.Id, a.Place, FixedNames.GetValueOrDefault(a.Id, a.Id), a.Keys, Shorter.GetValueOrDefault(a.Id))))
             .Concat((menus ?? []).Select(e => new ShortcutRow("menu:" + e.Key, e.Place, e.Label)))
@@ -73,11 +73,11 @@ public static class ShortcutList
     public static IEnumerable<ShortcutRow> Does(IEnumerable<(ShortcutRow Row, string[] Keys)> rows, string gesture, string? alt = null) =>
         rows.Where(r => r.Keys.Any(k => k.Equals(gesture, StringComparison.OrdinalIgnoreCase) || k.Equals(alt, StringComparison.OrdinalIgnoreCase))).Select(r => r.Row);
 
-    /// <summary>What else a row's key does, among the rebindable ones (fixed keys are ordered on purpose). A clash: two actions
+    /// <summary>What else a row's key does, among the shortcuts (the "=" keys share on purpose; <paramref name="fixedToo"/>: a moved one counts them). A clash: two actions
     /// in one place (a global key beats every place). Shared: one place inside the other, where the inner one just wins.</summary>
-    public static (string[] Clash, string[] Shared) Others(ShortcutRow row, string gesture, IEnumerable<(ShortcutRow Row, string[] Keys)> rows)
+    public static (string[] Clash, string[] Shared) Others(ShortcutRow row, string gesture, IEnumerable<(ShortcutRow Row, string[] Keys)> rows, bool fixedToo = false)
     {
-        var others = Does(rows, gesture).Where(o => !row.Menu && !o.Menu && o != row && o.FixedKeys == null).ToList();
+        var others = Does(rows, gesture).Where(o => !row.Menu && !o.Menu && o != row && (fixedToo || o.FixedKeys == null)).ToList();
         bool Clashes(ShortcutRow o) => o.Place == row.Place || o.Place == "global" || row.Place == "global";
         return (others.Where(Clashes).Select(o => o.Label).ToArray(), others.Where(o => !Clashes(o) && Places.Nested(o.Place, row.Place)).Select(o => o.Label).ToArray());
     }

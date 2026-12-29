@@ -30,7 +30,7 @@ public static class Resolver
     private static IEnumerable<string> Bound(string source, Func<string, string> keyOf)
     {
         if (source == "*") yield break;
-        if (source.StartsWith('=')) { yield return source[1..]; yield break; }
+        if (source.StartsWith('=')) { yield return source.IndexOf('>') is var at && at > 0 ? source[1..at] : source[1..]; yield break; }
         yield return keyOf(source);
         if (!source.EndsWith("~2", StringComparison.Ordinal)) yield return keyOf(source + "~2");
     }
@@ -50,17 +50,19 @@ public static class Resolver
             {
                 if (a.Place != id) continue;
                 bool any = false, exact = false, other = false;
+                string? told = null, toldAlt = null;   // a moved fixed key: what the surface is told instead
                 foreach (var source in a.Keys.Split(','))
                 {
                     if (source == "*") { any = true; continue; }
+                    int moved = source.IndexOf('>');
                     foreach (var bound in Bound(source, keyOf))
                     {
-                        exact |= string.Equals(bound, gesture, StringComparison.OrdinalIgnoreCase);
-                        other |= alt != null && string.Equals(bound, alt, StringComparison.OrdinalIgnoreCase);
+                        if (string.Equals(bound, gesture, StringComparison.OrdinalIgnoreCase)) { exact = true; if (moved > 0) told = source[(moved + 1)..]; }
+                        if (alt != null && string.Equals(bound, alt, StringComparison.OrdinalIgnoreCase)) { other = true; if (moved > 0) toldAlt = source[(moved + 1)..]; }
                     }
                 }
-                if ((any || exact) && (typing == null || typing.Id == id || !Blocked(typing, a, gesture))) yield return (a, gesture);
-                if (alt != null && alt != gesture && (any || !exact && other) && (typing == null || typing.Id == id || !Blocked(typing, a, alt))) yield return (a, alt);
+                if ((any || exact) && (typing == null || typing.Id == id || !Blocked(typing, a, gesture))) yield return (a, told ?? gesture);
+                if (alt != null && alt != gesture && (any || !exact && other) && (typing == null || typing.Id == id || !Blocked(typing, a, alt))) yield return (a, toldAlt ?? alt);
             }
             if (place.Typing) typing ??= place;
             if (place.Wall) yield break;

@@ -132,7 +132,7 @@ public static class KeyDispatcher
     public static string? Tip(string? name, string id, Area? area = null)
     {
         var action = area is { } a ? AreaKeys.ForButton(a, id) : null;
-        var keys = action != null ? AreaKeys.Shown(action) : id.StartsWith('=') ? id[1..] : Shortcuts.Get(id);
+        var keys = area is { } at && AreaKeys.Moved(at, id) is { } moved ? moved : action != null ? AreaKeys.Shown(action) : id.StartsWith('=') ? id[1..] : Shortcuts.Get(id);
         return keys.Length > 0 ? $"{name} ({keys.Replace("OemPlus", "+").Replace("OemMinus", "-").Replace("OemQuotes", "'").Replace("Oem3", "`").Replace("Oem1", ";")})" : name;
     }
 

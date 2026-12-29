@@ -60,7 +60,9 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
             TextWrapping = TextWrapping.Wrap,
             Text = "Click a shortcut, then press the new keys: it's saved at once. Esc cancels. Two actions on the same keys in one place are " +
                    "marked in orange: give one of them other keys. The Start menu and Win+E ones work while those are switched on in Start menu. " +
-                   "The Menus sections give an entry its own key inside menus; right-clicking the entry in a menu does the same.",
+                   "The Menus sections give an entry its own key inside menus; right-clicking the entry in a menu does the same. " +
+                   "Some keys stay as they are: a text box keeps its editing keys (Ctrl+C, X, V, A, Z, Y), a menu keeps Esc, Enter, Space and the arrows, " +
+                   "a dialog keeps Enter and Esc, and Windows keeps its own (Win+L, Ctrl+Alt+Del).",
         };
         note.SetResourceReference(StyleProperty, "Secondary");
         var resetAll = new Button { Name = "ResetAllShortcuts", Content = "Reset all to defaults", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
@@ -109,7 +111,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
             card.SetResourceReference(StyleProperty, "Card");
 
             var header = new DockPanel { Margin = new Thickness(0, 14, 0, 6) };
-            if (place.Any(r => r.FixedKeys == null))
+            if (place.Any(r => r.FixedKeys == null || !ActionTable.Unchangeable.ContainsKey(r.Id)))
             {
                 var reset = new Button { Name = "ResetPlace_" + place.Key, Content = "Reset these", VerticalAlignment = VerticalAlignment.Bottom, ToolTip = "Back to the defaults: " + name };
                 reset.Click += (_, _) => Reset(_lines.Where(l => l.Row.Place == place.Key), place.Key);
@@ -137,12 +139,13 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         grid.Children.Add(label);
 
         var keys = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
-        string[] ids = row.FixedKeys != null ? [] : SaveIds(row);
+        string[] ids = row.FixedKeys == null ? SaveIds(row)
+            : ActionTable.Unchangeable.ContainsKey(row.Id) ? [] : row.FixedKeys.Split(", ").Select((_, i) => $"fixed:{row.Id}#{i}").ToArray();
         Grid.SetColumn(keys, 1);
         grid.Children.Add(keys);
-        if (row.FixedKeys != null)
+        if (ids.Length == 0)
         {
-            var text = new TextBlock { Text = (row.Shown ?? row.FixedKeys) + " (fixed)", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(13, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+            var text = new TextBlock { Text = $"{row.Shown ?? row.FixedKeys} (can't be changed: {ActionTable.Unchangeable[row.Id]})", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(13, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
             text.SetResourceReference(StyleProperty, "Secondary");
             keys.Children.Add(text);
         }
@@ -176,15 +179,29 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
     // a second key is saved as "<id>~2" (Shortcuts); a sort's first key is in Explorer.SortHotkeys
     private static bool IsSort(string id) => id.StartsWith("sort.", StringComparison.Ordinal) && !id.EndsWith("~2", StringComparison.Ordinal);
     private static bool IsMenu(string id) => id.StartsWith("menu:", StringComparison.Ordinal);
-    private static string DefaultOf(string id) => IsMenu(id) ? "" : IsSort(id) ? SortFields.DefaultHotkeys().GetValueOrDefault(id[5..], "")
+    private static bool IsFixed(string id) => id.StartsWith("fixed:", StringComparison.Ordinal);
+    private static string FixedDefault(string id)
+    {
+        var at = id[6..].Split('#');
+        return ActionTable.Defaults.First(a => a.Id == at[0] && a.Keys.Contains('=')).Keys.Split(',').Where(k => k.StartsWith('=')).ElementAt(int.Parse(at[1]))[1..];
+    }
+
+    private static string DefaultOf(string id) => IsFixed(id) ? FixedDefault(id) : IsMenu(id) ? "" : IsSort(id) ? SortFields.DefaultHotkeys().GetValueOrDefault(id[5..], "")
         : id.EndsWith("~2", StringComparison.Ordinal) ? Shortcuts.DefaultSecond(id[..^2]) : Shortcuts.Find(id).Default;
-    private static string Get(string id) => IsMenu(id) ? AppSettings.Current.General.MenuKeys.GetValueOrDefault(id[5..], "") : IsSort(id) ? AppSettings.Current.Explorer.SortHotkeys.GetValueOrDefault(id[5..], "") : Shortcuts.Get(id);
+    private static string Get(string id) => IsFixed(id) ? AppSettings.Current.General.FixedKeys.GetValueOrDefault(id[6..]) ?? FixedDefault(id) : IsMenu(id) ? AppSettings.Current.General.MenuKeys.GetValueOrDefault(id[5..], "") : IsSort(id) ? AppSettings.Current.Explorer.SortHotkeys.GetValueOrDefault(id[5..], "") : Shortcuts.Get(id);
     private static string[] SaveIds(ShortcutRow row) => row.Menu ? [row.Id] :
         Shortcuts.DefaultSecond(row.Id).Length > 0 || AppSettings.Current.General.Shortcuts.ContainsKey(row.Id + "~2") ? [row.Id, row.Id + "~2"] : [row.Id];
 
     private static void Set(string id, string gesture)
     {
         if (IsMenu(id)) { MenuKeys.SetKey(id[5..], gesture); return; }
+        if (IsFixed(id))
+        {
+            var moved = new Dictionary<string, string>(AppSettings.Current.General.FixedKeys);
+            if (gesture == FixedDefault(id)) moved.Remove(id[6..]); else moved[id[6..]] = gesture;
+            AppSettings.Current.General.FixedKeys = moved;
+            return;
+        }
         if (!IsSort(id)) { Shortcuts.Set(id, gesture); return; }
         var sorts = new Dictionary<string, string>(AppSettings.Current.Explorer.SortHotkeys);
         if (gesture.Length == 0) sorts.Remove(id[5..]); else sorts[id[5..]] = gesture;
@@ -192,7 +209,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
     }
 
     private (ShortcutRow Row, string[] Keys)[] Current() =>
-        _lines.Select(l => (l.Row, l.Row.FixedKeys?.Split(", ") ?? l.Ids.Select(Get).Where(k => k.Length > 0).ToArray())).ToArray();
+        _lines.Select(l => (l.Row, l.Ids.Length == 0 ? l.Row.FixedKeys!.Split(", ") : l.Ids.Select(Get).Where(k => k.Length > 0).ToArray())).ToArray();
 
     // ------------------------------------------------------------------ recording
 
@@ -310,7 +327,10 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         for (int i = 0; i < _lines.Count; i++)
         {
             var line = _lines[i];
-            var others = rows[i].Keys.Where(_ => line.Ids.Length > 0).Select(k => ShortcutList.Others(line.Row, k, rows)).ToList();
+            // a "=" key is only warned about once it has been moved
+            bool fix = line.Row.FixedKeys != null;
+            var others = rows[i].Keys.Where(k => line.Ids.Length > 0 && (!fix || !line.Row.FixedKeys!.Split(", ").Contains(k)))
+                .Select(k => ShortcutList.Others(line.Row, k, rows, fix)).ToList();
             var clash = others.SelectMany(o => o.Clash).Distinct().ToList();
             var shared = others.SelectMany(o => o.Shared).Distinct().ToList();
             bool off = line.Row.Id == "hub" && !App.HubHotkeyRegistered;
