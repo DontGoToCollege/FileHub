@@ -14,6 +14,9 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 - After a sleeping drive wakes, the opened file's details, tags and album art are filled in, also for files FileHub hasn't indexed yet.
 - The network, volume and battery icons on FileHub's taskbar each open their own Windows page (right-click: network status, volume mixer, power), and a double-click no longer opens and closes it again.
 
+### Known issues
+- The first Start menu (and folder window) right after FileHub starts can take a few seconds instead of under one (2.8 to 4.9 s for the menu on the test PC). This version doesn't change the Start menu.
+
 ## 0.3.260
 
 ### Fixed

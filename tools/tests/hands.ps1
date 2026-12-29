@@ -87,10 +87,7 @@ if ($Only -contains 'drag') {
   if ($made -ne 0) { throw "no archive to drag from: exit $made" }
   Open 'C:\Work\to'; Open 'C:\Work\locked.zip\in'
   foreach ($w in 'to 20', 'in 960') { Start-TestApp conhost.exe "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Test\hands-guest.ps1 $w 60 900 800" }
-  Start-Sleep 4; Calm
-  # a list just navigated to can be missing from what's on screen for a while: wait for the file itself
-  $t = [Diagnostics.Stopwatch]::StartNew(); while (!@(Ui "'secret.txt'").Count -and $t.Elapsed.TotalSeconds -lt 30) { Start-Sleep 1 }
-  $f = At "'secret.txt'"; if ($Shots) { Save-TestScreen "$Shots\drag.png" }
+  Start-Sleep 4; Calm; $f = At "'secret.txt'"; if ($Shots) { Save-TestScreen "$Shots\drag.png" }
   Invoke-TestDrag $f[0] $f[1] 600 600 -Steps 40
   Must 'dragging a file out of a protected zip asks for the password' (Until { Get-Content C:\Test\bars.txt | Select-String ' opened .*password' } 10) ((Seen) -join '; ')
   Start-Sleep 1; Send-TestText $(if ($WrongPassword) { 'open8' } else { 'open7' }); Start-Sleep 1; Keys $ENT 1000; Calm
