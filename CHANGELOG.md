@@ -2,6 +2,17 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.263
+
+### Added
+- Any entry in a right-click or drop-down menu can have the key you want: right-click the entry and press the key. "Automatic" puts FileHub's own back, "No key" takes it off. A favourite folder or program keeps its key wherever it is in the list.
+- Hub > Shortcuts has new Menus sections that list those entries, and the keys that used to say "(fixed)" can now be changed there. A few stay as they are, with the reason beside them.
+- Sections of the Shortcuts page fold away when you click their heading (remembered), with Expand all and Collapse all. A search opens the sections it finds something in.
+
+### Fixed
+- Favourite folders and programs, "Choose folder", colour tags and other lists in menus are numbered 1, 2, 3 again.
+- Keys are written plainly ("." rather than "OemPeriod").
+
 ## 0.3.262
 
 ### Added

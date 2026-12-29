@@ -133,7 +133,7 @@ public static class KeyDispatcher
     {
         var action = area is { } a ? AreaKeys.ForButton(a, id) : null;
         var keys = area is { } at && AreaKeys.Moved(at, id) is { } moved ? moved : action != null ? AreaKeys.Shown(action) : id.StartsWith('=') ? id[1..] : Shortcuts.Get(id);
-        return keys.Length > 0 ? $"{name} ({keys.Replace("OemPlus", "+").Replace("OemMinus", "-").Replace("OemQuotes", "'").Replace("Oem3", "`").Replace("Oem1", ";")})" : name;
+        return keys.Length > 0 ? $"{name} ({AreaKeys.KeyName(keys)})" : name;
     }
 
     /// <summary>TipKey of a button that has no action: its badge is a leftover letter.</summary>

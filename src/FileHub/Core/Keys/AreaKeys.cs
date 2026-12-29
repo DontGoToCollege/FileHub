@@ -192,11 +192,19 @@ public static class AreaKeys
         if (gesture.Length == 0) return "";
         int cut = gesture.Length < 2 ? -1 : gesture.LastIndexOf('+', gesture.Length - 2);
         string mods = gesture[..(cut + 1)], key = gesture[(cut + 1)..];
-        key = key switch
-        {
-            "Oem3" => "`", "OemPlus" or "Add" => "+", "OemMinus" or "Subtract" => "-", "OemPeriod" => ".", "OemComma" => ",", "Oem1" => ";",
-            "OemQuotes" => "'", "Oem6" => "]", "OemOpenBrackets" => "[", "Delete" => "Del", "PageUp" => "PgUp", "PageDown" => "PgDn", _ => key,
-        };
+        key = key switch { "Add" => "+", "Subtract" => "-", "Delete" => "Del", "PageUp" => "PgUp", "PageDown" => "PgDn", _ => KeyName(key) };
         return mods.Replace("Ctrl+", "^").Replace("Shift+", "⇧") + key;
+    }
+
+    /// <summary>A gesture as it is read: "Ctrl+OemPeriod" is "Ctrl+.".</summary>
+    public static string KeyName(string gesture)
+    {
+        int cut = gesture.Length < 2 ? -1 : gesture.LastIndexOf('+', gesture.Length - 2);
+        string key = gesture[(cut + 1)..] switch
+        {
+            "Oem3" => "`", "OemPlus" => "+", "Add" => "Num +", "OemMinus" => "-", "Subtract" => "Num -", "OemPeriod" => ".", "OemComma" => ",", "Oem1" => ";",
+            "OemQuotes" => "'", "Oem6" => "]", "OemOpenBrackets" => "[", "Oem2" or "OemQuestion" => "/", "Oem5" => "\\", var k => k,
+        };
+        return gesture[..(cut + 1)] + key;
     }
 }

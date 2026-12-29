@@ -27,7 +27,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
     private readonly TextBlock _answer = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
     private readonly Dictionary<string, Button> _keys = new();   // by the id the keys are saved under: an action, "<id>~2", "sort.<field>"
     private readonly List<Line> _lines = new();
-    private readonly List<(string Place, FrameworkElement Header, FrameworkElement Card)> _places = new();
+    private readonly List<(string Place, Button Title, FrameworkElement Header, FrameworkElement Card)> _places = new();
     private string _listed = "";
     private string? _recording;
 
@@ -51,6 +51,12 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
 
         var bar = new WrapPanel();
         bar.Children.Add(search); bar.Children.Add(_probe);
+        foreach (var (name, text, fold) in new[] { ("ExpandShortcuts", "Expand all", false), ("CollapseShortcuts", "Collapse all", true) })
+        {
+            var all = new Button { Name = name, Content = text, Margin = new Thickness(8, 0, 0, 6) };
+            all.Click += (_, _) => Fold(fold ? _places.Select(p => p.Place).ToList() : new List<string>());
+            bar.Children.Add(all);
+        }
         var header = new StackPanel { Margin = new Thickness(24, 20, 24, 0) };
         header.Children.Add(title); header.Children.Add(bar); header.Children.Add(_answer);
 
@@ -81,6 +87,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
 
         Build();
         Render();
+        Filter();
         if (App.TestMode)
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
                 Log.Info($"Shortcuts page: {_lines.Count} actions in {_places.Count} places, ready in {sw.ElapsedMilliseconds} ms: {string.Join(" ", _keys.Keys)}"));
@@ -91,6 +98,13 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
     {
         if (Listed() != _listed) Build();
         Render();
+        Filter();
+    }
+
+    private void Fold(List<string> places)
+    {
+        AppSettings.Current.General.FoldedShortcuts = places;
+        AppSettings.Current.Save();
         Filter();
     }
 
@@ -118,12 +132,21 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
                 DockPanel.SetDock(reset, Dock.Right);
                 header.Children.Add(reset);
             }
-            var label = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom };
+            var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
             label.SetResourceReference(StyleProperty, "SectionHeader");
-            label.Margin = new Thickness(0, 0, 8, 0);
-            header.Children.Add(label);
+            label.Margin = new Thickness(0);
+            // the whole heading folds the section, remembered
+            var title = new Button { Name = "Section_" + Safe(place.Key), Content = label, Tag = name, HorizontalAlignment = HorizontalAlignment.Left,
+                                     VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Show or hide: " + name };
+            System.Windows.Automation.AutomationProperties.SetName(title, name);
+            title.Click += (_, _) =>
+            {
+                var folded = AppSettings.Current.General.FoldedShortcuts;
+                Fold(folded.Contains(place.Key) ? folded.Where(p => p != place.Key).ToList() : folded.Append(place.Key).ToList());
+            };
+            header.Children.Add(title);
             _cards.Children.Add(header); _cards.Children.Add(card);
-            _places.Add((place.Key, header, card));
+            _places.Add((place.Key, title, header, card));
         }
     }
 
@@ -145,7 +168,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         grid.Children.Add(keys);
         if (ids.Length == 0)
         {
-            var text = new TextBlock { Text = $"{row.Shown ?? row.FixedKeys} (can't be changed: {ActionTable.Unchangeable[row.Id]})", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(13, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+            var text = new TextBlock { Text = $"{row.Shown ?? string.Join(", ", row.FixedKeys!.Split(", ").Select(AreaKeys.KeyName))} (can't be changed: {ActionTable.Unchangeable[row.Id]})", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(13, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
             text.SetResourceReference(StyleProperty, "Secondary");
             keys.Children.Add(text);
         }
@@ -159,7 +182,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
                 keys.Children.Add(_keys[id] = key);
             }
             var reset = new Button { Name = "Reset_" + Safe(row.Id), Content = "Reset", VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 3),
-                                     ToolTip = row.Menu ? "Back to automatic" : "Back to " + (string.Join(" and ", ids.Select(DefaultOf).Where(d => d.Length > 0)) is { Length: > 0 } d ? d : "no keys") };
+                                     ToolTip = row.Menu ? "Back to automatic" : "Back to " + (string.Join(" and ", ids.Select(DefaultOf).Where(d => d.Length > 0).Select(AreaKeys.KeyName)) is { Length: > 0 } d ? d : "no keys") };
             reset.Click += (_, _) => Reset(_lines.Where(l => l.Row == row), row.Id);
             Grid.SetColumn(reset, 2);
             grid.Children.Add(reset);
@@ -263,16 +286,16 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         var line = _lines.First(l => l.Ids.Contains(id));
         // a global shortcut swallows its keys everywhere, so a plain key would stop them typing in every program
         if (line.Row.Place == "global" && gesture != "Win" && (mods & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0 && key is not (>= Key.F1 and <= Key.F24))
-            Say(line, gesture + " not used: shortcuts that work anywhere need Ctrl, Alt or Win (or an F key).", true);
+            Say(line, AreaKeys.KeyName(gesture) + " not used: shortcuts that work anywhere need Ctrl, Alt or Win (or an F key).", true);
         else if (gesture == "Win" && id != "start")
             Say(line, "Win alone only opens the Start menu.", true);
         else if (line.Row.Menu && gesture is "Enter" or "Space" or "Tab" or "Left" or "Right" or "Up" or "Down")
-            Say(line, gesture + " not used: it stays the menu's own.", true);
+            Say(line, AreaKeys.KeyName(gesture) + " not used: it stays the menu's own.", true);
         else
         {
             Set(id, gesture);
             Saved(line.Row.Place == "global");
-            if (!line.Row.Menu && Get(id).Length == 0) Say(line, gesture + " not used: another action has these keys.", true);   // a second key's own default, taken meanwhile
+            if (!line.Row.Menu && Get(id).Length == 0) Say(line, AreaKeys.KeyName(gesture) + " not used: another action has these keys.", true);   // a second key's own default, taken meanwhile
             Log.Info($"Shortcuts: {id} = {gesture}{(line.Note.Text.Length > 0 ? " | " + line.Note.Text : "")}");
         }
     }
@@ -283,7 +306,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         var lines = hits.Select(r => $"{ShortcutList.PlaceName(r.Place)}: {r.Label}").ToList();
         // the settled rule: letters in a file list always jump to a name
         if (gesture.Replace("Shift+", "") is [var c] && char.IsLetterOrDigit(c)) lines.Add($"{ShortcutList.PlaceName("list")}: typing it jumps to a name");
-        _answer.Text = lines.Count == 0 ? $"{gesture} does nothing in FileHub." : $"{gesture}\n{string.Join("\n", lines)}";
+        _answer.Text = lines.Count == 0 ? $"{AreaKeys.KeyName(gesture)} does nothing in FileHub." : $"{AreaKeys.KeyName(gesture)}\n{string.Join("\n", lines)}";
         _answer.Visibility = Visibility.Visible;
         if (App.TestMode) Log.Info($"Shortcuts probe {gesture}: {string.Join(" ", hits.Select(r => r.Id))}.");
     }
@@ -318,7 +341,7 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         {
             string g = Get(id);
             bool auto = IsMenu(id) && !AppSettings.Current.General.MenuKeys.ContainsKey(id[5..]);
-            button.Content = _recording == id ? "Press the keys now…" : auto ? "Automatic" : g.Length == 0 ? "Not set" : g;
+            button.Content = _recording == id ? "Press the keys now…" : auto ? "Automatic" : g.Length == 0 ? "Not set" : AreaKeys.KeyName(g);
             button.FontWeight = _recording == id ? FontWeights.SemiBold : FontWeights.Normal;
         }
         _probe.Content = _recording == Probe ? "Press any keys… (click again to stop)" : ProbeText;
@@ -347,11 +370,19 @@ public sealed class ShortcutsPage : UserControl, IRefreshablePage
         var places = new HashSet<string>();
         for (int i = 0; i < _lines.Count; i++)
         {
-            bool show = ShortcutList.Matches(rows[i].Row, rows[i].Keys, _search.Text);
+            bool show = ShortcutList.Matches(rows[i].Row, rows[i].Keys.Concat(rows[i].Keys.Select(AreaKeys.KeyName)), _search.Text);
             _lines[i].Grid.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) { places.Add(rows[i].Row.Place); found.Add(rows[i].Row.Id); }
         }
-        foreach (var (place, header, card) in _places) header.Visibility = card.Visibility = places.Contains(place) ? Visibility.Visible : Visibility.Collapsed;
+        // a search opens what it finds, without changing what is folded
+        var folded = AppSettings.Current.General.FoldedShortcuts;
+        foreach (var (place, title, header, card) in _places)
+        {
+            bool open = _search.Text.Length > 0 || !folded.Contains(place);
+            header.Visibility = places.Contains(place) ? Visibility.Visible : Visibility.Collapsed;
+            card.Visibility = places.Contains(place) && open ? Visibility.Visible : Visibility.Collapsed;
+            ((TextBlock)title.Content).Text = (open ? "▾ " : "▸ ") + (string)title.Tag;
+        }
         if (App.TestMode && _search.Text.Length > 0) Log.Info($"Shortcuts search '{_search.Text}': {found.Count} of {_lines.Count}: {string.Join(" ", found)}.");
     }
 }

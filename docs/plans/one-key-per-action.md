@@ -223,6 +223,11 @@ Menu letters are from the code (not opened live).
 - App test, per area: tap Alt and log each badge with its action id (`Z=Button Crop [viewercrop]`); dump each menu (`--menu open` needs picture, PDF, Hub, Start and taskbar variants); `--press` each key and read `Keys: k -> place -> id`. Fail when button, menu and key differ, or a button or entry has no id and isn't on the leftover list.
 - `.claude\checks.json`: a toolbar `Button` without `TipKey`, or a `MenuItem` without `.Id`.
 
+## Changed by the owner (0.3.263)
+- Lists that vary, and "Choose folder" in Copy and Send, are numbered in menus even where a digit is an action's key outside them.
+- Any menu entry can have its own key (`General.MenuKeys`, by `MenuCatalog.KeyFor`): it wins over rule 1 inside menus only.
+- The `ActionTable`'s "=" keys can be moved (`General.FixedKeys`): the surface is still told the default key. Not `ActionTable.Unchangeable`.
+
 ## Built differently from the table above
 - **PDF, ⇧C** copies the link under the pointer and does nothing else; only **H** shows or hides the controls there.
 - **Video, seek and the next file:** the video area has no Z/X "previous/next file" (Z/X seek there, ⇧A/⇧D step files).

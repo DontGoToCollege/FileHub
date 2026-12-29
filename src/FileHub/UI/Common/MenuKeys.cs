@@ -119,7 +119,7 @@ public static class MenuKeys
             SetHint(items[i], AreaKeys.Pretty(letters[i]));
             // beside the letter: the whole key, where the letter leaves Ctrl off; nothing typed in by hand
             if (area is { } a && AreaKeys.ForEntry(a, ids[i]) is { } action)
-                items[i].InputGestureText = AreaKeys.Shown(action) is var g && !action.MenuOnly && AreaKeys.Short(a, g) != g ? g : "";
+                items[i].InputGestureText = AreaKeys.Shown(action) is var g && !action.MenuOnly && AreaKeys.Short(a, g) != g ? AreaKeys.KeyName(g) : "";
         }
         return items.Select((m, i) => (m, ids[i], letters[i])).ToList();
     }

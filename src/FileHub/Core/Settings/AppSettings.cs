@@ -43,6 +43,8 @@ public sealed class GeneralSettings : SettingsBase
     public Dictionary<string, string> MenuKeys { get; set; } = new();
     /// <summary>Other keys for the ActionTable's own "=" keys ("previewprev#0" → gesture); the rest aren't stored.</summary>
     public Dictionary<string, string> FixedKeys { get; set; } = new();
+    /// <summary>Sections of Hub → Shortcuts folded up (place ids).</summary>
+    public List<string> FoldedShortcuts { get; set; } = new();
     private bool _openSaveStrip = true;
     /// <summary>FileHub's strip under other programs' Open and Save windows.</summary>
     public bool OpenSaveStrip { get => _openSaveStrip; set => Set(ref _openSaveStrip, value); }
