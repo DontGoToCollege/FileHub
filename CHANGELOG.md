@@ -7,6 +7,9 @@ Each version's program is kept in `Versions\Archive` and on the GitHub Releases 
 ### Changed
 - Video player: the speed ruler across the middle of the bar is now a small button left of Subtitles. It opens a list of speeds (0.25x to 4x) and shows the speed on itself when it isn't 1x.
 
+### Docs
+- Also in this release, from the chat on file explorer alternatives: 14 more roadmap ideas, researched, nothing built.
+
 ## 0.3.268
 
 ### Fixed
