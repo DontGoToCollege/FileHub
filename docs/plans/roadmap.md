@@ -34,6 +34,11 @@ The owner asked for research and notes only. Start nothing here without their go
 
 **Not wanted at this time** (not a permanent no: fine to bring up again when relevant, the owner may have forgotten them): 3 "Wake drive" button, 4 indexing stepping aside for opens, 13 skipping code libraries and caches, 14 capping unknown text files, 15 thumbnail WebP, 16 shorter prefix lists, 17 disk-order reading, 18 duplicates indexed once, 19 slimmer details tables, 20 less RAM, 21 looser search for odd files, 23 drive health warnings, 24 folder backup. The research docs still describe some of them.
 
+## Send files to PCs and phones (researched 2026-12-30, nothing built)
+
+[lan-transfer.md](lan-transfer.md): Ferry-style transfer between PCs, with pairing and resume, and phones through the
+free LocalSend app. Size: receive L, then send M, then pairing and resume M.
+
 ## Suggested order
 1. Log open times (11), the sleeping-drive viewer and waking together (1, 2), drive-ID gaps (5 above), taskbar targets (2 above).
 2. Stale index entries (12), early video player (7), large copies (10).
