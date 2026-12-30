@@ -33,7 +33,7 @@ public static class ShellUtil
                 if (App.TestMode && (FileTypes.IsIn("audio", ext) || FileTypes.IsIn("video", ext))) { Log.Info("Test open (not played): " + Path.GetFileName(path)); return; }
                 if (ext.Length > 0 && AppSettings.Current.Associations.TryGetValue(ext, out var program) && !string.IsNullOrWhiteSpace(program))
                 {
-                    var started = Process.Start(new ProcessStartInfo(program, "\"" + path + "\"") { UseShellExecute = true });
+                    var started = Process.Start(new ProcessStartInfo(program, "\"" + path + "\"") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) });   // the file's folder, as Explorer
                     opened(started?.SafeHandle);
                     return;
                 }
@@ -41,6 +41,16 @@ public static class ShellUtil
             Execute(path, "open", null, hwnd, started: file ? opened : null);   // a folder isn't a file open
         }
         catch (Exception ex) { Log.Warn("Open failed for " + path + ": " + ex.Message); }
+    }
+
+    /// <summary>The folder a program starts in: its own (for a shortcut, its program's; a shortcut's "Start in" still wins).
+    /// Without it the program gets FileHub's folder, and one that loads its files from there fails (OBS: "Failed to load locale").</summary>
+    public static string? StartFolder(string path)
+    {
+        path = Environment.ExpandEnvironmentVariables(path);
+        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) path = Programs.LinkTargets(path).FirstOrDefault() ?? "";
+        var folder = Path.GetDirectoryName(path);
+        return Directory.Exists(folder) ? folder : KnownFolders.Profile;   // a bare name ("cmd.exe"): your own folder, as Windows' Start menu does
     }
 
     public static void OpenWith(string path, IntPtr hwnd = default)
@@ -64,7 +74,7 @@ public static class ShellUtil
             lpVerb = verb,
             lpFile = file,
             lpParameters = args,
-            lpDirectory = Directory.Exists(file) ? file : Path.GetDirectoryName(file),
+            lpDirectory = Directory.Exists(file) ? file : StartFolder(file),
             nShow = Native.SW_SHOWNORMAL,
         };
         var sw = Stopwatch.StartNew();
@@ -114,7 +124,7 @@ public static class ShellUtil
         string args = Environment.ExpandEnvironmentVariables(Expand(item.Arguments));
         try
         {
-            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = Directory.Exists(dir) ? dir : null };
+            var psi = new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = Directory.Exists(dir) ? dir : StartFolder(exe) };
             if (item.RunAsAdmin) psi.Verb = "runas";
             Process.Start(psi);
         }

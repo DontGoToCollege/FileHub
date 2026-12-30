@@ -32,6 +32,7 @@ public sealed class ShellContextMenu : IDisposable
     private IntPtr _hMenu;
     private readonly List<IntPtr> _pidls = new();
     private object? _folderObj;
+    private string? _folder;   // where an invoked command starts, as in Explorer
     private readonly IntPtr _hwnd;
     private bool _disposed;
 
@@ -73,6 +74,7 @@ public sealed class ShellContextMenu : IDisposable
             var iidCm = Native.IID_IContextMenu;
             int hr = parentFolder.GetUIObjectOf(hwnd, (uint)childPidls.Count, childPidls.ToArray(), ref iidCm, IntPtr.Zero, out var pcm);
             if (hr != 0 || pcm == IntPtr.Zero) { scm.Dispose(); return null; }
+            scm._folder = System.IO.Path.GetDirectoryName(paths[0]);
             scm.Attach(pcm, extended, true);
             return scm;
         }
@@ -105,6 +107,7 @@ public sealed class ShellContextMenu : IDisposable
             var iidCm = Native.IID_IContextMenu;
             hr = folder.CreateViewObject(hwnd, ref iidCm, out var pcm);
             if (hr != 0 || pcm == IntPtr.Zero) { scm.Dispose(); return null; }
+            scm._folder = folderPath;
             scm.Attach(pcm, extended, false);
             return scm;
         }
@@ -215,10 +218,16 @@ public sealed class ShellContextMenu : IDisposable
         };
         try
         {
+            if (System.IO.Directory.Exists(_folder))
+            {
+                info.lpDirectory = Marshal.StringToHGlobalAnsi(_folder);
+                info.lpDirectoryW = Marshal.StringToHGlobalUni(_folder);
+            }
             int hr = _menu.InvokeCommand(ref info);
             if (hr != 0) Log.Warn($"InvokeCommand '{entry.Label}' returned 0x{hr:X8}");
         }
         catch (Exception ex) { Log.Warn("InvokeCommand failed: " + ex.Message); }
+        finally { Marshal.FreeHGlobal(info.lpDirectory); Marshal.FreeHGlobal(info.lpDirectoryW); }
     }
 
     /// <summary>Invokes a verb by name (e.g. "properties", "openas") when it exists in the shell menu.</summary>

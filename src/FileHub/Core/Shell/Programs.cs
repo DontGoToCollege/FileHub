@@ -58,7 +58,7 @@ public sealed class AppEntry : INotifyPropertyChanged
         try
         {
             if (IsStoreApp) Process.Start("explorer.exe", ShellPath);
-            else Process.Start(new ProcessStartInfo(Target) { UseShellExecute = true, Verb = admin ? "runas" : "" });
+            else Process.Start(new ProcessStartInfo(Target) { UseShellExecute = true, WorkingDirectory = ShellUtil.StartFolder(Target), Verb = admin ? "runas" : "" });
         }
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { }   // the admin prompt was cancelled
         catch (Exception e) { Log.Warn($"Launch {Target}: {e.Message}"); }
@@ -262,7 +262,7 @@ public static class Programs
     }
 
     /// <summary>A shortcut's program and icon file, read from the .lnk alone (nothing resolved, the target isn't touched).</summary>
-    private static string[] LinkTargets(string lnk)
+    internal static string[] LinkTargets(string lnk)
     {
         object? obj = null;
         try

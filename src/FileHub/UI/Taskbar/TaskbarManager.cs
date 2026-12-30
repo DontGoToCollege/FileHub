@@ -506,7 +506,7 @@ internal static class TaskbarManager
     public static bool Run(string file, string? args = null)
     {
         if (App.TestMode) { Log.Info($"Test taskbar: would start {file} {args}"); return true; }   // a test key never starts a program
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true }); return true; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args ?? "") { UseShellExecute = true, WorkingDirectory = Core.Shell.ShellUtil.StartFolder(file) }); return true; }
         catch (Exception e) { Log.Warn($"Taskbar: couldn't start {file}: {e.Message}"); return false; }
     }
 

@@ -1,6 +1,15 @@
 {
   "rules": [
     {
+      "find": "UseShellExecute = true(?!.*WorkingDirectory)",
+      "in": [
+        "src/FileHub/Core/Shell/Programs.cs",
+        "src/FileHub/UI/Start/StartMenuWindow*.cs",
+        "src/FileHub/UI/Taskbar/TaskbarManager.cs"
+      ],
+      "why": "A program FileHub starts gets its own folder (ShellUtil.StartFolder), or it inherits FileHub's and can't find its files (OBS: \"Failed to load locale\")."
+    },
+    {
       "find": "JpegBitmapEncoder",
       "in": [
         "src/FileHub/Core/Shell/PictureTurn.cs"

@@ -36,5 +36,16 @@ public static partial class SelfTest
         Eq("program: a script, a console, not a plain file", () => Find("code") + ", " + Find("services.msc") + ", " + Find("cmd.com.txt"), @"Q:\vs\code.cmd, Q:\sys\services.msc, -");
         Eq("program: never a path", () => Find(@"Q:\sys\cmd") + ", " + Find(@".\cmd") + ", " + Find("Q:cmd") + ", " + Find(""), "-, -, -, -");
         Eq("program: the real cmd", () => AddressBar.FindProgram("cmd")?.ToLowerInvariant(), Path.Combine(Environment.SystemDirectory, "cmd.exe").ToLowerInvariant());
+
+        // a program starts in its own folder (OBS pinned as a bare .exe got FileHub's and couldn't load its language files)
+        string sys = Environment.SystemDirectory, lnk = Path.Combine(Path.GetTempPath(), "FileHub-selftest-" + Environment.ProcessId + ".lnk");
+        try
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            var link = shell.CreateShortcut(lnk); link.TargetPath = Path.Combine(sys, "cmd.exe"); link.Save();   // no "Start in"
+            Eq("start folder: a program, a shortcut to it", () => (ShellUtil.StartFolder(Path.Combine(sys, "cmd.exe")) + "|" + ShellUtil.StartFolder(lnk)).ToLowerInvariant(), (sys + "|" + sys).ToLowerInvariant());
+            Eq("start folder: a bare name or an address", () => ShellUtil.StartFolder("cmd.exe") + "|" + ShellUtil.StartFolder("https://a.b/c"), KnownFolders.Profile + "|" + KnownFolders.Profile);
+        }
+        finally { File.Delete(lnk); }
     }
 }

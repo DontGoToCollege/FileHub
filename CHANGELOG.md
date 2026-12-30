@@ -2,6 +2,11 @@
 
 Each version's program is kept in `Versions\Archive` and on the GitHub Releases page; its source is in the git history.
 
+## 0.3.275
+
+### Fixed
+- Programs started from the Start menu or taskbar now start in their own folder, as in Windows. OBS and others that load files from there no longer fail ("Failed to load locale"). Shortcuts with an empty "Start in", right-click menu entries and your own open-with programs are covered too.
+
 ## 0.3.274
 
 ### Added

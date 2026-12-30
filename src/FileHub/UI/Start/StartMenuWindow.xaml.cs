@@ -588,7 +588,7 @@ public partial class StartMenuWindow : Window, IKeySurface
         Task.Run(() =>
         {
             if (Directory.Exists(path)) { ui.BeginInvoke(() => App.OpenFolderWindow(path)); return; }
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ExpandEnvironmentVariables(path), args) { UseShellExecute = true }); }   // .NET runs ShellExecute on its own STA thread
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ExpandEnvironmentVariables(path), args) { UseShellExecute = true, WorkingDirectory = ShellUtil.StartFolder(path) }); }   // .NET runs ShellExecute on its own STA thread
             catch (Exception ex) { Log.Warn("Launch failed for " + path + ": " + ex.Message); }
         });
     }
