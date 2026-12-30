@@ -36,8 +36,8 @@ The owner asked for research and notes only. Start nothing here without their go
 
 ## Send files to PCs and phones (researched 2026-12-30, nothing built)
 
-[lan-transfer.md](lan-transfer.md): Ferry-style transfer between PCs, with pairing and resume, and phones through the
-free LocalSend app. Size: receive L, then send M, then pairing and resume M.
+[lan-transfer.md](lan-transfer.md): all inside FileHub, no other app. Phones scan a QR code and use their browser; PCs
+pair and send Ferry-style. Size: phone page M, then PCs L, then resume M.
 
 ## Suggested order
 1. Log open times (11), the sleeping-drive viewer and waking together (1, 2), drive-ID gaps (5 above), taskbar targets (2 above).
