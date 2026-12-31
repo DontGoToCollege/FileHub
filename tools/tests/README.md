@@ -30,6 +30,7 @@ They only make throwaway files and clean up after themselves or are cleaned up a
 | `redo-app.ps1` | undo and redo in the running app, contents compared | this PC, background test mode, *lib* |
 | `redo-self.ps1` | only the self-test, timed; exit code 1 when a check in it failed | this PC |
 | `settings-exit.ps1` | a setting changed right before Exit is on disk; `-Locked` makes it fail on purpose | this PC, background test mode, *lib* |
+| `screen-map.ps1` (`screen-map-read.ps1` on the hidden desktop) | pictures and box positions for the local page `screen-map\index.html` (not in git) | this PC, background test mode, *lib* |
 | `preview-run.ps1` (`preview-lib.ps1` helpers, `preview-files.py` its files) | the quick preview: every kind of file, two and three selected, side pane, closing, a sleeping drive | this PC, background test mode, *lib* |
 | `compare-*.ps1` | paste as file, address bar programs, comparing folders | this PC, background test mode, *lib* |
 | `preview-convert-hands.ps1` | quick preview and Convert with real keys and mouse, then a drive that fills up | this PC, drives the test PC |

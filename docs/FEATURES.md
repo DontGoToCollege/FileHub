@@ -17,7 +17,7 @@ Top to bottom. Files: `Explorer/ExplorerWindow.xaml`, `Explorer/ExplorerPane.xam
 - **Home** and **This PC** pages (in the file list): drives and folders. `Explorer/ExplorerTab.Drives.cs`
 - **Preview pane** (right of the list): picture, video, audio, PDF or file details; drag its edge to resize. See Viewers. `Explorer/ExplorerPane.Viewer.cs`, `Controls/MediaPane*`
 - **Status bar** (bottom): item and selection counts (left); indexing status, **Real-time** and **Pause indexing** (right). `Explorer/ExplorerPane.xaml`, `Common/IndexingStatus.cs`
-- **Compare bar** (bottom, in dual pane): **Select what's different**, **Compare the contents too**, **Close**; marks like "↑ newer" on rows. `Explorer/ExplorerWindow.Compare.cs`, `Controls/MarkLabel.cs`
+- **Compare bar** (bottom, in dual pane, once Compare is chosen): **Select what's different**, **Compare the contents too**, **Close**; marks like "↑ newer" on rows. `Explorer/ExplorerWindow.Compare.cs`, `Controls/MarkLabel.cs`
 - **Pick bar** (bottom, when opened from another program's Open/Save window): instructions and **Cancel**. `Explorer/ExplorerWindow.Pick.cs`
 - **Quick preview** (large card over the pane, Space): the selected file, or two side by side. `Controls/QuickPreview*.cs`, `Explorer/ExplorerPane.QuickPreview.cs`
 - **Tiles** (also called snap layout): pictures, videos and folders tiled in one window, each with a drag grip and **Close tile**. `Explorer/ExplorerWindow.Tiles.cs`, `Controls/TilePanel.cs`
@@ -25,8 +25,9 @@ Top to bottom. Files: `Explorer/ExplorerWindow.xaml`, `Explorer/ExplorerPane.xam
 
 ## Right-click menu (files, folders, empty space)
 `Common/ContextMenuBuilder*.cs`
-- Open, Open in new tab/window, Open with…, Crop, Cut, Copy, Paste, Delete, Rename, New, Copy as path, Properties, Open in Terminal, Show in Windows Explorer, Search in Hub.
-- Empty space: View, Sort by (incl. Advanced sort…), Group by, Refresh, Select all.
+- Open, Open in new tab/window, Open with…, Crop, Cut, Copy, Paste, Delete, Rename, New, Copy as path, Properties, Open in Terminal, Show in Windows Explorer, Search in Hub, Compress with a password…, Pin to FileHub Start, Context menu…; folders also have Paste into folder.
+- Empty space: View, Sort by (incl. Advanced sort…), Group by, Refresh, Select all, Copy folder path, Search this folder in Hub.
+- Folders and empty space: Set view / sort / group for this folder and subfolders.
 - **Copy/Send**, **Colour tag**, **Find duplicates…**, **Space map**, **Checksums…**, **Merge PDFs…**: `Common/ContextMenuBuilder.CopySend.cs`
 - **Compress to …** and **Convert to**: `Tools/CompressMenu.cs`, `Tools/ConvertMenu.cs`
 - **Windows' own entries** (inline, under "Show more options", or hidden): `Core/Shell/ShellContextMenu.cs`
@@ -86,6 +87,7 @@ In the preview pane, Full window or fullscreen. `Controls/`
 - **Viewer header** (top of the pane): **Back to files**, Picture info, **Full window**, Close tile. `MediaPane.xaml`
 - **File details** (under the preview): name, type, properties, text preview. `MediaPane.xaml`
 - **Edge arrows** (left and right sides): previous/next file. `EdgeSwipe.cs`
+- **Picture controls** (bar at the bottom of the picture, Full window and fullscreen): previous/next, zoom, rotate, crop, flip, info, copy, open with, show in folder, fullscreen. `PictureView.cs`
 - **Picture viewer**: zoom, pan; right-click menu: rotate, crop, copy image, snap left/right. `PictureView.cs`, `MediaPane.Picture.cs`
 - **Slideshow** (P or picture menu). `MediaPane.Slideshow.cs`
 - **Crop** mode: frame with handles; **Save as copy, Save, Cancel**. `CropView.cs`; video progress window "Cropping videos": `Tools/CropProgressWindow.cs`
