@@ -266,7 +266,7 @@ function Build {
     $inNav = { param($names) $w.els | Where-Object { $_.t -eq 'Text' -and $_.n -in $names -and $_.x -lt $nav.x + $nav.w -and $_.y -gt $nav.y } }
     Box 'user folders' (& $inNav 'Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos') 'Navigation pane' 2
     Box 'Quick access folders' (& $inNav 'Projects', 'Holiday photos') 'Navigation pane' 2
-    foreach ($n in 'Saved searches', 'Tags', 'This PC', 'Network') { Box $n (& $inNav $n) 'Navigation pane' 2 }
+    foreach ($n in 'Saved searches', 'Tags', 'This PC') { Box $n (& $inNav $n) 'Navigation pane' 2 }
     Box 'File list' (I FileList)
     Box 'Preview pane' (I Media)
     $status = @(I StatusText, SelectionText, IndexStatusText, RealTimeToggle, PauseToggle)
@@ -294,7 +294,7 @@ function Build {
     Box 'Find a setting' $find 'Left rail'
     foreach ($n in 'Search', 'Index & database', 'Context menu', 'File types', 'Default apps', 'Dependencies', 'Media viewer', 'Folder views', 'Start menu', 'Taskbar', 'Migration', 'Settings', 'Search syntax', 'Shortcuts') {
       $label = @($side | Where-Object { $_.n -eq $n -and $_.t -eq 'Text' })[0]
-      if ($label) { Box $n (@($side | Where-Object { $_.t -eq 'Button' -and $_.y -le $label.y -and $_.y + $_.h -ge $label.y + $label.h })) 'Left rail' }
+      if ($label) { Box $n (@($side | Where-Object { $_.t -eq 'Button' -and $_.w -eq 172 -and $_.y -le $label.y -and $_.y + $_.h -ge $label.y + $label.h })) 'Left rail' }
     }
     Box 'Open Explorer' (@($side | Where-Object { $_.n -eq 'Open Explorer' })) 'Left rail'
     Box 'Real-time indexing' (I RealTimeToggle) 'Left rail'

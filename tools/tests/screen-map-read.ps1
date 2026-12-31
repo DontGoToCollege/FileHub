@@ -18,6 +18,11 @@ public static class MapWin {
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  [StructLayout(LayoutKind.Sequential)] public struct PT { public int X, Y; }
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref PT p);
+  // left, top of the client area inside the window, and its size: --snap draws only that
+  public static int[] Client(IntPtr h) { RECT c, w; GetClientRect(h, out c); GetWindowRect(h, out w); var p = new PT(); ClientToScreen(h, ref p); return new[] { p.X - w.L, p.Y - w.T, c.R, c.B }; }
   public static string Title(IntPtr h) { var s = new StringBuilder(256); GetWindowTextW(h, s, 256); return s.ToString(); }
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr p);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
@@ -54,7 +59,7 @@ public static class MapWin {
           x = [int]($b.X - $r.L); y = [int]($b.Y - $r.T); w = [int]$b.Width; h = [int]$b.Height }
       }
     } catch { "UIA failed on window ${n}: $_" | Out-File "$Out\error.txt" -Append }
-    [pscustomobject]@{ file = "w$n.png"; title = [MapWin]::Title($h); printed = $ok; w = $w; h = $ht; els = @($els); mpv = @([MapWin]::Mpv($h) | ForEach-Object { [pscustomobject]@{ x = $_[0]; y = $_[1]; w = $_[2]; h = $_[3] } }) }
+    [pscustomobject]@{ file = "w$n.png"; title = [MapWin]::Title($h); printed = $ok; hwnd = [long]$h; client = @([MapWin]::Client($h)); w = $w; h = $ht; els = @($els); mpv = @([MapWin]::Mpv($h) | ForEach-Object { [pscustomobject]@{ x = $_[0]; y = $_[1]; w = $_[2]; h = $_[3] } }) }
   }
   ConvertTo-Json -InputObject @($all) -Depth 5 -Compress | Out-File "$Out\windows.json" -Encoding utf8
 }
