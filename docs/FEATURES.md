@@ -99,8 +99,8 @@ In the same pane. `Controls/PdfView*.cs`
 - **Toolbar** (top): Sidebar, page number, zoom, Fit width/page, Rotate, Find, **Markup**, **Manage pages**, Print, Document properties; Save/Undo/Redo when filling a form. `PdfView.Parts.cs`, `PdfView.Save.cs`
 - **Sidebar** (left): **Pages**, **Outline**, **Notes** tabs. `PdfSidebar.cs`
 - **Markup row** (second toolbar row): Highlight, Underline, Strikethrough, Pen, Arrow, Box, Circle, Note, Add text, Add picture, Signature, Fix text, Redact, colours, Delete, comments, Reduce size. `PdfToolbar.cs`
-- **Find bar**: `PdfView.Search.cs`. **Password box**, **Document properties** card: `PdfView.Panels.cs`
-- **Unsaved changes bar** (a file you moved on from): Save / Discard. `MediaPane.PdfSave.cs`
+- **Find bar** (third toolbar row, under the Markup row): `PdfView.Search.cs`. **Password box** (in place of the pages, also in the preview pane: password, Open, Open with…), **Document properties** card (over the page): `PdfView.Panels.cs`
+- **Unsaved changes bar** (bottom of the preview pane or viewer, for a file you moved on from): "name has unsaved changes", Save / Discard. `MediaPane.PdfSave.cs`
 
 ## Under other programs' Open and Save windows
 - **FileHub strip** (below the window): "Go to folder…" search, folder buttons, **▾** all folders, **Pick in FileHub**. `OpenSave/OpenSaveStrip.cs`
